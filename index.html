@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Parsa Vakili — Embedded Systems &amp; Automotive Hardware Engineer</title>
+    <meta
+      name="description"
+      content="Portfolio of Parsa Vakili, Electrical Engineering student at IUST specializing in Embedded Systems, Automotive Electronics (CAN/STM32), Altium PCB Design, and Bare-Metal C/C++."
+    />
+    <meta
+      name="keywords"
+      content="Parsa Vakili, Embedded Systems, Automotive Electronics, CAN Bus, STM32, Altium Designer, PCB Design, Bare-Metal C, IUST, CROUSE, Hardware Engineer"
+    />
+    <meta name="author" content="Parsa Vakili" />
+    <link rel="canonical" href="https://parsavakili.ir/" />
+    <link rel="icon" href="/favico.ico" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://parsavakili.ir/" />
+    <meta property="og:site_name" content="Parsa Vakili" />
+    <meta
+      property="og:title"
+      content="Parsa Vakili — Embedded Systems &amp; Automotive Hardware Engineer"
+    />
+    <meta
+      property="og:description"
+      content="End-to-end embedded hardware engineering: schematics, multi-layer Altium PCBs, bare-metal STM32 firmware, CAN bus diagnostics, and automotive infotainment systems."
+    />
+    <meta property="og:image" content="https://parsavakili.ir/images/profile.jpg" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Parsa Vakili — Embedded Systems &amp; Automotive Hardware Engineer"
+    />
+    <meta
+      name="twitter:description"
+      content="Embedded Systems &amp; Hardware Developer specializing in Automotive Electronics (CAN / STM32), Altium PCB Design, and Bare-Metal C/C++."
+    />
+    <meta name="twitter:image" content="https://parsavakili.ir/images/profile.jpg" />
+
+    <!-- Fonts: Inter (UI) & JetBrains Mono (Technical Specs & Metrics) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "Parsa Vakili",
+        "url": "https://parsavakili.ir",
+        "email": "mailto:parsa.vakili84@gmail.com",
+        "jobTitle": "Embedded Systems & Hardware Developer",
+        "description": "Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology (IUST) specializing in Automotive Electronics (CAN/STM32), PCB Design (Altium), and Bare-Metal C/C++.",
+        "alumniOf": {
+          "@type": "CollegeOrUniversity",
+          "name": "Iran University of Science and Technology"
+        },
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Tehran",
+          "addressCountry": "IR"
+        },
+        "sameAs": [
+          "https://www.linkedin.com/in/parsa-vakili-4254a3289",
+          "https://parsavakili.ir"
+        ],
+        "knowsAbout": [
+          "Embedded Systems",
+          "STM32",
+          "CAN Bus",
+          "Altium Designer",
+          "PCB Design",
+          "Automotive Electronics",
+          "Bare-Metal C",
+          "Vector CANoe",
+          "TouchGFX"
+        ]
+      }
+    </script>
+
+    <!-- Prevent theme flash on load -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('pv-theme');
+          if (saved === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F8FAFC] text-slate-900 dark:bg-[#0A0E17] dark:text-slate-100 antialiased selection:bg-[#00E5FF]/20 selection:text-[#00E5FF]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

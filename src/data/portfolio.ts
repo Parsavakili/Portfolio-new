@@ -1,0 +1,745 @@
+// ============================================================================
+// IMAGE CONFIGURATION — DROP YOUR PHOTOS INTO /public/images/
+// ============================================================================
+// Place your image files in `/public/images/` using the exact filenames below
+// (or update any path here). Every image slot updates automatically with full
+// aspect-ratio locking, hover zoom, and fullscreen lightbox support.
+// ============================================================================
+
+export const IMAGES = {
+  // [IMAGE SLOT 1] Professional portrait photo of Parsa Vakili (recommended 4:5 or 1:1)
+  profile: '/images/profile.jpg',
+
+  // [IMAGE SLOTS 2A & 2B] MiniCCS USB-to-CAN Adapter
+  miniccsPcb: '/images/miniccs-pcb.jpg',
+  miniccsPrototype: '/images/miniccs-prototype.jpg',
+
+  // [IMAGE SLOT 3] Automotive Digital Instrument Cluster
+  instrumentCluster: '/images/instrument-cluster.jpg',
+
+  // [IMAGE SLOT 4] Magma Agent Offline Windows Voice Assistant UI
+  magmaAgentUi: '/images/magma-agent-ui.jpg',
+
+  // [IMAGE SLOTS 5A & 5B] Smart Line Follower Robot & 13th Harekat Festival
+  robotHardware: '/images/robot-hardware.jpg',
+  harekatFestival: '/images/harekat-festival.jpg',
+
+  // [IMAGE SLOT 6] Real-Time Face Recognition System
+  faceRecognition: '/images/face-recognition.jpg',
+
+  // [IMAGE SLOT 7] Modular Classroom Stereo Microphone Hardware
+  firstMicPrototype: '/images/first-mic-prototype.jpg',
+
+  // [IMAGE SLOTS 8 & 9] Workshops & Technical Teaching Posters
+  altiumWorkshopPoster: '/images/altium-workshop-poster.jpg',
+  circuitsWorkshopPoster: '/images/circuits-workshop-poster.jpg',
+
+  // [IMAGE SLOTS 10A–E] Licenses, Certifications & Honors Previews
+  certCanStm32: '/images/cert-can-stm32.jpg',
+  certAltium: '/images/cert-altium.jpg',
+  certArduino: '/images/cert-arduino.jpg',
+  certIcpc: '/images/cert-icpc.jpg',
+  certQbronze: '/images/cert-qbronze.jpg',
+
+  // [IMAGE SLOT 11] CROUSE PJS Co. Logo (Optional for Testimonial)
+  crouseLogo: '/images/crouse-logo.png',
+} as const;
+
+export type BlueprintKind =
+  | 'profile'
+  | 'pcb'
+  | 'prototype'
+  | 'cluster'
+  | 'voice'
+  | 'robot'
+  | 'festival'
+  | 'vision'
+  | 'audio'
+  | 'workshop-altium'
+  | 'workshop-circuits'
+  | 'certificate'
+  | 'logo';
+
+export interface ImageAsset {
+  src: string;
+  alt: string;
+  caption: string;
+  slotLabel: string;
+  blueprint: BlueprintKind;
+}
+
+export const PROFILE = {
+  name: 'Parsa Vakili',
+  shortMark: 'PV',
+  headline:
+    'Embedded Systems & Hardware Developer | Automotive Electronics (CAN / STM32) • PCB Design (Altium) • Bare-Metal C/C++',
+  bio: 'Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology (IUST) and former Infotainment R&D engineer at CROUSE PJS Co. I design and bring up end-to-end hardware and embedded systems—from schematics, 2-layer/multi-layer DFM PCBs, and industrial protection circuits to bare-metal ARM/STM32 firmware, CAN bus diagnostics, and offline AI/software tools.',
+  location: 'Tehran, Iran',
+  website: 'https://parsavakili.ir',
+  websiteDisplay: 'parsavakili.ir',
+  email: 'parsa.vakili84@gmail.com',
+  linkedin: 'https://www.linkedin.com/in/parsa-vakili-4254a3289',
+  // Update with your actual GitHub profile URL when ready
+  github: 'https://github.com/parsavakili',
+  githubDisplay: 'github.com/parsavakili',
+  cvUrl: '/Parsa_Vakili_Resume.pdf',
+  cvFilename: 'Parsa_Vakili_Resume.pdf',
+  emailJs: {
+    publicKey: '0hdGdsW9YngoOZgo2',
+    serviceId: 'service_a1tr3ed',
+    templateId: 'template_hd613gm',
+  },
+  profileImage: {
+    src: IMAGES.profile,
+    alt: 'Parsa Vakili — Embedded Systems & Hardware Developer portrait',
+    caption: 'Parsa Vakili — Tehran, Iran',
+    slotLabel: 'IMAGE SLOT 1 · /images/profile.jpg',
+    blueprint: 'profile' as BlueprintKind,
+  },
+};
+
+export interface HeroKpi {
+  metric: string;
+  title: string;
+  detail: string;
+}
+
+export const HERO_KPIS: HeroKpi[] = [
+  {
+    metric: '3.5+ Years',
+    title: 'Teaching Assistant at IUST',
+    detail: '7 core undergraduate Electrical Engineering & CS courses',
+  },
+  {
+    metric: 'CROUSE PJS Co.',
+    title: 'Automotive Infotainment R&D',
+    detail: 'CAN bus diagnostics, STM32 clusters, and hardware validation',
+  },
+  {
+    metric: 'End-to-End',
+    title: 'Full Hardware Bring-Up Flow',
+    detail: 'Schematic → PCB → Bare-Metal Firmware → Bench Validation',
+  },
+];
+
+export type ProjectCategory =
+  | 'All'
+  | 'Hardware & Automotive'
+  | 'Embedded & Robotics'
+  | 'Software & AI';
+
+export interface ProjectHighlight {
+  label?: string;
+  text: string;
+}
+
+export interface ProjectItem {
+  id: string;
+  title: string;
+  organization: string;
+  category: Exclude<ProjectCategory, 'All'>;
+  tagline: string;
+  highlights: ProjectHighlight[];
+  techStack: string[];
+  images: ImageAsset[];
+  featured?: boolean;
+}
+
+export const PROJECT_CATEGORIES: ProjectCategory[] = [
+  'All',
+  'Hardware & Automotive',
+  'Embedded & Robotics',
+  'Software & AI',
+];
+
+export const PROJECTS: ProjectItem[] = [
+  {
+    id: 'miniccs',
+    title: 'MiniCCS — Industrial Pocket-Sized USB-to-CAN Adapter & Diagnostic Interface',
+    organization: 'CROUSE PJS Co.',
+    category: 'Hardware & Automotive',
+    featured: true,
+    tagline:
+      'Full CAN bus diagnostics packed into a thumb-drive form factor for laptops and OTG smartphones.',
+    highlights: [
+      {
+        label: 'Full Bi-directional CAN',
+        text: 'Active bus monitoring, raw packet sniffing, precise frame injection, and ECU simulation.',
+      },
+      {
+        label: 'Dual-PHY Support',
+        text: 'Integrated hardware transceivers for both High-Speed CAN and Fault-Tolerant Low-Speed CAN.',
+      },
+      {
+        label: 'Industrial-Grade Protection',
+        text: 'TVS diodes for ESD suppression and high-power 1206 termination resistors to survive electrical transients and short-to-battery faults.',
+      },
+      {
+        label: 'DFM & Reliability',
+        text: '2-layer PCB stackup in Altium Designer optimized for high-yield domestic fabrication with solid ground planes (STM32F103 / Geehy F103 architecture, CH340 USB-to-serial).',
+      },
+      {
+        label: 'Bare-Metal Firmware',
+        text: 'Low-latency register-level UART drivers with circular ring buffers and a deterministic periodic scheduler for drift-free frame transmission.',
+      },
+      {
+        label: 'End-to-End Execution',
+        text: 'Initial schematics, PCB layout, board bring-up, debugging, and bench validation.',
+      },
+    ],
+    techStack: [
+      'STM32',
+      'Altium Designer',
+      'CAN Bus',
+      'Bare-Metal C',
+      'PCB Layout',
+      'DFM',
+      'UART',
+    ],
+    images: [
+      {
+        src: IMAGES.miniccsPcb,
+        alt: 'MiniCCS 2-layer Altium Designer PCB layout',
+        caption: 'MiniCCS — Altium Designer 2-layer PCB stackup & Dual-PHY routing',
+        slotLabel: 'SLOT 2A · /images/miniccs-pcb.jpg',
+        blueprint: 'pcb',
+      },
+      {
+        src: IMAGES.miniccsPrototype,
+        alt: 'MiniCCS assembled USB-to-CAN hardware prototype',
+        caption: 'MiniCCS — Assembled thumb-drive USB-to-CAN hardware prototype on bench',
+        slotLabel: 'SLOT 2B · /images/miniccs-prototype.jpg',
+        blueprint: 'prototype',
+      },
+    ],
+  },
+  {
+    id: 'instrument-cluster',
+    title: 'Automotive Digital Instrument Cluster',
+    organization: 'CROUSE PJS Co. — Infotainment BU',
+    category: 'Hardware & Automotive',
+    featured: true,
+    tagline:
+      'ARM microcontroller-based vehicle instrument cluster integrating CAN networks and real-time LCD graphics.',
+    highlights: [
+      {
+        text: 'Programmed ARM (STM32) microcontrollers to interface with vehicle CAN networks and drive LCD displays using TouchGFX.',
+      },
+      {
+        text: 'Simulated, verified, and tested CAN messaging and diagnostics workflows using Vector CANoe and Simulink.',
+      },
+    ],
+    techStack: [
+      'ARM / STM32',
+      'Vector CANoe',
+      'TouchGFX',
+      'CAN Bus',
+      'Embedded C',
+      'Simulink',
+    ],
+    images: [
+      {
+        src: IMAGES.instrumentCluster,
+        alt: 'Automotive Digital Instrument Cluster running TouchGFX on STM32',
+        caption: 'Digital Instrument Cluster — STM32 + TouchGFX + Vector CANoe bus integration',
+        slotLabel: 'SLOT 3 · /images/instrument-cluster.jpg',
+        blueprint: 'cluster',
+      },
+    ],
+  },
+  {
+    id: 'magma-agent',
+    title: 'Magma Agent — Completely Offline Windows Voice Assistant',
+    organization: 'Personal Project — magma.co',
+    category: 'Software & AI',
+    tagline:
+      'Lightweight, privacy-first offline Siri-like voice assistant for Windows laptops.',
+    highlights: [
+      {
+        text: 'Wake-word activation ("Magma") for hands-free media and volume control (play, pause, skip tracks, volume up/down) without switching windows or needing internet access.',
+      },
+      {
+        text: 'Includes configurable speaker verification threshold, wake-window timer, audio input selection, and real-time activity logs packaged into a compact Windows installer.',
+      },
+    ],
+    techStack: [
+      'Python',
+      'Offline Speech Processing',
+      'Windows Desktop App',
+      'Voice UI',
+    ],
+    images: [
+      {
+        src: IMAGES.magmaAgentUi,
+        alt: 'Magma Agent offline Windows voice assistant interface',
+        caption: 'Magma Agent — Offline Windows Voice Assistant control panel & activity logs',
+        slotLabel: 'SLOT 4 · /images/magma-agent-ui.jpg',
+        blueprint: 'voice',
+      },
+    ],
+  },
+  {
+    id: 'line-follower-robot',
+    title: 'Smart Line Follower Robot with PID Control & Obstacle Avoidance',
+    organization: 'Featured at 13th IUST Harekat Festival',
+    category: 'Embedded & Robotics',
+    tagline:
+      'Autonomous microcontroller robot selected for showcase at the 13th Annual Harekat University Festival at IUST.',
+    highlights: [
+      {
+        text: 'Implemented closed-loop PID control for smooth line tracking, ultrasonic obstacle avoidance, and dynamic real-time speed tuning via Bluetooth.',
+      },
+      {
+        text: 'Resolved real-world hardware constraints including power management mismatch (running 12V motors on an 8.2V battery source) and Bluetooth terminal protocol debugging.',
+      },
+    ],
+    techStack: [
+      'Arduino Mega',
+      'PID Control',
+      'C/C++',
+      'Bluetooth',
+      'Ultrasonic Sensors',
+      'Power Management',
+    ],
+    images: [
+      {
+        src: IMAGES.robotHardware,
+        alt: 'Smart Line Follower Robot hardware chassis and sensor array',
+        caption: 'Smart Line Follower Robot — Arduino Mega, IR sensor array, ultrasonic module & power stage',
+        slotLabel: 'SLOT 5A · /images/robot-hardware.jpg',
+        blueprint: 'robot',
+      },
+      {
+        src: IMAGES.harekatFestival,
+        alt: '13th Annual Harekat University Festival showcase at IUST',
+        caption: '13th Annual Harekat University Festival showcase at IUST',
+        slotLabel: 'SLOT 5B · /images/harekat-festival.jpg',
+        blueprint: 'festival',
+      },
+    ],
+  },
+  {
+    id: 'face-recognition',
+    title: 'Real-Time Face Recognition System',
+    organization: 'Computer Vision Project',
+    category: 'Software & AI',
+    tagline:
+      'Live webcam detection, recognition, and on-the-fly face registration with automated image quality filtering.',
+    highlights: [
+      {
+        text: 'Detects and matches faces in real time against stored encodings using OpenCV and face_recognition.',
+      },
+      {
+        text: 'Automatically registers unknown faces on the fly with a sharpness detection filter to reject blurry frames and frame-downscaling optimization for real-time performance.',
+      },
+    ],
+    techStack: ['Python', 'OpenCV', 'Computer Vision', 'Machine Learning'],
+    images: [
+      {
+        src: IMAGES.faceRecognition,
+        alt: 'Real-Time Face Recognition System detection pipeline',
+        caption: 'Real-Time Face Recognition — OpenCV live encoding & sharpness quality gate',
+        slotLabel: 'SLOT 6 · /images/face-recognition.jpg',
+        blueprint: 'vision',
+      },
+    ],
+  },
+  {
+    id: 'classroom-microphone',
+    title: 'Modular Classroom Stereo Microphone Hardware (50+ Units Produced)',
+    organization: 'First Hardware Product — 10th Grade',
+    category: 'Embedded & Robotics',
+    tagline:
+      'Rugged, repairable dual-microphone stereo hardware built to solve online classroom audio failures during COVID-19.',
+    highlights: [
+      {
+        text: 'Identified failure modes in fragile wired lapel microphones (cable tearing, low mono audio, non-replaceable parts) and engineered a durable stereo dual-mic box with an amplifier module and replaceable 3.5mm AUX jack.',
+      },
+      {
+        text: 'Fulfilled an initial 50-unit order for Allameh Jafari (Sampad) High School, expanding organically to neighboring schools and teachers.',
+      },
+    ],
+    techStack: [
+      'Analog Audio',
+      'Hardware Prototyping',
+      'Product Design',
+      'Soldering & Assembly',
+    ],
+    images: [
+      {
+        src: IMAGES.firstMicPrototype,
+        alt: 'Modular Classroom Stereo Microphone prototype with replaceable 3.5mm AUX jack',
+        caption: 'Modular Classroom Stereo Microphone — 50+ units produced for Allameh Jafari (Sampad) High School',
+        slotLabel: 'SLOT 7 · /images/first-mic-prototype.jpg',
+        blueprint: 'audio',
+      },
+    ],
+  },
+];
+
+export interface TaCourse {
+  course: string;
+  period: string;
+  instructor: string;
+}
+
+export interface ExperienceItem {
+  id: string;
+  company: string;
+  role: string;
+  duration: string;
+  location: string;
+  summaryPoints: string[];
+  taCourses?: TaCourse[];
+  tags: string[];
+}
+
+export const EXPERIENCES: ExperienceItem[] = [
+  {
+    id: 'crouse-rd',
+    company: 'CROUSE PJS Co.',
+    role: 'Infotainment R&D (Infotainment BU System Team)',
+    duration: 'Jul 2026 – Oct 2026 (4 mos)',
+    location: 'Tehran, Iran',
+    summaryPoints: [
+      'Designing electronic circuits and hardware architecture for automotive multimedia and infotainment systems.',
+      'Developing and integrating digital systems, ARM/STM32 microcontrollers, and FPGA-based solutions for smart displays and vehicle control panels.',
+      'Designing and validating CAN bus interfaces (MiniCCS) and digital instrument cluster systems using Altium Designer, Vector CANoe, TouchGFX, and Bare-Metal Embedded C.',
+    ],
+    tags: ['STM32', 'Altium Designer', 'CAN Bus', 'Vector CANoe', 'TouchGFX', 'FPGA'],
+  },
+  {
+    id: 'crouse-maint',
+    company: 'CROUSE PJS Co.',
+    role: 'Technical & Maintenance Dept',
+    duration: 'Jun 2026 (1 mo)',
+    location: 'Tehran, Iran',
+    summaryPoints: [
+      'Designed, troubleshot, and maintained advanced electronic circuits and industrial control boards.',
+      'Programmed and configured complex digital systems.',
+      'Performed component-level hardware repairs, specializing in FPGAs, micro-soldering, and advanced Integrated Circuits (ICs).',
+    ],
+    tags: ['Component-Level Repair', 'FPGAs', 'Micro Soldering', 'Industrial Control Boards'],
+  },
+  {
+    id: 'metable',
+    company: 'Metable',
+    role: 'Electronic Engineer',
+    duration: 'Apr 2025 – Aug 2026 (1 yr 5 mos)',
+    location: 'Tehran, Iran',
+    summaryPoints: [
+      'Printed Circuit Board (PCB) design, microcontroller systems development, and embedded hardware engineering.',
+    ],
+    tags: ['PCB Design', 'Microcontrollers', 'Embedded Hardware'],
+  },
+  {
+    id: 'iust-ta',
+    company: 'Iran University of Science and Technology (IUST)',
+    role: 'Teaching Assistant',
+    duration: 'Jan 2023 – Sep 2026 (3 yrs 9 mos)',
+    location: 'Tehran, Iran',
+    summaryPoints: [
+      'Served as Teaching Assistant across 7 undergraduate electrical engineering and computer science courses—handling assignment design, problem-solving sessions, grading, and Quera course management:',
+    ],
+    taCourses: [
+      {
+        course: 'Electronic Circuits II',
+        period: 'Sep 2025 – Sep 2026',
+        instructor: 'Dr. Aboozar Ghaffari',
+      },
+      {
+        course: 'Electromagnetism',
+        period: 'Sep 2025 – Aug 2026',
+        instructor: 'Dr. A. Nooramin',
+      },
+      {
+        course: 'Circuits Design',
+        period: 'Feb 2025 – Aug 2026',
+        instructor: 'Dr. Aref Eskandari & Dr. Abdolali',
+      },
+      {
+        course: 'Advanced Programming / Python',
+        period: 'Jan 2025 – Aug 2026',
+        instructor: 'M.A. Davoodabadi',
+      },
+      {
+        course: 'Mathematics',
+        period: 'Jan 2024 – Aug 2026',
+        instructor: 'H. Fallah',
+      },
+      {
+        course: 'Basic Programming (Python)',
+        period: 'Jan 2024 – Oct 2025',
+        instructor: 'M.A. Davoodabadi',
+      },
+      {
+        course: 'C++ Programming Language',
+        period: 'Jan 2023 – Aug 2026',
+        instructor: 'Dr. Rafiei',
+      },
+    ],
+    tags: ['7 Core Courses', 'Quera Management', 'Mentorship', 'Circuits & Programming'],
+  },
+  {
+    id: 'fardamaan',
+    company: 'FardAmaan',
+    role: 'Back-End Developer',
+    duration: 'Jan 2024 – Jan 2025 (1 yr 1 mo)',
+    location: 'Full-time',
+    summaryPoints: [
+      'Back-end web development, API architecture, and server-side operations using Python, Django, and Django REST Framework (DRF).',
+      'Designed relational database schemas and RESTful service endpoints supporting reliable data flow between connected devices and web clients.',
+    ],
+    tags: ['Python', 'Django', 'DRF', 'API Architecture', 'SQL'],
+  },
+];
+
+export interface WorkshopItem {
+  id: string;
+  title: string;
+  role: string;
+  host: string;
+  format: string;
+  description: string;
+  image: ImageAsset;
+}
+
+export const WORKSHOPS: WorkshopItem[] = [
+  {
+    id: 'altium-workshop',
+    title: 'Altium Designer Zero-to-Hero Online Workshop',
+    role: 'Instructor',
+    host: 'Electrical Engineering Scientific Association, IUST',
+    format: '4.5 hours across 3 sessions · Official bilingual certificates issued',
+    description:
+      'Hands-on PCB engineering workshop guiding students from schematic capture and footprint verification through 2-layer routing, design rule checks, and fabrication-ready Gerber exports.',
+    image: {
+      src: IMAGES.altiumWorkshopPoster,
+      alt: 'Altium Designer Zero-to-Hero Online Workshop poster',
+      caption: 'Altium Designer Zero-to-Hero Online Workshop — Electrical Engineering Scientific Association, IUST',
+      slotLabel: 'SLOT 8 · /images/altium-workshop-poster.jpg',
+      blueprint: 'workshop-altium',
+    },
+  },
+  {
+    id: 'circuits-workshop',
+    title: 'Electrical Circuits I Review & Problem-Solving Workshop',
+    role: 'Instructor',
+    host: 'Electrical Engineering Scientific Association, IUST',
+    format: '3-hour open-access workshop · Published lecture notes & recorded videos',
+    description:
+      'Intensive exam-preparation and problem-solving review covering network theorems, nodal/mesh analysis, transient RC/RL circuits, and systematic circuit simplification techniques.',
+    image: {
+      src: IMAGES.circuitsWorkshopPoster,
+      alt: 'Electrical Circuits I Review & Problem-Solving Workshop poster',
+      caption: 'Electrical Circuits I Review & Problem-Solving Workshop — IUST Scientific Association',
+      slotLabel: 'SLOT 9 · /images/circuits-workshop-poster.jpg',
+      blueprint: 'workshop-circuits',
+    },
+  },
+];
+
+export interface EducationItem {
+  institution: string;
+  subInstitution?: string;
+  degree: string;
+  timeline: string;
+  detail: string;
+}
+
+export const EDUCATION: EducationItem[] = [
+  {
+    institution: 'Iran University of Science and Technology (IUST)',
+    degree: 'B.Sc. in Electrical and Electronics Engineering (Electronics Focus)',
+    timeline: '2023 – 2027 (Expected)',
+    detail:
+      'Core specialization in Embedded Systems, Analog & Digital Circuit Design, Electromagnetics, and Automotive Electronics.',
+  },
+  {
+    institution: 'National Organization for Development of Exceptional Talents (Sampad)',
+    subInstitution: 'Allameh Jafari High School',
+    degree: 'High School Diploma',
+    timeline: 'GPA: 19.68 / 20',
+    detail:
+      'Mathematics & Physics track; initiated first commercial hardware product (50+ modular classroom stereo microphone units).',
+  },
+];
+
+export interface SkillGroup {
+  id: string;
+  title: string;
+  subtitle: string;
+  skills: string[];
+}
+
+export const SKILL_GROUPS: SkillGroup[] = [
+  {
+    id: 'embedded-automotive',
+    title: 'Embedded Systems & Automotive',
+    subtitle: 'Firmware, vehicle networks & real-time control',
+    skills: [
+      'STM32',
+      'ARM Architecture',
+      'Bare-Metal Programming',
+      'Embedded C',
+      'C/C++',
+      'CAN Bus (High-Speed & Fault-Tolerant Low-Speed)',
+      'Vector CANoe',
+      'TouchGFX',
+      'Automotive Electronics',
+      'Microcontrollers',
+      'Arduino',
+      'Simulink',
+      'PID Control Systems',
+    ],
+  },
+  {
+    id: 'hardware-pcb',
+    title: 'Hardware, PCB & Digital Design',
+    subtitle: 'Schematic capture, DFM layout & bench bring-up',
+    skills: [
+      'Altium Designer',
+      'Schematic Capture',
+      'PCB Layout & DFM',
+      'Hardware Architecture Design',
+      'Prototyping & Validation',
+      'FPGAs',
+      'Micro Soldering',
+      'Component-Level Troubleshooting',
+      'Industrial Maintenance',
+      'Analog & Digital Circuit Design',
+      'Electromagnetics',
+    ],
+  },
+  {
+    id: 'software-ai',
+    title: 'Software, AI & Web',
+    subtitle: 'Computer vision, offline desktop tools & back-end APIs',
+    skills: [
+      'Python',
+      'OpenCV & Computer Vision',
+      'Django & Django REST Framework (DRF)',
+      'Back-End Web Development',
+      'HTML5 / CSS3 / JavaScript',
+      'SQL',
+      'Git & GitHub',
+    ],
+  },
+];
+
+export interface CertificationItem {
+  id: string;
+  title: string;
+  issuer: string;
+  issued: string;
+  instructor?: string;
+  credentialId?: string;
+  verifyUrl?: string;
+  image: ImageAsset;
+}
+
+export const CERTIFICATIONS: CertificationItem[] = [
+  {
+    id: 'cert-can-stm32',
+    title: 'CAN Protocol Fundamentals with STM32 Microcontroller',
+    issuer: 'FaraDars',
+    issued: 'Issued Sep 2, 2026',
+    instructor: 'Mohammad Hosseini',
+    credentialId: '78BF6865',
+    verifyUrl: 'https://faradars.org/verify/78BF6865',
+    image: {
+      src: IMAGES.certCanStm32,
+      alt: 'CAN Protocol Fundamentals with STM32 Microcontroller certificate',
+      caption: 'FaraDars — CAN Protocol Fundamentals with STM32 Microcontroller (ID: 78BF6865)',
+      slotLabel: 'SLOT 10A · /images/cert-can-stm32.jpg',
+      blueprint: 'certificate',
+    },
+  },
+  {
+    id: 'cert-altium',
+    title: 'Altium Designer 2025 Comprehensive Course',
+    issuer: 'Maktabkhooneh',
+    issued: '2025',
+    image: {
+      src: IMAGES.certAltium,
+      alt: 'Altium Designer 2025 Comprehensive Course certificate',
+      caption: 'Maktabkhooneh — Altium Designer 2025 Comprehensive Course (2025)',
+      slotLabel: 'SLOT 10B · /images/cert-altium.jpg',
+      blueprint: 'certificate',
+    },
+  },
+  {
+    id: 'cert-arduino',
+    title: 'System Design & Implementation with Arduino',
+    issuer: 'Maktabkhooneh',
+    issued: '2025',
+    image: {
+      src: IMAGES.certArduino,
+      alt: 'System Design & Implementation with Arduino certificate',
+      caption: 'Maktabkhooneh — System Design & Implementation with Arduino (2025)',
+      slotLabel: 'SLOT 10C · /images/cert-arduino.jpg',
+      blueprint: 'certificate',
+    },
+  },
+  {
+    id: 'cert-icpc',
+    title: 'International Collegiate Programming Contest (ICPC Asia Tehran)',
+    issuer: 'Sharif University of Technology',
+    issued: '2024',
+    image: {
+      src: IMAGES.certIcpc,
+      alt: 'ICPC Asia Tehran certificate from Sharif University of Technology',
+      caption: 'ICPC Asia Tehran — Sharif University of Technology (2024)',
+      slotLabel: 'SLOT 10D · /images/cert-icpc.jpg',
+      blueprint: 'certificate',
+    },
+  },
+  {
+    id: 'cert-qbronze',
+    title: 'QBronze178 Quantum Computing & Programming Workshop',
+    issuer: 'QIran / QUST / IUST',
+    issued: 'Nov–Dec 2025',
+    image: {
+      src: IMAGES.certQbronze,
+      alt: 'QBronze178 Quantum Computing & Programming Workshop certificate',
+      caption: 'QBronze178 Quantum Computing & Programming Workshop — QIran / QUST / IUST (Nov–Dec 2025)',
+      slotLabel: 'SLOT 10E · /images/cert-qbronze.jpg',
+      blueprint: 'certificate',
+    },
+  },
+];
+
+export const TESTIMONIAL = {
+  paragraphs: [
+    'I had the pleasure of mentoring Parsa during his internship, where he consistently impressed me with his enthusiasm, dedication, and strong willingness to learn.',
+    'During his internship, Parsa developed a solid understanding of CAN bus communication and Vector CANoe. He went on to apply this knowledge in practical engineering projects, including programming ARM microcontrollers to interface with CAN networks and LCDs for the development of a digital instrument cluster.',
+    'He also designed and implemented a CAN interface tool covering schematic design, PCB design, and embedded software development. The tool was intended to bridge a PC and a CAN network, enabling message transmission and CAN-based diagnostics. His ability to work across hardware and software, while combining theoretical knowledge with hands-on implementation, was particularly impressive.',
+    'Beyond his technical capabilities, Parsa stands out for his persistence, follow-through, curiosity, and genuine passion for engineering. He is polite, motivated, proactive in learning new technologies, and eager to use modern tools and approaches. His practical hands-on experience and technical maturity are especially noteworthy for someone at his stage of professional development.',
+    'I am confident that Parsa has the potential to grow into a capable and versatile engineer, and I highly recommend him to teams looking for a motivated individual with a strong learning mindset and a genuine interest in embedded systems and automotive electronics.',
+  ],
+  author: 'Behrouz Nourian',
+  role: 'Head of Infotainment System at CROUSE (P.J.S) Co.',
+  relationship: 'Direct Manager',
+  date: 'October 20, 2026',
+  logo: {
+    src: IMAGES.crouseLogo,
+    alt: 'CROUSE (P.J.S) Co. logo',
+    caption: 'CROUSE (P.J.S) Co.',
+    slotLabel: 'SLOT 11 · /images/crouse-logo.png',
+    blueprint: 'logo' as BlueprintKind,
+  },
+};
+
+export interface LanguageItem {
+  name: string;
+  proficiency: string;
+  level: number; // 1 to 5
+}
+
+export const LANGUAGES: LanguageItem[] = [
+  { name: 'Persian', proficiency: 'Native', level: 5 },
+  { name: 'English', proficiency: 'Professional Working Proficiency', level: 4 },
+  { name: 'Turkish', proficiency: 'Working Proficiency', level: 3 },
+  { name: 'Azerbaijani', proficiency: 'Limited Working Proficiency', level: 2 },
+  { name: 'Arabic', proficiency: 'Elementary Proficiency', level: 1 },
+];

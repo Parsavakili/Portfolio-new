@@ -1,0 +1,139 @@
+import React from 'react';
+import { EDUCATION, LANGUAGES, SKILL_GROUPS } from '../data/portfolio';
+
+export const EducationSkillsSection: React.FC = () => {
+  return (
+    <section
+      id="skills"
+      className="border-b border-slate-200/80 bg-slate-50/55 py-20 dark:border-slate-800/80 dark:bg-[#0D1321]/45"
+    >
+      <div className="mx-auto max-w-6xl space-y-16 px-4 sm:px-6 lg:px-8">
+        {/* Technical Skills */}
+        <div>
+          <div className="max-w-2xl">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+              Engineering Stack &amp; Tooling
+            </p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+              Technical Skills
+            </h2>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {SKILL_GROUPS.map((group) => (
+              <div
+                key={group.id}
+                className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]"
+              >
+                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                  {group.title}
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {group.subtitle}
+                </p>
+
+                <ul className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-5 dark:border-slate-800/80">
+                  {group.skills.map((skill) => (
+                    <li
+                      key={skill}
+                      className="rounded-md border border-slate-200/90 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 transition-colors hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-800 dark:bg-[#0A0E17] dark:text-slate-200 dark:hover:border-[#00E5FF]/50 dark:hover:text-[#00E5FF]"
+                    >
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Education & Languages Split */}
+        <div className="grid grid-cols-1 gap-10 border-t border-slate-200/80 pt-14 lg:grid-cols-12 dark:border-slate-800/80">
+          {/* Education */}
+          <div className="lg:col-span-7">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+              Academic Foundation
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
+              Education
+            </h2>
+
+            <div className="mt-6 space-y-4">
+              {EDUCATION.map((edu) => (
+                <div
+                  key={edu.institution}
+                  className="rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]"
+                >
+                  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
+                    <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                      {edu.institution}
+                    </h3>
+                    <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-emerald-700 dark:text-[#10B981]">
+                      {edu.timeline}
+                    </span>
+                  </div>
+                  {edu.subInstitution && (
+                    <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                      {edu.subInstitution}
+                    </p>
+                  )}
+                  <p className="mt-2 text-sm font-medium text-cyan-700 dark:text-[#00E5FF]">
+                    {edu.degree}
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    {edu.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Languages */}
+          <div className="lg:col-span-5">
+            <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
+              Communication
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
+              Languages
+            </h2>
+
+            <div className="mt-6 rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]">
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {LANGUAGES.map((lang) => (
+                  <li
+                    key={lang.name}
+                    className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-950 dark:text-white">
+                        {lang.name}
+                      </p>
+                      <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                        {lang.proficiency}
+                      </p>
+                    </div>
+                    <div
+                      aria-label={`${lang.name}: ${lang.proficiency}`}
+                      className="flex shrink-0 items-center gap-1"
+                    >
+                      {[1, 2, 3, 4, 5].map((step) => (
+                        <span
+                          key={step}
+                          className={`h-1.5 w-4 rounded-xs ${
+                            step <= lang.level
+                              ? 'bg-cyan-600 dark:bg-[#00E5FF]'
+                              : 'bg-slate-200 dark:bg-slate-800'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
