@@ -242,18 +242,19 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       {/* =====================================================================
           TOP NAVIGATION BAR (Clean, human-friendly labels, zero blur over WebGL)
       ===================================================================== */}
-      <header className="pointer-events-auto border-b border-cyan-500/20 bg-[#050914]/94 px-3 py-2.5 sm:px-5">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3">
+      <header className="pointer-events-auto border-b border-cyan-500/20 bg-[#050914]/94 px-2.5 py-2 sm:px-5 sm:py-2.5">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-3">
           {/* Brand */}
           <button
             type="button"
             onClick={() => goToSector(0)}
+            aria-label="Go to About section"
             className="flex shrink-0 items-center gap-2.5 text-left focus:outline-none"
           >
             <span className="inline-flex h-8 w-8 items-center justify-center border border-[#22d3ee]/60 bg-[#081529] font-mono text-xs font-bold text-[#22d3ee]">
               {PROFILE.shortMark}
             </span>
-            <div className="hidden sm:block">
+            <div className="hidden sm:block lg:hidden xl:block">
               <p className="text-sm font-semibold tracking-tight text-white">
                 {PROFILE.name}
               </p>
@@ -276,7 +277,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   key={wp.id}
                   type="button"
                   onClick={() => goToSector(wp.id)}
-                  className={`whitespace-nowrap border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap border px-2 py-1.5 text-xs font-medium transition-colors 2xl:px-3 ${
                     isActive
                       ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
                       : 'border-transparent bg-transparent text-slate-300 hover:border-slate-700 hover:bg-[#0a1326] hover:text-white'
@@ -292,27 +293,29 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </nav>
 
           {/* Clean Action Controls */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5">
             {cameraOffsetActive && (
               <button
                 type="button"
                 onClick={resetCamera}
+                aria-label="Reset 3D camera view"
                 title="Reset 3D camera angle"
-                className="inline-flex h-8 items-center gap-1.5 border border-[#f59e0b]/60 bg-[#f59e0b]/15 px-2.5 text-xs font-medium text-[#f59e0b] transition-colors hover:bg-[#f59e0b]/25"
+                className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border border-[#f59e0b]/60 bg-[#f59e0b]/15 text-xs font-medium text-[#f59e0b] transition-colors hover:bg-[#f59e0b]/25 2xl:w-auto 2xl:px-2.5"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Reset View</span>
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden 2xl:inline">Reset View</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={showOrbitOverview}
+              aria-label="Orbit Map overview"
               title="Zoom out to see all sections orbiting around Parsa Vakili's central core"
-              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#081022] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee] md:w-auto md:px-2.5 lg:w-8 lg:px-0 2xl:w-auto 2xl:px-2.5"
             >
-              <Orbit className="h-3.5 w-3.5 text-[#22d3ee]" />
-              <span className="hidden md:inline">Orbit Map</span>
+              <Orbit className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+              <span className="hidden md:inline lg:hidden 2xl:inline">Orbit Map</span>
             </button>
 
             <button
@@ -322,33 +325,36 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 toggleFreeOrbit();
               }}
               aria-pressed={freeOrbit}
+              aria-label={freeOrbit ? 'Disable Free 3D Move' : 'Enable Free 3D Move'}
               title={
                 freeOrbit
                   ? 'Free 3D Move active (WASD, Wheel Fly, 360° Orbit, Pan & 3D Pad)'
                   : 'Enable Free 3D Move controls (fly freely in 3D space)'
               }
-              className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-xs font-medium transition-colors ${
+              className={`inline-flex h-8 items-center gap-1 border px-2 text-[11px] font-medium transition-colors sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                 freeOrbit
                   ? 'border-[#10b981] bg-[#10b981]/20 text-[#10b981]'
                   : 'border-slate-700 bg-[#081022] text-slate-200 hover:border-[#22d3ee] hover:text-[#22d3ee]'
               }`}
             >
-              <Move3d className="h-3.5 w-3.5" />
-              <span>{freeOrbit ? '3D Fly: ON' : 'Free 3D'}</span>
+              <Move3d className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">{freeOrbit ? 'Fly' : '3D'}</span>
+              <span className="hidden sm:inline">{freeOrbit ? '3D Fly: ON' : 'Free 3D'}</span>
             </button>
 
             <button
               type="button"
               onClick={togglePanelOpen}
+              aria-label={panelOpen ? 'Hide info panel' : 'Show section details'}
               title={panelOpen ? 'Hide info panel for full 3D view' : 'Show section details'}
-              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#081022] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee] md:w-auto md:px-2.5 lg:w-8 lg:px-0 xl:w-auto xl:px-2.5"
             >
               {panelOpen ? (
-                <EyeOff className="h-3.5 w-3.5" />
+                <EyeOff className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline lg:hidden xl:inline">
                 {panelOpen ? 'Hide Panel' : 'Show Info'}
               </span>
             </button>
@@ -356,17 +362,20 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('2D')}
+              aria-label="Switch to Simple View"
               title="Switch to classic scrollable portfolio layout"
-              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#081022] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#10b981] hover:text-[#10b981]"
+              className="inline-flex h-8 items-center gap-1 border border-slate-700 bg-[#081022] px-2 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#10b981] hover:text-[#10b981] sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Simple View</span>
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">2D</span>
+              <span className="hidden sm:inline">Simple View</span>
             </button>
 
             <button
               type="button"
               onClick={toggleAudio}
               aria-pressed={audioEnabled}
+              aria-label={audioEnabled ? 'Mute ambient sound' : 'Enable subtle space audio'}
               title={audioEnabled ? 'Mute ambient sound' : 'Enable subtle space audio'}
               className={`inline-flex h-8 w-8 items-center justify-center border transition-colors ${
                 audioEnabled
@@ -392,10 +401,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </div>
         </div>
 
-        {/* Mobile / Tablet Section Tabs */}
+        {/* Mobile / Tablet Section Tabs (3x2 grid on mobile, 6-column bar on tablet) */}
         <nav
           aria-label="Mobile sections"
-          className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5 lg:hidden"
+          className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-6 lg:hidden"
         >
           {SECTOR_WAYPOINTS.map((wp) => {
             const meta = SECTION_META[wp.id];
@@ -405,13 +414,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 key={wp.id}
                 type="button"
                 onClick={() => goToSector(wp.id)}
-                className={`shrink-0 whitespace-nowrap border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`flex min-h-[30px] min-w-0 items-center justify-center gap-1 border px-1.5 py-1 text-[11px] font-medium transition-colors sm:px-2 sm:text-xs ${
                   isActive
                     ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
                     : 'border-slate-800 bg-[#081022] text-slate-300 hover:text-white'
                 }`}
               >
-                {meta.number} {meta.label}
+                <span className="shrink-0 font-mono text-[9px] opacity-65 sm:text-[10px]">
+                  {meta.number}
+                </span>
+                <span className="truncate">{meta.label}</span>
               </button>
             );
           })}
@@ -421,7 +433,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       {/* =====================================================================
           MIDDLE STAGE: LEFT VERTICAL STEPPER + RIGHT DETAILS PANEL
       ===================================================================== */}
-      <div className="relative flex flex-1 items-start justify-between overflow-hidden p-3 sm:p-5">
+      <div className="relative flex min-h-0 flex-1 items-start justify-between overflow-hidden p-3 sm:p-5">
         {/* Left-Edge Interactive Section Stepper (Desktop) */}
         <nav
           aria-label="Quick section jump"
@@ -548,7 +560,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   type="button"
                   aria-label="Zoom In"
                   title="Zoom In"
-                  onClick={() => nudgeZoom(-0.18)}
+                  onClick={() => nudgeZoom(-0.24)}
                   className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#22d3ee] hover:border-[#22d3ee]"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -571,7 +583,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   type="button"
                   aria-label="Zoom Out"
                   title="Zoom Out"
-                  onClick={() => nudgeZoom(0.22)}
+                  onClick={() => nudgeZoom(0.35)}
                   className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#22d3ee] hover:border-[#22d3ee]"
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -617,7 +629,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           <aside
             data-allow-scroll="true"
             aria-label="Section details"
-            className="pointer-events-auto ml-auto flex max-h-[calc(100vh-148px)] w-full max-w-[440px] flex-col border border-cyan-500/30 bg-[#050914]/94 text-slate-100 shadow-2xl"
+            className="pointer-events-auto ml-auto flex max-h-full w-full max-w-[440px] flex-col border border-cyan-500/30 bg-[#050914]/94 text-slate-100 shadow-2xl"
           >
             {/* Panel Header */}
             <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3">

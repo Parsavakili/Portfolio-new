@@ -10,6 +10,11 @@ import { createNebulaSkyDome, type NebulaDomeBundle } from '../shaders/nebulaSha
 import { createWarpStarfield, type StarfieldBundle } from '../shaders/starfieldShader';
 import { CameraRig } from './CameraRig';
 import {
+  BASE_FOG_DENSITY,
+  computeFogDensityForZoom,
+  computePinchZoomDelta,
+} from './cameraZoom';
+import {
   InteractionRaycaster,
   type InteractiveCallbacks,
   type ScreenProjectionResult,
@@ -164,7 +169,7 @@ export class SpaceEngine {
     // 2. Scene, Fog & IBL RoomEnvironment
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#02040a');
-    this.scene.fog = new THREE.FogExp2(0x02040a, 0.0028);
+    this.scene.fog = new THREE.FogExp2(0x02040a, BASE_FOG_DENSITY);
 
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.roomEnvironment = new RoomEnvironment();
@@ -497,6 +502,11 @@ export class SpaceEngine {
     // 1. Update camera flight, drag-orbit & asymmetric panel framing
     const telemetry = this.cameraRig.update(dt);
 
+    // Dynamically ease fog density when zoomed far out so distant sectors stay bright
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = computeFogDensityForZoom(telemetry.zoomScale);
+    }
+
     // 2. Keep sky-dome centered on camera
     this.nebula.mesh.position.copy(telemetry.position);
     this.nebula.update(elapsed, telemetry.warpVelocity);
@@ -537,6 +547,10 @@ export class SpaceEngine {
       }
       if (store.cameraOffsetActive !== telemetry.hasCustomView) {
         store.setCameraOffsetActive(telemetry.hasCustomView);
+      }
+      const zoomLabel = telemetry.zoomScale.toFixed(2);
+      if (this.container.dataset.zoomScale !== zoomLabel) {
+        this.container.dataset.zoomScale = zoomLabel;
       }
     }
 
@@ -680,7 +694,7 @@ export class SpaceEngine {
     // Free 3D Move mode: wheel glides smoothly forward/backward through 3D space!
     if (store.freeOrbit) {
       const clampedDelta = Math.max(-180, Math.min(180, event.deltaY));
-      this.cameraRig.dollyForward(-clampedDelta * 0.045);
+      this.cameraRig.dollyForward(-clampedDelta * 0.08);
       store.markInteracted();
       return;
     }
@@ -688,7 +702,7 @@ export class SpaceEngine {
     // Pinch-to-zoom on trackpad / Ctrl+Wheel: smooth 3D zoom in/out anytime
     if (event.ctrlKey || event.altKey) {
       const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
-      this.cameraRig.addZoom(clampedDelta * 0.0028);
+      this.cameraRig.addZoom(clampedDelta * 0.0045);
       store.markInteracted();
       return;
     }
@@ -750,9 +764,13 @@ export class SpaceEngine {
       const midX = (t0.clientX + t1.clientX) * 0.5;
       const midY = (t0.clientY + t1.clientY) * 0.5;
 
-      if (this.pinchStartDist !== null && this.pinchStartDist > 8) {
-        const ratio = (this.pinchStartDist - dist) / this.pinchStartDist;
-        this.cameraRig.addZoom(ratio * 0.75);
+      if (this.pinchStartDist === null) {
+        this.pinchStartDist = dist;
+      } else {
+        const zoomDelta = computePinchZoomDelta(this.pinchStartDist, dist);
+        if (zoomDelta !== 0) {
+          this.cameraRig.addZoom(zoomDelta);
+        }
         this.pinchStartDist = dist;
       }
       if (this.pinchLastMidX !== null && this.pinchLastMidY !== null) {

@@ -231,7 +231,7 @@ function createBakedNebulaTexture(): THREE.CanvasTexture {
 
 export function createNebulaSkyDome(isLightweight = false): NebulaDomeBundle {
   if (isLightweight) {
-    const geometry = new THREE.SphereGeometry(480, 24, 16);
+    const geometry = new THREE.SphereGeometry(1200, 24, 16);
     const texture = createBakedNebulaTexture();
     const material = new THREE.MeshBasicMaterial({
       map: texture,
@@ -256,7 +256,7 @@ export function createNebulaSkyDome(isLightweight = false): NebulaDomeBundle {
     };
   }
 
-  const geometry = new THREE.SphereGeometry(480, 36, 24);
+  const geometry = new THREE.SphereGeometry(1200, 36, 24);
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },

@@ -101,7 +101,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                           : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
-                      Photo {i + 1}: {img.src.replace('/images/', '')}
+                      Photo {i + 1}: {img.label ?? img.src.replace('/images/', '')}
                     </button>
                   ))}
                 </div>

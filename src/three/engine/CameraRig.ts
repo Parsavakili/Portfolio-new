@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { ArtifactMeta, SectorIndex } from '../../store/useSpaceStore';
 import {
+  CAMERA_FAR_PLANE,
+  clampFreeOffsetCoords,
+  computeNextZoomScale,
+} from './cameraZoom';
+import {
   OVERVIEW_VIEW,
   SECTOR_WAYPOINTS,
   getSectorWaypoint,
@@ -14,6 +19,7 @@ export interface CameraRigTelemetry {
   activeSector: SectorIndex;
   position: THREE.Vector3;
   hasCustomView: boolean;
+  zoomScale: number;
 }
 
 const BASE_FOV = 54;
@@ -21,8 +27,6 @@ const WARP_PEAK_FOV = 62;
 const TRANSITION_DURATION_SEC = 0.85;
 const MAX_WARP_VELOCITY = 2.0;
 
-const MIN_ZOOM_SCALE = 0.34;
-const MAX_ZOOM_SCALE = 2.8;
 const FLY_SPEED_BASE = 24;
 const FLY_SPEED_BOOST = 46;
 
@@ -117,7 +121,7 @@ export class CameraRig {
       BASE_FOV,
       this.viewportWidth / this.viewportHeight,
       0.1,
-      1200
+      CAMERA_FAR_PLANE
     );
 
     const startWp = getSectorWaypoint(0);
@@ -207,11 +211,7 @@ export class CameraRig {
    * Smooth 3D dolly zoom in/out (positive zooms out, negative zooms in).
    */
   public addZoom(delta: number): void {
-    this.zoomScaleTarget = THREE.MathUtils.clamp(
-      this.zoomScaleTarget * (1 + delta),
-      MIN_ZOOM_SCALE,
-      MAX_ZOOM_SCALE
-    );
+    this.zoomScaleTarget = computeNextZoomScale(this.zoomScaleTarget, delta);
   }
 
   /**
@@ -235,10 +235,13 @@ export class CameraRig {
   }
 
   private clampFreeOffset(): void {
-    // Generous compact orbital bubble centered around Parsa Vakili Core (0, 0, 0)
-    this.freeOffsetTarget.x = THREE.MathUtils.clamp(this.freeOffsetTarget.x, -95, 95);
-    this.freeOffsetTarget.y = THREE.MathUtils.clamp(this.freeOffsetTarget.y, -48, 68);
-    this.freeOffsetTarget.z = THREE.MathUtils.clamp(this.freeOffsetTarget.z, -95, 95);
+    // Generous orbital bubble centered around Parsa Vakili Core (0, 0, 0)
+    const clamped = clampFreeOffsetCoords(
+      this.freeOffsetTarget.x,
+      this.freeOffsetTarget.y,
+      this.freeOffsetTarget.z
+    );
+    this.freeOffsetTarget.set(clamped.x, clamped.y, clamped.z);
   }
 
   /**
@@ -537,6 +540,7 @@ export class CameraRig {
       activeSector,
       position: this.camera.position,
       hasCustomView: this.hasCustomView(),
+      zoomScale: this.zoomScale,
     };
   }
 

@@ -60,7 +60,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-white">{active.caption}</p>
             <p className="truncate font-mono text-xs text-slate-400">
-              {active.src}
+              {active.label ?? active.src}
               {images.length > 1 ? ` · ${index + 1} / ${images.length}` : ''}
             </p>
           </div>
@@ -78,7 +78,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           <PortfolioImage
             asset={active}
             aspectClass="aspect-[16/10]"
-            imgClassName="object-contain bg-slate-950"
+            imgClassName={active.bgClass ? 'object-contain' : 'object-contain bg-slate-950'}
             showSlotHint
           />
 
@@ -117,7 +117,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                     : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {i + 1}. {img.src.replace('/images/', '')}
+                {i + 1}. {img.label ?? img.src.replace('/images/', '')}
               </button>
             ))}
           </div>

@@ -10,9 +10,10 @@ export const IMAGES = {
   // [IMAGE SLOT 1] Professional portrait photo of Parsa Vakili (recommended 4:5 or 1:1)
   profile: '/assets/aistudio/IMG_1194_781e42ab.jpeg',
 
-  // [IMAGE SLOTS 2A & 2B] MiniCCS USB-to-CAN Adapter
-  miniccsPcb: '/images/miniccs-pcb.jpg',
-  miniccsPrototype: '/images/miniccs-prototype.jpg',
+  // [IMAGE SLOTS 2A, 2B & 2C] MiniCCS USB-to-CAN Adapter
+  miniccs3d: '/assets/aistudio/image.png__1__fe8edbf3.jpeg',
+  miniccsPcbTop: '/assets/aistudio/image.png_760629ab.jpeg',
+  miniccsPcbBottom: '/assets/aistudio/image.png__2__4bac2a0f.jpeg',
 
   // [IMAGE SLOT 3] Automotive Digital Instrument Cluster
   instrumentCluster: '/images/instrument-cluster.jpg',
@@ -66,6 +67,9 @@ export interface ImageAsset {
   caption: string;
   slotLabel: string;
   blueprint: BlueprintKind;
+  label?: string;
+  fit?: 'cover' | 'contain';
+  bgClass?: string;
 }
 
 export const PROFILE = {
@@ -198,18 +202,34 @@ export const PROJECTS: ProjectItem[] = [
     ],
     images: [
       {
-        src: IMAGES.miniccsPcb,
-        alt: 'MiniCCS 2-layer Altium Designer PCB layout',
-        caption: 'MiniCCS — Altium Designer 2-layer PCB stackup & Dual-PHY routing',
-        slotLabel: 'SLOT 2A · /images/miniccs-pcb.jpg',
-        blueprint: 'pcb',
+        src: IMAGES.miniccs3d,
+        label: '3D PCB Render',
+        alt: 'MiniCCS V.1 3D Altium Designer PCB render with USB-A connector, STM32 MCU, and 4-pin CAN terminal block',
+        caption: 'MiniCCS V.1 — 3D Altium PCB assembly view (USB-A, STM32 MCU, status LEDs & CAN terminal block)',
+        slotLabel: 'SLOT 2A · MiniCCS 3D PCB Render',
+        blueprint: 'prototype',
+        fit: 'contain',
+        bgClass: 'bg-[#ECEEF1]',
       },
       {
-        src: IMAGES.miniccsPrototype,
-        alt: 'MiniCCS assembled USB-to-CAN hardware prototype',
-        caption: 'MiniCCS — Assembled thumb-drive USB-to-CAN hardware prototype on bench',
-        slotLabel: 'SLOT 2B · /images/miniccs-prototype.jpg',
-        blueprint: 'prototype',
+        src: IMAGES.miniccsPcbTop,
+        label: 'Top Layer Layout',
+        alt: 'MiniCCS V.1 top-side Altium Designer PCB layout showing rotated STM32, SWD pads, CANRES jumper, and CROUSE silkscreen',
+        caption: 'MiniCCS V.1 — Top layer PCB layout (STM32, SWD debug header, BOOT0, CANRES & DO-214AC protection)',
+        slotLabel: 'SLOT 2B · MiniCCS Top Layer Layout',
+        blueprint: 'pcb',
+        fit: 'contain',
+        bgClass: 'bg-[#ECEEF1]',
+      },
+      {
+        src: IMAGES.miniccsPcbBottom,
+        label: 'Bottom Layer Layout',
+        alt: 'MiniCCS V.1 bottom-side Altium Designer PCB layout showing CAN transceiver, power inductor, termination resistor, and ESD protection',
+        caption: 'MiniCCS V.1 — Bottom layer PCB layout (U2 CAN transceiver, RCAN termination, L1 inductor & CAN ESD diodes)',
+        slotLabel: 'SLOT 2C · MiniCCS Bottom Layer Layout',
+        blueprint: 'pcb',
+        fit: 'contain',
+        bgClass: 'bg-[#ECEEF1]',
       },
     ],
   },

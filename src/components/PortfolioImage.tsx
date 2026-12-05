@@ -324,9 +324,15 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
 
   const interactive = Boolean(onOpenLightbox);
 
+  const fitClass = asset.fit === 'contain' ? 'object-contain p-2' : 'object-cover';
+  const containerBgClass =
+    !hasError && asset.bgClass
+      ? asset.bgClass
+      : 'bg-slate-100 dark:bg-[#0D1321]';
+
   const innerContent = (
     <div
-      className={`group relative w-full overflow-hidden bg-slate-100 dark:bg-[#0D1321] ${aspectClass} ${className}`}
+      className={`group relative w-full overflow-hidden ${containerBgClass} ${aspectClass} ${className}`}
     >
       {!hasError ? (
         <img
@@ -335,7 +341,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setHasError(true)}
-          className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] ${imgClassName}`}
+          className={`h-full w-full ${fitClass} transition-transform duration-300 ease-out group-hover:scale-[1.03] ${imgClassName}`}
         />
       ) : (
         <div className="relative h-full w-full text-slate-500 dark:text-slate-400">
