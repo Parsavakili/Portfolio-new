@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { ArtifactMeta, SectorIndex } from '../../store/useSpaceStore';
-import { createFlightCurves, getNearestSector, getSectorWaypoint } from './flightPath';
+import {
+  OVERVIEW_VIEW,
+  SECTOR_WAYPOINTS,
+  getSectorWaypoint,
+} from './flightPath';
 
 export interface CameraRigTelemetry {
   progress: number;
@@ -13,29 +17,39 @@ export interface CameraRigTelemetry {
 }
 
 const BASE_FOV = 54;
-const WARP_PEAK_FOV = 66;
-const WARP_DURATION_SEC = 0.85;
-const MAX_WARP_VELOCITY = 2.8;
+const WARP_PEAK_FOV = 62;
+const TRANSITION_DURATION_SEC = 0.85;
+const MAX_WARP_VELOCITY = 2.0;
+
+const MIN_ZOOM_SCALE = 0.34;
+const MAX_ZOOM_SCALE = 2.8;
+const FLY_SPEED_BASE = 24;
+const FLY_SPEED_BOOST = 46;
 
 export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
 
-  private readonly cameraCurve: THREE.CatmullRomCurve3;
-  private readonly lookAtCurve: THREE.CatmullRomCurve3;
-
-  // Spline flight state
+  // Current active sector & smooth 3D orbital arc transition state
   private currentSector: SectorIndex = 0;
+  private overviewActive = false;
   private currentProgress = 0;
   private targetProgress = 0;
   private smoothedVelocity = 0;
   private bankAngle = 0;
   private currentFov = BASE_FOV;
 
-  // Comfortable Sector Warp Jump state
+  // Smooth orbital arc transition between any two viewpoints around the Central Core
   private warpActive = false;
   private warpElapsed = 0;
-  private warpStartProgress = 0;
-  private warpEndProgress = 0;
+  private readonly fromCam = new THREE.Vector3();
+  private readonly fromLook = new THREE.Vector3();
+  private readonly midCam = new THREE.Vector3();
+  private readonly toCam = new THREE.Vector3();
+  private readonly toLook = new THREE.Vector3();
+
+  // Current resting anchor (either sector waypoint or overview)
+  private readonly baseCam = new THREE.Vector3();
+  private readonly baseLook = new THREE.Vector3();
 
   // Subtle pointer parallax
   private pointerTargetX = 0;
@@ -43,11 +57,23 @@ export class CameraRig {
   private pointerX = 0;
   private pointerY = 0;
 
-  // Effortless Drag-to-Orbit around current anchor (works anytime without locking scroll!)
+  // Full 360° 3D Orbit + Dolly Zoom + Free 3D Spatial Translation
   private dragYawTarget = 0;
   private dragPitchTarget = 0;
   private dragYaw = 0;
   private dragPitch = 0;
+
+  private zoomScaleTarget = 1.0;
+  private zoomScale = 1.0;
+
+  private readonly freeOffsetTarget = new THREE.Vector3();
+  private readonly freeOffset = new THREE.Vector3();
+
+  // Continuous 3D flight velocity input (WASD/QE or on-screen 3D pad)
+  private moveForward = 0;
+  private moveRight = 0;
+  private moveUp = 0;
+  private moveBoost = false;
 
   // Artifact Inspection focus state
   private inspecting = false;
@@ -65,15 +91,17 @@ export class CameraRig {
   private readonly scratchPos = new THREE.Vector3();
   private readonly scratchLook = new THREE.Vector3();
   private readonly scratchOffset = new THREE.Vector3();
-  private readonly scratchTangent = new THREE.Vector3();
-  private readonly scratchNextTangent = new THREE.Vector3();
   private readonly scratchRight = new THREE.Vector3();
+  private readonly scratchForward = new THREE.Vector3();
+  private readonly scratchCamUp = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
   private readonly scratchLookMatrix = new THREE.Matrix4();
   private readonly scratchTargetQuat = new THREE.Quaternion();
   private readonly scratchRollQuat = new THREE.Quaternion();
   private readonly scratchForwardAxis = new THREE.Vector3(0, 0, 1);
   private readonly scratchSpherical = new THREE.Spherical();
+  private readonly scratchQ1 = new THREE.Vector3();
+  private readonly scratchQ2 = new THREE.Vector3();
 
   constructor(
     _domElement: HTMLElement,
@@ -81,10 +109,6 @@ export class CameraRig {
     height: number,
     initialPanelOpen: boolean
   ) {
-    const curves = createFlightCurves();
-    this.cameraCurve = curves.cameraCurve;
-    this.lookAtCurve = curves.lookAtCurve;
-
     this.viewportWidth = Math.max(1, width);
     this.viewportHeight = Math.max(1, height);
     this.panelOpen = initialPanelOpen;
@@ -97,16 +121,13 @@ export class CameraRig {
     );
 
     const startWp = getSectorWaypoint(0);
-    this.camera.position.set(
-      startWp.cameraPos[0],
-      startWp.cameraPos[1],
-      startWp.cameraPos[2]
-    );
-    this.camera.lookAt(
-      startWp.lookAtPos[0],
-      startWp.lookAtPos[1],
-      startWp.lookAtPos[2]
-    );
+    this.baseCam.set(startWp.cameraPos[0], startWp.cameraPos[1], startWp.cameraPos[2]);
+    this.baseLook.set(startWp.lookAtPos[0], startWp.lookAtPos[1], startWp.lookAtPos[2]);
+    this.toCam.copy(this.baseCam);
+    this.toLook.copy(this.baseLook);
+
+    this.camera.position.copy(this.baseCam);
+    this.camera.lookAt(this.baseLook);
 
     this.recomputeFramingTarget();
     this.currentShiftPx = this.targetShiftPx;
@@ -127,8 +148,6 @@ export class CameraRig {
   }
 
   private recomputeFramingTarget(): void {
-    // Shift 3D center smoothly left when the right-side info panel is open on desktop
-    // so 3D hardware sits cleanly centered in the unobstructed left stage.
     if (this.panelOpen && this.viewportWidth >= 900) {
       this.targetShiftPx = Math.min(210, this.viewportWidth * 0.145);
     } else {
@@ -140,7 +159,6 @@ export class CameraRig {
     if (Math.abs(this.currentShiftPx) < 0.5) {
       this.camera.clearViewOffset();
     } else {
-      // Positive X view-offset shifts the rendered subject toward the left side of the viewport
       this.camera.setViewOffset(
         this.viewportWidth,
         this.viewportHeight,
@@ -159,25 +177,129 @@ export class CameraRig {
   }
 
   /**
-   * Effortless drag-to-rotate around the active sector or inspected artifact.
+   * Full 360° 3D orbital rotation around the active focal anchor (or Parsa's Central Core).
    */
   public addDragOrbit(deltaX: number, deltaY: number): void {
-    this.dragYawTarget = THREE.MathUtils.clamp(
-      this.dragYawTarget - deltaX * 0.0055,
-      -1.35,
-      1.35
-    );
+    this.dragYawTarget -= deltaX * 0.0062;
     this.dragPitchTarget = THREE.MathUtils.clamp(
-      this.dragPitchTarget + deltaY * 0.0042,
-      -0.62,
-      0.62
+      this.dragPitchTarget + deltaY * 0.0048,
+      -1.15,
+      1.15
     );
+  }
+
+  /**
+   * 3D spatial pan (Right-drag / Shift+drag / 2-finger drag) in camera local plane.
+   */
+  public addPan(deltaX: number, deltaY: number): void {
+    this.warpActive = false;
+    this.camera.getWorldDirection(this.scratchForward);
+    this.scratchRight.crossVectors(this.scratchForward, this.scratchUp).normalize();
+    this.scratchCamUp.crossVectors(this.scratchRight, this.scratchForward).normalize();
+
+    const scale = 0.036 * this.zoomScale;
+    this.freeOffsetTarget.addScaledVector(this.scratchRight, -deltaX * scale);
+    this.freeOffsetTarget.addScaledVector(this.scratchCamUp, deltaY * scale);
+    this.clampFreeOffset();
+  }
+
+  /**
+   * Smooth 3D dolly zoom in/out (positive zooms out, negative zooms in).
+   */
+  public addZoom(delta: number): void {
+    this.zoomScaleTarget = THREE.MathUtils.clamp(
+      this.zoomScaleTarget * (1 + delta),
+      MIN_ZOOM_SCALE,
+      MAX_ZOOM_SCALE
+    );
+  }
+
+  /**
+   * Fly directly along the camera forward axis (used by Free 3D Move wheel).
+   */
+  public dollyForward(distance: number): void {
+    this.warpActive = false;
+    this.camera.getWorldDirection(this.scratchForward);
+    this.freeOffsetTarget.addScaledVector(this.scratchForward, distance);
+    this.clampFreeOffset();
+  }
+
+  /**
+   * Continuous 3D movement input from WASD/QE keys or on-screen 3D pad.
+   */
+  public setMoveInput(forward: number, right: number, up: number, boost = false): void {
+    this.moveForward = forward;
+    this.moveRight = right;
+    this.moveUp = up;
+    this.moveBoost = boost;
+  }
+
+  private clampFreeOffset(): void {
+    // Generous compact orbital bubble centered around Parsa Vakili Core (0, 0, 0)
+    this.freeOffsetTarget.x = THREE.MathUtils.clamp(this.freeOffsetTarget.x, -95, 95);
+    this.freeOffsetTarget.y = THREE.MathUtils.clamp(this.freeOffsetTarget.y, -48, 68);
+    this.freeOffsetTarget.z = THREE.MathUtils.clamp(this.freeOffsetTarget.z, -95, 95);
+  }
+
+  /**
+   * Starts a smooth curved 3D orbital arc transition that gracefully clears the central core.
+   */
+  private startOrbitalTransition(
+    targetCam: [number, number, number],
+    targetLook: [number, number, number]
+  ): void {
+    this.fromCam.copy(this.camera.position);
+    this.fromLook.copy(this.baseLook).add(this.freeOffset);
+    this.toCam.set(targetCam[0], targetCam[1], targetCam[2]);
+    this.toLook.set(targetLook[0], targetLook[1], targetLook[2]);
+
+    // Compute a safe outward-curving quadratic control point so transitions orbit around
+    // the Central Core smoothly instead of clipping straight through (0, 0, 0).
+    this.midCam.copy(this.fromCam).add(this.toCam).multiplyScalar(0.5);
+    const radialXZ = Math.hypot(this.midCam.x, this.midCam.z);
+    const minOrbitRadius = 38;
+    if (radialXZ < minOrbitRadius && this.fromCam.distanceTo(this.toCam) > 12) {
+      const pushDirX = radialXZ > 0.5 ? this.midCam.x / radialXZ : 0;
+      const pushDirZ = radialXZ > 0.5 ? this.midCam.z / radialXZ : 1;
+      this.midCam.x = pushDirX * minOrbitRadius;
+      this.midCam.z = pushDirZ * minOrbitRadius;
+      this.midCam.y = Math.max(this.midCam.y, 12);
+    }
+
+    this.baseCam.copy(this.toCam);
+    this.baseLook.copy(this.toLook);
+
+    this.dragYawTarget = 0;
+    this.dragPitchTarget = 0;
+    this.dragYaw = 0;
+    this.dragPitch = 0;
+    this.zoomScaleTarget = 1.0;
+    this.zoomScale = 1.0;
+    this.freeOffsetTarget.set(0, 0, 0);
+    this.freeOffset.set(0, 0, 0);
+
+    if (this.fromCam.distanceTo(this.toCam) < 0.5) {
+      this.warpActive = false;
+      return;
+    }
+
+    this.warpElapsed = 0;
+    this.warpActive = true;
+  }
+
+  public showOverview(): void {
+    this.inspecting = false;
+    this.overviewActive = true;
+    this.currentSector = 0;
+    this.targetProgress = 0;
+    this.startOrbitalTransition(OVERVIEW_VIEW.cameraPos, OVERVIEW_VIEW.lookAtPos);
   }
 
   public resetView(): void {
     this.inspecting = false;
-    this.dragYawTarget = 0;
-    this.dragPitchTarget = 0;
+    this.overviewActive = false;
+    const wp = getSectorWaypoint(this.currentSector);
+    this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
 
   public getCurrentSector(): SectorIndex {
@@ -193,32 +315,24 @@ export class CameraRig {
   public warpToSector(sector: SectorIndex): void {
     const wp = getSectorWaypoint(sector);
     this.currentSector = sector;
+    this.overviewActive = false;
     this.inspecting = false;
-    this.dragYawTarget = 0;
-    this.dragPitchTarget = 0;
-
-    const delta = Math.abs(wp.t - this.currentProgress);
-    if (delta < 0.004) {
-      this.targetProgress = wp.t;
-      this.warpActive = false;
-      return;
-    }
-
-    this.warpStartProgress = this.currentProgress;
-    this.warpEndProgress = wp.t;
     this.targetProgress = wp.t;
-    this.warpElapsed = 0;
-    this.warpActive = true;
+    this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
 
   public inspectArtifact(meta: ArtifactMeta): void {
     this.warpActive = false;
+    this.overviewActive = false;
     this.inspecting = true;
+    this.currentSector = meta.sector;
     this.dragYawTarget = 0;
     this.dragPitchTarget = 0;
+    this.zoomScaleTarget = 1.0;
+    this.freeOffsetTarget.set(0, 0, 0);
 
     const [ax, ay, az] = meta.worldPosition;
-    const offset = meta.inspectOffset ?? [0, 1.3, 9.5];
+    const offset = meta.inspectOffset ?? [0, 1.5, 10.5];
     this.inspectLookGoal.set(ax, ay, az);
     this.inspectCamGoal.set(ax + offset[0], ay + offset[1], az + offset[2]);
   }
@@ -226,8 +340,8 @@ export class CameraRig {
   public exitInspection(): void {
     if (!this.inspecting) return;
     this.inspecting = false;
-    this.dragYawTarget = 0;
-    this.dragPitchTarget = 0;
+    const wp = getSectorWaypoint(this.currentSector);
+    this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
 
   public isWarping(): boolean {
@@ -237,19 +351,71 @@ export class CameraRig {
   public hasCustomView(): boolean {
     return (
       this.inspecting ||
+      this.overviewActive ||
       Math.abs(this.dragYawTarget) > 0.03 ||
-      Math.abs(this.dragPitchTarget) > 0.03
+      Math.abs(this.dragPitchTarget) > 0.03 ||
+      Math.abs(this.zoomScaleTarget - 1.0) > 0.04 ||
+      this.freeOffsetTarget.lengthSq() > 0.08
     );
+  }
+
+  private getClosestSectorToPosition(pos: THREE.Vector3): SectorIndex {
+    let bestId: SectorIndex = this.currentSector;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < SECTOR_WAYPOINTS.length; i++) {
+      const wp = SECTOR_WAYPOINTS[i];
+      const dx = pos.x - wp.anchorPos[0];
+      const dy = pos.y - wp.anchorPos[1];
+      const dz = pos.z - wp.anchorPos[2];
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestId = wp.id;
+      }
+    }
+    return bestId;
   }
 
   public update(dt: number): CameraRigTelemetry {
     const safeDt = Math.min(dt, 0.05);
 
-    // Smooth pointer parallax & drag-orbit angles
+    // Apply continuous 3D flight input (WASD / Q / E / On-screen 3D Pad)
+    let freeFlySpeedMag = 0;
+    if (this.moveForward !== 0 || this.moveRight !== 0 || this.moveUp !== 0) {
+      this.warpActive = false;
+      const speed = (this.moveBoost ? FLY_SPEED_BOOST : FLY_SPEED_BASE) * safeDt;
+
+      this.camera.getWorldDirection(this.scratchForward);
+      this.scratchRight.crossVectors(this.scratchForward, this.scratchUp).normalize();
+
+      if (this.moveForward !== 0) {
+        this.freeOffsetTarget.addScaledVector(this.scratchForward, this.moveForward * speed);
+      }
+      if (this.moveRight !== 0) {
+        this.freeOffsetTarget.addScaledVector(this.scratchRight, this.moveRight * speed);
+      }
+      if (this.moveUp !== 0) {
+        this.freeOffsetTarget.y += this.moveUp * speed;
+      }
+      this.clampFreeOffset();
+      freeFlySpeedMag = this.moveBoost ? 1.4 : 0.75;
+    }
+
+    // Smooth pointer parallax, 360° orbit, zoom, and 3D translation
     this.pointerX = THREE.MathUtils.damp(this.pointerX, this.pointerTargetX, 5.0, safeDt);
     this.pointerY = THREE.MathUtils.damp(this.pointerY, this.pointerTargetY, 5.0, safeDt);
     this.dragYaw = THREE.MathUtils.damp(this.dragYaw, this.dragYawTarget, 7.5, safeDt);
     this.dragPitch = THREE.MathUtils.damp(this.dragPitch, this.dragPitchTarget, 7.5, safeDt);
+    this.zoomScale = THREE.MathUtils.damp(this.zoomScale, this.zoomScaleTarget, 7.5, safeDt);
+
+    const freeLerp = 1 - Math.exp(-8.5 * safeDt);
+    this.freeOffset.lerp(this.freeOffsetTarget, freeLerp);
+    this.currentProgress = THREE.MathUtils.damp(
+      this.currentProgress,
+      this.targetProgress,
+      6.0,
+      safeDt
+    );
 
     // Smooth asymmetric viewport framing shift when panel opens/closes
     const prevShift = this.currentShiftPx;
@@ -263,116 +429,83 @@ export class CameraRig {
       this.applyViewOffset();
     }
 
-    let instantWarpVel = 0;
-    let targetFov = BASE_FOV;
+    let instantWarpVel = freeFlySpeedMag;
+    let targetFov = BASE_FOV + freeFlySpeedMag * 2.5;
 
     if (this.inspecting) {
-      // Orbit smoothly around the inspected artifact using dragYaw / dragPitch
+      this.scratchLook.copy(this.inspectLookGoal).add(this.freeOffset);
       this.scratchOffset.subVectors(this.inspectCamGoal, this.inspectLookGoal);
       this.scratchSpherical.setFromVector3(this.scratchOffset);
+      this.scratchSpherical.radius *= this.zoomScale;
       this.scratchSpherical.theta += this.dragYaw;
       this.scratchSpherical.phi = THREE.MathUtils.clamp(
         this.scratchSpherical.phi + this.dragPitch,
-        0.35,
-        Math.PI - 0.35
+        0.18,
+        Math.PI - 0.18
       );
       this.scratchOffset.setFromSpherical(this.scratchSpherical);
-      this.scratchPos.copy(this.inspectLookGoal).add(this.scratchOffset);
+      this.scratchPos.copy(this.scratchLook).add(this.scratchOffset);
 
-      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-6.5 * safeDt));
-      this.scratchLookMatrix.lookAt(
-        this.camera.position,
-        this.inspectLookGoal,
-        this.scratchUp
-      );
+      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-7.5 * safeDt));
+      this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);
       this.scratchTargetQuat.setFromRotationMatrix(this.scratchLookMatrix);
-      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-8.5 * safeDt));
+      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-9.0 * safeDt));
+    } else if (this.warpActive) {
+      // Smooth curved 3D quadratic Bezier orbital glide around the Central Core
+      this.warpElapsed += safeDt;
+      const u = Math.min(1, this.warpElapsed / TRANSITION_DURATION_SEC);
+      const eased = u * u * u * (u * (u * 6 - 15) + 10);
+
+      this.scratchQ1.lerpVectors(this.fromCam, this.midCam, eased);
+      this.scratchQ2.lerpVectors(this.midCam, this.toCam, eased);
+      this.scratchPos.lerpVectors(this.scratchQ1, this.scratchQ2, eased);
+      this.scratchLook.lerpVectors(this.fromLook, this.toLook, eased);
+
+      const bell = Math.sin(u * Math.PI);
+      instantWarpVel = bell * MAX_WARP_VELOCITY;
+      targetFov = BASE_FOV + (WARP_PEAK_FOV - BASE_FOV) * Math.pow(bell, 1.4);
+
+      this.camera.position.copy(this.scratchPos);
+      this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);
+      this.scratchTargetQuat.setFromRotationMatrix(this.scratchLookMatrix);
+      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-12.0 * safeDt));
+
+      if (u >= 1) {
+        this.warpActive = false;
+      }
     } else {
-      if (this.warpActive) {
-        this.warpElapsed += safeDt;
-        const u = Math.min(1, this.warpElapsed / WARP_DURATION_SEC);
-        // Smooth cubic-quintic ease-in-out
-        const eased = u * u * u * (u * (u * 6 - 15) + 10);
-        this.currentProgress = THREE.MathUtils.lerp(
-          this.warpStartProgress,
-          this.warpEndProgress,
-          eased
-        );
+      // Resting / Orbiting / Free-Flying cleanly around active focal anchor (or Parsa's Core!)
+      this.scratchOffset.subVectors(this.baseCam, this.baseLook);
+      this.scratchSpherical.setFromVector3(this.scratchOffset);
+      this.scratchSpherical.radius *= this.zoomScale;
+      this.scratchSpherical.theta += this.dragYaw;
+      this.scratchSpherical.phi = THREE.MathUtils.clamp(
+        this.scratchSpherical.phi + this.dragPitch,
+        0.18,
+        Math.PI - 0.18
+      );
+      this.scratchOffset.setFromSpherical(this.scratchSpherical);
 
-        // Gentle, comfortable speed sensation (never dizzying)
-        const bell = Math.sin(u * Math.PI);
-        const jumpScale = THREE.MathUtils.clamp(
-          Math.abs(this.warpEndProgress - this.warpStartProgress) * 2.6,
-          0.45,
-          1.0
-        );
-        instantWarpVel = bell * MAX_WARP_VELOCITY * jumpScale;
-        targetFov =
-          BASE_FOV + (WARP_PEAK_FOV - BASE_FOV) * Math.pow(bell, 1.4) * jumpScale;
+      this.scratchLook.copy(this.baseLook).add(this.freeOffset);
+      this.scratchPos.copy(this.scratchLook).add(this.scratchOffset);
 
-        if (u >= 1) {
-          this.warpActive = false;
-          this.currentProgress = this.warpEndProgress;
-          this.targetProgress = this.warpEndProgress;
-        }
-      } else {
-        this.currentProgress = THREE.MathUtils.damp(
-          this.currentProgress,
-          this.targetProgress,
-          6.0,
-          safeDt
-        );
-      }
+      // Gentle living parallax when resting
+      this.camera.getWorldDirection(this.scratchForward);
+      this.scratchRight.crossVectors(this.scratchForward, this.scratchUp).normalize();
+      const parallaxAmp = this.hasCustomView() ? 0.12 : 0.75;
+      this.scratchPos.addScaledVector(this.scratchRight, this.pointerX * parallaxAmp);
+      this.scratchPos.y += this.pointerY * (parallaxAmp * 0.35);
 
-      // Sample spline positions without heap allocation (exact waypoint lock at t = 0, 0.2, ..., 1.0)
-      this.cameraCurve.getPoint(this.currentProgress, this.scratchPos);
-      this.lookAtCurve.getPoint(this.currentProgress, this.scratchLook);
-      this.cameraCurve.getTangent(this.currentProgress, this.scratchTangent);
-
-      // Apply effortless drag-to-orbit around the current sector anchor
-      if (Math.abs(this.dragYaw) > 0.001 || Math.abs(this.dragPitch) > 0.001) {
-        this.scratchOffset.subVectors(this.scratchPos, this.scratchLook);
-        this.scratchSpherical.setFromVector3(this.scratchOffset);
-        this.scratchSpherical.theta += this.dragYaw;
-        this.scratchSpherical.phi = THREE.MathUtils.clamp(
-          this.scratchSpherical.phi + this.dragPitch,
-          0.45,
-          Math.PI - 0.45
-        );
-        this.scratchOffset.setFromSpherical(this.scratchSpherical);
-        this.scratchPos.copy(this.scratchLook).add(this.scratchOffset);
-      }
-
-      // Gentle banking roll during transitions (kept subtle for comfort)
-      const lookAheadT = Math.min(1, this.currentProgress + 0.025);
-      this.cameraCurve.getTangent(lookAheadT, this.scratchNextTangent);
-      const lateralCurvature = this.scratchNextTangent.x - this.scratchTangent.x;
-      const desiredBank = this.warpActive
-        ? THREE.MathUtils.clamp(-lateralCurvature * 0.55, -0.09, 0.09)
-        : THREE.MathUtils.clamp(-this.pointerX * 0.022, -0.04, 0.04);
+      const desiredBank = THREE.MathUtils.clamp(-this.pointerX * 0.015, -0.03, 0.03);
       this.bankAngle = THREE.MathUtils.damp(this.bankAngle, desiredBank, 5.0, safeDt);
 
-      // Subtle living parallax when resting on a sector
-      this.scratchRight.crossVectors(this.scratchTangent, this.scratchUp).normalize();
-      const parallaxAmp = this.warpActive ? 0.2 : 1.05;
-      this.scratchPos.addScaledVector(this.scratchRight, this.pointerX * parallaxAmp);
-      this.scratchPos.y += this.pointerY * (parallaxAmp * 0.45);
-
-      const posAlpha = this.warpActive
-        ? 1 - Math.exp(-15 * safeDt)
-        : 1 - Math.exp(-8.5 * safeDt);
-      this.camera.position.lerp(this.scratchPos, posAlpha);
-
-      this.scratchLookMatrix.lookAt(
-        this.camera.position,
-        this.scratchLook,
-        this.scratchUp
-      );
+      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-9.0 * safeDt));
+      this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);
       this.scratchTargetQuat.setFromRotationMatrix(this.scratchLookMatrix);
       this.scratchRollQuat.setFromAxisAngle(this.scratchForwardAxis, this.bankAngle);
       this.scratchTargetQuat.multiply(this.scratchRollQuat);
 
-      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-9.5 * safeDt));
+      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-10.0 * safeDt));
     }
 
     // Smooth velocity & FOV update
@@ -389,14 +522,19 @@ export class CameraRig {
       this.camera.updateProjectionMatrix();
     }
 
+    const activeSector: SectorIndex =
+      this.warpActive || this.overviewActive
+        ? this.currentSector
+        : this.freeOffset.lengthSq() > 25
+          ? this.getClosestSectorToPosition(this.scratchLook)
+          : this.currentSector;
+
     return {
       progress: this.currentProgress,
       targetProgress: this.targetProgress,
       warpVelocity: this.smoothedVelocity,
       isWarping: this.warpActive,
-      activeSector: this.warpActive
-        ? this.currentSector
-        : getNearestSector(this.currentProgress),
+      activeSector,
       position: this.camera.position,
       hasCustomView: this.hasCustomView(),
     };

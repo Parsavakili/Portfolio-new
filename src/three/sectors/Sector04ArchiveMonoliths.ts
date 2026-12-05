@@ -5,7 +5,11 @@ import {
   createArchiveMonolithModel,
 } from '../electronicComponents';
 import { createHologramMaterial } from '../shaders/hologramShader';
-import { getSectorWaypoint } from '../engine/flightPath';
+import {
+  getSectorWaypoint,
+  localToSectorWorld,
+  rotateOffsetY,
+} from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 interface MonolithNode {
@@ -27,6 +31,7 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
   const wp = getSectorWaypoint(4);
   const group = new THREE.Group();
   group.position.set(wp.anchorPos[0], wp.anchorPos[1], wp.anchorPos[2]);
+  group.rotation.y = wp.facingYaw;
 
   const disposables: Array<{ dispose: () => void }> = [];
   const unregisterFns: Array<() => void> = [];
@@ -132,12 +137,8 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
           sector: 4,
           label: spec.title,
           subtitle: spec.subtitle,
-          worldPosition: [
-            wp.anchorPos[0] + spec.pos[0],
-            wp.anchorPos[1] + spec.pos[1],
-            wp.anchorPos[2] + spec.pos[2],
-          ],
-          inspectOffset: [0, 0.4, 7.6],
+          worldPosition: localToSectorWorld(wp.anchorPos, wp.facingYaw, spec.pos),
+          inspectOffset: rotateOffsetY([0, 0.5, 8.2], wp.facingYaw),
         },
         {
           onHover: (hovered) => {

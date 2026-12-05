@@ -8,7 +8,7 @@
 
 export const IMAGES = {
   // [IMAGE SLOT 1] Professional portrait photo of Parsa Vakili (recommended 4:5 or 1:1)
-  profile: '/images/profile.jpg',
+  profile: '/assets/aistudio/IMG_1194_781e42ab.jpeg',
 
   // [IMAGE SLOTS 2A & 2B] MiniCCS USB-to-CAN Adapter
   miniccsPcb: '/images/miniccs-pcb.jpg',
@@ -93,7 +93,7 @@ export const PROFILE = {
     src: IMAGES.profile,
     alt: 'Parsa Vakili — Embedded Systems & Hardware Developer portrait',
     caption: 'Parsa Vakili — Tehran, Iran',
-    slotLabel: 'IMAGE SLOT 1 · /images/profile.jpg',
+    slotLabel: 'IMAGE SLOT 1 · /assets/aistudio/IMG_1194_781e42ab.jpeg',
     blueprint: 'profile' as BlueprintKind,
   },
 };

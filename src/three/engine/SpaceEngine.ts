@@ -98,15 +98,24 @@ export class SpaceEngine {
   private wheelAccumulator = 0;
   private lastWheelJumpMs = 0;
 
-  // Effortless pointer drag-to-orbit on the 3D canvas
-  private isDraggingCanvas = false;
+  // Effortless pointer 3D orbit (left-drag) & 3D pan (right/middle/shift-drag)
+  private dragMode: 'none' | 'orbit' | 'pan' = 'none';
   private dragLastX = 0;
   private dragLastY = 0;
 
-  // Touch gesture state (vertical swipe = next/prev section, horizontal = rotate 3D)
+  // Touch gesture state (1-finger 3D orbit/swipe, 2-finger pinch-zoom + 3D pan)
   private touchStartX: number | null = null;
   private touchStartY: number | null = null;
   private touchSwipedSector = false;
+  private pinchStartDist: number | null = null;
+  private pinchLastMidX: number | null = null;
+  private pinchLastMidY: number | null = null;
+
+  // Continuous 3D movement inputs (WASD / QE keys + on-screen 3D pad)
+  private readonly pressedKeys = new Set<string>();
+  private virtualForward = 0;
+  private virtualRight = 0;
+  private virtualUp = 0;
 
   // Store subscription cleanup
   private readonly unsubscribeStore: () => void;
@@ -245,8 +254,12 @@ export class SpaceEngine {
     window.addEventListener('pointermove', this.handleWindowPointerMove, { passive: true });
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointercancel', this.handlePointerUp);
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleWindowBlur);
 
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.addEventListener(
       'webglcontextrestored',
@@ -332,6 +345,47 @@ export class SpaceEngine {
     const store = useSpaceStore.getState();
     store.setInspectionTarget(null);
     store.setCameraOffsetActive(false);
+  }
+
+  public showOverview(): void {
+    const store = useSpaceStore.getState();
+    store.markInteracted();
+    store.setInspectionTarget(null);
+    store.setActiveSector(0);
+    this.cameraRig.showOverview();
+    store.setCameraOffsetActive(true);
+    store.setIsWarping(this.cameraRig.isWarping());
+  }
+
+  public setVirtualMove(forward: number, right: number, up: number): void {
+    this.virtualForward = forward;
+    this.virtualRight = right;
+    this.virtualUp = up;
+    if (forward !== 0 || right !== 0 || up !== 0) {
+      useSpaceStore.getState().markInteracted();
+    }
+    this.syncMoveInput();
+  }
+
+  public nudgeZoom(delta: number): void {
+    this.cameraRig.addZoom(delta);
+    useSpaceStore.getState().markInteracted();
+  }
+
+  private syncMoveInput(): void {
+    const keyFwd =
+      (this.pressedKeys.has('KeyW') ? 1 : 0) - (this.pressedKeys.has('KeyS') ? 1 : 0);
+    const keyRight =
+      (this.pressedKeys.has('KeyD') ? 1 : 0) - (this.pressedKeys.has('KeyA') ? 1 : 0);
+    const keyUp =
+      (this.pressedKeys.has('KeyE') ? 1 : 0) - (this.pressedKeys.has('KeyQ') ? 1 : 0);
+    const boost =
+      this.pressedKeys.has('ShiftLeft') || this.pressedKeys.has('ShiftRight');
+
+    const fwd = Math.max(-1, Math.min(1, keyFwd + this.virtualForward));
+    const right = Math.max(-1, Math.min(1, keyRight + this.virtualRight));
+    const up = Math.max(-1, Math.min(1, keyUp + this.virtualUp));
+    this.cameraRig.setMoveInput(fwd, right, up, boost);
   }
 
   public inspectArtifact(meta: ArtifactMeta): void {
@@ -526,24 +580,78 @@ export class SpaceEngine {
     this.postPipeline.resize(width, height);
   };
 
+  private handleContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+  };
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (useSpaceStore.getState().viewMode !== '3D') return;
+
+    if (
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD' ||
+      event.code === 'KeyQ' ||
+      event.code === 'KeyE' ||
+      event.code === 'ShiftLeft' ||
+      event.code === 'ShiftRight'
+    ) {
+      this.pressedKeys.add(event.code);
+      if (event.code !== 'ShiftLeft' && event.code !== 'ShiftRight') {
+        useSpaceStore.getState().markInteracted();
+      }
+      this.syncMoveInput();
+    }
+  };
+
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    if (this.pressedKeys.delete(event.code)) {
+      this.syncMoveInput();
+    }
+  };
+
+  private handleWindowBlur = (): void => {
+    if (this.pressedKeys.size > 0 || this.virtualForward || this.virtualRight || this.virtualUp) {
+      this.pressedKeys.clear();
+      this.virtualForward = 0;
+      this.virtualRight = 0;
+      this.virtualUp = 0;
+      this.syncMoveInput();
+    }
+  };
+
   private handleCanvasPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || event.pointerType === 'touch') return;
-    this.isDraggingCanvas = true;
+    if (event.pointerType === 'touch') return;
+    if (event.button === 2 || event.button === 1 || (event.button === 0 && event.shiftKey)) {
+      this.dragMode = 'pan';
+      this.renderer.domElement.style.cursor = 'move';
+    } else if (event.button === 0) {
+      this.dragMode = 'orbit';
+      this.renderer.domElement.style.cursor = 'grabbing';
+    } else {
+      return;
+    }
     this.dragLastX = event.clientX;
     this.dragLastY = event.clientY;
-    this.renderer.domElement.style.cursor = 'grabbing';
   };
 
   private handleWindowPointerMove = (event: PointerEvent): void => {
     if (window.innerWidth === 0 || window.innerHeight === 0) return;
 
-    if (this.isDraggingCanvas) {
+    if (this.dragMode !== 'none') {
       const dx = event.clientX - this.dragLastX;
       const dy = event.clientY - this.dragLastY;
       this.dragLastX = event.clientX;
       this.dragLastY = event.clientY;
       if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
-        this.cameraRig.addDragOrbit(dx, dy);
+        if (this.dragMode === 'pan') {
+          this.cameraRig.addPan(dx, dy);
+        } else {
+          this.cameraRig.addDragOrbit(dx, dy);
+        }
         useSpaceStore.getState().markInteracted();
       }
       return;
@@ -555,8 +663,8 @@ export class SpaceEngine {
   };
 
   private handlePointerUp = (): void => {
-    if (!this.isDraggingCanvas) return;
-    this.isDraggingCanvas = false;
+    if (this.dragMode === 'none') return;
+    this.dragMode = 'none';
     this.renderer.domElement.style.cursor = 'grab';
   };
 
@@ -568,6 +676,22 @@ export class SpaceEngine {
     if (store.viewMode !== '3D') return;
 
     event.preventDefault();
+
+    // Free 3D Move mode: wheel glides smoothly forward/backward through 3D space!
+    if (store.freeOrbit) {
+      const clampedDelta = Math.max(-180, Math.min(180, event.deltaY));
+      this.cameraRig.dollyForward(-clampedDelta * 0.045);
+      store.markInteracted();
+      return;
+    }
+
+    // Pinch-to-zoom on trackpad / Ctrl+Wheel: smooth 3D zoom in/out anytime
+    if (event.ctrlKey || event.altKey) {
+      const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
+      this.cameraRig.addZoom(clampedDelta * 0.0028);
+      store.markInteracted();
+      return;
+    }
 
     const now = performance.now();
     if (now - this.lastWheelJumpMs < WHEEL_COOLDOWN_MS) {
@@ -596,10 +720,50 @@ export class SpaceEngine {
       this.touchStartX = event.touches[0].clientX;
       this.touchStartY = event.touches[0].clientY;
       this.touchSwipedSector = false;
+      this.pinchStartDist = null;
+      this.pinchLastMidX = null;
+      this.pinchLastMidY = null;
+    } else if (event.touches.length === 2) {
+      const t0 = event.touches[0];
+      const t1 = event.touches[1];
+      this.pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      this.pinchLastMidX = (t0.clientX + t1.clientX) * 0.5;
+      this.pinchLastMidY = (t0.clientY + t1.clientY) * 0.5;
+      this.touchStartX = null;
+      this.touchStartY = null;
     }
   };
 
   private handleTouchMove = (event: TouchEvent): void => {
+    const store = useSpaceStore.getState();
+    if (store.viewMode !== '3D') return;
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[data-allow-scroll="true"]')) return;
+
+    // 2-Finger Pinch-to-Zoom + 3D Spatial Pan
+    if (event.touches.length === 2) {
+      event.preventDefault();
+      const t0 = event.touches[0];
+      const t1 = event.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) * 0.5;
+      const midY = (t0.clientY + t1.clientY) * 0.5;
+
+      if (this.pinchStartDist !== null && this.pinchStartDist > 8) {
+        const ratio = (this.pinchStartDist - dist) / this.pinchStartDist;
+        this.cameraRig.addZoom(ratio * 0.75);
+        this.pinchStartDist = dist;
+      }
+      if (this.pinchLastMidX !== null && this.pinchLastMidY !== null) {
+        this.cameraRig.addPan(midX - this.pinchLastMidX, midY - this.pinchLastMidY);
+      }
+      this.pinchLastMidX = midX;
+      this.pinchLastMidY = midY;
+      store.markInteracted();
+      return;
+    }
+
     if (
       event.touches.length !== 1 ||
       this.touchStartX === null ||
@@ -607,11 +771,6 @@ export class SpaceEngine {
     ) {
       return;
     }
-    const store = useSpaceStore.getState();
-    if (store.viewMode !== '3D') return;
-
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-allow-scroll="true"]')) return;
 
     const curX = event.touches[0].clientX;
     const curY = event.touches[0].clientY;
@@ -620,14 +779,23 @@ export class SpaceEngine {
 
     event.preventDefault();
 
-    if (!this.touchSwipedSector && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+    // Free 3D Move mode: 1-finger drag rotates freely in 360° 3D!
+    if (store.freeOrbit) {
+      this.cameraRig.addDragOrbit(dx * 0.85, dy * 0.75);
+      this.touchStartX = curX;
+      this.touchStartY = curY;
+      store.markInteracted();
+      return;
+    }
+
+    if (!this.touchSwipedSector && Math.abs(dy) > 54 && Math.abs(dy) > Math.abs(dx) * 1.35) {
       this.touchSwipedSector = true;
       this.stepSector(dy < 0 ? 1 : -1);
       return;
     }
 
-    if (!this.touchSwipedSector && Math.abs(dx) > Math.abs(dy)) {
-      this.cameraRig.addDragOrbit(dx * 0.45, dy * 0.25);
+    if (!this.touchSwipedSector && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+      this.cameraRig.addDragOrbit(dx * 0.65, dy * 0.45);
       this.touchStartX = curX;
       this.touchStartY = curY;
       store.markInteracted();
@@ -638,6 +806,9 @@ export class SpaceEngine {
     this.touchStartX = null;
     this.touchStartY = null;
     this.touchSwipedSector = false;
+    this.pinchStartDist = null;
+    this.pinchLastMidX = null;
+    this.pinchLastMidY = null;
   };
 
   private handleContextLost = (event: Event): void => {
@@ -694,7 +865,11 @@ export class SpaceEngine {
     window.removeEventListener('pointermove', this.handleWindowPointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('pointercancel', this.handlePointerUp);
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleWindowBlur);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener(
       'webglcontextrestored',

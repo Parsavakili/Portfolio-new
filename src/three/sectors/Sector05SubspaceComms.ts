@@ -5,7 +5,7 @@ import {
   createParabolicDishModel,
 } from '../electronicComponents';
 import { createShockwaveMaterial } from '../shaders/atmosphereShader';
-import { getSectorWaypoint } from '../engine/flightPath';
+import { getSectorWaypoint, rotateOffsetY } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 /**
@@ -17,6 +17,7 @@ export function createSector05SubspaceComms(engine: SpaceEngine): CosmicSectorMo
   const wp = getSectorWaypoint(5);
   const group = new THREE.Group();
   group.position.set(wp.anchorPos[0], wp.anchorPos[1], wp.anchorPos[2]);
+  group.rotation.y = wp.facingYaw;
 
   const disposables: Array<{ dispose: () => void }> = [];
   const unregisterFns: Array<() => void> = [];
@@ -55,7 +56,7 @@ export function createSector05SubspaceComms(engine: SpaceEngine): CosmicSectorMo
         label: 'Subspace Comms Array',
         subtitle: `DIRECT UPLINK · ${PROFILE.email}`,
         worldPosition: [...wp.anchorPos],
-        inspectOffset: [0, 2.2, 13.5],
+        inspectOffset: rotateOffsetY([0, 2.4, 13.5], wp.facingYaw),
       },
       {
         onHover: (hovered) => {

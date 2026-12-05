@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Award,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Download,
   ExternalLink,
   Eye,
@@ -13,8 +18,12 @@ import {
   Layers,
   Linkedin,
   MapPin,
+  Minus,
   MousePointerClick,
   Move,
+  Move3d,
+  Orbit,
+  Plus,
   Quote,
   RotateCcw,
   Volume2,
@@ -91,6 +100,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const activeSector = useSpaceStore((s) => s.activeSector);
   const inspectionTarget = useSpaceStore((s) => s.inspectionTarget);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
+  const freeOrbit = useSpaceStore((s) => s.freeOrbit);
+  const toggleFreeOrbit = useSpaceStore((s) => s.toggleFreeOrbit);
   const cameraOffsetActive = useSpaceStore((s) => s.cameraOffsetActive);
   const panelOpen = useSpaceStore((s) => s.panelOpen);
   const setPanelOpen = useSpaceStore((s) => s.setPanelOpen);
@@ -162,6 +173,24 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     getActiveSpaceEngine()?.resetView();
   };
 
+  const showOrbitOverview = () => {
+    markInteracted();
+    setPanelOpen(false);
+    getActiveSpaceEngine()?.showOverview();
+  };
+
+  const startMove = (fwd: number, right: number, up: number) => {
+    getActiveSpaceEngine()?.setVirtualMove(fwd, right, up);
+  };
+
+  const stopMove = () => {
+    getActiveSpaceEngine()?.setVirtualMove(0, 0, 0);
+  };
+
+  const nudgeZoom = (delta: number) => {
+    getActiveSpaceEngine()?.nudgeZoom(delta);
+  };
+
   const displaySector: SectorIndex = inspectionTarget
     ? inspectionTarget.sector
     : activeSector;
@@ -178,6 +207,35 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     inspectionTarget?.kind === 'experience'
       ? inspectionTarget.id.replace('exp:', '')
       : null;
+
+  // Parse clicked Skill Planet or individual Skill/Education/Language Moon
+  const inspectedSkillId =
+    inspectionTarget?.kind === 'skill' ? inspectionTarget.id : null;
+  let inspectedSkillGroupId: string | null = null;
+  let inspectedSkillIndex: number | null = null;
+  let inspectedEducationIndex: number | null = null;
+  let inspectedLanguageIndex: number | null = null;
+  let inspectedAcademicPlanet = false;
+
+  if (inspectedSkillId) {
+    if (inspectedSkillId === 'education-languages') {
+      inspectedAcademicPlanet = true;
+    } else if (inspectedSkillId.startsWith('skill:')) {
+      inspectedSkillGroupId = inspectedSkillId.slice('skill:'.length);
+    } else if (inspectedSkillId.startsWith('skill-moon:')) {
+      const parts = inspectedSkillId.split(':');
+      if (parts[1] === 'education') {
+        inspectedAcademicPlanet = true;
+        inspectedEducationIndex = Number(parts[2]);
+      } else if (parts[1] === 'language') {
+        inspectedAcademicPlanet = true;
+        inspectedLanguageIndex = Number(parts[2]);
+      } else {
+        inspectedSkillGroupId = parts[1] ?? null;
+        inspectedSkillIndex = Number(parts[2]);
+      }
+    }
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
@@ -246,6 +304,38 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 <span className="hidden md:inline">Reset View</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={showOrbitOverview}
+              title="Zoom out to see all sections orbiting around Parsa Vakili's central core"
+              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#081022] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+            >
+              <Orbit className="h-3.5 w-3.5 text-[#22d3ee]" />
+              <span className="hidden md:inline">Orbit Map</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                markInteracted();
+                toggleFreeOrbit();
+              }}
+              aria-pressed={freeOrbit}
+              title={
+                freeOrbit
+                  ? 'Free 3D Move active (WASD, Wheel Fly, 360° Orbit, Pan & 3D Pad)'
+                  : 'Enable Free 3D Move controls (fly freely in 3D space)'
+              }
+              className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-xs font-medium transition-colors ${
+                freeOrbit
+                  ? 'border-[#10b981] bg-[#10b981]/20 text-[#10b981]'
+                  : 'border-slate-700 bg-[#081022] text-slate-200 hover:border-[#22d3ee] hover:text-[#22d3ee]'
+              }`}
+            >
+              <Move3d className="h-3.5 w-3.5" />
+              <span>{freeOrbit ? '3D Fly: ON' : 'Free 3D'}</span>
+            </button>
 
             <button
               type="button"
@@ -368,22 +458,148 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           })}
         </nav>
 
+        {/* Compact On-Screen 3D Movement & Zoom Pad (Active in Free 3D Move mode) */}
+        {freeOrbit && (
+          <div
+            aria-label="3D Free Movement Controls"
+            className="pointer-events-auto absolute bottom-3 left-3 z-30 flex items-end gap-2 border border-cyan-500/35 bg-[#050914]/94 p-2.5 text-slate-200 shadow-2xl select-none sm:left-5"
+          >
+            {/* Planar Forward / Back / Left / Right D-Pad */}
+            <div className="grid grid-cols-3 gap-1">
+              <div />
+              <button
+                type="button"
+                aria-label="Move Forward (W)"
+                title="Fly Forward (W)"
+                onPointerDown={() => startMove(1, 0, 0)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-slate-200 active:border-[#22d3ee] active:bg-[#22d3ee]/20 active:text-[#22d3ee] hover:border-[#22d3ee]"
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="Move Left (A)"
+                title="Strafe Left (A)"
+                onPointerDown={() => startMove(0, -1, 0)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-slate-200 active:border-[#22d3ee] active:bg-[#22d3ee]/20 active:text-[#22d3ee] hover:border-[#22d3ee]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Reset 3D Position"
+                title="Reset View"
+                onClick={resetCamera}
+                className="flex h-8 w-8 items-center justify-center border border-slate-800 bg-[#0b152a] text-[#f59e0b] hover:border-[#f59e0b]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Move Right (D)"
+                title="Strafe Right (D)"
+                onPointerDown={() => startMove(0, 1, 0)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-slate-200 active:border-[#22d3ee] active:bg-[#22d3ee]/20 active:text-[#22d3ee] hover:border-[#22d3ee]"
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="Move Backward (S)"
+                title="Fly Backward (S)"
+                onPointerDown={() => startMove(-1, 0, 0)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-slate-200 active:border-[#22d3ee] active:bg-[#22d3ee]/20 active:text-[#22d3ee] hover:border-[#22d3ee]"
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+              </button>
+              <div />
+            </div>
+
+            {/* Vertical Altitude (Up/Down) + 3D Zoom (+/-) */}
+            <div className="flex flex-col gap-1 border-l border-slate-800 pl-2">
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  aria-label="Move Up (E)"
+                  title="Move Up (E)"
+                  onPointerDown={() => startMove(0, 0, 1)}
+                  onPointerUp={stopMove}
+                  onPointerLeave={stopMove}
+                  onPointerCancel={stopMove}
+                  className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#10b981] hover:border-[#10b981]"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom In"
+                  title="Zoom In"
+                  onClick={() => nudgeZoom(-0.18)}
+                  className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#22d3ee] hover:border-[#22d3ee]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  aria-label="Move Down (Q)"
+                  title="Move Down (Q)"
+                  onPointerDown={() => startMove(0, 0, -1)}
+                  onPointerUp={stopMove}
+                  onPointerLeave={stopMove}
+                  onPointerCancel={stopMove}
+                  className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#10b981] hover:border-[#10b981]"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom Out"
+                  title="Zoom Out"
+                  onClick={() => nudgeZoom(0.22)}
+                  className="flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#081022] text-[#22d3ee] hover:border-[#22d3ee]"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <span className="mt-0.5 text-center font-mono text-[9px] text-slate-400">
+                WASD · Q/E · DRAG
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* First-Visit Onboarding Guide (auto-fades after first scroll/drag/click) */}
-        {!hasInteracted && (
+        {!hasInteracted && !freeOrbit && (
           <div className="pointer-events-auto absolute bottom-3 left-1/2 hidden -translate-x-1/2 items-center gap-4 border border-cyan-500/35 bg-[#050914]/94 px-4 py-2 text-xs text-slate-200 shadow-xl md:flex">
             <span className="inline-flex items-center gap-1.5">
-              <ArrowDown className="h-3.5 w-3.5 text-[#22d3ee]" />
-              Scroll or press ↑ ↓ for next section
+              <Move3d className="h-3.5 w-3.5 text-[#22d3ee]" />
+              WASD / Q·E or Free 3D to fly freely
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5">
               <Move className="h-3.5 w-3.5 text-[#10b981]" />
-              Drag to rotate 3D hardware
+              Drag to orbit · Right-drag to pan
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5">
               <MousePointerClick className="h-3.5 w-3.5 text-[#f59e0b]" />
-              Click objects to inspect
+              Click any 3D model to inspect
             </span>
             <button
               type="button"
@@ -645,80 +861,167 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 </div>
               )}
 
-              {/* -------- SECTION 04: SKILLS & EDUCATION -------- */}
+              {/* -------- SECTION 04: SKILLS & EDUCATION (4 PLANETARY SYSTEMS) -------- */}
               {displaySector === 3 && (
                 <div className="space-y-3.5">
-                  {SKILL_GROUPS.map((sg) => (
-                    <div
-                      key={sg.id}
-                      className="border border-slate-800 bg-[#081022] p-3"
-                    >
-                      <h3 className="text-xs font-bold text-white">{sg.title}</h3>
-                      <p className="font-mono text-[10px] text-[#22d3ee]">{sg.subtitle}</p>
-                      <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-300">
-                        {sg.skills.join(' · ')}
-                      </p>
-                    </div>
-                  ))}
+                  {SKILL_GROUPS.map((sg, groupIdx) => {
+                    const isGroupActive = inspectedSkillGroupId === sg.id;
+                    const accentStyles = [
+                      {
+                        border: 'border-[#22d3ee]',
+                        dot: 'bg-[#22d3ee]',
+                        text: 'text-[#22d3ee]',
+                        tagActive: 'border-[#22d3ee] bg-[#22d3ee]/20 text-white',
+                      },
+                      {
+                        border: 'border-[#10b981]',
+                        dot: 'bg-[#10b981]',
+                        text: 'text-[#10b981]',
+                        tagActive: 'border-[#10b981] bg-[#10b981]/20 text-white',
+                      },
+                      {
+                        border: 'border-[#f59e0b]',
+                        dot: 'bg-[#f59e0b]',
+                        text: 'text-[#f59e0b]',
+                        tagActive: 'border-[#f59e0b] bg-[#f59e0b]/20 text-white',
+                      },
+                    ][groupIdx] ?? {
+                      border: 'border-[#22d3ee]',
+                      dot: 'bg-[#22d3ee]',
+                      text: 'text-[#22d3ee]',
+                      tagActive: 'border-[#22d3ee] bg-[#22d3ee]/20 text-white',
+                    };
 
-                  <div className="border border-slate-800 bg-[#081022] p-3">
-                    <p className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-[#f59e0b]">
-                      <GraduationCap className="h-3.5 w-3.5" />
-                      EDUCATION
-                    </p>
-                    <div className="mt-2 space-y-2.5">
-                      {EDUCATION.map((edu) => (
-                        <div
-                          key={edu.institution}
-                          className="border-l-2 border-cyan-500/40 pl-2.5"
-                        >
-                          <p className="text-xs font-semibold text-white">
-                            {edu.institution}
-                          </p>
-                          {edu.subInstitution && (
-                            <p className="text-[11px] text-slate-300">
-                              {edu.subInstitution}
-                            </p>
-                          )}
-                          <p className="font-mono text-[10px] text-[#22d3ee]">
-                            {edu.degree} · {edu.timeline}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">
-                            {edu.detail}
-                          </p>
+                    return (
+                      <div
+                        key={sg.id}
+                        className={`border p-3 transition-colors ${
+                          isGroupActive
+                            ? `${accentStyles.border} bg-[#0a182e]`
+                            : 'border-slate-800 bg-[#081022]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className={`h-2.5 w-2.5 shrink-0 ${accentStyles.dot}`} />
+                            <h3 className="text-xs font-bold text-white">{sg.title}</h3>
+                          </div>
+                          <span className={`font-mono text-[10px] ${accentStyles.text}`}>
+                            {sg.skills.length} Moons
+                          </span>
                         </div>
-                      ))}
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                          {sg.subtitle}
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {sg.skills.map((skill, sIdx) => {
+                            const isMoonActive =
+                              isGroupActive && inspectedSkillIndex === sIdx;
+                            return (
+                              <span
+                                key={skill}
+                                className={`border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                                  isMoonActive
+                                    ? accentStyles.tagActive
+                                    : 'border-slate-800 bg-[#050b18] text-slate-300'
+                                }`}
+                              >
+                                {skill}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div
+                    className={`border p-3 transition-colors ${
+                      inspectedAcademicPlanet
+                        ? 'border-[#a78bfa] bg-[#0d1430]'
+                        : 'border-slate-800 bg-[#081022]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-[#f59e0b]">
+                        <GraduationCap className="h-3.5 w-3.5" />
+                        EDUCATION ({EDUCATION.length} MOONS)
+                      </p>
+                      <span className="h-2.5 w-2.5 bg-[#a78bfa]" />
+                    </div>
+                    <div className="mt-2 space-y-2.5">
+                      {EDUCATION.map((edu, eIdx) => {
+                        const isEduActive = inspectedEducationIndex === eIdx;
+                        return (
+                          <div
+                            key={edu.institution}
+                            className={`border-l-2 pl-2.5 transition-colors ${
+                              isEduActive
+                                ? 'border-[#f59e0b] bg-[#f59e0b]/10 py-1 pr-2'
+                                : 'border-cyan-500/40'
+                            }`}
+                          >
+                            <p className="text-xs font-semibold text-white">
+                              {edu.institution}
+                            </p>
+                            {edu.subInstitution && (
+                              <p className="text-[11px] text-slate-300">
+                                {edu.subInstitution}
+                              </p>
+                            )}
+                            <p className="font-mono text-[10px] text-[#22d3ee]">
+                              {edu.degree} · {edu.timeline}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {edu.detail}
+                            </p>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div className="border border-slate-800 bg-[#081022] p-3">
+                  <div
+                    className={`border p-3 transition-colors ${
+                      inspectedAcademicPlanet
+                        ? 'border-[#a78bfa] bg-[#0d1430]'
+                        : 'border-slate-800 bg-[#081022]'
+                    }`}
+                  >
                     <p className="font-mono text-[10px] tracking-wider text-[#10b981]">
-                      LANGUAGES ({LANGUAGES.length})
+                      LANGUAGES ({LANGUAGES.length} MOONS)
                     </p>
                     <div className="mt-2 space-y-1.5">
-                      {LANGUAGES.map((lang) => (
-                        <div
-                          key={lang.name}
-                          className="flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div>
-                            <span className="font-medium text-white">{lang.name}</span>
-                            <span className="ml-2 font-mono text-[10px] text-slate-400">
-                              {lang.proficiency}
-                            </span>
+                      {LANGUAGES.map((lang, lIdx) => {
+                        const isLangActive = inspectedLanguageIndex === lIdx;
+                        return (
+                          <div
+                            key={lang.name}
+                            className={`flex items-center justify-between gap-2 px-1.5 py-1 text-xs transition-colors ${
+                              isLangActive
+                                ? 'border border-[#22d3ee]/60 bg-[#22d3ee]/15'
+                                : ''
+                            }`}
+                          >
+                            <div>
+                              <span className="font-medium text-white">{lang.name}</span>
+                              <span className="ml-2 font-mono text-[10px] text-slate-400">
+                                {lang.proficiency}
+                              </span>
+                            </div>
+                            <div className="flex gap-1">
+                              {[1, 2, 3, 4, 5].map((lvl) => (
+                                <span
+                                  key={lvl}
+                                  className={`h-1.5 w-3 ${
+                                    lvl <= lang.level ? 'bg-[#22d3ee]' : 'bg-slate-800'
+                                  }`}
+                                />
+                              ))}
+                            </div>
                           </div>
-                          <div className="flex gap-1">
-                            {[1, 2, 3, 4, 5].map((lvl) => (
-                              <span
-                                key={lvl}
-                                className={`h-1.5 w-3 ${
-                                  lvl <= lang.level ? 'bg-[#22d3ee]' : 'bg-slate-800'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -937,7 +1240,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           {/* Crisp Previous / Next Navigation Buttons */}
           <div className="flex items-center gap-2">
             <span className="hidden text-[11px] text-slate-400 xl:inline">
-              Scroll / ↑↓ to switch · Drag to rotate 3D
+              {freeOrbit
+                ? '3D Fly: WASD/QE · Wheel Fly · Drag 360° · Right-drag Pan'
+                : 'WASD/QE to fly 3D · Drag 360° · Right-drag Pan · Scroll sections'}
             </span>
             <button
               type="button"

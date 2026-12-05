@@ -6,96 +6,155 @@ export interface SectorWaypoint {
   code: string;
   name: string;
   subtitle: string;
-  t: number; // Normalized spline parameter [0..1]
+  t: number; // Normalized index [0..1]
+  facingYaw: number; // Radian Y-rotation so local +Z faces radially outward from core (0,0,0)
   cameraPos: [number, number, number];
   lookAtPos: [number, number, number];
   anchorPos: [number, number, number];
 }
 
-export const SINGULARITY_POSITION: [number, number, number] = [26, 16, -315];
-export const SINGULARITY_SCALE = 24;
+export const CORE_ORBIT_RADIUS = 32;
 
+export const OVERVIEW_VIEW = {
+  cameraPos: [0, 38, 56] as [number, number, number],
+  lookAtPos: [0, 0, -2] as [number, number, number],
+};
+
+function makeOrbitalSector(
+  id: SectorIndex,
+  code: string,
+  name: string,
+  subtitle: string,
+  t: number,
+  angleDeg: number,
+  elevationY: number,
+  camDist: number,
+  camLiftY: number
+): SectorWaypoint {
+  const rad = (angleDeg * Math.PI) / 180;
+  const sinA = Math.sin(rad);
+  const cosA = Math.cos(rad);
+  const ax = Number((sinA * CORE_ORBIT_RADIUS).toFixed(2));
+  const az = Number((cosA * CORE_ORBIT_RADIUS).toFixed(2));
+  const cx = Number((sinA * (CORE_ORBIT_RADIUS + camDist)).toFixed(2));
+  const cz = Number((cosA * (CORE_ORBIT_RADIUS + camDist)).toFixed(2));
+
+  return {
+    id,
+    code,
+    name,
+    subtitle,
+    t,
+    facingYaw: rad,
+    anchorPos: [ax, elevationY, az],
+    lookAtPos: [ax, elevationY, az],
+    cameraPos: [cx, Number((elevationY + camLiftY).toFixed(2)), cz],
+  };
+}
+
+/**
+ * Core-centric orbital system:
+ * Sector 00 (Parsa Vakili Identity Core) sits at the exact center (0, 0, 0).
+ * Sectors 01–05 orbit symmetrically around him at radius R = 32 (every ~72°),
+ * each facing radially outward so orbiting and navigating around the core feels effortless.
+ */
 export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
   {
     id: 0,
-    code: 'SECTOR 00',
-    name: 'COMMAND ORBIT',
-    subtitle: 'Orbital Hardware Core & Identity Telemetry',
+    code: 'CORE 00',
+    name: 'PARSA VAKILI CORE',
+    subtitle: 'Central Identity Core & Orbital Command Hub',
     t: 0.0,
-    cameraPos: [0, 4, 48],
-    lookAtPos: [0, 0, 26],
-    anchorPos: [0, 0, 26],
+    facingYaw: 0,
+    cameraPos: [0, 8.2, 24.5],
+    lookAtPos: [0, 0.2, 0],
+    anchorPos: [0, 0, 0],
   },
-  {
-    id: 1,
-    code: 'SECTOR 01',
-    name: 'MISSION CHRONICLE',
-    subtitle: 'CROUSE R&D Satellite & IUST Academic Array',
-    t: 0.2,
-    cameraPos: [-18, 12, 17],
-    lookAtPos: [-10, 4, -22],
-    anchorPos: [-10, 4, -22],
-  },
-  {
-    id: 2,
-    code: 'SECTOR 02',
-    name: 'PROJECT CONSTELLATION',
-    subtitle: 'Six Deployed Hardware & Embedded Probes',
-    t: 0.4,
-    cameraPos: [18, 2, -30],
-    lookAtPos: [8, -2, -74],
-    anchorPos: [8, -2, -74],
-  },
-  {
-    id: 3,
-    code: 'SECTOR 03',
-    name: 'CORE TELEMETRY & NEURAL MATRIX',
-    subtitle: 'Orbital Hardware / Firmware / Software Skill Rings',
-    t: 0.6,
-    cameraPos: [-26, -12, -98],
-    lookAtPos: [-6, -8, -128],
-    anchorPos: [-6, -8, -128],
-  },
-  {
-    id: 4,
-    code: 'SECTOR 04',
-    name: 'ARCHIVE MONOLITHS',
-    subtitle: 'Certifications, Workshops & Endorsement Beacons',
-    t: 0.8,
-    cameraPos: [24, 12, -152],
-    lookAtPos: [6, 8, -180],
-    anchorPos: [6, 8, -180],
-  },
-  {
-    id: 5,
-    code: 'SECTOR 05',
-    name: 'SUBSPACE COMMS ARRAY',
-    subtitle: 'Deep-Space Transceiver & Direct Uplink',
-    t: 1.0,
-    cameraPos: [0, 6, -206],
-    lookAtPos: [0, 4, -234],
-    anchorPos: [0, 4, -234],
-  },
+  makeOrbitalSector(
+    1,
+    'ORBIT 01',
+    'EXPERIENCE',
+    'CROUSE R&D, Maintenance, Metable, IUST TA & FardAmaan',
+    0.2,
+    -68,
+    1.2,
+    23.5,
+    5.8
+  ),
+  makeOrbitalSector(
+    2,
+    'ORBIT 02',
+    'PROJECTS',
+    'Six Bespoke 3D Hardware, Automotive & AI Creations',
+    0.4,
+    68,
+    1.0,
+    25.0,
+    6.2
+  ),
+  makeOrbitalSector(
+    3,
+    'ORBIT 03',
+    'SKILLS & EDU',
+    '4 Skill & Academic Planets with Orbiting Capability Moons',
+    0.6,
+    138,
+    -0.5,
+    27.5,
+    6.4
+  ),
+  makeOrbitalSector(
+    4,
+    'ORBIT 04',
+    'CREDENTIALS',
+    'Certifications, IUST Workshops & Manager Endorsement',
+    0.8,
+    -138,
+    1.2,
+    22.0,
+    5.2
+  ),
+  makeOrbitalSector(
+    5,
+    'ORBIT 05',
+    'CONTACT',
+    'Deep-Space Parabolic Comms Dish & Direct Uplink',
+    1.0,
+    180,
+    2.2,
+    21.0,
+    5.6
+  ),
 ] as const;
 
-export interface FlightCurves {
-  cameraCurve: THREE.CatmullRomCurve3;
-  lookAtCurve: THREE.CatmullRomCurve3;
+/**
+ * Transforms a sector-local [x, y, z] point into exact world space,
+ * respecting the sector's anchor position and outward-facing Y rotation.
+ */
+export function localToSectorWorld(
+  anchor: [number, number, number],
+  facingYaw: number,
+  local: [number, number, number]
+): [number, number, number] {
+  const c = Math.cos(facingYaw);
+  const s = Math.sin(facingYaw);
+  const wx = anchor[0] + local[0] * c + local[2] * s;
+  const wy = anchor[1] + local[1];
+  const wz = anchor[2] - local[0] * s + local[2] * c;
+  return [wx, wy, wz];
 }
 
-export function createFlightCurves(): FlightCurves {
-  const cameraPoints = SECTOR_WAYPOINTS.map(
-    (wp) => new THREE.Vector3(wp.cameraPos[0], wp.cameraPos[1], wp.cameraPos[2])
-  );
-  const lookAtPoints = SECTOR_WAYPOINTS.map(
-    (wp) => new THREE.Vector3(wp.lookAtPos[0], wp.lookAtPos[1], wp.lookAtPos[2])
-  );
-
-  // Centripetal Catmull-Rom guarantees zero loops or cusps across uneven chord lengths
-  const cameraCurve = new THREE.CatmullRomCurve3(cameraPoints, false, 'centripetal', 0.5);
-  const lookAtCurve = new THREE.CatmullRomCurve3(lookAtPoints, false, 'centripetal', 0.5);
-
-  return { cameraCurve, lookAtCurve };
+/**
+ * Rotates a local camera inspectOffset [ox, oy, oz] by the sector's facingYaw
+ * so clicking any 3D model always frames it cleanly from the front/outward side.
+ */
+export function rotateOffsetY(
+  offset: [number, number, number],
+  facingYaw: number
+): [number, number, number] {
+  const c = Math.cos(facingYaw);
+  const s = Math.sin(facingYaw);
+  return [offset[0] * c + offset[2] * s, offset[1], -offset[0] * s + offset[2] * c];
 }
 
 export function getSectorWaypoint(sector: SectorIndex): SectorWaypoint {
