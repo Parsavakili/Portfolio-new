@@ -5,22 +5,34 @@ export interface ProceduralAssetBundle {
   disposables: Array<{ dispose: () => void }>;
 }
 
+function isCompactDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.innerWidth < 900 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  );
+}
+
 function createSilkscreenTexture(
   renderer: THREE.WebGLRenderer,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
   width = 512,
   height = 512
 ): THREE.CanvasTexture {
+  const scale = isCompactDevice() ? 0.5 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = Math.max(128, Math.round(width * scale));
+  canvas.height = Math.max(128, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    if (scale !== 1) {
+      ctx.scale(scale, scale);
+    }
     draw(ctx, width, height);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+  tex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), isCompactDevice() ? 2 : 4);
   tex.needsUpdate = true;
   return tex;
 }
@@ -751,3 +763,371 @@ export function createLedModel(
 
   return { group, disposables };
 }
+
+// ============================================================================
+// OPTIONAL .GLB ASSET SWAP HOOKS (Zero external dependencies out-of-the-box)
+// ============================================================================
+export type GlbAssetResolver = () => Promise<THREE.Object3D | null>;
+const glbOverrideRegistry = new Map<string, GlbAssetResolver>();
+
+/**
+ * Modular hook allowing future external .glb models to replace any procedural
+ * hardware core by ID without modifying cosmic sector logic.
+ */
+export function registerGlbAssetOverride(id: string, resolver: GlbAssetResolver): void {
+  glbOverrideRegistry.set(id, resolver);
+}
+
+export function getGlbAssetOverride(id: string): GlbAssetResolver | undefined {
+  return glbOverrideRegistry.get(id);
+}
+
+// ============================================================================
+// SPACE-GRADE ZERO-GRAVITY ORBITAL HARDWARE EXTENSIONS
+// ============================================================================
+
+/**
+ * Attaches aerospace-grade glowing telemetry rings & titanium truss brackets
+ * around any electronic component to elevate it into a zero-gravity orbital probe.
+ */
+export function attachOrbitalTelemetryRig(
+  target: THREE.Group,
+  radius = 1.6,
+  accentHex = 0x22d3ee,
+  secondaryHex = 0xf59e0b
+): {
+  disposables: Array<{ dispose: () => void }>;
+  outerRing: THREE.Mesh;
+  innerRing: THREE.Mesh;
+} {
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  const outerGeo = new THREE.TorusGeometry(radius, 0.022, 12, 72);
+  const outerMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.45,
+    roughness: 0.25,
+    metalness: 0.85,
+  });
+  const outerRing = new THREE.Mesh(outerGeo, outerMat);
+  outerRing.rotation.x = Math.PI * 0.42;
+  target.add(outerRing);
+
+  const innerGeo = new THREE.TorusGeometry(radius * 0.82, 0.014, 10, 64);
+  const innerMat = new THREE.MeshStandardMaterial({
+    color: secondaryHex,
+    emissive: secondaryHex,
+    emissiveIntensity: 1.15,
+    roughness: 0.3,
+    metalness: 0.85,
+  });
+  const innerRing = new THREE.Mesh(innerGeo, innerMat);
+  innerRing.rotation.x = -Math.PI * 0.32;
+  innerRing.rotation.y = Math.PI * 0.22;
+  target.add(innerRing);
+
+  // 4 aerospace gold-anodized sensor nodes mounted along outer perimeter
+  const nodeGeo = new THREE.OctahedronGeometry(0.08, 0);
+  const nodeMat = new THREE.MeshStandardMaterial({
+    color: 0xe6b84c,
+    emissive: accentHex,
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.96,
+  });
+  for (let i = 0; i < 4; i++) {
+    const theta = (i / 4) * Math.PI * 2;
+    const node = new THREE.Mesh(nodeGeo, nodeMat);
+    node.position.set(Math.cos(theta) * radius, Math.sin(theta) * radius, 0);
+    outerRing.add(node);
+  }
+
+  disposables.push(outerGeo, outerMat, innerGeo, innerMat, nodeGeo, nodeMat);
+  return { disposables, outerRing, innerRing };
+}
+
+/**
+ * Twin aerospace photovoltaic solar wings with gold-bus grid canvas texture.
+ */
+export function createSolarWingArray(
+  renderer: THREE.WebGLRenderer,
+  span = 3.2
+): ProceduralAssetBundle {
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  const cellTex = createSilkscreenTexture(
+    renderer,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#07142b';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.lineWidth = 2;
+      const cols = 8;
+      const rows = 4;
+      for (let x = 0; x <= cols; x++) {
+        ctx.beginPath();
+        ctx.moveTo((x / cols) * w, 0);
+        ctx.lineTo((x / cols) * w, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= rows; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, (y / rows) * h);
+        ctx.lineTo(w, (y / rows) * h);
+        ctx.stroke();
+      }
+
+      // Gold micro-busbars
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+    },
+    256,
+    128
+  );
+  disposables.push(cellTex);
+
+  const panelMat = new THREE.MeshStandardMaterial({
+    map: cellTex,
+    roughness: 0.24,
+    metalness: 0.72,
+    emissive: 0x0b2545,
+    emissiveIntensity: 0.4,
+  });
+  const strutMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.25,
+    metalness: 0.92,
+  });
+  const wingGeo = new THREE.BoxGeometry(span * 0.42, 0.045, 0.85);
+  const strutGeo = new THREE.CylinderGeometry(0.032, 0.032, span * 0.96, 8);
+  disposables.push(panelMat, strutMat, wingGeo, strutGeo);
+
+  const strut = new THREE.Mesh(strutGeo, strutMat);
+  strut.rotation.z = Math.PI / 2;
+  group.add(strut);
+
+  const leftWing = new THREE.Mesh(wingGeo, panelMat);
+  leftWing.position.x = -span * 0.34;
+  const rightWing = new THREE.Mesh(wingGeo, panelMat);
+  rightWing.position.x = span * 0.34;
+  group.add(leftWing, rightWing);
+
+  return { group, disposables };
+}
+
+/**
+ * Space-Grade Parabolic Deep-Space Communications Dish (for Sector 05 Comms Array)
+ */
+export function createParabolicDishModel(): ProceduralAssetBundle {
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // Smooth parabolic reflector dish via LatheGeometry
+  const dishPts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18;
+    const r = t * 3.1;
+    const y = 0.14 * r * r;
+    dishPts.push(new THREE.Vector2(r, y));
+  }
+  const dishGeo = new THREE.LatheGeometry(dishPts, 48);
+  const dishMat = new THREE.MeshStandardMaterial({
+    color: 0x162033,
+    roughness: 0.32,
+    metalness: 0.84,
+    side: THREE.DoubleSide,
+  });
+  const dishMesh = new THREE.Mesh(dishGeo, dishMat);
+  group.add(dishMesh);
+
+  // Outer glowing rim collar
+  const rimGeo = new THREE.TorusGeometry(3.12, 0.055, 12, 64);
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+    metalness: 0.9,
+  });
+  const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+  rimMesh.rotation.x = Math.PI / 2;
+  rimMesh.position.y = 0.14 * 3.1 * 3.1;
+  group.add(rimMesh);
+
+  // Quad feed-horn tripod struts
+  const strutMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe4ee,
+    roughness: 0.22,
+    metalness: 0.94,
+  });
+  const strutGeo = new THREE.CylinderGeometry(0.035, 0.045, 2.75, 8);
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const strut = new THREE.Mesh(strutGeo, strutMat);
+    strut.position.set(Math.cos(angle) * 1.15, 1.75, Math.sin(angle) * 1.15);
+    strut.lookAt(0, 3.05, 0);
+    strut.rotateX(Math.PI / 2);
+    group.add(strut);
+  }
+
+  // Central feed horn emitter & solar amber beacon core
+  const hornGeo = new THREE.CylinderGeometry(0.22, 0.38, 0.56, 20);
+  const hornMesh = new THREE.Mesh(hornGeo, strutMat);
+  hornMesh.position.y = 2.95;
+  group.add(hornMesh);
+
+  const emitterGeo = new THREE.SphereGeometry(0.24, 24, 18);
+  const emitterMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.2,
+    roughness: 0.15,
+  });
+  const emitterMesh = new THREE.Mesh(emitterGeo, emitterMat);
+  emitterMesh.position.y = 3.28;
+  group.add(emitterMesh);
+
+  // Base pedestal & azimuth ring
+  const baseGeo = new THREE.CylinderGeometry(0.95, 1.35, 0.72, 24);
+  const baseMesh = new THREE.Mesh(baseGeo, dishMat);
+  baseMesh.position.y = -0.38;
+  group.add(baseMesh);
+
+  disposables.push(
+    dishGeo,
+    dishMat,
+    rimGeo,
+    rimMat,
+    strutMat,
+    strutGeo,
+    hornGeo,
+    emitterGeo,
+    emitterMat,
+    baseGeo
+  );
+
+  return { group, disposables };
+}
+
+/**
+ * Obsidian-and-Cyan Holographic Archive Monolith (for Certifications, Workshops & Testimonials)
+ */
+export function createArchiveMonolithModel(
+  renderer: THREE.WebGLRenderer,
+  title: string,
+  subtitle: string,
+  accentHex = '#22d3ee'
+): ProceduralAssetBundle {
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  const faceTex = createSilkscreenTexture(
+    renderer,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#060c1a';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle holographic frame
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, w - 36, h - 36);
+
+      // Corner telemetry brackets
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(18, 18, 42, 6);
+      ctx.fillRect(w - 60, h - 24, 42, 6);
+
+      // Scanlines
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.06)';
+      for (let y = 26; y < h - 26; y += 10) {
+        ctx.fillRect(22, y, w - 44, 2);
+      }
+
+      // Header tag
+      ctx.fillStyle = accentHex;
+      ctx.font = '600 22px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(subtitle.slice(0, 32).toUpperCase(), 40, 82);
+
+      // Wrapped title lines
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = 'bold 34px "Inter", sans-serif';
+      const words = title.split(' ');
+      let line = '';
+      let y = 152;
+      for (let i = 0; i < words.length; i++) {
+        const test = line ? `${line} ${words[i]}` : words[i];
+        if (test.length > 20 && line) {
+          ctx.fillText(line, 40, y);
+          line = words[i];
+          y += 46;
+        } else {
+          line = test;
+        }
+      }
+      if (line) {
+        ctx.fillText(line, 40, y);
+      }
+
+      // Bottom telemetry stamp
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '500 18px "JetBrains Mono", monospace';
+      ctx.fillText('CLICK TO INSPECT ARCHIVE ▸', 40, h - 52);
+    },
+    512,
+    640
+  );
+  disposables.push(faceTex);
+
+  const edgeColor = new THREE.Color(accentHex);
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1224,
+    roughness: 0.34,
+    metalness: 0.85,
+  });
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: faceTex,
+    emissive: edgeColor,
+    emissiveIntensity: 0.16,
+    roughness: 0.25,
+    metalness: 0.45,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: edgeColor,
+    emissive: edgeColor,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+    metalness: 0.9,
+  });
+  disposables.push(bodyMat, frontMat, trimMat);
+
+  const slabGeo = new THREE.BoxGeometry(2.4, 3.1, 0.22);
+  const slab = new THREE.Mesh(slabGeo, [
+    bodyMat,
+    bodyMat,
+    bodyMat,
+    bodyMat,
+    frontMat,
+    frontMat,
+  ]);
+  group.add(slab);
+
+  const barGeo = new THREE.BoxGeometry(2.54, 0.06, 0.28);
+  const topBar = new THREE.Mesh(barGeo, trimMat);
+  topBar.position.y = 1.58;
+  const botBar = new THREE.Mesh(barGeo, trimMat);
+  botBar.position.y = -1.58;
+  group.add(topBar, botBar);
+
+  disposables.push(slabGeo, barGeo);
+
+  return { group, disposables };
+}
+

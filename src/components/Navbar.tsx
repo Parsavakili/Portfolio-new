@@ -7,6 +7,7 @@ interface NavbarProps {
   onToggleTheme: () => void;
   effects3D: boolean;
   onToggle3D: () => void;
+  onLaunchSpace3D?: () => void;
 }
 
 const NAV_LINKS = [
@@ -24,6 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleTheme,
   effects3D,
   onToggle3D,
+  onLaunchSpace3D,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -73,21 +75,32 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Mail className="h-4 w-4" />
           </a>
 
-          <button
-            type="button"
-            onClick={onToggle3D}
-            aria-label={effects3D ? 'Disable 3D effects' : 'Enable 3D effects'}
-            aria-pressed={effects3D}
-            title={effects3D ? '3D Scene: On' : '3D Scene: Off'}
-            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] ${
-              effects3D
-                ? 'border-cyan-500/60 bg-cyan-50 text-cyan-800 dark:border-[#00E5FF]/50 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
-                : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            <Box className="h-3.5 w-3.5" />
-            <span>3D</span>
-          </button>
+          {onLaunchSpace3D ? (
+            <button
+              type="button"
+              onClick={onLaunchSpace3D}
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-500/70 bg-cyan-50 px-3 text-xs font-semibold text-cyan-800 transition-colors hover:bg-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-[#22d3ee]/60 dark:bg-[#22d3ee]/15 dark:text-[#22d3ee] dark:hover:bg-[#22d3ee]/25"
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>3D View</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggle3D}
+              aria-label={effects3D ? 'Disable 3D effects' : 'Enable 3D effects'}
+              aria-pressed={effects3D}
+              title={effects3D ? '3D Scene: On' : '3D Scene: Off'}
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] ${
+                effects3D
+                  ? 'border-cyan-500/60 bg-cyan-50 text-cyan-800 dark:border-[#00E5FF]/50 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
+                  : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>3D</span>
+            </button>
+          )}
 
           <button
             type="button"

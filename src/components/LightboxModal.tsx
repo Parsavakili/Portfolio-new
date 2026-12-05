@@ -47,10 +47,12 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={active.caption}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4 sm:p-8"
+      data-allow-scroll="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/95 p-4 sm:p-8"
       onClick={onClose}
     >
       <div
+        data-allow-scroll="true"
         className="relative flex w-full max-w-4xl flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >

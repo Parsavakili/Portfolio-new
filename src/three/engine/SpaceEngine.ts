@@ -1,0 +1,735 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  useSpaceStore,
+  type ArtifactMeta,
+  type QualityTier,
+  type SectorIndex,
+} from '../../store/useSpaceStore';
+import { createNebulaSkyDome, type NebulaDomeBundle } from '../shaders/nebulaShader';
+import { createWarpStarfield, type StarfieldBundle } from '../shaders/starfieldShader';
+import { CameraRig } from './CameraRig';
+import {
+  InteractionRaycaster,
+  type InteractiveCallbacks,
+  type ScreenProjectionResult,
+} from './InteractionRaycaster';
+import { PostProcessingPipeline } from './PostProcessingPipeline';
+
+export interface CosmicSectorModule {
+  id: SectorIndex;
+  group: THREE.Group;
+  update: (dt: number, elapsed: number, warpVelocity: number) => void;
+  dispose: () => void;
+}
+
+export interface SpaceEngineOptions {
+  starCount?: number;
+  enableWheelFlight?: boolean;
+}
+
+let activeSpaceEngine: SpaceEngine | null = null;
+
+export function getActiveSpaceEngine(): SpaceEngine | null {
+  return activeSpaceEngine;
+}
+
+function detectMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.innerWidth < 900 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  );
+}
+
+function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = dbg
+      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+      : String(gl.getParameter(gl.RENDERER));
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
+  } catch {
+    return false;
+  }
+}
+
+const WHEEL_TRIGGER_THRESHOLD = 42;
+const WHEEL_COOLDOWN_MS = 520;
+
+export class SpaceEngine {
+  public readonly scene: THREE.Scene;
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly cameraRig: CameraRig;
+  public readonly raycaster: InteractionRaycaster;
+  public readonly isSoftwareGl: boolean;
+  public readonly isMobile: boolean;
+
+  private readonly container: HTMLElement;
+  private readonly postPipeline: PostProcessingPipeline;
+  private readonly nebula: NebulaDomeBundle;
+  private readonly starfield: StarfieldBundle;
+  private readonly pmremGenerator: THREE.PMREMGenerator;
+  private readonly envRenderTarget: THREE.WebGLRenderTarget;
+  private readonly roomEnvironment: RoomEnvironment;
+
+  private readonly sectors = new Map<SectorIndex, CosmicSectorModule>();
+  private readonly enableWheelFlight: boolean;
+
+  // Frame loop & software-GL pacing
+  private rafId: number | null = null;
+  private softwareTimerId: number | null = null;
+  private contextLostFallbackTimer: number | null = null;
+  private disposed = false;
+  private contextLost = false;
+  private startTime = 0;
+  private lastFrameTime = 0;
+
+  // Rolling FPS & adaptive quality monitor
+  private frameCounter = 0;
+  private fpsWindowStart = 0;
+  private lowFpsStreaks = 0;
+
+  // Throttled store sync
+  private lastTelemetrySyncMs = 0;
+
+  // Magnetic sector-snap wheel debounce
+  private wheelAccumulator = 0;
+  private lastWheelJumpMs = 0;
+
+  // Effortless pointer drag-to-orbit on the 3D canvas
+  private isDraggingCanvas = false;
+  private dragLastX = 0;
+  private dragLastY = 0;
+
+  // Touch gesture state (vertical swipe = next/prev section, horizontal = rotate 3D)
+  private touchStartX: number | null = null;
+  private touchStartY: number | null = null;
+  private touchSwipedSector = false;
+
+  // Store subscription cleanup
+  private readonly unsubscribeStore: () => void;
+
+  // Pre-allocated scratch vector for external projections
+  private readonly scratchProjVec = new THREE.Vector3();
+
+  constructor(container: HTMLElement, options: SpaceEngineOptions = {}) {
+    this.container = container;
+    this.enableWheelFlight = options.enableWheelFlight ?? true;
+    this.isMobile = detectMobileDevice();
+
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+
+    const store = useSpaceStore.getState();
+    store.setBootProgress(20);
+
+    // 1. Renderer setup with cinema ACES Filmic tone mapping & mobile-safe VRAM profile
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
+      stencil: false,
+      failIfMajorPerformanceCaveat: false,
+    });
+
+    this.isSoftwareGl = detectSoftwareWebGL(this.renderer);
+    const targetDpr = this.isSoftwareGl
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.75 : 2);
+    this.renderer.setPixelRatio(targetDpr);
+    this.renderer.setSize(width, height);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = this.isMobile ? 1.24 : 1.15;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.cursor = 'grab';
+    this.renderer.domElement.style.touchAction = 'none';
+
+    container.appendChild(this.renderer.domElement);
+
+    // 2. Scene, Fog & IBL RoomEnvironment
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#02040a');
+    this.scene.fog = new THREE.FogExp2(0x02040a, 0.0028);
+
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.roomEnvironment = new RoomEnvironment();
+    this.envRenderTarget = this.pmremGenerator.fromScene(this.roomEnvironment, 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = this.isMobile ? 0.85 : 0.72;
+
+    // 3. Balanced cosmic 3-point lighting rig
+    const hemiLight = new THREE.HemisphereLight(0x88d8ff, 0x090f24, 0.75);
+    this.scene.add(hemiLight);
+
+    const solarKey = new THREE.DirectionalLight(0xfff1d6, 2.25);
+    solarKey.position.set(42, 34, 48);
+    this.scene.add(solarKey);
+
+    const ionCyanRim = new THREE.DirectionalLight(0x22d3ee, 1.6);
+    ionCyanRim.position.set(-48, 12, -32);
+    this.scene.add(ionCyanRim);
+
+    const amberCounterRim = new THREE.DirectionalLight(0xf59e0b, 0.9);
+    amberCounterRim.position.set(28, -26, -120);
+    this.scene.add(amberCounterRim);
+
+    store.setBootProgress(50);
+
+    // 4. Camera Rig, Raycaster & Post-Processing Pipeline
+    // Bypass heavy multi-FBO bloom on mobile phones to avoid iOS/Android VRAM crashes
+    // while keeping crisp high-DPR direct rendering!
+    const bypassPost = this.isSoftwareGl || this.isMobile;
+    this.cameraRig = new CameraRig(
+      this.renderer.domElement,
+      width,
+      height,
+      store.panelOpen
+    );
+    this.raycaster = new InteractionRaycaster(
+      this.renderer.domElement,
+      this.cameraRig.camera
+    );
+    this.postPipeline = new PostProcessingPipeline(
+      this.renderer,
+      this.scene,
+      this.cameraRig.camera,
+      width,
+      height,
+      bypassPost
+    );
+
+    if (this.isSoftwareGl) {
+      store.setQualityTier('low');
+      this.postPipeline.setQualityTier('low');
+    }
+
+    // 5. Core Deep-Space Cosmic Layer (Lightweight baked nebula on mobile, GLSL on desktop)
+    this.nebula = createNebulaSkyDome(this.isMobile || this.isSoftwareGl);
+    this.scene.add(this.nebula.mesh);
+
+    const initialStars = this.isSoftwareGl
+      ? 2400
+      : this.isMobile
+        ? 2800
+        : Math.min(options.starCount ?? 6500, 6500);
+    this.starfield = createWarpStarfield(initialStars);
+    this.scene.add(this.starfield.mesh);
+
+    store.setBootProgress(82);
+
+    // 6. Subscribe to Zustand store actions (Panel Framing, Inspection, Quality)
+    this.unsubscribeStore = useSpaceStore.subscribe((state, prev) => {
+      if (state.panelOpen !== prev.panelOpen) {
+        this.cameraRig.setPanelOpen(state.panelOpen);
+      }
+      if (state.inspectionTarget !== prev.inspectionTarget) {
+        if (state.inspectionTarget) {
+          this.cameraRig.inspectArtifact(state.inspectionTarget);
+        } else {
+          this.cameraRig.exitInspection();
+        }
+      }
+      if (state.qualityTier !== prev.qualityTier) {
+        this.applyQualityTier(state.qualityTier);
+      }
+    });
+
+    // 7. Bind DOM & WebGL Context Lifecycle Events
+    window.addEventListener('resize', this.handleResize);
+    window.addEventListener('pointermove', this.handleWindowPointerMove, { passive: true });
+    window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
+
+    this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener(
+      'webglcontextrestored',
+      this.handleContextRestored
+    );
+
+    if (this.enableWheelFlight) {
+      window.addEventListener('wheel', this.handleWheel, { passive: false });
+      this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, {
+        passive: true,
+      });
+      this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, {
+        passive: false,
+      });
+      this.renderer.domElement.addEventListener('touchend', this.handleTouchEnd, {
+        passive: true,
+      });
+    }
+
+    activeSpaceEngine = this;
+    this.startTime = performance.now();
+    this.lastFrameTime = this.startTime;
+    this.fpsWindowStart = this.startTime;
+
+    store.setBootProgress(100);
+    store.setBootComplete(true);
+
+    this.scheduleNextFrame();
+  }
+
+  public registerSector(sector: CosmicSectorModule): () => void {
+    const existing = this.sectors.get(sector.id);
+    if (existing) {
+      this.scene.remove(existing.group);
+      existing.dispose();
+    }
+    this.sectors.set(sector.id, sector);
+    this.scene.add(sector.group);
+    return () => {
+      const cur = this.sectors.get(sector.id);
+      if (cur === sector) {
+        this.scene.remove(sector.group);
+        sector.dispose();
+        this.sectors.delete(sector.id);
+      }
+    };
+  }
+
+  public registerInteractive(
+    object: THREE.Object3D,
+    meta: ArtifactMeta,
+    callbacks?: InteractiveCallbacks
+  ): () => void {
+    return this.raycaster.registerInteractive(object, meta, callbacks);
+  }
+
+  public warpToSector(sector: SectorIndex): void {
+    const store = useSpaceStore.getState();
+    store.markInteracted();
+    if (store.inspectionTarget) {
+      store.setInspectionTarget(null);
+    }
+    this.cameraRig.warpToSector(sector);
+    store.setActiveSector(sector);
+    store.setCameraOffsetActive(false);
+    store.setIsWarping(this.cameraRig.isWarping());
+  }
+
+  public stepSector(direction: -1 | 1): void {
+    const next = this.cameraRig.stepSector(direction);
+    const store = useSpaceStore.getState();
+    store.markInteracted();
+    if (store.inspectionTarget) {
+      store.setInspectionTarget(null);
+    }
+    store.setActiveSector(next);
+    store.setCameraOffsetActive(false);
+    store.setIsWarping(this.cameraRig.isWarping());
+  }
+
+  public resetView(): void {
+    this.cameraRig.resetView();
+    const store = useSpaceStore.getState();
+    store.setInspectionTarget(null);
+    store.setCameraOffsetActive(false);
+  }
+
+  public inspectArtifact(meta: ArtifactMeta): void {
+    const store = useSpaceStore.getState();
+    store.markInteracted();
+    store.setInspectionTarget(meta);
+  }
+
+  public exitInspection(): void {
+    useSpaceStore.getState().setInspectionTarget(null);
+  }
+
+  public projectWorldToScreen(
+    worldPosition: [number, number, number]
+  ): ScreenProjectionResult {
+    this.scratchProjVec.set(worldPosition[0], worldPosition[1], worldPosition[2]);
+    return this.raycaster.projectWorldToScreen(
+      this.scratchProjVec,
+      this.container.clientWidth,
+      this.container.clientHeight
+    );
+  }
+
+  private applyQualityTier(tier: QualityTier): void {
+    // Keep crisp Retina sharpness on phones (never blur down to DPR=1 unless software GL)
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = this.isSoftwareGl
+      ? 1
+      : tier === 'high'
+        ? Math.min(rawDpr, this.isMobile ? 1.75 : 2)
+        : tier === 'medium'
+          ? Math.min(rawDpr, 1.5)
+          : Math.min(rawDpr, 1.25);
+
+    this.renderer.setPixelRatio(dpr);
+    this.postPipeline.setQualityTier(tier);
+    this.postPipeline.resize(
+      Math.max(1, this.container.clientWidth),
+      Math.max(1, this.container.clientHeight)
+    );
+
+    if (tier === 'high') {
+      this.starfield.setStarCountRatio(1.0);
+    } else if (tier === 'medium') {
+      this.starfield.setStarCountRatio(0.75);
+    } else {
+      this.starfield.setStarCountRatio(0.55);
+    }
+  }
+
+  private scheduleNextFrame(): void {
+    if (this.disposed || this.contextLost) return;
+
+    if (this.isSoftwareGl) {
+      this.afterDraw(() => {
+        if (!this.disposed && !this.contextLost) {
+          this.tick();
+        }
+      });
+    } else {
+      this.rafId = requestAnimationFrame(this.tick);
+    }
+  }
+
+  private afterDraw(fn: () => void): void {
+    const gl = this.renderer.getContext();
+    const waitCooldown = () => {
+      this.softwareTimerId = window.setTimeout(fn, 80);
+    };
+
+    if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (sync) {
+        gl.flush();
+        const poll = () => {
+          if (this.disposed) {
+            gl.deleteSync(sync);
+            return;
+          }
+          const status = gl.clientWaitSync(sync, 0, 0);
+          if (
+            status === gl.ALREADY_SIGNALED ||
+            status === gl.CONDITION_SATISFIED ||
+            status === gl.WAIT_FAILED
+          ) {
+            gl.deleteSync(sync);
+            waitCooldown();
+          } else {
+            this.softwareTimerId = window.setTimeout(poll, 16);
+          }
+        };
+        poll();
+        return;
+      }
+    }
+
+    gl.finish();
+    waitCooldown();
+  }
+
+  private tick = (): void => {
+    if (this.disposed || this.contextLost) return;
+
+    const now = performance.now();
+    const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    const elapsed = (now - this.startTime) / 1000;
+    this.lastFrameTime = now;
+
+    // 1. Update camera flight, drag-orbit & asymmetric panel framing
+    const telemetry = this.cameraRig.update(dt);
+
+    // 2. Keep sky-dome centered on camera
+    this.nebula.mesh.position.copy(telemetry.position);
+    this.nebula.update(elapsed, telemetry.warpVelocity);
+
+    // 3. Update infinite Relativistic Starfield
+    this.starfield.update(elapsed, telemetry.warpVelocity, telemetry.position.z);
+
+    // 4. Update all mounted 3D cosmic sectors
+    this.sectors.forEach((sector) => {
+      sector.update(dt, elapsed, telemetry.warpVelocity);
+    });
+
+    // 5. Render scene (direct high-DPR render on mobile/software GL, bloom composer on desktop)
+    this.postPipeline.render(elapsed, telemetry.warpVelocity);
+
+    // 6. Keep HUD Targeting Reticle projected tightly onto any hovered 3D artifact
+    this.raycaster.syncHoveredProjection(
+      this.container.clientWidth,
+      this.container.clientHeight
+    );
+
+    // 7. Throttled telemetry sync (~20Hz)
+    if (now - this.lastTelemetrySyncMs >= 50) {
+      this.lastTelemetrySyncMs = now;
+      const store = useSpaceStore.getState();
+      store.setFlightTelemetry(
+        telemetry.progress,
+        telemetry.warpVelocity,
+        {
+          x: telemetry.position.x,
+          y: telemetry.position.y,
+          z: telemetry.position.z,
+        },
+        telemetry.activeSector
+      );
+      if (store.isWarping !== telemetry.isWarping) {
+        store.setIsWarping(telemetry.isWarping);
+      }
+      if (store.cameraOffsetActive !== telemetry.hasCustomView) {
+        store.setCameraOffsetActive(telemetry.hasCustomView);
+      }
+    }
+
+    // 8. Adaptive FPS watchdog (ignores first 2.5s startup hydration so it never falsely downgrades quality!)
+    this.frameCounter++;
+    const fpsElapsed = now - this.fpsWindowStart;
+    if (fpsElapsed >= 1000) {
+      const measuredFps = Math.round((this.frameCounter * 1000) / fpsElapsed);
+      this.frameCounter = 0;
+      this.fpsWindowStart = now;
+
+      const store = useSpaceStore.getState();
+      store.setFps(measuredFps);
+
+      if (!this.isSoftwareGl && elapsed > 2.5) {
+        if (measuredFps < 26) {
+          this.lowFpsStreaks++;
+          if (this.lowFpsStreaks >= 3) {
+            this.lowFpsStreaks = 0;
+            if (store.qualityTier === 'high') {
+              store.setQualityTier('medium');
+            } else if (store.qualityTier === 'medium') {
+              store.setQualityTier('low');
+            }
+          }
+        } else {
+          this.lowFpsStreaks = 0;
+        }
+      }
+    }
+
+    this.scheduleNextFrame();
+  };
+
+  private handleResize = (): void => {
+    if (this.disposed) return;
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.cameraRig.setViewportSize(width, height);
+    this.renderer.setSize(width, height);
+    this.postPipeline.resize(width, height);
+  };
+
+  private handleCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    this.isDraggingCanvas = true;
+    this.dragLastX = event.clientX;
+    this.dragLastY = event.clientY;
+    this.renderer.domElement.style.cursor = 'grabbing';
+  };
+
+  private handleWindowPointerMove = (event: PointerEvent): void => {
+    if (window.innerWidth === 0 || window.innerHeight === 0) return;
+
+    if (this.isDraggingCanvas) {
+      const dx = event.clientX - this.dragLastX;
+      const dy = event.clientY - this.dragLastY;
+      this.dragLastX = event.clientX;
+      this.dragLastY = event.clientY;
+      if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
+        this.cameraRig.addDragOrbit(dx, dy);
+        useSpaceStore.getState().markInteracted();
+      }
+      return;
+    }
+
+    const nx = (event.clientX / window.innerWidth) * 2 - 1;
+    const ny = -((event.clientY / window.innerHeight) * 2 - 1);
+    this.cameraRig.setPointerNormalized(nx, ny);
+  };
+
+  private handlePointerUp = (): void => {
+    if (!this.isDraggingCanvas) return;
+    this.isDraggingCanvas = false;
+    this.renderer.domElement.style.cursor = 'grab';
+  };
+
+  private handleWheel = (event: WheelEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[data-allow-scroll="true"]')) return;
+
+    const store = useSpaceStore.getState();
+    if (store.viewMode !== '3D') return;
+
+    event.preventDefault();
+
+    const now = performance.now();
+    if (now - this.lastWheelJumpMs < WHEEL_COOLDOWN_MS) {
+      return;
+    }
+
+    if (
+      (this.wheelAccumulator > 0 && event.deltaY < 0) ||
+      (this.wheelAccumulator < 0 && event.deltaY > 0)
+    ) {
+      this.wheelAccumulator = 0;
+    }
+
+    this.wheelAccumulator += event.deltaY;
+
+    if (Math.abs(this.wheelAccumulator) >= WHEEL_TRIGGER_THRESHOLD) {
+      const dir: -1 | 1 = this.wheelAccumulator > 0 ? 1 : -1;
+      this.wheelAccumulator = 0;
+      this.lastWheelJumpMs = now;
+      this.stepSector(dir);
+    }
+  };
+
+  private handleTouchStart = (event: TouchEvent): void => {
+    if (event.touches.length === 1) {
+      this.touchStartX = event.touches[0].clientX;
+      this.touchStartY = event.touches[0].clientY;
+      this.touchSwipedSector = false;
+    }
+  };
+
+  private handleTouchMove = (event: TouchEvent): void => {
+    if (
+      event.touches.length !== 1 ||
+      this.touchStartX === null ||
+      this.touchStartY === null
+    ) {
+      return;
+    }
+    const store = useSpaceStore.getState();
+    if (store.viewMode !== '3D') return;
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[data-allow-scroll="true"]')) return;
+
+    const curX = event.touches[0].clientX;
+    const curY = event.touches[0].clientY;
+    const dx = curX - this.touchStartX;
+    const dy = curY - this.touchStartY;
+
+    event.preventDefault();
+
+    if (!this.touchSwipedSector && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      this.touchSwipedSector = true;
+      this.stepSector(dy < 0 ? 1 : -1);
+      return;
+    }
+
+    if (!this.touchSwipedSector && Math.abs(dx) > Math.abs(dy)) {
+      this.cameraRig.addDragOrbit(dx * 0.45, dy * 0.25);
+      this.touchStartX = curX;
+      this.touchStartY = curY;
+      store.markInteracted();
+    }
+  };
+
+  private handleTouchEnd = (): void => {
+    this.touchStartX = null;
+    this.touchStartY = null;
+    this.touchSwipedSector = false;
+  };
+
+  private handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    // Safety fallback: if mobile GPU evicts WebGL and doesn't restore within 1.5s,
+    // gracefully open Simple View so the visitor NEVER gets a blank screen.
+    if (this.contextLostFallbackTimer !== null) {
+      window.clearTimeout(this.contextLostFallbackTimer);
+    }
+    this.contextLostFallbackTimer = window.setTimeout(() => {
+      if (this.contextLost && !this.disposed) {
+        const store = useSpaceStore.getState();
+        store.setWebglSupported(false);
+        store.setViewMode('2D');
+      }
+    }, 1500);
+  };
+
+  private handleContextRestored = (): void => {
+    this.contextLost = false;
+    if (this.contextLostFallbackTimer !== null) {
+      window.clearTimeout(this.contextLostFallbackTimer);
+      this.contextLostFallbackTimer = null;
+    }
+    this.lastFrameTime = performance.now();
+    this.scheduleNextFrame();
+  };
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.softwareTimerId !== null) {
+      window.clearTimeout(this.softwareTimerId);
+      this.softwareTimerId = null;
+    }
+    if (this.contextLostFallbackTimer !== null) {
+      window.clearTimeout(this.contextLostFallbackTimer);
+      this.contextLostFallbackTimer = null;
+    }
+
+    this.unsubscribeStore();
+
+    window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('pointermove', this.handleWindowPointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener(
+      'webglcontextrestored',
+      this.handleContextRestored
+    );
+
+    if (this.enableWheelFlight) {
+      window.removeEventListener('wheel', this.handleWheel);
+      this.renderer.domElement.removeEventListener('touchstart', this.handleTouchStart);
+      this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);
+      this.renderer.domElement.removeEventListener('touchend', this.handleTouchEnd);
+    }
+
+    this.sectors.forEach((sector) => {
+      this.scene.remove(sector.group);
+      sector.dispose();
+    });
+    this.sectors.clear();
+
+    this.raycaster.dispose();
+    this.cameraRig.dispose();
+    this.postPipeline.dispose();
+    this.nebula.dispose();
+    this.starfield.dispose();
+    this.envRenderTarget.dispose();
+    this.roomEnvironment.dispose();
+    this.pmremGenerator.dispose();
+    this.renderer.dispose();
+
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+
+    if (activeSpaceEngine === this) {
+      activeSpaceEngine = null;
+    }
+  }
+}

@@ -43,18 +43,20 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="project-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 p-4 sm:p-6"
+      data-allow-scroll="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/88 p-4 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0F1626]"
+        data-allow-scroll="true"
+        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto border border-cyan-500/35 bg-white shadow-2xl dark:border-cyan-500/40 dark:bg-[#050914]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-[#0F1626]">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-cyan-500/25 dark:bg-[#050914]">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-cyan-700 dark:text-[#00E5FF]">
-              {project.category} · {project.organization}
+            <p className="font-mono text-xs text-cyan-700 dark:text-[#22d3ee]">
+              TACTICAL ARTIFACT INSPECTION // {project.category} · {project.organization}
             </p>
             <h3
               id="project-modal-title"
