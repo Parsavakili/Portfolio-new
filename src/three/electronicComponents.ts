@@ -1016,6 +1016,313 @@ export function createParabolicDishModel(): ProceduralAssetBundle {
   return { group, disposables };
 }
 
+export interface TelephoneAssetBundle extends ProceduralAssetBundle {
+  handsetGroup: THREE.Group;
+  signalArcs: THREE.Mesh[];
+}
+
+/**
+ * Iconic 3D Communications Telephone (for Sector 05 Contact)
+ * Composite multi-part assembly: beveled sloped console base, raised 3D keypad,
+ * chrome cradle forks, curved TubeGeometry handset with LatheGeometry acoustic cups,
+ * 3D helical coiled cord, and glowing acoustic call arcs.
+ */
+export function createTelephoneModel(
+  renderer: THREE.WebGLRenderer
+): TelephoneAssetBundle {
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // Shared PBR material palette (distinct roughness/metalness contrast between adjacent parts)
+  const chassisMat = new THREE.MeshStandardMaterial({
+    color: 0x13223b,
+    roughness: 0.34,
+    metalness: 0.72,
+  });
+  const rubberMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1220,
+    roughness: 0.86,
+    metalness: 0.08,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe6f2,
+    roughness: 0.16,
+    metalness: 0.94,
+  });
+  const handsetMat = new THREE.MeshStandardMaterial({
+    color: 0x224c7d,
+    roughness: 0.22,
+    metalness: 0.68,
+  });
+  const cyanGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.75,
+    roughness: 0.18,
+    metalness: 0.7,
+  });
+  const amberGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.85,
+    roughness: 0.2,
+    metalness: 0.6,
+  });
+  disposables.push(
+    chassisMat,
+    rubberMat,
+    chromeMat,
+    handsetMat,
+    cyanGlowMat,
+    amberGlowMat
+  );
+
+  // 1. Grounded rubber base plinth (bottom sits flush at y = 0)
+  const plinthGeo = new THREE.BoxGeometry(3.85, 0.24, 3.15);
+  const plinthMesh = new THREE.Mesh(plinthGeo, rubberMat);
+  plinthMesh.position.y = 0.12;
+  group.add(plinthMesh);
+
+  // Glowing perimeter trim under the console
+  const trimGeo = new THREE.BoxGeometry(3.92, 0.07, 3.22);
+  const trimMesh = new THREE.Mesh(trimGeo, cyanGlowMat);
+  trimMesh.position.y = 0.25;
+  group.add(trimMesh);
+  disposables.push(plinthGeo, trimGeo);
+
+  // 2. Sculpted sloped telephone console housing (ExtrudeGeometry side profile)
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-1.45, 0);
+  bodyShape.lineTo(1.45, 0);
+  bodyShape.lineTo(1.45, 0.42);
+  bodyShape.lineTo(0.42, 1.48);
+  bodyShape.lineTo(-1.12, 1.48);
+  bodyShape.lineTo(-1.45, 0.85);
+  bodyShape.closePath();
+
+  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: 3.32,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.14,
+    bevelSegments: 3,
+  });
+  bodyGeo.center();
+  // Rotate -90 deg around Y so +X (sloped front) maps cleanly to +Z (facing camera)
+  bodyGeo.rotateY(-Math.PI / 2);
+  const bodyMesh = new THREE.Mesh(bodyGeo, chassisMat);
+  bodyMesh.position.set(0, 1.02, 0);
+  group.add(bodyMesh);
+  disposables.push(bodyGeo);
+
+  // 3. Illuminated Keypad Faceplate + Physical 3D Instanced Keys flush on the +Z front slope
+  const slopeAngle = Math.atan2(1.48 - 0.42, 1.45 - 0.42); // ~45.8 deg
+  const keypadGroup = new THREE.Group();
+  keypadGroup.position.set(0, 1.34, 1.07);
+  keypadGroup.rotation.x = -slopeAngle;
+  group.add(keypadGroup);
+
+  const keypadTex = createSilkscreenTexture(
+    renderer,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#071122';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
+
+      // Top status header
+      ctx.fillStyle = '#0c1f38';
+      ctx.fillRect(34, 34, w - 68, 76);
+      ctx.fillStyle = '#22d3ee';
+      ctx.font = '700 32px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CONTACT LINE', w / 2, 72);
+
+      // 3x4 luminous keypad grid
+      const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+      const cols = 3;
+      const rows = 4;
+      const padX = 58;
+      const padTop = 136;
+      const cellW = (w - padX * 2) / cols;
+      const cellH = (h - padTop - 44) / rows;
+      labels.forEach((lbl, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const cx = padX + col * cellW + cellW / 2;
+        const cy = padTop + row * cellH + cellH / 2;
+
+        ctx.fillStyle = '#112846';
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 4;
+        ctx.fillRect(cx - 46, cy - 28, 92, 56);
+        ctx.strokeRect(cx - 46, cy - 28, 92, 56);
+
+        ctx.fillStyle = '#e2f8ff';
+        ctx.font = '700 34px "JetBrains Mono", monospace';
+        ctx.fillText(lbl, cx, cy + 2);
+      });
+    },
+    512,
+    512
+  );
+  const keypadPlateGeo = new THREE.PlaneGeometry(2.15, 1.42);
+  const keypadPlateMat = new THREE.MeshStandardMaterial({
+    map: keypadTex,
+    emissive: 0x0c344a,
+    emissiveMap: keypadTex,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+  const keypadPlate = new THREE.Mesh(keypadPlateGeo, keypadPlateMat);
+  keypadPlate.position.z = 0.04;
+  keypadGroup.add(keypadPlate);
+
+  // 12 physical raised metallic keycaps (InstancedMesh for 1 draw call)
+  const keyGeo = new THREE.BoxGeometry(0.32, 0.14, 0.07);
+  const keyInst = new THREE.InstancedMesh(keyGeo, chromeMat, 12);
+  const keyDummy = new THREE.Object3D();
+  for (let i = 0; i < 12; i++) {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    keyDummy.position.set(
+      (col - 1) * 0.56,
+      0.16 - row * 0.24,
+      0.065
+    );
+    keyDummy.updateMatrix();
+    keyInst.setMatrixAt(i, keyDummy.matrix);
+  }
+  keyInst.instanceMatrix.needsUpdate = true;
+  keyInst.computeBoundingSphere();
+  keypadGroup.add(keyInst);
+  disposables.push(keypadTex, keypadPlateGeo, keypadPlateMat, keyGeo);
+
+  // 4. Twin Chrome Cradle Forks & Hook Switch Plungers (top rear of housing)
+  const forkGeo = new THREE.BoxGeometry(0.18, 0.58, 0.34);
+  const plungerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.22, 12);
+  [-1.08, 1.08].forEach((xPos) => {
+    const fork = new THREE.Mesh(forkGeo, chromeMat);
+    fork.position.set(xPos, 2.02, -0.45);
+    group.add(fork);
+
+    const plunger = new THREE.Mesh(plungerGeo, amberGlowMat);
+    plunger.position.set(xPos * 0.55, 1.9, -0.45);
+    group.add(plunger);
+  });
+  disposables.push(forkGeo, plungerGeo);
+
+  // 5. Iconic Curved Telephone Handset (handsetGroup animated for gentle hover/call feel)
+  const handsetGroup = new THREE.Group();
+  handsetGroup.position.set(0, 2.38, -0.42);
+  group.add(handsetGroup);
+
+  // Sweeping arched handset bridge via TubeGeometry
+  const archCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.32, -0.34, 0),
+    new THREE.Vector3(-1.62, 0.22, 0),
+    new THREE.Vector3(0, 0.44, 0),
+    new THREE.Vector3(1.62, 0.22, 0),
+    new THREE.Vector3(2.32, -0.34, 0),
+  ]);
+  const handleGeo = new THREE.TubeGeometry(archCurve, 36, 0.26, 16, false);
+  const handleMesh = new THREE.Mesh(handleGeo, handsetMat);
+  handsetGroup.add(handleMesh);
+
+  // Glowing cyan spine stripe along top of the handset arch
+  const spineCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.75, 0.3, 0),
+    new THREE.Vector3(0, 0.72, 0),
+    new THREE.Vector3(1.75, 0.3, 0),
+  ]);
+  const spineGeo = new THREE.TubeGeometry(spineCurve, 28, 0.045, 10, false);
+  const spineMesh = new THREE.Mesh(spineGeo, cyanGlowMat);
+  handsetGroup.add(spineMesh);
+
+  // Flared acoustic earpiece & mouthpiece cups via LatheGeometry
+  const cupPts = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.58, 0),
+    new THREE.Vector2(0.62, 0.14),
+    new THREE.Vector2(0.46, 0.34),
+    new THREE.Vector2(0.32, 0.52),
+  ];
+  const cupGeo = new THREE.LatheGeometry(cupPts, 28);
+  const cupRingGeo = new THREE.TorusGeometry(0.58, 0.045, 10, 32);
+  const grilleGeo = new THREE.CircleGeometry(0.5, 24);
+
+  [-1, 1].forEach((side) => {
+    const cupHolder = new THREE.Group();
+    cupHolder.position.set(side * 2.32, -0.52, 0);
+    cupHolder.rotation.z = side * 0.28;
+
+    const cup = new THREE.Mesh(cupGeo, handsetMat);
+    cupHolder.add(cup);
+
+    const cupRing = new THREE.Mesh(cupRingGeo, chromeMat);
+    cupRing.rotation.x = Math.PI / 2;
+    cupRing.position.y = 0.04;
+    cupHolder.add(cupRing);
+
+    const grille = new THREE.Mesh(grilleGeo, rubberMat);
+    grille.rotation.x = Math.PI / 2;
+    grille.position.y = -0.005;
+    cupHolder.add(grille);
+
+    handsetGroup.add(cupHolder);
+  });
+  disposables.push(handleGeo, spineGeo, cupGeo, cupRingGeo, grilleGeo);
+
+  // 6. Signature Helical Coiled Telephone Cord (left side of base -> left earpiece)
+  const cordPts: THREE.Vector3[] = [];
+  const coilTurns = 11;
+  const cordSamples = 110;
+  for (let i = 0; i <= cordSamples; i++) {
+    const t = i / cordSamples;
+    // Smooth catenary arc from base left (-1.85, 0.65, 0.1) to handset left (-2.38, 1.85, -0.42)
+    const baseX = THREE.MathUtils.lerp(-1.82, -2.42, t) - Math.sin(t * Math.PI) * 0.72;
+    const baseY = THREE.MathUtils.lerp(0.58, 1.82, t) - Math.sin(t * Math.PI) * 0.36;
+    const baseZ = THREE.MathUtils.lerp(0.18, -0.42, t) + Math.sin(t * Math.PI) * 0.28;
+    const theta = t * coilTurns * Math.PI * 2;
+    const coilR = Math.sin(t * Math.PI) * 0.14;
+    cordPts.push(
+      new THREE.Vector3(
+        baseX + Math.cos(theta) * coilR,
+        baseY + Math.sin(theta) * coilR * 0.45,
+        baseZ + Math.sin(theta) * coilR
+      )
+    );
+  }
+  const cordCurve = new THREE.CatmullRomCurve3(cordPts);
+  const cordGeo = new THREE.TubeGeometry(cordCurve, 120, 0.048, 8, false);
+  const cordMesh = new THREE.Mesh(cordGeo, rubberMat);
+  group.add(cordMesh);
+  disposables.push(cordGeo);
+
+  // 7. Three Glowing Acoustic Call Signal Arcs rising above the handset
+  const signalArcs: THREE.Mesh[] = [];
+  const arcConfigs = [
+    { radius: 0.95, y: 3.15, mat: cyanGlowMat },
+    { radius: 1.45, y: 3.32, mat: amberGlowMat },
+    { radius: 1.98, y: 3.48, mat: cyanGlowMat },
+  ];
+  arcConfigs.forEach((cfg) => {
+    const arcGeo = new THREE.TorusGeometry(cfg.radius, 0.048, 10, 36, Math.PI * 0.56);
+    const arcMesh = new THREE.Mesh(arcGeo, cfg.mat);
+    arcMesh.position.set(0, cfg.y, -0.35);
+    arcMesh.rotation.z = Math.PI * 0.22;
+    group.add(arcMesh);
+    signalArcs.push(arcMesh);
+    disposables.push(arcGeo);
+  });
+
+  return { group, disposables, handsetGroup, signalArcs };
+}
+
 /**
  * Obsidian-and-Cyan Holographic Archive Monolith (for Certifications, Workshops & Testimonials)
  */

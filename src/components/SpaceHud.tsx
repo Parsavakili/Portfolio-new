@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   GraduationCap,
+  Instagram,
   Layers,
   Linkedin,
   MapPin,
@@ -26,6 +27,7 @@ import {
   Plus,
   Quote,
   RotateCcw,
+  Send,
   Volume2,
   VolumeX,
   X,
@@ -47,8 +49,7 @@ import {
   type ProjectItem,
 } from '../data/portfolio';
 import { useSpaceStore, type SectorIndex } from '../store/useSpaceStore';
-import { SECTOR_WAYPOINTS } from '../three/engine/flightPath';
-import { getActiveSpaceEngine } from '../three/engine/SpaceEngine';
+import { getActiveSpaceEngine, SECTOR_IDS } from '../three/engine/engineBridge';
 import { PortfolioImage } from './PortfolioImage';
 import { SubspaceUplinkForm } from './SubspaceUplinkForm';
 
@@ -89,7 +90,7 @@ const SECTION_META: Record<
   5: {
     number: '06',
     label: 'Contact',
-    subtitle: 'Direct Email, LinkedIn, GitHub & Message Form',
+    subtitle: 'Phone, Email, Telegram, Instagram & LinkedIn',
   },
 };
 
@@ -269,14 +270,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             aria-label="Portfolio sections"
             className="hidden items-center gap-1 lg:flex"
           >
-            {SECTOR_WAYPOINTS.map((wp) => {
-              const meta = SECTION_META[wp.id];
-              const isActive = displaySector === wp.id;
+            {SECTOR_IDS.map((sectorId) => {
+              const meta = SECTION_META[sectorId];
+              const isActive = displaySector === sectorId;
               return (
                 <button
-                  key={wp.id}
+                  key={sectorId}
                   type="button"
-                  onClick={() => goToSector(wp.id)}
+                  onClick={() => goToSector(sectorId)}
                   className={`whitespace-nowrap border px-2 py-1.5 text-xs font-medium transition-colors 2xl:px-3 ${
                     isActive
                       ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
@@ -406,14 +407,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           aria-label="Mobile sections"
           className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-6 lg:hidden"
         >
-          {SECTOR_WAYPOINTS.map((wp) => {
-            const meta = SECTION_META[wp.id];
-            const isActive = displaySector === wp.id;
+          {SECTOR_IDS.map((sectorId) => {
+            const meta = SECTION_META[sectorId];
+            const isActive = displaySector === sectorId;
             return (
               <button
-                key={wp.id}
+                key={sectorId}
                 type="button"
-                onClick={() => goToSector(wp.id)}
+                onClick={() => goToSector(sectorId)}
                 className={`flex min-h-[30px] min-w-0 items-center justify-center gap-1 border px-1.5 py-1 text-[11px] font-medium transition-colors sm:px-2 sm:text-xs ${
                   isActive
                     ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
@@ -439,14 +440,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           aria-label="Quick section jump"
           className="pointer-events-auto my-auto hidden flex-col gap-2 pl-1 md:flex"
         >
-          {SECTOR_WAYPOINTS.map((wp) => {
-            const meta = SECTION_META[wp.id];
-            const isActive = displaySector === wp.id;
+          {SECTOR_IDS.map((sectorId) => {
+            const meta = SECTION_META[sectorId];
+            const isActive = displaySector === sectorId;
             return (
               <button
-                key={wp.id}
+                key={sectorId}
                 type="button"
-                onClick={() => goToSector(wp.id)}
+                onClick={() => goToSector(sectorId)}
                 className="group flex items-center gap-2.5 py-1 text-left focus:outline-none"
               >
                 <span
@@ -596,17 +597,56 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </div>
         )}
 
+        {/* Compact One-Tap Zoom & Reset Quick Controls (always handy for touch & trackpad UX) */}
+        {!freeOrbit && (
+          <div
+            className={`pointer-events-auto absolute bottom-3 left-3 z-10 flex-col gap-1 border border-slate-700/80 bg-[#050914]/94 p-1 shadow-xl ${
+              panelOpen ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            <button
+              type="button"
+              aria-label="Zoom In"
+              title="Zoom In"
+              onClick={() => nudgeZoom(-0.24)}
+              className="flex h-9 w-9 items-center justify-center border border-slate-800 bg-[#081022] text-[#22d3ee] transition-colors hover:border-[#22d3ee] active:bg-cyan-500/20"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom Out"
+              title="Zoom Out"
+              onClick={() => nudgeZoom(0.32)}
+              className="flex h-9 w-9 items-center justify-center border border-slate-800 bg-[#081022] text-[#22d3ee] transition-colors hover:border-[#22d3ee] active:bg-cyan-500/20"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            {cameraOffsetActive && (
+              <button
+                type="button"
+                aria-label="Reset Camera View"
+                title="Reset View"
+                onClick={resetCamera}
+                className="flex h-9 w-9 items-center justify-center border border-amber-400/50 bg-amber-500/15 text-amber-300 transition-colors hover:bg-amber-500/25"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* First-Visit Onboarding Guide (auto-fades after first scroll/drag/click) */}
         {!hasInteracted && !freeOrbit && (
           <div className="pointer-events-auto absolute bottom-3 left-1/2 hidden -translate-x-1/2 items-center gap-4 border border-cyan-500/35 bg-[#050914]/94 px-4 py-2 text-xs text-slate-200 shadow-xl md:flex">
             <span className="inline-flex items-center gap-1.5">
-              <Move3d className="h-3.5 w-3.5 text-[#22d3ee]" />
-              WASD / Q·E or Free 3D to fly freely
+              <Move className="h-3.5 w-3.5 text-[#10b981]" />
+              Drag to rotate · Right-drag or 2-finger to move
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5">
-              <Move className="h-3.5 w-3.5 text-[#10b981]" />
-              Drag to orbit · Right-drag to pan
+              <Move3d className="h-3.5 w-3.5 text-[#22d3ee]" />
+              Pinch or +/− to zoom
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5">
@@ -753,6 +793,24 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                     >
                       <Download className="h-3.5 w-3.5 text-[#10b981]" />
                       Download CV
+                    </a>
+                    <a
+                      href={PROFILE.telegram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 border border-slate-800 bg-[#081022] px-3 py-2 text-xs text-slate-200 hover:border-sky-400 hover:text-sky-300"
+                    >
+                      <Send className="h-3.5 w-3.5 text-sky-400" />
+                      Telegram
+                    </a>
+                    <a
+                      href={PROFILE.instagram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 border border-slate-800 bg-[#081022] px-3 py-2 text-xs text-slate-200 hover:border-amber-400 hover:text-amber-300"
+                    >
+                      <Instagram className="h-3.5 w-3.5 text-amber-400" />
+                      Instagram
                     </a>
                   </div>
                 </>
@@ -1231,16 +1289,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               {activeMeta.label}
             </span>
             <div className="hidden items-center gap-1 sm:flex">
-              {SECTOR_WAYPOINTS.map((wp) => (
+              {SECTOR_IDS.map((sectorId) => (
                 <button
-                  key={wp.id}
+                  key={sectorId}
                   type="button"
-                  onClick={() => goToSector(wp.id)}
-                  aria-label={`Jump to ${SECTION_META[wp.id].label}`}
+                  onClick={() => goToSector(sectorId)}
+                  aria-label={`Jump to ${SECTION_META[sectorId].label}`}
                   className={`h-1.5 transition-all ${
-                    displaySector === wp.id
+                    displaySector === sectorId
                       ? 'w-7 bg-[#22d3ee]'
-                      : wp.id < displaySector
+                      : sectorId < displaySector
                         ? 'w-4 bg-cyan-500/45 hover:bg-cyan-400'
                         : 'w-4 bg-slate-800 hover:bg-slate-600'
                   }`}
@@ -1253,8 +1311,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           <div className="flex items-center gap-2">
             <span className="hidden text-[11px] text-slate-400 xl:inline">
               {freeOrbit
-                ? '3D Fly: WASD/QE · Wheel Fly · Drag 360° · Right-drag Pan'
-                : 'WASD/QE to fly 3D · Drag 360° · Right-drag Pan · Scroll sections'}
+                ? '3D Fly: WASD/QE · Wheel Fly · Drag to rotate · Right-drag to move'
+                : 'Drag to rotate · Right-drag to move · Pinch / +− to zoom · Scroll sections'}
             </span>
             <button
               type="button"

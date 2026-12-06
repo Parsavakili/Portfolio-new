@@ -1,0 +1,130 @@
+import React, { lazy, Suspense, useEffect } from 'react';
+import type { ImageAsset, ProjectItem } from '../data/portfolio';
+import { Navbar } from './Navbar';
+import { Hero } from './Hero';
+import { ProjectsSection } from './ProjectsSection';
+import { ExperienceSection } from './ExperienceSection';
+import { WorkshopsSection } from './WorkshopsSection';
+import { EducationSkillsSection } from './EducationSkillsSection';
+import { CertificationsSection } from './CertificationsSection';
+import { TestimonialSection } from './TestimonialSection';
+import { ContactSection } from './ContactSection';
+import { Footer } from './Footer';
+import { ScrollCircuitRail } from './ScrollCircuitRail';
+
+const LazyElectronicsScene3D = lazy(() =>
+  import('./ElectronicsScene3D').then((m) => ({
+    default: m.ElectronicsScene3D,
+  }))
+);
+
+interface Portfolio2DViewProps {
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  effects3D: boolean;
+  onToggle3D: () => void;
+  onLaunchSpace3D?: () => void;
+  onSelectProject: (project: ProjectItem) => void;
+  onOpenLightbox: (images: ImageAsset[], index?: number) => void;
+}
+
+export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
+  theme,
+  onToggleTheme,
+  effects3D,
+  onToggle3D,
+  onLaunchSpace3D,
+  onSelectProject,
+  onOpenLightbox,
+}) => {
+  useEffect(() => {
+    const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
+    if (typeof IntersectionObserver === 'undefined') {
+      elements.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.06, rootMargin: '0px 0px -20px 0px' }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="relative min-h-screen bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
+      {effects3D && (
+        <Suspense fallback={null}>
+          <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
+        </Suspense>
+      )}
+      <ScrollCircuitRail />
+
+      <div className="relative z-10">
+        <Navbar
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          effects3D={effects3D}
+          onToggle3D={onToggle3D}
+          onLaunchSpace3D={onLaunchSpace3D}
+        />
+
+        <main>
+          <Hero onOpenLightbox={onOpenLightbox} effects3D={effects3D} />
+
+          <div className="reveal-section">
+            <ProjectsSection
+              onSelectProject={onSelectProject}
+              onOpenLightbox={onOpenLightbox}
+              effects3D={effects3D}
+            />
+          </div>
+
+          <div className="reveal-section">
+            <ExperienceSection />
+          </div>
+
+          <div className="reveal-section">
+            <WorkshopsSection
+              onOpenLightbox={onOpenLightbox}
+              effects3D={effects3D}
+            />
+          </div>
+
+          <div className="reveal-section">
+            <EducationSkillsSection />
+          </div>
+
+          <div className="reveal-section">
+            <CertificationsSection
+              onOpenLightbox={onOpenLightbox}
+              effects3D={effects3D}
+            />
+          </div>
+
+          <div className="reveal-section">
+            <TestimonialSection
+              onOpenLightbox={onOpenLightbox}
+              effects3D={effects3D}
+            />
+          </div>
+
+          <div className="reveal-section">
+            <ContactSection />
+          </div>
+        </main>
+
+        <Footer />
+      </div>
+    </div>
+  );
+};

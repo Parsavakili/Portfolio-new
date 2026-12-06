@@ -89,10 +89,16 @@ export const PROFILE = {
   website: 'https://parsavakili.ir',
   websiteDisplay: 'parsavakili.ir',
   email: 'parsa.vakili84@gmail.com',
+  phone: '+989144020676',
+  phoneDisplay: '+98 914 402 0676',
   linkedin: 'https://www.linkedin.com/in/parsa-vakili-4254a3289',
   // Update with your actual GitHub profile URL when ready
   github: 'https://github.com/parsavakili',
   githubDisplay: 'github.com/parsavakili',
+  telegram: 'https://t.me/parsavakili',
+  telegramDisplay: '@parsavakili',
+  instagram: 'https://instagram.com/digitalparsa',
+  instagramDisplay: '@digitalparsa',
   cvUrl: '/Parsa_Vakili_Resume.pdf',
   cvFilename: 'Parsa_Vakili_Resume.pdf',
   emailJs: {

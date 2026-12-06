@@ -83,9 +83,29 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 href={PROFILE.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:text-slate-300 dark:hover:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition-colors hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:text-slate-300 dark:hover:text-[#00E5FF]"
               >
-                LinkedIn Profile
+                LinkedIn
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+
+              <a
+                href={PROFILE.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition-colors hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:text-slate-300 dark:hover:text-sky-400"
+              >
+                Telegram
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+
+              <a
+                href={PROFILE.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition-colors hover:text-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:text-slate-300 dark:hover:text-amber-400"
+              >
+                Instagram
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>

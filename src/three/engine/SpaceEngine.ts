@@ -12,14 +12,21 @@ import { CameraRig } from './CameraRig';
 import {
   BASE_FOG_DENSITY,
   computeFogDensityForZoom,
-  computePinchZoomDelta,
 } from './cameraZoom';
+import {
+  getActiveSpaceEngine,
+  setActiveSpaceEngine,
+  type SpaceEngineBridge,
+} from './engineBridge';
+import { resolveTwoFingerGesture } from './orbitControls';
 import {
   InteractionRaycaster,
   type InteractiveCallbacks,
   type ScreenProjectionResult,
 } from './InteractionRaycaster';
 import { PostProcessingPipeline } from './PostProcessingPipeline';
+
+export { getActiveSpaceEngine };
 
 export interface CosmicSectorModule {
   id: SectorIndex;
@@ -31,12 +38,6 @@ export interface CosmicSectorModule {
 export interface SpaceEngineOptions {
   starCount?: number;
   enableWheelFlight?: boolean;
-}
-
-let activeSpaceEngine: SpaceEngine | null = null;
-
-export function getActiveSpaceEngine(): SpaceEngine | null {
-  return activeSpaceEngine;
 }
 
 function detectMobileDevice(): boolean {
@@ -63,7 +64,7 @@ function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
 const WHEEL_TRIGGER_THRESHOLD = 42;
 const WHEEL_COOLDOWN_MS = 520;
 
-export class SpaceEngine {
+export class SpaceEngine implements SpaceEngineBridge {
   public readonly scene: THREE.Scene;
   public readonly renderer: THREE.WebGLRenderer;
   public readonly cameraRig: CameraRig;
@@ -75,9 +76,7 @@ export class SpaceEngine {
   private readonly postPipeline: PostProcessingPipeline;
   private readonly nebula: NebulaDomeBundle;
   private readonly starfield: StarfieldBundle;
-  private readonly pmremGenerator: THREE.PMREMGenerator;
   private readonly envRenderTarget: THREE.WebGLRenderTarget;
-  private readonly roomEnvironment: RoomEnvironment;
 
   private readonly sectors = new Map<SectorIndex, CosmicSectorModule>();
   private readonly enableWheelFlight: boolean;
@@ -88,6 +87,7 @@ export class SpaceEngine {
   private contextLostFallbackTimer: number | null = null;
   private disposed = false;
   private contextLost = false;
+  private pageHidden = false;
   private startTime = 0;
   private lastFrameTime = 0;
 
@@ -110,10 +110,9 @@ export class SpaceEngine {
   private lastActivityPointerX: number | null = null;
   private lastActivityPointerY: number | null = null;
 
-  // Touch gesture state (1-finger 3D orbit/swipe, 2-finger pinch-zoom + 3D pan)
+  // Touch gesture state (1-finger smooth 3D orbit, 2-finger stabilized pinch-zoom & pan)
   private touchStartX: number | null = null;
   private touchStartY: number | null = null;
-  private touchSwipedSector = false;
   private pinchStartDist: number | null = null;
   private pinchLastMidX: number | null = null;
   private pinchLastMidY: number | null = null;
@@ -173,9 +172,11 @@ export class SpaceEngine {
     this.scene.background = new THREE.Color('#02040a');
     this.scene.fog = new THREE.FogExp2(0x02040a, BASE_FOG_DENSITY);
 
-    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.roomEnvironment = new RoomEnvironment();
-    this.envRenderTarget = this.pmremGenerator.fromScene(this.roomEnvironment, 0.04);
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    const roomEnvironment = new RoomEnvironment();
+    this.envRenderTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+    roomEnvironment.dispose();
+    pmremGenerator.dispose();
     this.scene.environment = this.envRenderTarget.texture;
     this.scene.environmentIntensity = this.isMobile ? 0.85 : 0.72;
 
@@ -230,10 +231,10 @@ export class SpaceEngine {
     this.scene.add(this.nebula.mesh);
 
     const initialStars = this.isSoftwareGl
-      ? 2400
+      ? 1600
       : this.isMobile
-        ? 2800
-        : Math.min(options.starCount ?? 6500, 6500);
+        ? 1800
+        : Math.min(options.starCount ?? 4200, 4200);
     this.starfield = createWarpStarfield(initialStars);
     this.scene.add(this.starfield.mesh);
 
@@ -266,6 +267,7 @@ export class SpaceEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
@@ -288,15 +290,18 @@ export class SpaceEngine {
       });
     }
 
-    activeSpaceEngine = this;
+    setActiveSpaceEngine(this);
     this.startTime = performance.now();
     this.lastFrameTime = this.startTime;
     this.fpsWindowStart = this.startTime;
+    this.pageHidden = document.visibilityState === 'hidden';
 
     store.setBootProgress(100);
     store.setBootComplete(true);
 
-    this.scheduleNextFrame();
+    if (!this.pageHidden) {
+      this.scheduleNextFrame();
+    }
   }
 
   public registerSector(sector: CosmicSectorModule): () => void {
@@ -446,11 +451,11 @@ export class SpaceEngine {
   }
 
   private scheduleNextFrame(): void {
-    if (this.disposed || this.contextLost) return;
+    if (this.disposed || this.contextLost || this.pageHidden) return;
 
     if (this.isSoftwareGl) {
       this.afterDraw(() => {
-        if (!this.disposed && !this.contextLost) {
+        if (!this.disposed && !this.contextLost && !this.pageHidden) {
           this.tick();
         }
       });
@@ -496,7 +501,7 @@ export class SpaceEngine {
   }
 
   private tick = (): void => {
-    if (this.disposed || this.contextLost) return;
+    if (this.disposed || this.contextLost || this.pageHidden) return;
 
     const now = performance.now();
     const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
@@ -576,6 +581,7 @@ export class SpaceEngine {
         this.container.dataset.idleOrbit = idleLabel;
       }
       this.container.dataset.orbitYaw = telemetry.orbitYaw.toFixed(4);
+      this.container.dataset.orbitPitch = telemetry.orbitPitch.toFixed(4);
     }
 
     // 8. Adaptive FPS watchdog (ignores first 2.5s startup hydration so it never falsely downgrades quality!)
@@ -663,6 +669,25 @@ export class SpaceEngine {
       this.virtualRight = 0;
       this.virtualUp = 0;
       this.syncMoveInput();
+    }
+  };
+
+  private handleVisibilityChange = (): void => {
+    this.pageHidden = document.visibilityState === 'hidden';
+    if (this.pageHidden) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (this.softwareTimerId !== null) {
+        window.clearTimeout(this.softwareTimerId);
+        this.softwareTimerId = null;
+      }
+    } else if (!this.disposed && !this.contextLost) {
+      this.lastFrameTime = performance.now();
+      this.fpsWindowStart = this.lastFrameTime;
+      this.frameCounter = 0;
+      this.scheduleNextFrame();
     }
   };
 
@@ -774,14 +799,14 @@ export class SpaceEngine {
   };
 
   private handleTouchStart = (event: TouchEvent): void => {
+    this.cameraRig.notifyUserActivity();
     if (event.touches.length === 1) {
       this.touchStartX = event.touches[0].clientX;
       this.touchStartY = event.touches[0].clientY;
-      this.touchSwipedSector = false;
       this.pinchStartDist = null;
       this.pinchLastMidX = null;
       this.pinchLastMidY = null;
-    } else if (event.touches.length === 2) {
+    } else if (event.touches.length >= 2) {
       const t0 = event.touches[0];
       const t1 = event.touches[1];
       this.pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
@@ -799,8 +824,8 @@ export class SpaceEngine {
     const target = event.target as HTMLElement | null;
     if (target?.closest('[data-allow-scroll="true"]')) return;
 
-    // 2-Finger Pinch-to-Zoom + 3D Spatial Pan
-    if (event.touches.length === 2) {
+    // 2-Finger Pinch-to-Zoom & 3D Spatial Pan (stabilized so pinch doesn't slide off-center)
+    if (event.touches.length >= 2) {
       event.preventDefault();
       const t0 = event.touches[0];
       const t1 = event.touches[1];
@@ -808,18 +833,26 @@ export class SpaceEngine {
       const midX = (t0.clientX + t1.clientX) * 0.5;
       const midY = (t0.clientY + t1.clientY) * 0.5;
 
-      if (this.pinchStartDist === null) {
-        this.pinchStartDist = dist;
-      } else {
-        const zoomDelta = computePinchZoomDelta(this.pinchStartDist, dist);
-        if (zoomDelta !== 0) {
-          this.cameraRig.addZoom(zoomDelta);
+      if (
+        this.pinchStartDist !== null &&
+        this.pinchLastMidX !== null &&
+        this.pinchLastMidY !== null
+      ) {
+        const gesture = resolveTwoFingerGesture({
+          prevDist: this.pinchStartDist,
+          nextDist: dist,
+          midDx: midX - this.pinchLastMidX,
+          midDy: midY - this.pinchLastMidY,
+        });
+        if (gesture.zoomDelta !== 0) {
+          this.cameraRig.addZoom(gesture.zoomDelta);
         }
-        this.pinchStartDist = dist;
+        if (Math.abs(gesture.panDx) > 0.1 || Math.abs(gesture.panDy) > 0.1) {
+          this.cameraRig.addPan(gesture.panDx, gesture.panDy);
+        }
       }
-      if (this.pinchLastMidX !== null && this.pinchLastMidY !== null) {
-        this.cameraRig.addPan(midX - this.pinchLastMidX, midY - this.pinchLastMidY);
-      }
+
+      this.pinchStartDist = dist;
       this.pinchLastMidX = midX;
       this.pinchLastMidY = midY;
       store.markInteracted();
@@ -841,33 +874,28 @@ export class SpaceEngine {
 
     event.preventDefault();
 
-    // Free 3D Move mode: 1-finger drag rotates freely in 360° 3D!
-    if (store.freeOrbit) {
-      this.cameraRig.addDragOrbit(dx * 0.85, dy * 0.75);
-      this.touchStartX = curX;
-      this.touchStartY = curY;
-      store.markInteracted();
-      return;
-    }
-
-    if (!this.touchSwipedSector && Math.abs(dy) > 54 && Math.abs(dy) > Math.abs(dx) * 1.35) {
-      this.touchSwipedSector = true;
-      this.stepSector(dy < 0 ? 1 : -1);
-      return;
-    }
-
-    if (!this.touchSwipedSector && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
-      this.cameraRig.addDragOrbit(dx * 0.65, dy * 0.45);
+    // 1-finger drag always smoothly rotates the 3D orbit (no accidental sector jumps!)
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      this.cameraRig.addDragOrbit(dx, dy, 1.05);
       this.touchStartX = curX;
       this.touchStartY = curY;
       store.markInteracted();
     }
   };
 
-  private handleTouchEnd = (): void => {
+  private handleTouchEnd = (event: TouchEvent): void => {
+    // Seamless finger handoff: releasing 1 finger from a 2-finger pinch re-anchors cleanly
+    if (event.touches.length === 1) {
+      this.touchStartX = event.touches[0].clientX;
+      this.touchStartY = event.touches[0].clientY;
+      this.pinchStartDist = null;
+      this.pinchLastMidX = null;
+      this.pinchLastMidY = null;
+      return;
+    }
+
     this.touchStartX = null;
     this.touchStartY = null;
-    this.touchSwipedSector = false;
     this.pinchStartDist = null;
     this.pinchLastMidX = null;
     this.pinchLastMidY = null;
@@ -932,6 +960,7 @@ export class SpaceEngine {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
@@ -959,16 +988,14 @@ export class SpaceEngine {
     this.nebula.dispose();
     this.starfield.dispose();
     this.envRenderTarget.dispose();
-    this.roomEnvironment.dispose();
-    this.pmremGenerator.dispose();
     this.renderer.dispose();
 
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
 
-    if (activeSpaceEngine === this) {
-      activeSpaceEngine = null;
+    if (getActiveSpaceEngine() === this) {
+      setActiveSpaceEngine(null);
     }
   }
 }

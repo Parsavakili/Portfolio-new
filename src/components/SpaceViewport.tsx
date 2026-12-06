@@ -38,7 +38,7 @@ export const SpaceViewport: React.FC = () => {
 
     try {
       engine = new SpaceEngine(container, {
-        starCount: 9000,
+        starCount: 4200,
         enableWheelFlight: true,
       });
       unmountSectors = mountCosmicSectors(engine);

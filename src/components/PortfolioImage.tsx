@@ -343,7 +343,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
             poster={asset.poster}
             controls
             playsInline
-            preload="metadata"
+            preload="none"
             aria-label={asset.alt}
             onError={() => setHasError(true)}
             className={`h-full w-full object-contain bg-[#060911] ${imgClassName}`}
@@ -379,6 +379,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
           src={asset.src}
           alt={asset.alt}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setHasError(true)}
           className={`h-full w-full ${fitClass} transition-transform duration-300 ease-out group-hover:scale-[1.03] ${imgClassName}`}

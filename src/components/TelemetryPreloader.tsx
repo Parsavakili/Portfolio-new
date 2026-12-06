@@ -10,9 +10,9 @@ export const TelemetryPreloader: React.FC = () => {
   const bootComplete = useSpaceStore((s) => s.bootComplete);
   const [dismissed, setDismissed] = useState(false);
 
-  // Dismiss quickly once boot finishes OR after a strict 1.8s failsafe timeout
+  // Dismiss immediately once boot finishes OR after a strict 1.5s failsafe timeout
   useEffect(() => {
-    const delay = bootComplete ? 220 : 1800;
+    const delay = bootComplete ? 120 : 1500;
     const timer = window.setTimeout(() => setDismissed(true), delay);
     return () => window.clearTimeout(timer);
   }, [bootComplete]);
@@ -22,12 +22,12 @@ export const TelemetryPreloader: React.FC = () => {
   return (
     <div
       aria-hidden={bootComplete}
-      className={`pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 transition-opacity duration-300 ${
+      className={`pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 transition-opacity duration-200 ${
         bootComplete ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="flex items-center gap-3 border border-cyan-500/35 bg-[#050914]/95 px-3.5 py-2 shadow-lg">
-        <span className="h-2 w-2 animate-pulse bg-[#22d3ee]" />
+      <div className="flex items-center gap-2.5 border border-cyan-500/35 bg-[#050914]/95 px-3.5 py-2 shadow-lg">
+        <span className="h-2 w-2 bg-[#22d3ee]" />
         <span className="font-mono text-[11px] text-cyan-300">
           Loading 3D Scene {Math.min(100, Math.round(bootProgress))}%
         </span>

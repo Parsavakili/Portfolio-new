@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSpaceStore, type HoveredTarget } from '../store/useSpaceStore';
-import { getActiveSpaceEngine } from '../three/engine/SpaceEngine';
-import type { ScreenProjectionResult } from '../three/engine/InteractionRaycaster';
+import {
+  getActiveSpaceEngine,
+  type ScreenProjectionLike as ScreenProjectionResult,
+} from '../three/engine/engineBridge';
 
 /**
  * Returns the live screen-space projection of the currently hovered 3D artifact

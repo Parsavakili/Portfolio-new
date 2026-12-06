@@ -18,6 +18,11 @@ import {
   stepIdleOrbitState,
   type IdleOrbitState,
 } from './idleOrbit';
+import {
+  MAX_ORBIT_PHI,
+  MIN_ORBIT_PHI,
+  computeOrbitDragStep,
+} from './orbitControls';
 
 export interface CameraRigTelemetry {
   progress: number;
@@ -30,6 +35,7 @@ export interface CameraRigTelemetry {
   zoomScale: number;
   idleOrbitActive: boolean;
   orbitYaw: number;
+  orbitPitch: number;
 }
 
 const BASE_FOV = 54;
@@ -227,16 +233,31 @@ export class CameraRig {
   }
 
   /**
-   * Full 360° 3D orbital rotation around the active focal anchor (or Parsa's Central Core).
+   * Full 360° 3D orbital rotation around the active focal anchor (or Parsa's Central Core)
+   * with natural non-inverted horizontal & vertical direct manipulation.
    */
-  public addDragOrbit(deltaX: number, deltaY: number): void {
+  public addDragOrbit(deltaX: number, deltaY: number, speedMultiplier = 1.0): void {
     this.notifyUserActivity();
-    this.dragYawTarget -= deltaX * 0.0062;
-    this.dragPitchTarget = THREE.MathUtils.clamp(
-      this.dragPitchTarget + deltaY * 0.0048,
-      -1.15,
-      1.15
-    );
+    if (this.inspecting) {
+      this.scratchOffset.subVectors(this.inspectCamGoal, this.inspectLookGoal);
+    } else {
+      this.scratchOffset.subVectors(this.baseCam, this.baseLook);
+    }
+    this.scratchSpherical.setFromVector3(this.scratchOffset);
+
+    const { nextYawTarget, nextPitchTarget } = computeOrbitDragStep({
+      deltaX,
+      deltaY,
+      basePhi: this.scratchSpherical.phi,
+      currentYawTarget: this.dragYawTarget,
+      currentPitchTarget: this.dragPitchTarget,
+      viewportWidth: this.viewportWidth,
+      viewportHeight: this.viewportHeight,
+      speedMultiplier,
+    });
+
+    this.dragYawTarget = nextYawTarget;
+    this.dragPitchTarget = nextPitchTarget;
   }
 
   /**
@@ -464,11 +485,11 @@ export class CameraRig {
     // Smooth pointer parallax, 360° orbit, zoom, and 3D translation
     this.pointerX = THREE.MathUtils.damp(this.pointerX, this.pointerTargetX, 5.0, safeDt);
     this.pointerY = THREE.MathUtils.damp(this.pointerY, this.pointerTargetY, 5.0, safeDt);
-    this.dragYaw = THREE.MathUtils.damp(this.dragYaw, this.dragYawTarget, 7.5, safeDt);
-    this.dragPitch = THREE.MathUtils.damp(this.dragPitch, this.dragPitchTarget, 7.5, safeDt);
-    this.zoomScale = THREE.MathUtils.damp(this.zoomScale, this.zoomScaleTarget, 7.5, safeDt);
+    this.dragYaw = THREE.MathUtils.damp(this.dragYaw, this.dragYawTarget, 9.5, safeDt);
+    this.dragPitch = THREE.MathUtils.damp(this.dragPitch, this.dragPitchTarget, 9.5, safeDt);
+    this.zoomScale = THREE.MathUtils.damp(this.zoomScale, this.zoomScaleTarget, 8.5, safeDt);
 
-    const freeLerp = 1 - Math.exp(-8.5 * safeDt);
+    const freeLerp = 1 - Math.exp(-9.0 * safeDt);
     this.freeOffset.lerp(this.freeOffsetTarget, freeLerp);
     this.currentProgress = THREE.MathUtils.damp(
       this.currentProgress,
@@ -513,16 +534,16 @@ export class CameraRig {
       this.scratchSpherical.theta += this.dragYaw;
       this.scratchSpherical.phi = THREE.MathUtils.clamp(
         this.scratchSpherical.phi + this.dragPitch,
-        0.18,
-        Math.PI - 0.18
+        MIN_ORBIT_PHI,
+        MAX_ORBIT_PHI
       );
       this.scratchOffset.setFromSpherical(this.scratchSpherical);
       this.scratchPos.copy(this.scratchLook).add(this.scratchOffset);
 
-      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-7.5 * safeDt));
+      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-8.5 * safeDt));
       this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);
       this.scratchTargetQuat.setFromRotationMatrix(this.scratchLookMatrix);
-      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-9.0 * safeDt));
+      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-10.0 * safeDt));
     } else if (this.warpActive) {
       // Smooth curved 3D quadratic Bezier orbital glide around the Central Core
       this.warpElapsed += safeDt;
@@ -554,8 +575,8 @@ export class CameraRig {
       this.scratchSpherical.theta += this.dragYaw + this.idleOrbitState.yaw;
       this.scratchSpherical.phi = THREE.MathUtils.clamp(
         this.scratchSpherical.phi + this.dragPitch,
-        0.18,
-        Math.PI - 0.18
+        MIN_ORBIT_PHI,
+        MAX_ORBIT_PHI
       );
       this.scratchOffset.setFromSpherical(this.scratchSpherical);
 
@@ -572,13 +593,13 @@ export class CameraRig {
       const desiredBank = THREE.MathUtils.clamp(-this.pointerX * 0.015, -0.03, 0.03);
       this.bankAngle = THREE.MathUtils.damp(this.bankAngle, desiredBank, 5.0, safeDt);
 
-      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-9.0 * safeDt));
+      this.camera.position.lerp(this.scratchPos, 1 - Math.exp(-10.0 * safeDt));
       this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);
       this.scratchTargetQuat.setFromRotationMatrix(this.scratchLookMatrix);
       this.scratchRollQuat.setFromAxisAngle(this.scratchForwardAxis, this.bankAngle);
       this.scratchTargetQuat.multiply(this.scratchRollQuat);
 
-      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-10.0 * safeDt));
+      this.camera.quaternion.slerp(this.scratchTargetQuat, 1 - Math.exp(-11.0 * safeDt));
     }
 
     // Smooth velocity & FOV update
@@ -613,6 +634,7 @@ export class CameraRig {
       zoomScale: this.zoomScale,
       idleOrbitActive: isIdleOrbitActive(this.idleOrbitState),
       orbitYaw: this.dragYaw + this.idleOrbitState.yaw,
+      orbitPitch: this.dragPitch,
     };
   }
 

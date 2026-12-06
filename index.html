@@ -42,13 +42,26 @@
     />
     <meta name="twitter:image" content="https://parsavakili.ir/images/profile.jpg" />
 
-    <!-- Fonts: Inter (UI) & JetBrains Mono (Technical Specs & Metrics) -->
+    <!-- Fonts: Non-blocking load for instant First Contentful Paint -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <!-- Structured Data (JSON-LD) -->
     <script type="application/ld+json">
@@ -58,6 +71,7 @@
         "name": "Parsa Vakili",
         "url": "https://parsavakili.ir",
         "email": "mailto:parsa.vakili84@gmail.com",
+        "telephone": "+989144020676",
         "jobTitle": "Embedded Systems & Hardware Developer",
         "description": "Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology (IUST) specializing in Automotive Electronics (CAN/STM32), PCB Design (Altium), and Bare-Metal C/C++.",
         "alumniOf": {
@@ -71,6 +85,9 @@
         },
         "sameAs": [
           "https://www.linkedin.com/in/parsa-vakili-4254a3289",
+          "https://github.com/parsavakili",
+          "https://t.me/parsavakili",
+          "https://instagram.com/digitalparsa",
           "https://parsavakili.ir"
         ],
         "knowsAbout": [

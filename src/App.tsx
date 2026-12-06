@@ -4,27 +4,24 @@ import { useSpaceStore } from './store/useSpaceStore';
 import { SpaceHud } from './components/SpaceHud';
 import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
-import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { ProjectsSection } from './components/ProjectsSection';
-import { ExperienceSection } from './components/ExperienceSection';
-import { WorkshopsSection } from './components/WorkshopsSection';
-import { EducationSkillsSection } from './components/EducationSkillsSection';
-import { CertificationsSection } from './components/CertificationsSection';
-import { TestimonialSection } from './components/TestimonialSection';
-import { ContactSection } from './components/ContactSection';
-import { Footer } from './components/Footer';
-import { ProjectDetailModal } from './components/ProjectDetailModal';
-import { LightboxModal } from './components/LightboxModal';
-import { ScrollCircuitRail } from './components/ScrollCircuitRail';
 
-// Lazy-load Three.js WebGL viewports so initial HTML + UI paint instantaneously on mobile & desktop
+// Lazy-load Three.js 3D viewport, 2D view, and modals so initial HTML + HUD paint immediately
 const LazySpaceViewport = lazy(() =>
   import('./components/SpaceViewport').then((m) => ({ default: m.SpaceViewport }))
 );
-const LazyElectronicsScene3D = lazy(() =>
-  import('./components/ElectronicsScene3D').then((m) => ({
-    default: m.ElectronicsScene3D,
+const LazyPortfolio2DView = lazy(() =>
+  import('./components/Portfolio2DView').then((m) => ({
+    default: m.Portfolio2DView,
+  }))
+);
+const LazyProjectDetailModal = lazy(() =>
+  import('./components/ProjectDetailModal').then((m) => ({
+    default: m.ProjectDetailModal,
+  }))
+);
+const LazyLightboxModal = lazy(() =>
+  import('./components/LightboxModal').then((m) => ({
+    default: m.LightboxModal,
   }))
 );
 
@@ -80,30 +77,6 @@ export function App() {
     return undefined;
   }, [viewMode]);
 
-  useEffect(() => {
-    if (viewMode !== '2D') return;
-    const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
-    if (typeof IntersectionObserver === 'undefined') {
-      elements.forEach((el) => el.classList.add('is-visible'));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.06, rootMargin: '0px 0px -20px 0px' }
-    );
-
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [viewMode]);
-
   const openLightbox = (images: ImageAsset[], index = 0) => {
     setLightbox({ images, index });
   };
@@ -137,89 +110,47 @@ export function App() {
           />
         </div>
       ) : (
-        <div className="relative min-h-screen bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
-          {effects3D && (
-            <Suspense fallback={null}>
-              <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
-            </Suspense>
-          )}
-          <ScrollCircuitRail />
-
-          <div className="relative z-10">
-            <Navbar
-              theme={theme}
-              onToggleTheme={() =>
-                setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-              }
-              effects3D={effects3D}
-              onToggle3D={() => setEffects3D((prev) => !prev)}
-              onLaunchSpace3D={
-                webglSupported ? () => setViewMode('3D') : undefined
-              }
-            />
-
-            <main>
-              <Hero onOpenLightbox={openLightbox} effects3D={effects3D} />
-
-              <div className="reveal-section">
-                <ProjectsSection
-                  onSelectProject={setSelectedProject}
-                  onOpenLightbox={openLightbox}
-                  effects3D={effects3D}
-                />
-              </div>
-
-              <div className="reveal-section">
-                <ExperienceSection />
-              </div>
-
-              <div className="reveal-section">
-                <WorkshopsSection
-                  onOpenLightbox={openLightbox}
-                  effects3D={effects3D}
-                />
-              </div>
-
-              <div className="reveal-section">
-                <EducationSkillsSection />
-              </div>
-
-              <div className="reveal-section">
-                <CertificationsSection
-                  onOpenLightbox={openLightbox}
-                  effects3D={effects3D}
-                />
-              </div>
-
-              <div className="reveal-section">
-                <TestimonialSection
-                  onOpenLightbox={openLightbox}
-                  effects3D={effects3D}
-                />
-              </div>
-
-              <div className="reveal-section">
-                <ContactSection />
-              </div>
-            </main>
-
-            <Footer />
-          </div>
-        </div>
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-cyan-300">
+              Loading Simple View...
+            </div>
+          }
+        >
+          <LazyPortfolio2DView
+            theme={theme}
+            onToggleTheme={() =>
+              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+            }
+            effects3D={effects3D}
+            onToggle3D={() => setEffects3D((prev) => !prev)}
+            onLaunchSpace3D={
+              webglSupported ? () => setViewMode('3D') : undefined
+            }
+            onSelectProject={setSelectedProject}
+            onOpenLightbox={openLightbox}
+          />
+        </Suspense>
       )}
 
-      <ProjectDetailModal
-        project={selectedProject}
-        onClose={handleCloseProjectModal}
-        onOpenLightbox={openLightbox}
-      />
+      {selectedProject && (
+        <Suspense fallback={null}>
+          <LazyProjectDetailModal
+            project={selectedProject}
+            onClose={handleCloseProjectModal}
+            onOpenLightbox={openLightbox}
+          />
+        </Suspense>
+      )}
 
       {lightbox && (
-        <LightboxModal
-          images={lightbox.images}
-          initialIndex={lightbox.index}
-          onClose={() => setLightbox(null)}
-        />
+        <Suspense fallback={null}>
+          <LazyLightboxModal
+            images={lightbox.images}
+            initialIndex={lightbox.index}
+            onClose={() => setLightbox(null)}
+          />
+        </Suspense>
       )}
     </>
   );

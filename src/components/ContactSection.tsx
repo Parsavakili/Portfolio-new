@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import emailjs from '@emailjs/browser';
 import {
   AlertCircle,
   Check,
@@ -8,9 +7,11 @@ import {
   ExternalLink,
   Github,
   Globe,
+  Instagram,
   Linkedin,
   Mail,
   MapPin,
+  Phone,
   Send,
 } from 'lucide-react';
 import { PROFILE } from '../data/portfolio';
@@ -19,6 +20,7 @@ type FormStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 export const ContactSection: React.FC = () => {
   const [copied, setCopied] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -44,6 +46,25 @@ export const ContactSection: React.FC = () => {
     }
   };
 
+  const handleCopyPhone = async () => {
+    try {
+      await navigator.clipboard.writeText(PROFILE.phone);
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 2400);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = PROFILE.phone;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 2400);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
@@ -52,6 +73,7 @@ export const ContactSection: React.FC = () => {
     setFeedback('');
 
     try {
+      const { default: emailjs } = await import('@emailjs/browser');
       await emailjs.send(
         PROFILE.emailJs.serviceId,
         PROFILE.emailJs.templateId,
@@ -128,6 +150,40 @@ export const ContactSection: React.FC = () => {
               </a>
             </div>
 
+            {/* Phone Card with One-Click Copy + tel: */}
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 dark:border-slate-800/90 dark:bg-[#0F1626]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+                  <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
+                  Phone
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyPhone}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-emerald-500 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#10B981] dark:hover:text-[#10B981]"
+                >
+                  {copiedPhone ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <a
+                href={`tel:${PROFILE.phone}`}
+                dir="ltr"
+                className="mt-2 block font-mono text-sm font-semibold tabular-nums text-slate-950 transition-colors hover:text-emerald-700 dark:text-white dark:hover:text-[#10B981]"
+              >
+                {PROFILE.phoneDisplay}
+              </a>
+            </div>
+
             {/* External Profiles */}
             <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/90 bg-white dark:divide-slate-800/80 dark:border-slate-800/90 dark:bg-[#0F1626]">
               <a
@@ -160,6 +216,42 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">Website</p>
                     <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
                       {PROFILE.website}
+                    </p>
+                  </div>
+                </div>
+                <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
+              </a>
+
+              <a
+                href={PROFILE.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/50"
+              >
+                <div className="flex items-center gap-3">
+                  <Send className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Telegram</p>
+                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      t.me/parsavakili ({PROFILE.telegramDisplay})
+                    </p>
+                  </div>
+                </div>
+                <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
+              </a>
+
+              <a
+                href={PROFILE.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/50"
+              >
+                <div className="flex items-center gap-3">
+                  <Instagram className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Instagram</p>
+                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      instagram.com/digitalparsa ({PROFILE.instagramDisplay})
                     </p>
                   </div>
                 </div>

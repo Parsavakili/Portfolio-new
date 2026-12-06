@@ -14,11 +14,18 @@ export default defineConfig({
     port: 3000,
   },
   build: {
+    target: 'es2020',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'three-vendor': ['three'],
-          'ui-vendor': ['lucide-react', 'zustand'],
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'three-vendor';
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('node_modules/lucide-react') || id.includes('node_modules/zustand')) {
+            return 'ui-vendor';
+          }
+          return undefined;
         },
       },
     },

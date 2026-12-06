@@ -20,6 +20,22 @@ export const Footer: React.FC = () => {
             LinkedIn
           </a>
           <a
+            href={PROFILE.telegram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-sky-600 dark:hover:text-sky-400"
+          >
+            Telegram
+          </a>
+          <a
+            href={PROFILE.instagram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-amber-600 dark:hover:text-amber-400"
+          >
+            Instagram
+          </a>
+          <a
             href={PROFILE.github}
             target="_blank"
             rel="noopener noreferrer"
@@ -32,6 +48,13 @@ export const Footer: React.FC = () => {
             className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
           >
             Email
+          </a>
+          <a
+            href={`tel:${PROFILE.phone}`}
+            dir="ltr"
+            className="font-mono tabular-nums transition-colors hover:text-emerald-600 dark:hover:text-[#10B981]"
+          >
+            {PROFILE.phoneDisplay}
           </a>
           <a
             href="#about"
