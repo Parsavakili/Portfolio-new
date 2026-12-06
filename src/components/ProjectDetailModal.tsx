@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Expand, X } from 'lucide-react';
+import { CheckCircle2, Expand, Play, X } from 'lucide-react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { PortfolioImage } from './PortfolioImage';
 
@@ -95,13 +95,22 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       key={img.src}
                       type="button"
                       onClick={() => setActiveImageIndex(i)}
-                      className={`rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
                         i === activeImageIndex
                           ? 'border-cyan-600 bg-cyan-50 text-cyan-800 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
                           : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
-                      Photo {i + 1}: {img.label ?? img.src.replace('/images/', '')}
+                      {img.mediaType === 'video' ? (
+                        <>
+                          <Play className="h-3 w-3 fill-current" />
+                          Video: {img.label ?? 'Demo'}
+                        </>
+                      ) : (
+                        <>
+                          Photo {i + 1}: {img.label ?? img.src.replace('/images/', '')}
+                        </>
+                      )}
                     </button>
                   ))}
                 </div>

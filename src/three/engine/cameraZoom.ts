@@ -2,6 +2,10 @@ export const MIN_ZOOM_SCALE = 0.34;
 export const MAX_ZOOM_SCALE = 7.5;
 export const CAMERA_FAR_PLANE = 2800;
 
+export const DEFAULT_DESKTOP_ENTRY_ZOOM = 1.25;
+export const MAX_MOBILE_ENTRY_ZOOM = 2.25;
+export const MAX_MOBILE_SECTOR_ZOOM = 1.45;
+
 export const FREE_OFFSET_BOUNDS = {
   minX: -240,
   maxX: 240,
@@ -16,6 +20,40 @@ export const MIN_ZOOM_OUT_FOG_DENSITY = 0.00055;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Computes the default resting zoom scale for the active view and viewport aspect ratio.
+ * On entry (Sector 00 / Overview), pulls further back so the full 6-sector orbital
+ * constellation is immediately visible—with extra zoom-out on portrait mobile screens.
+ */
+export function computeDefaultZoomScale(
+  viewportWidth: number,
+  viewportHeight: number,
+  isEntryOrOverview: boolean
+): number {
+  const safeW = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
+  const safeH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 720;
+  const aspect = safeW / safeH;
+
+  if (isEntryOrOverview) {
+    if (aspect >= 1.25) {
+      return DEFAULT_DESKTOP_ENTRY_ZOOM;
+    }
+    const portraitFactor = clamp((1.25 - aspect) / (1.25 - 0.48), 0, 1);
+    return Number(
+      (
+        DEFAULT_DESKTOP_ENTRY_ZOOM +
+        portraitFactor * (MAX_MOBILE_ENTRY_ZOOM - DEFAULT_DESKTOP_ENTRY_ZOOM)
+      ).toFixed(3)
+    );
+  }
+
+  if (aspect >= 1.0) {
+    return 1.0;
+  }
+  const narrowFactor = clamp((1.0 - aspect) / (1.0 - 0.48), 0, 1);
+  return Number((1.0 + narrowFactor * (MAX_MOBILE_SECTOR_ZOOM - 1.0)).toFixed(3));
 }
 
 /**

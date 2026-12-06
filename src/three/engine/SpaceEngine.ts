@@ -107,6 +107,8 @@ export class SpaceEngine {
   private dragMode: 'none' | 'orbit' | 'pan' = 'none';
   private dragLastX = 0;
   private dragLastY = 0;
+  private lastActivityPointerX: number | null = null;
+  private lastActivityPointerY: number | null = null;
 
   // Touch gesture state (1-finger 3D orbit/swipe, 2-finger pinch-zoom + 3D pan)
   private touchStartX: number | null = null;
@@ -256,6 +258,8 @@ export class SpaceEngine {
 
     // 7. Bind DOM & WebGL Context Lifecycle Events
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('pointerdown', this.handleWindowUserActivity, { passive: true });
+    window.addEventListener('touchstart', this.handleWindowUserActivity, { passive: true });
     window.addEventListener('pointermove', this.handleWindowPointerMove, { passive: true });
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointercancel', this.handlePointerUp);
@@ -499,7 +503,22 @@ export class SpaceEngine {
     const elapsed = (now - this.startTime) / 1000;
     this.lastFrameTime = now;
 
-    // 1. Update camera flight, drag-orbit & asymmetric panel framing
+    // 1. Update camera flight, drag-orbit, idle auto-orbit & asymmetric panel framing
+    const activeEl = document.activeElement as HTMLElement | null;
+    const isTypingInForm = Boolean(
+      activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+    );
+    const isActivelyInteracting =
+      this.dragMode !== 'none' ||
+      this.touchStartX !== null ||
+      this.pinchStartDist !== null ||
+      isTypingInForm;
+    this.cameraRig.setIdleOrbitSuppressed(isActivelyInteracting);
+
     const telemetry = this.cameraRig.update(dt);
 
     // Dynamically ease fog density when zoomed far out so distant sectors stay bright
@@ -552,6 +571,11 @@ export class SpaceEngine {
       if (this.container.dataset.zoomScale !== zoomLabel) {
         this.container.dataset.zoomScale = zoomLabel;
       }
+      const idleLabel = telemetry.idleOrbitActive ? 'active' : 'paused';
+      if (this.container.dataset.idleOrbit !== idleLabel) {
+        this.container.dataset.idleOrbit = idleLabel;
+      }
+      this.container.dataset.orbitYaw = telemetry.orbitYaw.toFixed(4);
     }
 
     // 8. Adaptive FPS watchdog (ignores first 2.5s startup hydration so it never falsely downgrades quality!)
@@ -598,7 +622,12 @@ export class SpaceEngine {
     event.preventDefault();
   };
 
+  private handleWindowUserActivity = (): void => {
+    this.cameraRig.notifyUserActivity();
+  };
+
   private handleKeyDown = (event: KeyboardEvent): void => {
+    this.cameraRig.notifyUserActivity();
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (useSpaceStore.getState().viewMode !== '3D') return;
@@ -638,6 +667,7 @@ export class SpaceEngine {
   };
 
   private handleCanvasPointerDown = (event: PointerEvent): void => {
+    this.cameraRig.notifyUserActivity();
     if (event.pointerType === 'touch') return;
     if (event.button === 2 || event.button === 1 || (event.button === 0 && event.shiftKey)) {
       this.dragMode = 'pan';
@@ -654,6 +684,19 @@ export class SpaceEngine {
 
   private handleWindowPointerMove = (event: PointerEvent): void => {
     if (window.innerWidth === 0 || window.innerHeight === 0) return;
+
+    if (
+      this.lastActivityPointerX === null ||
+      this.lastActivityPointerY === null ||
+      Math.hypot(
+        event.clientX - this.lastActivityPointerX,
+        event.clientY - this.lastActivityPointerY
+      ) >= 4
+    ) {
+      this.lastActivityPointerX = event.clientX;
+      this.lastActivityPointerY = event.clientY;
+      this.cameraRig.notifyUserActivity();
+    }
 
     if (this.dragMode !== 'none') {
       const dx = event.clientX - this.dragLastX;
@@ -683,6 +726,7 @@ export class SpaceEngine {
   };
 
   private handleWheel = (event: WheelEvent): void => {
+    this.cameraRig.notifyUserActivity();
     const target = event.target as HTMLElement | null;
     if (target?.closest('[data-allow-scroll="true"]')) return;
 
@@ -880,6 +924,8 @@ export class SpaceEngine {
     this.unsubscribeStore();
 
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('pointerdown', this.handleWindowUserActivity);
+    window.removeEventListener('touchstart', this.handleWindowUserActivity);
     window.removeEventListener('pointermove', this.handleWindowPointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('pointercancel', this.handlePointerUp);

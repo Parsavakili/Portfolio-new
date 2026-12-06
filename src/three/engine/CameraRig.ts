@@ -3,6 +3,7 @@ import type { ArtifactMeta, SectorIndex } from '../../store/useSpaceStore';
 import {
   CAMERA_FAR_PLANE,
   clampFreeOffsetCoords,
+  computeDefaultZoomScale,
   computeNextZoomScale,
 } from './cameraZoom';
 import {
@@ -10,6 +11,13 @@ import {
   SECTOR_WAYPOINTS,
   getSectorWaypoint,
 } from './flightPath';
+import {
+  createInitialIdleOrbitState,
+  isIdleOrbitActive,
+  resetIdleOrbitTimer,
+  stepIdleOrbitState,
+  type IdleOrbitState,
+} from './idleOrbit';
 
 export interface CameraRigTelemetry {
   progress: number;
@@ -20,6 +28,8 @@ export interface CameraRigTelemetry {
   position: THREE.Vector3;
   hasCustomView: boolean;
   zoomScale: number;
+  idleOrbitActive: boolean;
+  orbitYaw: number;
 }
 
 const BASE_FOV = 54;
@@ -66,6 +76,10 @@ export class CameraRig {
   private dragPitchTarget = 0;
   private dragYaw = 0;
   private dragPitch = 0;
+
+  // Gentle automatic orbital rotation when entering site or idling
+  private idleOrbitState: IdleOrbitState = createInitialIdleOrbitState();
+  private idleOrbitSuppressed = false;
 
   private zoomScaleTarget = 1.0;
   private zoomScale = 1.0;
@@ -127,10 +141,16 @@ export class CameraRig {
     const startWp = getSectorWaypoint(0);
     this.baseCam.set(startWp.cameraPos[0], startWp.cameraPos[1], startWp.cameraPos[2]);
     this.baseLook.set(startWp.lookAtPos[0], startWp.lookAtPos[1], startWp.lookAtPos[2]);
-    this.toCam.copy(this.baseCam);
+
+    const initialZoom = this.getDefaultZoomForCurrentView();
+    this.zoomScale = initialZoom;
+    this.zoomScaleTarget = initialZoom;
+
+    this.scratchOffset.subVectors(this.baseCam, this.baseLook).multiplyScalar(initialZoom);
+    this.toCam.copy(this.baseLook).add(this.scratchOffset);
     this.toLook.copy(this.baseLook);
 
-    this.camera.position.copy(this.baseCam);
+    this.camera.position.copy(this.toCam);
     this.camera.lookAt(this.baseLook);
 
     this.recomputeFramingTarget();
@@ -138,10 +158,28 @@ export class CameraRig {
     this.applyViewOffset();
   }
 
+  private getDefaultZoomForCurrentView(): number {
+    if (this.inspecting) return 1.0;
+    const isEntryOrOverview = this.overviewActive || this.currentSector === 0;
+    return computeDefaultZoomScale(this.viewportWidth, this.viewportHeight, isEntryOrOverview);
+  }
+
+  public getZoomScale(): number {
+    return this.zoomScale;
+  }
+
   public setViewportSize(width: number, height: number): void {
+    const wasCustom = this.hasCustomView();
     this.viewportWidth = Math.max(1, width);
     this.viewportHeight = Math.max(1, height);
     this.camera.aspect = this.viewportWidth / this.viewportHeight;
+    if (!wasCustom) {
+      const nextDefault = this.getDefaultZoomForCurrentView();
+      this.zoomScaleTarget = nextDefault;
+      if (!this.warpActive) {
+        this.zoomScale = nextDefault;
+      }
+    }
     this.recomputeFramingTarget();
     this.applyViewOffset();
   }
@@ -180,10 +218,19 @@ export class CameraRig {
     this.pointerTargetY = THREE.MathUtils.clamp(ny, -1, 1);
   }
 
+  public notifyUserActivity(): void {
+    this.idleOrbitState = resetIdleOrbitTimer(this.idleOrbitState);
+  }
+
+  public setIdleOrbitSuppressed(suppressed: boolean): void {
+    this.idleOrbitSuppressed = suppressed;
+  }
+
   /**
    * Full 360° 3D orbital rotation around the active focal anchor (or Parsa's Central Core).
    */
   public addDragOrbit(deltaX: number, deltaY: number): void {
+    this.notifyUserActivity();
     this.dragYawTarget -= deltaX * 0.0062;
     this.dragPitchTarget = THREE.MathUtils.clamp(
       this.dragPitchTarget + deltaY * 0.0048,
@@ -196,6 +243,7 @@ export class CameraRig {
    * 3D spatial pan (Right-drag / Shift+drag / 2-finger drag) in camera local plane.
    */
   public addPan(deltaX: number, deltaY: number): void {
+    this.notifyUserActivity();
     this.warpActive = false;
     this.camera.getWorldDirection(this.scratchForward);
     this.scratchRight.crossVectors(this.scratchForward, this.scratchUp).normalize();
@@ -211,6 +259,7 @@ export class CameraRig {
    * Smooth 3D dolly zoom in/out (positive zooms out, negative zooms in).
    */
   public addZoom(delta: number): void {
+    this.notifyUserActivity();
     this.zoomScaleTarget = computeNextZoomScale(this.zoomScaleTarget, delta);
   }
 
@@ -218,6 +267,7 @@ export class CameraRig {
    * Fly directly along the camera forward axis (used by Free 3D Move wheel).
    */
   public dollyForward(distance: number): void {
+    this.notifyUserActivity();
     this.warpActive = false;
     this.camera.getWorldDirection(this.scratchForward);
     this.freeOffsetTarget.addScaledVector(this.scratchForward, distance);
@@ -228,6 +278,9 @@ export class CameraRig {
    * Continuous 3D movement input from WASD/QE keys or on-screen 3D pad.
    */
   public setMoveInput(forward: number, right: number, up: number, boost = false): void {
+    if (forward !== 0 || right !== 0 || up !== 0) {
+      this.notifyUserActivity();
+    }
     this.moveForward = forward;
     this.moveRight = right;
     this.moveUp = up;
@@ -253,8 +306,13 @@ export class CameraRig {
   ): void {
     this.fromCam.copy(this.camera.position);
     this.fromLook.copy(this.baseLook).add(this.freeOffset);
-    this.toCam.set(targetCam[0], targetCam[1], targetCam[2]);
-    this.toLook.set(targetLook[0], targetLook[1], targetLook[2]);
+    this.baseCam.set(targetCam[0], targetCam[1], targetCam[2]);
+    this.baseLook.set(targetLook[0], targetLook[1], targetLook[2]);
+
+    const targetDefaultZoom = this.getDefaultZoomForCurrentView();
+    this.scratchOffset.subVectors(this.baseCam, this.baseLook).multiplyScalar(targetDefaultZoom);
+    this.toCam.copy(this.baseLook).add(this.scratchOffset);
+    this.toLook.copy(this.baseLook);
 
     // Compute a safe outward-curving quadratic control point so transitions orbit around
     // the Central Core smoothly instead of clipping straight through (0, 0, 0).
@@ -269,15 +327,13 @@ export class CameraRig {
       this.midCam.y = Math.max(this.midCam.y, 12);
     }
 
-    this.baseCam.copy(this.toCam);
-    this.baseLook.copy(this.toLook);
-
     this.dragYawTarget = 0;
     this.dragPitchTarget = 0;
     this.dragYaw = 0;
     this.dragPitch = 0;
-    this.zoomScaleTarget = 1.0;
-    this.zoomScale = 1.0;
+    this.idleOrbitState = { idleSeconds: 0, blend: 0, yaw: 0 };
+    this.zoomScaleTarget = targetDefaultZoom;
+    this.zoomScale = targetDefaultZoom;
     this.freeOffsetTarget.set(0, 0, 0);
     this.freeOffset.set(0, 0, 0);
 
@@ -352,12 +408,13 @@ export class CameraRig {
   }
 
   public hasCustomView(): boolean {
+    const defaultZoom = this.getDefaultZoomForCurrentView();
     return (
       this.inspecting ||
       this.overviewActive ||
       Math.abs(this.dragYawTarget) > 0.03 ||
       Math.abs(this.dragPitchTarget) > 0.03 ||
-      Math.abs(this.zoomScaleTarget - 1.0) > 0.04 ||
+      Math.abs(this.zoomScaleTarget - defaultZoom) > 0.04 ||
       this.freeOffsetTarget.lengthSq() > 0.08
     );
   }
@@ -435,6 +492,19 @@ export class CameraRig {
     let instantWarpVel = freeFlySpeedMag;
     let targetFov = BASE_FOV + freeFlySpeedMag * 2.5;
 
+    const orbitSuppressed =
+      this.idleOrbitSuppressed ||
+      this.inspecting ||
+      this.warpActive ||
+      this.moveForward !== 0 ||
+      this.moveRight !== 0 ||
+      this.moveUp !== 0;
+
+    this.idleOrbitState = stepIdleOrbitState(this.idleOrbitState, {
+      dt: safeDt,
+      suppressed: orbitSuppressed,
+    });
+
     if (this.inspecting) {
       this.scratchLook.copy(this.inspectLookGoal).add(this.freeOffset);
       this.scratchOffset.subVectors(this.inspectCamGoal, this.inspectLookGoal);
@@ -481,7 +551,7 @@ export class CameraRig {
       this.scratchOffset.subVectors(this.baseCam, this.baseLook);
       this.scratchSpherical.setFromVector3(this.scratchOffset);
       this.scratchSpherical.radius *= this.zoomScale;
-      this.scratchSpherical.theta += this.dragYaw;
+      this.scratchSpherical.theta += this.dragYaw + this.idleOrbitState.yaw;
       this.scratchSpherical.phi = THREE.MathUtils.clamp(
         this.scratchSpherical.phi + this.dragPitch,
         0.18,
@@ -541,6 +611,8 @@ export class CameraRig {
       position: this.camera.position,
       hasCustomView: this.hasCustomView(),
       zoomScale: this.zoomScale,
+      idleOrbitActive: isIdleOrbitActive(this.idleOrbitState),
+      orbitYaw: this.dragYaw + this.idleOrbitState.yaw,
     };
   }
 

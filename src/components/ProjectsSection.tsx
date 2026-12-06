@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Images } from 'lucide-react';
+import { ArrowUpRight, Images, Play } from 'lucide-react';
 import {
   PROJECT_CATEGORIES,
   PROJECTS,
@@ -93,7 +93,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             return (
               <Tilt3DCard
                 key={project.id}
-                disabled={!effects3D}
+                disabled={!effects3D || activeAsset.mediaType === 'video'}
                 maxTilt={4.5}
                 className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm transition-colors duration-200 hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626]/95 dark:hover:border-[#00E5FF]/50"
               >
@@ -107,22 +107,36 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     />
 
                     {project.images.length > 1 && (
-                      <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950/90 p-1">
+                      <div
+                        className={`absolute z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950/90 p-1 ${
+                          activeAsset.mediaType === 'video'
+                            ? 'top-3 left-3'
+                            : 'bottom-3 right-3'
+                        }`}
+                      >
                         <Images className="ml-1.5 h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
                         {project.images.map((img, i) => (
                           <button
                             key={img.src}
                             type="button"
+                            aria-label={img.label ? `View ${img.label}` : `View media ${i + 1}`}
                             onClick={() =>
                               setCardImageIndex((prev) => ({ ...prev, [project.id]: i }))
                             }
-                            className={`rounded px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] transition-colors ${
                               i === activeImgIdx
                                 ? 'bg-[#00E5FF] font-semibold text-[#0A0E17]'
                                 : 'text-slate-300 hover:text-white'
                             }`}
                           >
-                            {i + 1}
+                            {img.mediaType === 'video' ? (
+                              <>
+                                <Play className="h-2.5 w-2.5 fill-current" />
+                                <span>Demo</span>
+                              </>
+                            ) : (
+                              i + 1
+                            )}
                           </button>
                         ))}
                       </div>

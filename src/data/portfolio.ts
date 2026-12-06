@@ -15,25 +15,30 @@ export const IMAGES = {
   miniccsPcbTop: '/assets/aistudio/image.png_760629ab.jpeg',
   miniccsPcbBottom: '/assets/aistudio/image.png__2__4bac2a0f.jpeg',
 
-  // [IMAGE SLOT 3] Automotive Digital Instrument Cluster
-  instrumentCluster: '/images/instrument-cluster.jpg',
+  // [IMAGE SLOTS 3A & 3B] Automotive Digital Instrument Cluster (CROUSE PJS Co.)
+  instrumentCluster: '/assets/aistudio/instrument-cluster-bench.jpg',
+  instrumentClusterVideo: '/assets/aistudio/instrument-cluster-demo.mp4',
 
-  // [IMAGE SLOT 4] Magma Agent Offline Windows Voice Assistant UI
-  magmaAgentUi: '/images/magma-agent-ui.jpg',
+  // [IMAGE SLOTS 4A–E] Magma Music Agent Offline Windows Voice Assistant
+  magmaLaptop: '/assets/aistudio/20261016_011056_bcce7308.jpg',
+  magmaDemoVideo: '/assets/aistudio/magma-music-agent-demo.mp4',
+  magmaControl: '/assets/aistudio/InShot_20261016_020348250_4__81440d64.jpg',
+  magmaSettings: '/assets/aistudio/InShot_20261016_020348250_1__fe8cb4e9.jpg',
+  magmaVoice: '/assets/aistudio/InShot_20261016_020348250_2__e640af1c.jpg',
 
   // [IMAGE SLOTS 5A & 5B] Smart Line Follower Robot & 13th Harekat Festival
-  robotHardware: '/images/robot-hardware.jpg',
-  harekatFestival: '/images/harekat-festival.jpg',
+  robotHardware: '/assets/aistudio/robot-hardware-cropped.jpg',
+  harekatFestival: '/assets/aistudio/robot-bluetooth-test-cropped.jpg',
 
   // [IMAGE SLOT 6] Real-Time Face Recognition System
-  faceRecognition: '/images/face-recognition.jpg',
+  faceRecognition: '/assets/aistudio/face-recognition-cropped.jpg',
 
   // [IMAGE SLOT 7] Modular Classroom Stereo Microphone Hardware
-  firstMicPrototype: '/images/first-mic-prototype.jpg',
+  firstMicPrototype: '/assets/aistudio/AISelect_20261206_020403_LinkedIn_e054c054.jpg',
 
   // [IMAGE SLOTS 8 & 9] Workshops & Technical Teaching Posters
-  altiumWorkshopPoster: '/images/altium-workshop-poster.jpg',
-  circuitsWorkshopPoster: '/images/circuits-workshop-poster.jpg',
+  altiumWorkshopPoster: '/assets/aistudio/altium-workshop-cropped.jpg',
+  circuitsWorkshopPoster: '/assets/aistudio/AISelect_20261206_020350_LinkedIn_b783e76f.jpg',
 
   // [IMAGE SLOTS 10A–E] Licenses, Certifications & Honors Previews
   certCanStm32: '/images/cert-can-stm32.jpg',
@@ -68,6 +73,8 @@ export interface ImageAsset {
   slotLabel: string;
   blueprint: BlueprintKind;
   label?: string;
+  mediaType?: 'image' | 'video';
+  poster?: string;
   fit?: 'cover' | 'contain';
   bgClass?: string;
 }
@@ -260,10 +267,24 @@ export const PROJECTS: ProjectItem[] = [
     images: [
       {
         src: IMAGES.instrumentCluster,
-        alt: 'Automotive Digital Instrument Cluster running TouchGFX on STM32',
-        caption: 'Digital Instrument Cluster — STM32 + TouchGFX + Vector CANoe bus integration',
-        slotLabel: 'SLOT 3 · /images/instrument-cluster.jpg',
+        label: 'Bench Test Setup',
+        alt: 'Automotive instrument cluster illuminated on the CROUSE R&D test bench alongside STM32F103, ST-LINK V2, custom CAN interface board, and Vector CANoe simulation panel',
+        caption: 'CROUSE R&D Test Bench — Illuminated automotive instrument cluster driven via STM32F103, custom CAN transceiver jig & Vector CANoe',
+        slotLabel: 'SLOT 3A · Instrument Cluster Bench Setup',
         blueprint: 'cluster',
+        fit: 'cover',
+      },
+      {
+        src: IMAGES.instrumentClusterVideo,
+        label: 'Live Demo Video',
+        mediaType: 'video',
+        poster: IMAGES.instrumentCluster,
+        alt: 'Live CROUSE R&D bench demonstration controlling automotive instrument cluster gauges, telltale LEDs, and LCD over CAN bus',
+        caption: 'Live CAN Bus Bench Demo — STM32F103 + custom transceiver board controlling cluster telltales, gauges & LCD states from Vector CANoe',
+        slotLabel: 'SLOT 3B · Instrument Cluster Live CAN Demo',
+        blueprint: 'cluster',
+        fit: 'contain',
+        bgClass: 'bg-[#060911]',
       },
     ],
   },
@@ -290,11 +311,56 @@ export const PROJECTS: ProjectItem[] = [
     ],
     images: [
       {
-        src: IMAGES.magmaAgentUi,
-        alt: 'Magma Agent offline Windows voice assistant interface',
-        caption: 'Magma Agent — Offline Windows Voice Assistant control panel & activity logs',
-        slotLabel: 'SLOT 4 · /images/magma-agent-ui.jpg',
+        src: IMAGES.magmaLaptop,
+        label: 'Desktop Overview',
+        alt: 'Magma Music Agent running on a Windows laptop showing the Control tab and voice command guide',
+        caption: 'Magma Music Agent — Running live on Windows desktop (wake-word "magma" hands-free controller)',
+        slotLabel: 'SLOT 4A · Magma Music Agent Laptop View',
         blueprint: 'voice',
+        fit: 'contain',
+        bgClass: 'bg-[#080d18]',
+      },
+      {
+        src: IMAGES.magmaDemoVideo,
+        label: 'Live Demo Video',
+        mediaType: 'video',
+        poster: IMAGES.magmaControl,
+        alt: 'Magma Music Agent live voice-command demonstration video',
+        caption: 'Magma Music Agent — Live hands-free voice demo (play, next, previous, volume 50 & stop)',
+        slotLabel: 'SLOT 4B · Magma Music Agent Demo Video',
+        blueprint: 'voice',
+        fit: 'contain',
+        bgClass: 'bg-[#060911]',
+      },
+      {
+        src: IMAGES.magmaControl,
+        label: 'Control Tab',
+        alt: 'Magma Music Agent Control tab showing Start/Stop controls, voice command reference, and Hide to tray',
+        caption: 'Magma Music Agent — Control panel with Start/Stop engine, command cheatsheet & system tray mode',
+        slotLabel: 'SLOT 4C · Magma Music Agent Control UI',
+        blueprint: 'voice',
+        fit: 'contain',
+        bgClass: 'bg-[#080d18]',
+      },
+      {
+        src: IMAGES.magmaSettings,
+        label: 'Settings Tab',
+        alt: 'Magma Music Agent Settings tab with speaker threshold, awake window, volume step, and microphone selection',
+        caption: 'Magma Music Agent — Settings panel (speaker verification threshold, awake window & audio input)',
+        slotLabel: 'SLOT 4D · Magma Music Agent Settings UI',
+        blueprint: 'voice',
+        fit: 'contain',
+        bgClass: 'bg-[#080d18]',
+      },
+      {
+        src: IMAGES.magmaVoice,
+        label: 'Voice Profile',
+        alt: 'Magma Music Agent Voice profile tab for recording and managing speaker verification',
+        caption: 'Magma Music Agent — Voice profile enrollment for private speaker verification',
+        slotLabel: 'SLOT 4E · Magma Music Agent Voice Profile UI',
+        blueprint: 'voice',
+        fit: 'contain',
+        bgClass: 'bg-[#080d18]',
       },
     ],
   },
@@ -324,17 +390,23 @@ export const PROJECTS: ProjectItem[] = [
     images: [
       {
         src: IMAGES.robotHardware,
-        alt: 'Smart Line Follower Robot hardware chassis and sensor array',
-        caption: 'Smart Line Follower Robot — Arduino Mega, IR sensor array, ultrasonic module & power stage',
-        slotLabel: 'SLOT 5A · /images/robot-hardware.jpg',
+        label: 'Hardware Chassis',
+        alt: 'Smart Line Follower Robot chassis featuring Arduino Mega 2560, ultrasonic sensor, and IR sensor array at the IUST Harekat Festival',
+        caption: 'Smart Line Follower Robot — Arduino Mega 2560, IR sensor array & ultrasonic module at the 13th Harekat Festival',
+        slotLabel: 'SLOT 5A · Line Follower Hardware Chassis',
         blueprint: 'robot',
+        fit: 'contain',
+        bgClass: 'bg-[#0b101b]',
       },
       {
         src: IMAGES.harekatFestival,
-        alt: '13th Annual Harekat University Festival showcase at IUST',
-        caption: '13th Annual Harekat University Festival showcase at IUST',
-        slotLabel: 'SLOT 5B · /images/harekat-festival.jpg',
+        label: 'Bluetooth & Obstacle Test',
+        alt: 'Testing the Smart Line Follower Robot with smartphone Bluetooth Serial Terminal commands and obstacle detection',
+        caption: 'Live Bluetooth Serial Terminal control, speed tuning & ultrasonic obstacle avoidance bench test',
+        slotLabel: 'SLOT 5B · Bluetooth & Obstacle Avoidance Test',
         blueprint: 'festival',
+        fit: 'contain',
+        bgClass: 'bg-[#0b101b]',
       },
     ],
   },
@@ -357,10 +429,13 @@ export const PROJECTS: ProjectItem[] = [
     images: [
       {
         src: IMAGES.faceRecognition,
-        alt: 'Real-Time Face Recognition System detection pipeline',
-        caption: 'Real-Time Face Recognition — OpenCV live encoding & sharpness quality gate',
-        slotLabel: 'SLOT 6 · /images/face-recognition.jpg',
+        label: 'Live Detection Demo',
+        alt: 'Real-Time Face Recognition System running in OpenCV and VS Code detecting multiple faces with bounding boxes and labels',
+        caption: 'Real-Time Face Recognition — Multi-face OpenCV live detection, encoding match & known_faces registry',
+        slotLabel: 'SLOT 6 · Real-Time Face Recognition Demo',
         blueprint: 'vision',
+        fit: 'contain',
+        bgClass: 'bg-black',
       },
     ],
   },
@@ -388,10 +463,12 @@ export const PROJECTS: ProjectItem[] = [
     images: [
       {
         src: IMAGES.firstMicPrototype,
-        alt: 'Modular Classroom Stereo Microphone prototype with replaceable 3.5mm AUX jack',
-        caption: 'Modular Classroom Stereo Microphone — 50+ units produced for Allameh Jafari (Sampad) High School',
-        slotLabel: 'SLOT 7 · /images/first-mic-prototype.jpg',
+        label: 'Stereo Mic & 3.5mm Jack',
+        alt: 'Modular Classroom Stereo Microphone enclosure showing power switch on the left and replaceable 3.5mm AUX jack on the right',
+        caption: 'Modular Classroom Stereo Microphone — Compact enclosure with power switch & replaceable 3.5mm AUX jack (50+ units produced)',
+        slotLabel: 'SLOT 7 · Modular Classroom Stereo Microphone',
         blueprint: 'audio',
+        fit: 'cover',
       },
     ],
   },
@@ -535,10 +612,13 @@ export const WORKSHOPS: WorkshopItem[] = [
       'Hands-on PCB engineering workshop guiding students from schematic capture and footprint verification through 2-layer routing, design rule checks, and fabrication-ready Gerber exports.',
     image: {
       src: IMAGES.altiumWorkshopPoster,
-      alt: 'Altium Designer Zero-to-Hero Online Workshop poster',
+      label: 'Workshop Poster',
+      alt: 'Altium Designer Zero-to-Hero Online Workshop poster — Instructor: Parsa Vakili, IUST EE Scientific Association',
       caption: 'Altium Designer Zero-to-Hero Online Workshop — Electrical Engineering Scientific Association, IUST',
-      slotLabel: 'SLOT 8 · /images/altium-workshop-poster.jpg',
+      slotLabel: 'SLOT 8 · Altium Designer Workshop Poster',
       blueprint: 'workshop-altium',
+      fit: 'contain',
+      bgClass: 'bg-[#010c3f]',
     },
   },
   {
@@ -551,10 +631,13 @@ export const WORKSHOPS: WorkshopItem[] = [
       'Intensive exam-preparation and problem-solving review covering network theorems, nodal/mesh analysis, transient RC/RL circuits, and systematic circuit simplification techniques.',
     image: {
       src: IMAGES.circuitsWorkshopPoster,
-      alt: 'Electrical Circuits I Review & Problem-Solving Workshop poster',
+      label: 'Workshop Poster',
+      alt: 'Electrical Circuits I Review & Problem-Solving Workshop poster — Instructor: Parsa Vakili, IUST EE Scientific Association',
       caption: 'Electrical Circuits I Review & Problem-Solving Workshop — IUST Scientific Association',
-      slotLabel: 'SLOT 9 · /images/circuits-workshop-poster.jpg',
+      slotLabel: 'SLOT 9 · Electrical Circuits I Workshop Poster',
       blueprint: 'workshop-circuits',
+      fit: 'contain',
+      bgClass: 'bg-[#062430]',
     },
   },
 ];

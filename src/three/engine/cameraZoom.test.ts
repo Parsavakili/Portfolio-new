@@ -2,15 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BASE_FOG_DENSITY,
+  DEFAULT_DESKTOP_ENTRY_ZOOM,
   FREE_OFFSET_BOUNDS,
+  MAX_MOBILE_ENTRY_ZOOM,
+  MAX_MOBILE_SECTOR_ZOOM,
   MAX_ZOOM_SCALE,
   MIN_ZOOM_OUT_FOG_DENSITY,
   MIN_ZOOM_SCALE,
   clampFreeOffsetCoords,
+  computeDefaultZoomScale,
   computeFogDensityForZoom,
   computeNextZoomScale,
   computePinchZoomDelta,
 } from './cameraZoom';
+
+test('computeDefaultZoomScale pulls back cleanly on desktop entry and further on portrait mobile', () => {
+  const desktopEntry = computeDefaultZoomScale(1440, 900, true);
+  assert.equal(desktopEntry, DEFAULT_DESKTOP_ENTRY_ZOOM);
+  assert.ok(desktopEntry > 1.15);
+
+  const mobileEntry = computeDefaultZoomScale(390, 844, true);
+  assert.ok(mobileEntry > desktopEntry, `expected mobile entry zoom (${mobileEntry}) > desktop (${desktopEntry})`);
+  assert.ok(mobileEntry <= MAX_MOBILE_ENTRY_ZOOM);
+
+  const desktopSector = computeDefaultZoomScale(1440, 900, false);
+  assert.equal(desktopSector, 1.0);
+
+  const mobileSector = computeDefaultZoomScale(390, 844, false);
+  assert.ok(mobileSector > 1.2 && mobileSector <= MAX_MOBILE_SECTOR_ZOOM);
+});
 
 test('computeNextZoomScale allows deep zoom-out far beyond legacy 2.8 limit up to MAX_ZOOM_SCALE', () => {
   let zoom = 1.0;

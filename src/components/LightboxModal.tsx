@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { PortfolioImage } from './PortfolioImage';
 
@@ -105,18 +105,19 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
         </div>
 
         {images.length > 1 && (
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {images.map((img, i) => (
               <button
                 key={img.src}
                 type="button"
                 onClick={() => setIndex(i)}
-                className={`rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
                   i === index
                     ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
                     : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
                 }`}
               >
+                {img.mediaType === 'video' && <Play className="h-3 w-3 fill-current" />}
                 {i + 1}. {img.label ?? img.src.replace('/images/', '')}
               </button>
             ))}

@@ -16,7 +16,7 @@ export interface SectorWaypoint {
 export const CORE_ORBIT_RADIUS = 32;
 
 export const OVERVIEW_VIEW = {
-  cameraPos: [0, 38, 56] as [number, number, number],
+  cameraPos: [0, 48, 76] as [number, number, number],
   lookAtPos: [0, 0, -2] as [number, number, number],
 };
 
@@ -66,8 +66,8 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     subtitle: 'Central Identity Core & Orbital Command Hub',
     t: 0.0,
     facingYaw: 0,
-    cameraPos: [0, 8.2, 24.5],
-    lookAtPos: [0, 0.2, 0],
+    cameraPos: [0, 26, 62],
+    lookAtPos: [0, 0, -2],
     anchorPos: [0, 0, 0],
   },
   makeOrbitalSector(

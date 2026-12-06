@@ -323,12 +323,52 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
   }, [asset.src]);
 
   const interactive = Boolean(onOpenLightbox);
+  const isVideo = asset.mediaType === 'video';
 
   const fitClass = asset.fit === 'contain' ? 'object-contain p-2' : 'object-cover';
   const containerBgClass =
     !hasError && asset.bgClass
       ? asset.bgClass
       : 'bg-slate-100 dark:bg-[#0D1321]';
+
+  if (isVideo) {
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`group relative w-full overflow-hidden ${containerBgClass} ${aspectClass} ${className}`}
+      >
+        {!hasError ? (
+          <video
+            key={asset.src}
+            poster={asset.poster}
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={asset.alt}
+            onError={() => setHasError(true)}
+            className={`h-full w-full object-contain bg-[#060911] ${imgClassName}`}
+          >
+            <source src={asset.src} type="video/mp4" />
+          </video>
+        ) : (
+          <div className="relative h-full w-full text-slate-500 dark:text-slate-400">
+            <BlueprintSvg kind={asset.blueprint} />
+          </div>
+        )}
+
+        {interactive && (
+          <button
+            type="button"
+            onClick={onOpenLightbox}
+            aria-label={`Open fullscreen ${asset.alt}`}
+            className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-950/85 text-slate-100 transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+          >
+            <Expand className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const innerContent = (
     <div
