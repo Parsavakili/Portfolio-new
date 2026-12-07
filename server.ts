@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
-import { createApiApp } from './server/app.ts';
+import { createApiApp } from './api/index.ts';
 
 async function startServer() {
   const app = createApiApp();
