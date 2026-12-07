@@ -7,12 +7,12 @@ import {
   Database,
   Download,
   Eye,
+  EyeOff,
   FolderKanban,
   GraduationCap,
+  KeyRound,
   Layers,
   Link2,
-  Lock,
-  LogIn,
   LogOut,
   RotateCcw,
   Save,
@@ -33,13 +33,20 @@ import {
   type SiteSettings,
 } from '../store/useSiteSettingsStore';
 import { getActiveSpaceEngine } from '../three/engine/engineBridge';
+import {
+  evaluatePasswordStrength,
+  isValidUsername,
+} from '../utils/passwordPolicy';
+import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
+import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 
 type AdminTab =
   | 'profile'
   | 'contact'
   | 'appearance'
   | 'sections'
+  | 'security'
   | 'backup'
   | 'cms_projects'
   | 'cms_experience'
@@ -68,17 +75,26 @@ export const AdminPanelModal: React.FC = () => {
   const cmsItemsMap = useSiteSettingsStore((s) => s.cmsItemsMap);
   const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
   const lastSavedAt = useSiteSettingsStore((s) => s.lastSavedAt);
-  const user = useSiteSettingsStore((s) => s.user);
   const authReady = useSiteSettingsStore((s) => s.authReady);
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
+  const authMethod = useSiteSettingsStore((s) => s.authMethod);
+  const adminIdentity = useSiteSettingsStore((s) => s.adminIdentity);
+  const adminUsername = useSiteSettingsStore((s) => s.adminUsername);
+  const needsSetup = useSiteSettingsStore((s) => s.needsSetup);
+  const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
+  const authNotice = useSiteSettingsStore((s) => s.authNotice);
   const saveBusy = useSiteSettingsStore((s) => s.saveBusy);
   const cmsBusy = useSiteSettingsStore((s) => s.cmsBusy);
   const errorMessage = useSiteSettingsStore((s) => s.errorMessage);
 
   const closeAdminModal = useSiteSettingsStore((s) => s.closeAdminModal);
   const clearError = useSiteSettingsStore((s) => s.clearError);
-  const signInWithGoogle = useSiteSettingsStore((s) => s.signInWithGoogle);
+  const clearAuthNotice = useSiteSettingsStore((s) => s.clearAuthNotice);
+  const setupManualAdmin = useSiteSettingsStore((s) => s.setupManualAdmin);
+  const updateManualCredentials = useSiteSettingsStore(
+    (s) => s.updateManualCredentials
+  );
   const signOutAdmin = useSiteSettingsStore((s) => s.signOutAdmin);
   const saveSettings = useSiteSettingsStore((s) => s.saveSettings);
   const resetSettingsToDefaults = useSiteSettingsStore(
@@ -97,6 +113,88 @@ export const AdminPanelModal: React.FC = () => {
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
   const [confirmResetCms, setConfirmResetCms] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Account Security tab local form state
+  const [secCurrentPassword, setSecCurrentPassword] = useState('');
+  const [secUsername, setSecUsername] = useState(adminUsername ?? '');
+  const [secNewPassword, setSecNewPassword] = useState('');
+  const [secConfirmPassword, setSecConfirmPassword] = useState('');
+  const [secShowPasswords, setSecShowPasswords] = useState(false);
+
+  useEffect(() => {
+    setSecUsername(adminUsername ?? '');
+  }, [adminUsername]);
+
+  const handleSecuritySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearError();
+    clearAuthNotice();
+    setSavedNotice(null);
+
+    if (needsSetup) {
+      if (!isValidUsername(secUsername)) {
+        useSiteSettingsStore.setState({
+          errorMessage: isFa
+            ? 'نام کاربری باید بین ۳ تا ۳۲ کاراکتر مجاز باشد.'
+            : 'Username must be 3–32 valid characters.',
+        });
+        return;
+      }
+      if (!evaluatePasswordStrength(secNewPassword, secUsername).isValid) {
+        useSiteSettingsStore.setState({
+          errorMessage: isFa
+            ? 'رمز عبور باید تمام شرایط رمز قوی را رعایت کند.'
+            : 'Password must satisfy all strong password requirements.',
+        });
+        return;
+      }
+      if (secNewPassword !== secConfirmPassword) {
+        useSiteSettingsStore.setState({
+          errorMessage: isFa
+            ? 'رمز عبور و تکرار آن یکسان نیستند.'
+            : 'Password and confirmation do not match.',
+        });
+        return;
+      }
+      const ok = await setupManualAdmin(secUsername, secNewPassword, isFa);
+      if (ok) {
+        setSecNewPassword('');
+        setSecConfirmPassword('');
+      }
+      return;
+    }
+
+    if (secNewPassword) {
+      if (!evaluatePasswordStrength(secNewPassword, secUsername).isValid) {
+        useSiteSettingsStore.setState({
+          errorMessage: isFa
+            ? 'رمز عبور جدید باید تمام شرایط رمز قوی را رعایت کند.'
+            : 'New password must satisfy all strong password requirements.',
+        });
+        return;
+      }
+      if (secNewPassword !== secConfirmPassword) {
+        useSiteSettingsStore.setState({
+          errorMessage: isFa
+            ? 'رمز عبور جدید و تکرار آن یکسان نیستند.'
+            : 'New password and confirmation do not match.',
+        });
+        return;
+      }
+    }
+
+    const ok = await updateManualCredentials(
+      secCurrentPassword,
+      secUsername,
+      secNewPassword,
+      isFa
+    );
+    if (ok) {
+      setSecCurrentPassword('');
+      setSecNewPassword('');
+      setSecConfirmPassword('');
+    }
+  };
 
   useEffect(() => {
     setDraft(settings);
@@ -231,6 +329,11 @@ export const AdminPanelModal: React.FC = () => {
       icon: <Eye className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      id: 'security',
+      label: isFa ? 'امنیت و ورود' : 'Account Security',
+      icon: <KeyRound className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       id: 'backup',
       label: isFa ? 'بکاپ و بازنشانی' : 'Backup & Reset',
       icon: <Database className="h-3.5 w-3.5 shrink-0" />,
@@ -317,10 +420,22 @@ export const AdminPanelModal: React.FC = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {user && (
+            {isAdmin && adminIdentity && (
               <div className="hidden items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px] sm:flex">
                 <span dir="ltr" className="font-mono text-slate-300">
-                  {user.email}
+                  {adminIdentity}
+                </span>
+                <span className="text-slate-600" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-slate-400">
+                  {authMethod === 'manual'
+                    ? isFa
+                      ? 'ورود دستی'
+                      : 'Manual'
+                    : isFa
+                      ? 'گوگل'
+                      : 'Google'}
                 </span>
                 <button
                   type="button"
@@ -362,66 +477,13 @@ export const AdminPanelModal: React.FC = () => {
           </div>
         )}
 
-        {/* Auth Gate (if not signed in or unauthorized) */}
+        {/* Auth Gate (First-Run Setup, Manual Strong Login, and Google Normal Login) */}
         {!authReady ? (
           <div className="flex flex-1 items-center justify-center p-8 text-xs text-slate-400">
             {isFa ? 'در حال بررسی وضعیت احراز هویت...' : 'Checking authentication...'}
           </div>
-        ) : !user || !isAdmin ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-            <div className="inline-flex h-12 w-12 items-center justify-center border border-cyan-500/40 bg-cyan-500/10 text-[#00E5FF]">
-              <Lock className="h-6 w-6" />
-            </div>
-            <div className="max-w-md space-y-1.5">
-              <h3 className="text-base font-bold text-white">
-                {user && !isAdmin
-                  ? isFa
-                    ? 'این حساب دسترسی ادمین ندارد'
-                    : 'Account Not Authorized'
-                  : isFa
-                    ? 'ورود مدیر سایت'
-                    : 'Admin Sign-In Required'}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {user && !isAdmin
-                  ? isFa
-                    ? `شما با ایمیل ${user.email} وارد شده‌اید، اما فقط حساب مدیر مجاز (${BOOTSTRAPPED_ADMIN_EMAIL}) می‌تواند محتوا و تنظیمات سایت را تغییر دهد.`
-                    : `Signed in as ${user.email}, but only the authorized admin (${BOOTSTRAPPED_ADMIN_EMAIL}) can edit site content and settings.`
-                  : isFa
-                    ? `برای مدیریت کامل پروژه‌ها، سوابق، بخش‌های سفارشی و تنظیمات سایت، با حساب گوگل مدیر (${BOOTSTRAPPED_ADMIN_EMAIL}) وارد شوید.`
-                    : `Sign in with the authorized Google account (${BOOTSTRAPPED_ADMIN_EMAIL}) to add, edit, or delete content and customize all site settings.`}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {user && !isAdmin ? (
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={signOutAdmin}
-                  className="inline-flex h-9 items-center gap-2 border border-slate-700 bg-[#050914] px-4 text-xs font-semibold text-white hover:border-[#00E5FF]"
-                >
-                  <LogOut className="h-4 w-4" />
-                  {isFa ? 'خروج و تعویض حساب' : 'Sign Out & Switch Account'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={signInWithGoogle}
-                  className="inline-flex h-9 items-center gap-2 bg-[#00E5FF] px-5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-60"
-                >
-                  <LogIn className="h-4 w-4" />
-                  {authBusy
-                    ? isFa
-                      ? 'در حال ورود...'
-                      : 'Signing in...'
-                    : isFa
-                      ? 'ورود با حساب گوگل'
-                      : 'Sign in with Google'}
-                </button>
-              )}
-            </div>
-          </div>
+        ) : !isAdmin ? (
+          <AdminAuthGate isFa={isFa} />
         ) : (
           /* Authenticated Full Admin Shell */
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -1163,7 +1225,224 @@ export const AdminPanelModal: React.FC = () => {
                   </div>
                 )}
 
-                {/* ============ TAB 5: BACKUP & RESET ============ */}
+                {/* ============ TAB 5: ACCOUNT SECURITY & CREDENTIALS ============ */}
+                {tab === 'security' && (
+                  <div className="space-y-5">
+                    {authNotice && (
+                      <div className="flex items-start gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        <span>{authNotice}</span>
+                      </div>
+                    )}
+
+                    {/* Active Session Summary */}
+                    <div className="grid gap-3 border border-slate-800 bg-[#050914] p-4 sm:grid-cols-3">
+                      <div>
+                        <p className="text-[11px] text-slate-500">
+                          {isFa ? 'حساب فعال' : 'Active Identity'}
+                        </p>
+                        <p dir="ltr" className="mt-1 font-mono text-xs text-white">
+                          {adminIdentity ?? '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-500">
+                          {isFa ? 'روش ورود فعلی' : 'Sign-In Method'}
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-[#00E5FF]">
+                          {authMethod === 'manual'
+                            ? isFa
+                              ? 'ورود دستی قوی (سرور + SQLite)'
+                              : 'Manual Strong Login (Server + SQLite)'
+                            : isFa
+                              ? 'ورود عادی گوگل (OAuth)'
+                              : 'Google Normal Login (OAuth)'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-500">
+                          {isFa ? 'حساب گوگل مجاز' : 'Authorized Google Account'}
+                        </p>
+                        <p dir="ltr" className="mt-1 font-mono text-xs text-slate-300">
+                          {BOOTSTRAPPED_ADMIN_EMAIL}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Manage Manual Strong Login Credentials */}
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <h3 className="text-xs font-bold text-white">
+                        {needsSetup
+                          ? isFa
+                            ? 'ایجاد نام کاربری و رمز عبور قوی برای ورود دستی'
+                            : 'Set Up Manual Strong Login Credentials'
+                          : isFa
+                            ? 'تغییر نام کاربری یا رمز عبور ورود دستی'
+                            : 'Change Manual Login Username or Password'}
+                      </h3>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'ورود دستی مستقیماً روی سرور برنامه با رمزنگاری scrypt و محافظت در برابر حملات Brute-Force کار می‌کند و هیچ نیازی به فایربیس یا VPN ندارد.'
+                          : 'Manual login runs directly on your backend server with salted scrypt hashing and brute-force lockout protection—no Google/Firebase access required.'}
+                      </p>
+
+                      {envOverrideActive ? (
+                        <div className="mt-4 border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                          {isFa
+                            ? 'متغیرهای محیطی ADMIN_USERNAME و ADMIN_PASSWORD روی سرور فعال هستند و اولویت دارند. برای تغییر نام کاربری یا رمز عبور، آن‌ها را از بخش Secrets سرور ویرایش کنید.'
+                            : 'Server environment variables ADMIN_USERNAME and ADMIN_PASSWORD are active and override database credentials. Update them in your server Secrets panel.'}
+                        </div>
+                      ) : (
+                        <form
+                          onSubmit={handleSecuritySubmit}
+                          className="mt-4 space-y-3"
+                        >
+                          {!needsSetup && (
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                                {isFa
+                                  ? 'رمز عبور فعلی (برای تأیید هویت)'
+                                  : 'Current Password (required)'}
+                              </label>
+                              <div className="relative">
+                                <input
+                                  type={secShowPasswords ? 'text' : 'password'}
+                                  dir="ltr"
+                                  required
+                                  autoComplete="current-password"
+                                  value={secCurrentPassword}
+                                  onChange={(e) =>
+                                    setSecCurrentPassword(e.target.value)
+                                  }
+                                  placeholder="••••••••••••"
+                                  className={`${INPUT_CLASS} pe-9`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSecShowPasswords((p) => !p)
+                                  }
+                                  aria-label="Toggle password visibility"
+                                  className="absolute inset-y-0 end-0 flex items-center px-2.5 text-slate-400 hover:text-white"
+                                >
+                                  {secShowPasswords ? (
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                              {isFa
+                                ? 'نام کاربری ورود دستی (۳ تا ۳۲ کاراکتر)'
+                                : 'Manual Login Username (3–32 chars)'}
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              required
+                              minLength={3}
+                              maxLength={32}
+                              autoComplete="username"
+                              value={secUsername}
+                              onChange={(e) => setSecUsername(e.target.value)}
+                              placeholder="parsa_admin"
+                              className={INPUT_CLASS}
+                            />
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                                {needsSetup
+                                  ? isFa
+                                    ? 'رمز عبور قوی'
+                                    : 'Strong Password'
+                                  : isFa
+                                    ? 'رمز عبور جدید (اختیاری)'
+                                    : 'New Strong Password (optional)'}
+                              </label>
+                              <input
+                                type={secShowPasswords ? 'text' : 'password'}
+                                dir="ltr"
+                                required={needsSetup}
+                                minLength={secNewPassword ? 12 : undefined}
+                                autoComplete="new-password"
+                                value={secNewPassword}
+                                onChange={(e) =>
+                                  setSecNewPassword(e.target.value)
+                                }
+                                placeholder="••••••••••••"
+                                className={INPUT_CLASS}
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                                {isFa
+                                  ? 'تکرار رمز عبور جدید'
+                                  : 'Confirm New Password'}
+                              </label>
+                              <input
+                                type={secShowPasswords ? 'text' : 'password'}
+                                dir="ltr"
+                                required={Boolean(secNewPassword) || needsSetup}
+                                autoComplete="new-password"
+                                value={secConfirmPassword}
+                                onChange={(e) =>
+                                  setSecConfirmPassword(e.target.value)
+                                }
+                                placeholder="••••••••••••"
+                                className={INPUT_CLASS}
+                              />
+                            </div>
+                          </div>
+
+                          {(secNewPassword.length > 0 || needsSetup) && (
+                            <PasswordStrengthMeter
+                              password={secNewPassword}
+                              username={secUsername}
+                              isFa={isFa}
+                            />
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span className="text-[11px] text-slate-500">
+                              {isFa
+                                ? 'پس از ذخیره، تمام نشست‌های قدیمی به‌طور خودکار باطل می‌شوند.'
+                                : 'Saving automatically revokes all previous sessions.'}
+                            </span>
+                            <button
+                              type="submit"
+                              disabled={authBusy}
+                              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              <span>
+                                {authBusy
+                                  ? isFa
+                                    ? 'در حال ذخیره...'
+                                    : 'Saving...'
+                                  : needsSetup
+                                    ? isFa
+                                      ? 'فعال‌سازی ورود دستی'
+                                      : 'Enable Manual Login'
+                                    : isFa
+                                      ? 'ذخیره تغییرات امنیتی'
+                                      : 'Update Credentials'}
+                              </span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB 6: BACKUP & RESET ============ */}
                 {tab === 'backup' && (
                   <div className="space-y-5">
                     <div className="border border-slate-800 bg-[#050914] p-4">

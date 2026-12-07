@@ -1,22 +1,3 @@
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
 import { create } from 'zustand';
 import {
   isValidCmsDocId,
@@ -26,19 +7,16 @@ import {
 } from '../cms/cmsTypes';
 import { PROFILE } from '../data/portfolio';
 import {
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
   isTransientNetworkError,
-  OperationType,
+  signInWithGooglePopupForIdToken,
+  signOutGoogleIfInitialized,
 } from '../firebase';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'parsa.vakili84@gmail.com';
-const SITE_SETTINGS_PATH = 'siteSettings/main';
-const CMS_COLLECTION_NAME = 'cmsItems';
-const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v2';
-const CMS_CACHE_KEY = 'pv-cms-items-cache-v2';
+const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v3';
+const CMS_CACHE_KEY = 'pv-cms-items-cache-v3';
+
+export type AdminAuthMethod = 'manual' | 'google';
 
 function readCachedSettings(): SiteSettings | null {
   if (typeof window === 'undefined') return null;
@@ -85,7 +63,6 @@ function writeCachedCmsItems(map: Record<string, CmsItemRecord>): void {
   }
 }
 
-// Synced verbatim with firebase-blueprint.json & firestore.rules
 export const SITE_SETTINGS_LIMITS = {
   nameEn: { min: 1, max: 120 },
   nameFa: { min: 1, max: 120 },
@@ -475,7 +452,7 @@ export function sanitizeSiteSettings(
   };
 }
 
-function docToCmsRecord(
+function normalizeCmsRecord(
   id: string,
   raw: Record<string, unknown>
 ): CmsItemRecord {
@@ -490,6 +467,16 @@ function docToCmsRecord(
   };
 }
 
+interface AuthStatusResponse {
+  needsSetup: boolean;
+  envOverrideActive: boolean;
+  authenticated: boolean;
+  method: AdminAuthMethod | null;
+  identity: string | null;
+  username: string | null;
+  googleEmail: string;
+}
+
 interface SiteSettingsState {
   settings: SiteSettings;
   hasRemoteOverrides: boolean;
@@ -501,20 +488,51 @@ interface SiteSettingsState {
   cmsBusy: boolean;
 
   adminModalOpen: boolean;
-  user: User | null;
+  // In-memory Bearer token only (never persisted in localStorage/sessionStorage)
+  sessionToken: string | null;
   authReady: boolean;
+  needsSetup: boolean;
+  envOverrideActive: boolean;
   isAdmin: boolean;
+  authMethod: AdminAuthMethod | null;
+  adminIdentity: string | null;
+  adminUsername: string | null;
   authBusy: boolean;
+  authNotice: string | null;
+  lockoutUntilMs: number | null;
+  attemptsRemaining: number | null;
   saveBusy: boolean;
   errorMessage: string | null;
 
   openAdminModal: () => void;
   closeAdminModal: () => void;
   clearError: () => void;
+  clearAuthNotice: () => void;
+  clearLockoutIfExpired: () => void;
+
+  fetchAuthStatus: () => Promise<void>;
   loadSettings: () => Promise<void>;
   loadCmsItems: (asAdmin?: boolean) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+
+  setupManualAdmin: (
+    username: string,
+    password: string,
+    isFa?: boolean
+  ) => Promise<boolean>;
+  signInManual: (
+    username: string,
+    password: string,
+    isFa?: boolean
+  ) => Promise<boolean>;
+  signInWithGoogle: (isFa?: boolean) => Promise<boolean>;
+  updateManualCredentials: (
+    currentPassword: string,
+    newUsername: string,
+    newPassword: string,
+    isFa?: boolean
+  ) => Promise<boolean>;
   signOutAdmin: () => Promise<void>;
+
   saveSettings: (next: SiteSettings) => Promise<boolean>;
   resetSettingsToDefaults: () => Promise<boolean>;
 
@@ -534,6 +552,24 @@ let initialized = false;
 const initialCachedSettings = readCachedSettings();
 const initialCachedCms = readCachedCmsItems();
 
+function authHeaders(token: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function parseJsonSafe<T>(res: Response): Promise<T | null> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   settings: initialCachedSettings ?? DEFAULT_SITE_SETTINGS,
   hasRemoteOverrides: Boolean(initialCachedSettings),
@@ -545,35 +581,85 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   cmsBusy: false,
 
   adminModalOpen: false,
-  user: null,
+  sessionToken: null,
   authReady: false,
+  needsSetup: false,
+  envOverrideActive: false,
   isAdmin: false,
+  authMethod: null,
+  adminIdentity: null,
+  adminUsername: null,
   authBusy: false,
+  authNotice: null,
+  lockoutUntilMs: null,
+  attemptsRemaining: null,
   saveBusy: false,
   errorMessage: null,
 
   openAdminModal: () => {
-    set({ adminModalOpen: true, errorMessage: null });
-    // Retry syncing from Firestore if initial boot happened while offline
+    set({ adminModalOpen: true, errorMessage: null, authNotice: null });
+    void get().fetchAuthStatus();
     void get().loadSettings();
     void get().loadCmsItems(get().isAdmin);
   },
-  closeAdminModal: () => set({ adminModalOpen: false, errorMessage: null }),
+  closeAdminModal: () =>
+    set({ adminModalOpen: false, errorMessage: null, authNotice: null }),
   clearError: () => set({ errorMessage: null }),
+  clearAuthNotice: () => set({ authNotice: null }),
+  clearLockoutIfExpired: () => {
+    const until = get().lockoutUntilMs;
+    if (until && until <= Date.now()) {
+      set({ lockoutUntilMs: null, attemptsRemaining: null });
+    }
+  },
+
+  fetchAuthStatus: async () => {
+    try {
+      const token = get().sessionToken;
+      const res = await fetch('/api/auth/status', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await parseJsonSafe<AuthStatusResponse>(res);
+      if (!res.ok || !data) {
+        set({ authReady: true });
+        return;
+      }
+      const nextToken = data.authenticated ? token : null;
+      set({
+        authReady: true,
+        needsSetup: Boolean(data.needsSetup),
+        envOverrideActive: Boolean(data.envOverrideActive),
+        isAdmin: Boolean(data.authenticated),
+        authMethod: data.authenticated ? data.method : null,
+        adminIdentity: data.authenticated ? data.identity : null,
+        adminUsername: data.authenticated ? data.username : null,
+        sessionToken: nextToken,
+      });
+    } catch {
+      set({ authReady: true });
+    }
+  },
 
   loadSettings: async () => {
     try {
-      const snap = await getDoc(doc(db, 'siteSettings', 'main'));
-      if (snap.exists()) {
-        const data = snap.data() as Record<string, unknown>;
-        const sanitized = sanitizeSiteSettings(data);
-        const ts = data.updatedAt as { toDate?: () => Date } | undefined;
+      const res = await fetch('/api/settings');
+      const data = await parseJsonSafe<{
+        exists: boolean;
+        settings: Record<string, unknown> | null;
+        updatedAt: string | null;
+      }>(res);
+      if (!res.ok || !data) {
+        set({ settingsLoaded: true });
+        return;
+      }
+      if (data.exists && data.settings) {
+        const sanitized = sanitizeSiteSettings(data.settings);
         writeCachedSettings(sanitized);
         set({
           settings: sanitized,
           hasRemoteOverrides: true,
           settingsLoaded: true,
-          lastSavedAt: ts?.toDate ? ts.toDate().toISOString() : null,
+          lastSavedAt: data.updatedAt,
         });
       } else {
         writeCachedSettings(null);
@@ -586,7 +672,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       }
     } catch (error) {
       if (!isTransientNetworkError(error)) {
-        console.warn('Could not load siteSettings/main:', error);
+        console.warn('Could not load site settings:', error);
       }
       set({ settingsLoaded: true });
     }
@@ -594,113 +680,391 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
 
   loadCmsItems: async (asAdmin = false) => {
     try {
-      const colRef = collection(db, CMS_COLLECTION_NAME);
-      const q = asAdmin
-        ? query(colRef, limit(200))
-        : query(colRef, where('isPublic', '==', true), limit(150));
-      const snap = await getDocs(q);
-      const nextMap: Record<string, CmsItemRecord> = {};
-      snap.forEach((docSnap) => {
-        nextMap[docSnap.id] = docToCmsRecord(
-          docSnap.id,
-          docSnap.data() as Record<string, unknown>
-        );
+      const token = asAdmin ? get().sessionToken : null;
+      const res = await fetch('/api/cms', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      const data = await parseJsonSafe<{
+        items: Record<string, Record<string, unknown>>;
+      }>(res);
+      if (!res.ok || !data || !data.items) {
+        set({ cmsLoaded: true });
+        return;
+      }
+      const nextMap: Record<string, CmsItemRecord> = {};
+      for (const [id, raw] of Object.entries(data.items)) {
+        nextMap[id] = normalizeCmsRecord(id, raw);
+      }
       writeCachedCmsItems(nextMap);
       set({ cmsItemsMap: nextMap, cmsLoaded: true });
     } catch (error) {
       if (!isTransientNetworkError(error)) {
-        console.warn('Could not load cmsItems:', error);
+        console.warn('Could not load CMS items:', error);
       }
       set({ cmsLoaded: true });
     }
   },
 
-  signInWithGoogle: async () => {
-    set({ authBusy: true, errorMessage: null });
+  setupManualAdmin: async (username, password, isFa = false) => {
+    set({ authBusy: true, errorMessage: null, authNotice: null });
     try {
-      await signInWithPopup(auth, googleProvider);
+      const res = await fetch('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      const data = await parseJsonSafe<{
+        token?: string;
+        identity?: string;
+        error?: string;
+        status?: AuthStatusResponse;
+      }>(res);
+
+      if (!res.ok || !data?.token) {
+        set({
+          errorMessage:
+            data?.error ??
+            (isFa
+              ? 'خطا در ایجاد حساب ادمین.'
+              : 'Could not initialize admin account.'),
+        });
+        if (res.status === 409) {
+          void get().fetchAuthStatus();
+        }
+        return false;
+      }
+
+      set({
+        sessionToken: data.token,
+        isAdmin: true,
+        authMethod: 'manual',
+        adminIdentity: data.identity ?? username.trim(),
+        adminUsername: data.status?.username ?? data.identity ?? username.trim(),
+        needsSetup: false,
+        envOverrideActive: Boolean(data.status?.envOverrideActive),
+        authReady: true,
+        lockoutUntilMs: null,
+        attemptsRemaining: null,
+        authNotice: isFa
+          ? 'حساب ادمین اصلی با موفقیت ساخته و قفل شد.'
+          : 'Master admin account created and secured.',
+      });
+      void get().loadCmsItems(true);
+      return true;
+    } catch {
+      set({
+        errorMessage: isFa
+          ? 'اتصال به سرور برقرار نشد.'
+          : 'Could not reach the backend server.',
+      });
+      return false;
+    } finally {
+      set({ authBusy: false });
+    }
+  },
+
+  signInManual: async (username, password, isFa = false) => {
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) {
+      set({
+        errorMessage: isFa
+          ? 'لطفاً نام کاربری و رمز عبور را وارد کنید.'
+          : 'Please enter both username and password.',
+      });
+      return false;
+    }
+    set({ authBusy: true, errorMessage: null, authNotice: null });
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUser, password }),
+      });
+      const data = await parseJsonSafe<{
+        token?: string;
+        identity?: string;
+        error?: string;
+        locked?: boolean;
+        retryAfterSeconds?: number;
+        attemptsRemaining?: number;
+        status?: AuthStatusResponse;
+      }>(res);
+
+      if (!res.ok || !data?.token) {
+        const retrySec = Number(data?.retryAfterSeconds ?? 0);
+        const locked = Boolean(data?.locked && retrySec > 0);
+        if (res.status === 412) {
+          set({ needsSetup: true });
+        }
+        set({
+          lockoutUntilMs: locked ? Date.now() + retrySec * 1000 : null,
+          attemptsRemaining:
+            typeof data?.attemptsRemaining === 'number'
+              ? data.attemptsRemaining
+              : null,
+          errorMessage: locked
+            ? isFa
+              ? 'به دلیل تلاش‌های ناموفق متوالی، ورود موقتاً مسدود شده است.'
+              : 'Too many failed attempts. Sign-in is temporarily locked.'
+            : data?.error ??
+              (isFa
+                ? 'نام کاربری یا رمز عبور نادرست است.'
+                : 'Invalid username or password.'),
+        });
+        return false;
+      }
+
+      set({
+        sessionToken: data.token,
+        isAdmin: true,
+        authMethod: 'manual',
+        adminIdentity: data.identity ?? cleanUser,
+        adminUsername: data.status?.username ?? data.identity ?? cleanUser,
+        needsSetup: false,
+        envOverrideActive: Boolean(data.status?.envOverrideActive),
+        authReady: true,
+        lockoutUntilMs: null,
+        attemptsRemaining: null,
+      });
+      void get().loadCmsItems(true);
+      return true;
+    } catch {
+      set({
+        errorMessage: isFa
+          ? 'اتصال به سرور برقرار نشد.'
+          : 'Could not reach the backend server.',
+      });
+      return false;
+    } finally {
+      set({ authBusy: false });
+    }
+  },
+
+  signInWithGoogle: async (isFa = false) => {
+    set({ authBusy: true, errorMessage: null, authNotice: null });
+    try {
+      const { idToken } = await signInWithGooglePopupForIdToken();
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await parseJsonSafe<{
+        token?: string;
+        identity?: string;
+        error?: string;
+        status?: AuthStatusResponse;
+      }>(res);
+
+      if (!res.ok || !data?.token) {
+        await signOutGoogleIfInitialized();
+        set({
+          errorMessage:
+            data?.error ??
+            (isFa
+              ? 'حساب گوگل شما مجوز ادمین ندارد.'
+              : 'Your Google account is not authorized for admin access.'),
+        });
+        return false;
+      }
+
+      set({
+        sessionToken: data.token,
+        isAdmin: true,
+        authMethod: 'google',
+        adminIdentity: data.identity ?? BOOTSTRAPPED_ADMIN_EMAIL,
+        adminUsername: data.status?.username ?? null,
+        needsSetup: Boolean(data.status?.needsSetup),
+        envOverrideActive: Boolean(data.status?.envOverrideActive),
+        authReady: true,
+        lockoutUntilMs: null,
+        attemptsRemaining: null,
+      });
+      void get().loadCmsItems(true);
+      return true;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Sign-in failed.';
+        error instanceof Error ? error.message : 'Google sign-in failed.';
       if (!message.includes('popup-closed-by-user')) {
         if (isTransientNetworkError(error)) {
           set({
-            errorMessage:
-              'Network connection to Google Auth failed. Check your internet or VPN and try again.',
+            errorMessage: isFa
+              ? 'ورود با گوگل روی شبکه فعلی در دسترس نیست. می‌توانید از «ورود دستی با نام کاربری و رمز عبور» بالا بدون نیاز به VPN استفاده کنید.'
+              : 'Google sign-in is unreachable on this network. Use Manual Strong Login above—it works directly on your server without Google.',
           });
         } else {
           set({ errorMessage: message });
         }
       }
+      return false;
+    } finally {
+      set({ authBusy: false });
+    }
+  },
+
+  updateManualCredentials: async (
+    currentPassword,
+    newUsername,
+    newPassword,
+    isFa = false
+  ) => {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
+      set({
+        errorMessage: isFa
+          ? 'برای تغییر مشخصات امنیتی باید وارد حساب ادمین باشید.'
+          : 'Admin sign-in is required to update credentials.',
+      });
+      return false;
+    }
+    set({ authBusy: true, errorMessage: null, authNotice: null });
+    try {
+      const res = await fetch('/api/auth/credentials', {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          currentPassword,
+          newUsername: newUsername.trim(),
+          newPassword,
+        }),
+      });
+      const data = await parseJsonSafe<{
+        token?: string;
+        username?: string;
+        error?: string;
+        status?: AuthStatusResponse;
+      }>(res);
+
+      if (!res.ok || !data?.token) {
+        set({
+          errorMessage:
+            data?.error ??
+            (isFa
+              ? 'به‌روزرسانی نام کاربری یا رمز عبور ناموفق بود.'
+              : 'Could not update credentials.'),
+        });
+        return false;
+      }
+
+      const nextUser = data.username ?? newUsername.trim();
+      set((state) => ({
+        sessionToken: data.token!,
+        adminUsername: nextUser,
+        adminIdentity:
+          state.authMethod === 'manual' ? nextUser : state.adminIdentity,
+        authNotice: isFa
+          ? 'نام کاربری / رمز عبور با موفقیت تغییر یافت و نشست‌های قبلی منقضی شدند.'
+          : 'Credentials updated and prior sessions invalidated.',
+      }));
+      return true;
+    } catch {
+      set({
+        errorMessage: isFa
+          ? 'اتصال به سرور برقرار نشد.'
+          : 'Could not reach the backend server.',
+      });
+      return false;
     } finally {
       set({ authBusy: false });
     }
   },
 
   signOutAdmin: async () => {
-    set({ authBusy: true, errorMessage: null });
+    const token = get().sessionToken;
+    set({ authBusy: true, errorMessage: null, authNotice: null });
     try {
-      await signOut(auth);
-      set({ user: null, isAdmin: false });
-      void get().loadCmsItems(false);
-    } catch (error) {
+      if (token) {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: authHeaders(token),
+        }).catch(() => undefined);
+      }
+      await signOutGoogleIfInitialized();
       set({
-        errorMessage:
-          error instanceof Error ? error.message : 'Sign-out failed.',
+        sessionToken: null,
+        isAdmin: false,
+        authMethod: null,
+        adminIdentity: null,
+        adminUsername: null,
       });
+      void get().loadCmsItems(false);
     } finally {
       set({ authBusy: false });
     }
   },
 
   saveSettings: async (next) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to save changes.' });
       return false;
     }
     set({ saveBusy: true, errorMessage: null });
     const sanitized = sanitizeSiteSettings(next);
-    const payload = {
-      ...sanitized,
-      updatedAt: serverTimestamp(),
-      updatedBy: currentUser.uid,
-    };
-
     try {
-      await setDoc(doc(db, 'siteSettings', 'main'), payload);
-      writeCachedSettings(sanitized);
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify(sanitized),
+      });
+      const data = await parseJsonSafe<{
+        settings?: Record<string, unknown>;
+        updatedAt?: string;
+        error?: string;
+      }>(res);
+
+      if (!res.ok) {
+        if (res.status === 401) {
+          set({ sessionToken: null, isAdmin: false, authMethod: null });
+        }
+        set({
+          saveBusy: false,
+          errorMessage: data?.error ?? 'Failed to save site settings.',
+        });
+        return false;
+      }
+
+      const saved = data?.settings
+        ? sanitizeSiteSettings(data.settings)
+        : sanitized;
+      writeCachedSettings(saved);
       set({
-        settings: sanitized,
+        settings: saved,
         hasRemoteOverrides: true,
-        lastSavedAt: new Date().toISOString(),
+        lastSavedAt: data?.updatedAt ?? new Date().toISOString(),
         saveBusy: false,
       });
       return true;
     } catch (error) {
-      set({ saveBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.WRITE, SITE_SETTINGS_PATH);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        saveBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to save settings.',
+      });
       return false;
     }
   },
 
   resetSettingsToDefaults: async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to reset settings.' });
       return false;
     }
     set({ saveBusy: true, errorMessage: null });
     try {
-      await deleteDoc(doc(db, 'siteSettings', 'main'));
+      const res = await fetch('/api/settings', {
+        method: 'DELETE',
+        headers: authHeaders(token),
+      });
+      if (!res.ok) {
+        const data = await parseJsonSafe<{ error?: string }>(res);
+        set({
+          saveBusy: false,
+          errorMessage: data?.error ?? 'Failed to reset settings.',
+        });
+        return false;
+      }
       writeCachedSettings(null);
       set({
         settings: DEFAULT_SITE_SETTINGS,
@@ -710,22 +1074,18 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       });
       return true;
     } catch (error) {
-      set({ saveBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.DELETE, SITE_SETTINGS_PATH);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        saveBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to reset settings.',
+      });
       return false;
     }
   },
 
   saveCmsItem: async (item) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to save content.' });
       return false;
     }
@@ -735,46 +1095,48 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
     }
     set({ cmsBusy: true, errorMessage: null });
     const sanitized = sanitizeCmsItemPayload(item);
-    const payload = {
-      ...sanitized,
-      updatedAt: serverTimestamp(),
-      updatedBy: currentUser.uid,
-    };
-    const path = `${CMS_COLLECTION_NAME}/${item.id}`;
     try {
-      await setDoc(doc(db, CMS_COLLECTION_NAME, item.id), payload);
+      const res = await fetch(`/api/cms/${encodeURIComponent(item.id)}`, {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify(sanitized),
+      });
+      const data = await parseJsonSafe<{
+        item?: Record<string, unknown>;
+        error?: string;
+      }>(res);
+      if (!res.ok) {
+        set({
+          cmsBusy: false,
+          errorMessage: data?.error ?? 'Failed to save item.',
+        });
+        return false;
+      }
       const nextRecord: CmsItemRecord = {
-        ...sanitized,
+        ...(data?.item ? normalizeCmsRecord(item.id, data.item) : sanitized),
         id: item.id,
         isBuiltIn: item.isBuiltIn,
         isOverridden: true,
       };
       set((state) => {
-        const nextMap = {
-          ...state.cmsItemsMap,
-          [item.id]: nextRecord,
-        };
+        const nextMap = { ...state.cmsItemsMap, [item.id]: nextRecord };
         writeCachedCmsItems(nextMap);
         return { cmsItemsMap: nextMap, cmsBusy: false };
       });
       return true;
     } catch (error) {
-      set({ cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.WRITE, path);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to save item.',
+      });
       return false;
     }
   },
 
   deleteCmsItem: async (item) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to delete content.' });
       return false;
     }
@@ -783,21 +1145,27 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       return false;
     }
     set({ cmsBusy: true, errorMessage: null });
-    const path = `${CMS_COLLECTION_NAME}/${item.id}`;
 
     try {
       if (item.isBuiltIn) {
-        // Tombstone built-in item (isPublic: true so public queries also receive the tombstone and hide it)
         const tombstone = sanitizeCmsItemPayload({
           ...item,
           deleted: true,
           isPublic: true,
         });
-        await setDoc(doc(db, CMS_COLLECTION_NAME, item.id), {
-          ...tombstone,
-          updatedAt: serverTimestamp(),
-          updatedBy: currentUser.uid,
+        const res = await fetch(`/api/cms/${encodeURIComponent(item.id)}`, {
+          method: 'PUT',
+          headers: authHeaders(token),
+          body: JSON.stringify(tombstone),
         });
+        if (!res.ok) {
+          const data = await parseJsonSafe<{ error?: string }>(res);
+          set({
+            cmsBusy: false,
+            errorMessage: data?.error ?? 'Failed to hide item.',
+          });
+          return false;
+        }
         set((state) => {
           const nextMap = {
             ...state.cmsItemsMap,
@@ -812,7 +1180,18 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
           return { cmsItemsMap: nextMap, cmsBusy: false };
         });
       } else {
-        await deleteDoc(doc(db, CMS_COLLECTION_NAME, item.id));
+        const res = await fetch(`/api/cms/${encodeURIComponent(item.id)}`, {
+          method: 'DELETE',
+          headers: authHeaders(token),
+        });
+        if (!res.ok) {
+          const data = await parseJsonSafe<{ error?: string }>(res);
+          set({
+            cmsBusy: false,
+            errorMessage: data?.error ?? 'Failed to delete item.',
+          });
+          return false;
+        }
         set((state) => {
           const next = { ...state.cmsItemsMap };
           delete next[item.id];
@@ -822,30 +1201,36 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       }
       return true;
     } catch (error) {
-      set({ cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.DELETE, path);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to delete item.',
+      });
       return false;
     }
   },
 
   restoreCmsItem: async (itemId) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to restore content.' });
       return false;
     }
     if (!isValidCmsDocId(itemId)) return false;
     set({ cmsBusy: true, errorMessage: null });
-    const path = `${CMS_COLLECTION_NAME}/${itemId}`;
     try {
-      await deleteDoc(doc(db, CMS_COLLECTION_NAME, itemId));
+      const res = await fetch(`/api/cms/${encodeURIComponent(itemId)}`, {
+        method: 'DELETE',
+        headers: authHeaders(token),
+      });
+      if (!res.ok) {
+        const data = await parseJsonSafe<{ error?: string }>(res);
+        set({
+          cmsBusy: false,
+          errorMessage: data?.error ?? 'Failed to restore item.',
+        });
+        return false;
+      }
       set((state) => {
         const next = { ...state.cmsItemsMap };
         delete next[itemId];
@@ -854,189 +1239,179 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       });
       return true;
     } catch (error) {
-      set({ cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.DELETE, path);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to restore item.',
+      });
       return false;
     }
   },
 
   swapCmsItemOrder: async (a, b) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to reorder content.' });
       return false;
     }
     if (!isValidCmsDocId(a.id) || !isValidCmsDocId(b.id)) return false;
 
     set({ cmsBusy: true, errorMessage: null });
-    const nextOrderA = b.sortOrder === a.sortOrder ? a.sortOrder + 5 : b.sortOrder;
+    const nextOrderA =
+      b.sortOrder === a.sortOrder ? a.sortOrder + 5 : b.sortOrder;
     const nextOrderB = a.sortOrder;
 
     const payloadA = sanitizeCmsItemPayload({ ...a, sortOrder: nextOrderA });
     const payloadB = sanitizeCmsItemPayload({ ...b, sortOrder: nextOrderB });
 
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, CMS_COLLECTION_NAME, a.id), {
-        ...payloadA,
-        updatedAt: serverTimestamp(),
-        updatedBy: currentUser.uid,
+      const res = await fetch('/api/cms/reorder', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          items: [
+            { id: a.id, ...payloadA },
+            { id: b.id, ...payloadB },
+          ],
+        }),
       });
-      batch.set(doc(db, CMS_COLLECTION_NAME, b.id), {
-        ...payloadB,
-        updatedAt: serverTimestamp(),
-        updatedBy: currentUser.uid,
-      });
-      await batch.commit();
+      if (!res.ok) {
+        const data = await parseJsonSafe<{ error?: string }>(res);
+        set({
+          cmsBusy: false,
+          errorMessage: data?.error ?? 'Failed to reorder items.',
+        });
+        return false;
+      }
 
       set((state) => {
         const nextMap = {
           ...state.cmsItemsMap,
-          [a.id]: { ...payloadA, id: a.id, isBuiltIn: a.isBuiltIn, isOverridden: true },
-          [b.id]: { ...payloadB, id: b.id, isBuiltIn: b.isBuiltIn, isOverridden: true },
+          [a.id]: {
+            ...payloadA,
+            id: a.id,
+            isBuiltIn: a.isBuiltIn,
+            isOverridden: true,
+          },
+          [b.id]: {
+            ...payloadB,
+            id: b.id,
+            isBuiltIn: b.isBuiltIn,
+            isOverridden: true,
+          },
         };
         writeCachedCmsItems(nextMap);
         return { cmsItemsMap: nextMap, cmsBusy: false };
       });
       return true;
     } catch (error) {
-      set({ cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.WRITE, CMS_COLLECTION_NAME);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to reorder items.',
+      });
       return false;
     }
   },
 
   resetAllCmsItems: async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to reset content.' });
       return false;
     }
     set({ cmsBusy: true, errorMessage: null });
     try {
-      const snap = await getDocs(query(collection(db, CMS_COLLECTION_NAME), limit(200)));
-      if (!snap.empty) {
-        const batch = writeBatch(db);
-        snap.docs.forEach((d) => batch.delete(d.ref));
-        await batch.commit();
+      const res = await fetch('/api/cms/reset', {
+        method: 'POST',
+        headers: authHeaders(token),
+      });
+      if (!res.ok) {
+        const data = await parseJsonSafe<{ error?: string }>(res);
+        set({
+          cmsBusy: false,
+          errorMessage: data?.error ?? 'Failed to reset CMS content.',
+        });
+        return false;
       }
       writeCachedCmsItems({});
       set({ cmsItemsMap: {}, cmsBusy: false });
       return true;
     } catch (error) {
-      set({ cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.DELETE, CMS_COLLECTION_NAME);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to reset CMS content.',
+      });
       return false;
     }
   },
 
   importFullBackup: async (backup) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || !get().isAdmin) {
+    const token = get().sessionToken;
+    if (!token || !get().isAdmin) {
       set({ errorMessage: 'Admin sign-in required to import backup.' });
       return false;
     }
     set({ saveBusy: true, cmsBusy: true, errorMessage: null });
     try {
-      const batch = writeBatch(db);
-      let nextSettings = get().settings;
-      if (backup.settings) {
-        nextSettings = sanitizeSiteSettings(backup.settings);
-        batch.set(doc(db, 'siteSettings', 'main'), {
-          ...nextSettings,
-          updatedAt: serverTimestamp(),
-          updatedBy: currentUser.uid,
+      const res = await fetch('/api/backup/import', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify(backup),
+      });
+      const data = await parseJsonSafe<{
+        settings?: Record<string, unknown> | null;
+        cmsItems?: Record<string, Record<string, unknown>>;
+        updatedAt?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok) {
+        set({
+          saveBusy: false,
+          cmsBusy: false,
+          errorMessage: data?.error ?? 'Failed to import backup.',
         });
+        return false;
       }
+
+      const nextSettings = data?.settings
+        ? sanitizeSiteSettings(data.settings)
+        : get().settings;
       const nextCmsMap = { ...get().cmsItemsMap };
-      if (Array.isArray(backup.cmsItems)) {
-        backup.cmsItems.slice(0, 180).forEach((item) => {
-          if (!item || typeof item.id !== 'string' || !isValidCmsDocId(item.id)) {
-            return;
-          }
-          const clean = sanitizeCmsItemPayload(item);
-          batch.set(doc(db, CMS_COLLECTION_NAME, item.id), {
-            ...clean,
-            updatedAt: serverTimestamp(),
-            updatedBy: currentUser.uid,
-          });
-          nextCmsMap[item.id] = {
-            ...clean,
-            id: item.id,
-            isBuiltIn: item.isBuiltIn,
-            isOverridden: true,
-          };
-        });
+      if (data?.cmsItems) {
+        for (const [id, raw] of Object.entries(data.cmsItems)) {
+          nextCmsMap[id] = normalizeCmsRecord(id, raw);
+        }
       }
-      await batch.commit();
-      if (backup.settings) writeCachedSettings(nextSettings);
+      if (data?.settings) writeCachedSettings(nextSettings);
       writeCachedCmsItems(nextCmsMap);
       set({
         settings: nextSettings,
-        hasRemoteOverrides: Boolean(backup.settings) || get().hasRemoteOverrides,
+        hasRemoteOverrides:
+          Boolean(data?.settings) || get().hasRemoteOverrides,
         cmsItemsMap: nextCmsMap,
-        lastSavedAt: new Date().toISOString(),
+        lastSavedAt: data?.updatedAt ?? new Date().toISOString(),
         saveBusy: false,
         cmsBusy: false,
       });
       return true;
     } catch (error) {
-      set({ saveBusy: false, cmsBusy: false });
-      try {
-        handleFirestoreError(error, OperationType.WRITE, SITE_SETTINGS_PATH);
-      } catch (wrapped) {
-        set({
-          errorMessage:
-            wrapped instanceof Error ? wrapped.message : String(wrapped),
-        });
-      }
+      set({
+        saveBusy: false,
+        cmsBusy: false,
+        errorMessage:
+          error instanceof Error ? error.message : 'Failed to import backup.',
+      });
       return false;
     }
   },
 }));
 
-async function resolveAdminStatus(user: User | null): Promise<boolean> {
-  if (!user || !user.emailVerified) return false;
-  if (
-    user.email &&
-    user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-  ) {
-    return true;
-  }
-  try {
-    const snap = await getDoc(doc(db, 'admins', user.uid));
-    return snap.exists();
-  } catch {
-    return false;
-  }
-}
-
 export function initSiteSettingsSync(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
 
-  // Open admin panel automatically if URL includes ?admin=1 or #admin
   const params = new URLSearchParams(window.location.search);
   if (params.get('admin') === '1' || window.location.hash === '#admin') {
     useSiteSettingsStore.getState().openAdminModal();
@@ -1044,22 +1419,12 @@ export function initSiteSettingsSync(): void {
 
   void useSiteSettingsStore.getState().loadSettings();
   void useSiteSettingsStore.getState().loadCmsItems(false);
+  void useSiteSettingsStore.getState().fetchAuthStatus();
 
   window.addEventListener('online', () => {
     const state = useSiteSettingsStore.getState();
     void state.loadSettings();
     void state.loadCmsItems(state.isAdmin);
-  });
-
-  onAuthStateChanged(auth, async (user) => {
-    const admin = await resolveAdminStatus(user);
-    useSiteSettingsStore.setState({
-      user,
-      isAdmin: admin,
-      authReady: true,
-    });
-    if (admin) {
-      void useSiteSettingsStore.getState().loadCmsItems(true);
-    }
+    void state.fetchAuthStatus();
   });
 }

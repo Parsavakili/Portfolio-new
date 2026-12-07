@@ -1,57 +1,49 @@
 import { getApps, initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
-  getFirestore,
-  initializeFirestore,
-  type Firestore,
-} from 'firebase/firestore';
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  type Auth,
+} from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+let cachedAuth: Auth | null = null;
+let cachedProvider: GoogleAuthProvider | null = null;
 
-function createResilientFirestore(): Firestore {
-  try {
-    // Auto-detect long polling ensures reliable Firestore connectivity behind proxies,
-    // embedded iframes, and networks where WebChannel streaming is blocked.
-    return initializeFirestore(
-      app,
-      { experimentalAutoDetectLongPolling: true },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function ensureGoogleAuth(): { auth: Auth; provider: GoogleAuthProvider } {
+  if (!cachedAuth) {
+    const app =
+      getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+    cachedAuth = getAuth(app);
   }
+  if (!cachedProvider) {
+    cachedProvider = new GoogleAuthProvider();
+    cachedProvider.setCustomParameters({ prompt: 'select_account' });
+  }
+  return { auth: cachedAuth, provider: cachedProvider };
 }
 
-export const db = createResilientFirestore();
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+export async function signInWithGooglePopupForIdToken(): Promise<{
+  idToken: string;
+  email: string;
+}> {
+  const { auth, provider } = ensureGoogleAuth();
+  const credential = await signInWithPopup(auth, provider);
+  const idToken = await credential.user.getIdToken(true);
+  return {
+    idToken,
+    email: credential.user.email ?? '',
   };
+}
+
+export async function signOutGoogleIfInitialized(): Promise<void> {
+  if (!cachedAuth) return;
+  try {
+    await signOut(cachedAuth);
+  } catch {
+    // Ignore sign-out errors if offline or Google endpoints are unreachable
+  }
 }
 
 export function isTransientNetworkError(error: unknown): boolean {
@@ -67,35 +59,8 @@ export function isTransientNetworkError(error: unknown): boolean {
   return (
     code === 'unavailable' ||
     code === 'auth/network-request-failed' ||
-    msg.includes('client is offline') ||
     msg.includes('network-request-failed') ||
-    msg.includes('could not reach cloud firestore') ||
-    msg.includes('failed to get document because the client is offline')
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror')
   );
-}
-
-export function handleFirestoreError(
-  error: unknown,
-  operationType: OperationType,
-  path: string | null
-): never {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
 }
