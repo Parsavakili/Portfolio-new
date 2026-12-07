@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Expand } from 'lucide-react';
 import type { BlueprintKind, ImageAsset } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 
 interface PortfolioImageProps {
   asset: ImageAsset;
@@ -316,6 +317,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
   showSlotHint = true,
   compact = false,
 }) => {
+  const { t } = usePortfolioI18n();
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -360,7 +362,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
           <button
             type="button"
             onClick={onOpenLightbox}
-            aria-label={`Open fullscreen ${asset.alt}`}
+            aria-label={t.lightbox.openFullscreenAlt(asset.alt)}
             className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-950/85 text-slate-100 transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
           >
             <Expand className="h-4 w-4" />
@@ -413,8 +415,8 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
       <button
         type="button"
         onClick={onOpenLightbox}
-        aria-label={`Inspect ${asset.alt}`}
-        className="block w-full cursor-zoom-in text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0A0E17]"
+        aria-label={t.lightbox.inspectAlt(asset.alt)}
+        className="block w-full cursor-zoom-in text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0A0E17]"
       >
         {innerContent}
       </button>

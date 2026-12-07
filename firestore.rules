@@ -1,0 +1,297 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny everything not explicitly allowed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail()
+        && request.auth.token.email == 'parsa.vakili84@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // =========================================================================
+    // ENTITY 1: SiteSettings (/siteSettings/main)
+    // =========================================================================
+    function siteSettingsKeys() {
+      return [
+        'nameEn',
+        'nameFa',
+        'shortMark',
+        'headlineEn',
+        'headlineFa',
+        'summaryEn',
+        'summaryFa',
+        'locationEn',
+        'locationFa',
+        'profileImageUrl',
+        'announcementEn',
+        'announcementFa',
+        'showAnnouncement',
+        'footerCopyrightEn',
+        'footerCopyrightFa',
+        'email',
+        'phone',
+        'phoneDisplay',
+        'telegram',
+        'telegramDisplay',
+        'instagram',
+        'instagramDisplay',
+        'linkedin',
+        'github',
+        'githubDisplay',
+        'website',
+        'cvUrl',
+        'defaultLanguage',
+        'defaultViewMode',
+        'defaultTheme',
+        'accentColor',
+        'pcbBackgroundIntensity',
+        'starfieldOpacity',
+        'autoOrbitSpeed',
+        'showOnboardingGuide',
+        'showProjects',
+        'showExperience',
+        'showWorkshops',
+        'showSkillsEdu',
+        'showCertifications',
+        'showTestimonials',
+        'showContact',
+        'showCustomSections',
+        'hiddenProjectIds',
+        'updatedAt',
+        'updatedBy'
+      ];
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(siteSettingsKeys())
+        && data.keys().hasOnly(siteSettingsKeys())
+        && isBoundedString(data.nameEn, 1, 120)
+        && isBoundedString(data.nameFa, 1, 120)
+        && isBoundedString(data.shortMark, 1, 8)
+        && isBoundedString(data.headlineEn, 1, 240)
+        && isBoundedString(data.headlineFa, 1, 240)
+        && isBoundedString(data.summaryEn, 1, 1600)
+        && isBoundedString(data.summaryFa, 1, 1600)
+        && isBoundedString(data.locationEn, 1, 120)
+        && isBoundedString(data.locationFa, 1, 120)
+        && isBoundedString(data.profileImageUrl, 0, 500)
+        && isBoundedString(data.announcementEn, 0, 240)
+        && isBoundedString(data.announcementFa, 0, 240)
+        && data.showAnnouncement is bool
+        && isBoundedString(data.footerCopyrightEn, 0, 200)
+        && isBoundedString(data.footerCopyrightFa, 0, 200)
+        && isBoundedString(data.email, 3, 160)
+        && isBoundedString(data.phone, 5, 40)
+        && isBoundedString(data.phoneDisplay, 5, 40)
+        && isBoundedString(data.telegram, 0, 240)
+        && isBoundedString(data.telegramDisplay, 0, 80)
+        && isBoundedString(data.instagram, 0, 240)
+        && isBoundedString(data.instagramDisplay, 0, 80)
+        && isBoundedString(data.linkedin, 0, 240)
+        && isBoundedString(data.github, 0, 240)
+        && isBoundedString(data.githubDisplay, 0, 120)
+        && isBoundedString(data.website, 0, 240)
+        && isBoundedString(data.cvUrl, 0, 300)
+        && data.defaultLanguage in ['en', 'fa']
+        && data.defaultViewMode in ['space', 'classic']
+        && data.defaultTheme in ['dark', 'light']
+        && isBoundedString(data.accentColor, 7, 7)
+        && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.pcbBackgroundIntensity is number
+        && data.pcbBackgroundIntensity >= 0.1
+        && data.pcbBackgroundIntensity <= 1.5
+        && data.starfieldOpacity is number
+        && data.starfieldOpacity >= 0.1
+        && data.starfieldOpacity <= 1.5
+        && data.autoOrbitSpeed is number
+        && data.autoOrbitSpeed >= 0.0
+        && data.autoOrbitSpeed <= 2.0
+        && data.showOnboardingGuide is bool
+        && data.showProjects is bool
+        && data.showExperience is bool
+        && data.showWorkshops is bool
+        && data.showSkillsEdu is bool
+        && data.showCertifications is bool
+        && data.showTestimonials is bool
+        && data.showContact is bool
+        && data.showCustomSections is bool
+        && isBoundedStringList(data.hiddenProjectIds, 20, 64)
+        && data.updatedAt == request.time
+        && data.updatedBy is string
+        && data.updatedBy.size() > 0
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid;
+    }
+
+    // =========================================================================
+    // ENTITY 2: CmsItem (/cmsItems/{itemId})
+    // =========================================================================
+    function cmsItemKeys() {
+      return [
+        'kind',
+        'isPublic',
+        'deleted',
+        'sortOrder',
+        'titleEn',
+        'titleFa',
+        'subtitleEn',
+        'subtitleFa',
+        'metaEn',
+        'metaFa',
+        'extraEn',
+        'extraFa',
+        'bodyEn',
+        'bodyFa',
+        'bulletsEn',
+        'bulletsFa',
+        'tags',
+        'imageUrl',
+        'linkUrl',
+        'badge',
+        'featured',
+        'updatedAt',
+        'updatedBy'
+      ];
+    }
+
+    function isValidCmsItem(data) {
+      return data.keys().hasAll(cmsItemKeys())
+        && data.keys().hasOnly(cmsItemKeys())
+        && data.kind in [
+          'project',
+          'experience',
+          'workshop',
+          'skillGroup',
+          'education',
+          'language',
+          'certification',
+          'kpi',
+          'testimonial',
+          'customSection'
+        ]
+        && data.isPublic is bool
+        && data.deleted is bool
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 10000
+        && isBoundedString(data.titleEn, 0, 200)
+        && isBoundedString(data.titleFa, 0, 200)
+        && isBoundedString(data.subtitleEn, 0, 240)
+        && isBoundedString(data.subtitleFa, 0, 240)
+        && isBoundedString(data.metaEn, 0, 200)
+        && isBoundedString(data.metaFa, 0, 200)
+        && isBoundedString(data.extraEn, 0, 240)
+        && isBoundedString(data.extraFa, 0, 240)
+        && isBoundedString(data.bodyEn, 0, 3200)
+        && isBoundedString(data.bodyFa, 0, 3200)
+        && isBoundedStringList(data.bulletsEn, 25, 400)
+        && isBoundedStringList(data.bulletsFa, 25, 400)
+        && isBoundedStringList(data.tags, 25, 80)
+        && isBoundedString(data.imageUrl, 0, 500)
+        && isBoundedString(data.linkUrl, 0, 500)
+        && isBoundedString(data.badge, 0, 120)
+        && data.featured is bool
+        && data.updatedAt == request.time
+        && data.updatedBy is string
+        && data.updatedBy.size() > 0
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid;
+    }
+
+    // Public portfolio settings (single document: /siteSettings/main)
+    match /siteSettings/{docId} {
+      allow get: if isValidId(docId) && docId == 'main';
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(docId)
+        && docId == 'main'
+        && isValidSiteSettings(incoming())
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(docId)
+        && docId == 'main'
+        && isValidSiteSettings(incoming())
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(siteSettingsKeys()))
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(docId)
+        && docId == 'main'
+        && isAdmin();
+    }
+
+    // Portfolio CMS items (full CRUD for verified admins; public read only for isPublic == true)
+    match /cmsItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(itemId)
+        && isValidCmsItem(incoming())
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && isValidCmsItem(incoming())
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(cmsItemKeys()))
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(itemId)
+        && isAdmin();
+    }
+
+    // Private Admin RBAC table (read-only self-check; zero client writes)
+    match /admins/{adminId} {
+      allow get: if isSignedIn()
+        && isValidId(adminId)
+        && (request.auth.uid == adminId || isBootstrappedAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

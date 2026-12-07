@@ -1,29 +1,66 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import type { ImageAsset, ProjectItem } from './data/portfolio';
+import { usePortfolioI18n } from './i18n/translations';
 import { useSpaceStore } from './store/useSpaceStore';
+import {
+  initSiteSettingsSync,
+  useSiteSettingsStore,
+} from './store/useSiteSettingsStore';
 import { SpaceHud } from './components/SpaceHud';
 import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-// Lazy-load Three.js 3D viewport, 2D view, and modals so initial HTML + HUD paint immediately
-const LazySpaceViewport = lazy(() =>
+// Resilient lazy imports with automatic retries so transient network hiccups never crash the app
+const LazySpaceViewport = lazyWithRetry(() =>
   import('./components/SpaceViewport').then((m) => ({ default: m.SpaceViewport }))
 );
-const LazyPortfolio2DView = lazy(() =>
+const LazyPortfolio2DView = lazyWithRetry(() =>
   import('./components/Portfolio2DView').then((m) => ({
     default: m.Portfolio2DView,
   }))
 );
-const LazyProjectDetailModal = lazy(() =>
+const LazyProjectDetailModal = lazyWithRetry(() =>
   import('./components/ProjectDetailModal').then((m) => ({
     default: m.ProjectDetailModal,
   }))
 );
-const LazyLightboxModal = lazy(() =>
+const LazyLightboxModal = lazyWithRetry(() =>
   import('./components/LightboxModal').then((m) => ({
     default: m.LightboxModal,
   }))
 );
+const LazyAdminPanelModal = lazyWithRetry(() =>
+  import('./components/AdminPanelModal').then((m) => ({
+    default: m.AdminPanelModal,
+  }))
+);
+
+class SpaceViewportBoundary extends React.Component<
+  { children: React.ReactNode; onFallbackTo2D: () => void },
+  { failed: boolean }
+> {
+  constructor(props: { children: React.ReactNode; onFallbackTo2D: () => void }) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(): void {
+    const store = useSpaceStore.getState();
+    store.setBootProgress(100);
+    store.setBootComplete(true);
+    this.props.onFallbackTo2D();
+  }
+
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
+}
 
 interface LightboxState {
   images: ImageAsset[];
@@ -33,8 +70,16 @@ interface LightboxState {
 export function App() {
   const viewMode = useSpaceStore((s) => s.viewMode);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
+  const setLanguage = useSpaceStore((s) => s.setLanguage);
   const webglSupported = useSpaceStore((s) => s.webglSupported);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
+  const adminModalOpen = useSiteSettingsStore((s) => s.adminModalOpen);
+  const settingsLoaded = useSiteSettingsStore((s) => s.settingsLoaded);
+  const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
+  const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const { language, isRtl, t, data } = usePortfolioI18n();
+
+  const appliedDefaultsRef = useRef(false);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
@@ -49,8 +94,54 @@ export function App() {
   const [effects3D, setEffects3D] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
-  const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+
+  const selectedProject = selectedProjectId
+    ? (data.projects.find((p) => p.id === selectedProjectId) ?? null)
+    : null;
+
+  // Boot Firebase Auth listener and load live site settings once
+  useEffect(() => {
+    initSiteSettingsSync();
+  }, []);
+
+  // Apply admin-configured defaults once for visitors without local overrides
+  useEffect(() => {
+    if (!settingsLoaded || !hasRemoteOverrides || appliedDefaultsRef.current) {
+      return;
+    }
+    appliedDefaultsRef.current = true;
+    try {
+      if (!localStorage.getItem('pv-lang')) {
+        setLanguage(siteSettings.defaultLanguage);
+      }
+      if (!localStorage.getItem('pv-theme')) {
+        setTheme(siteSettings.defaultTheme);
+      }
+      if (siteSettings.defaultViewMode === 'classic') {
+        setViewMode('2D');
+      }
+    } catch {
+      // Ignore storage read issues in restricted iframes
+    }
+  }, [
+    settingsLoaded,
+    hasRemoteOverrides,
+    siteSettings.defaultLanguage,
+    siteSettings.defaultTheme,
+    siteSettings.defaultViewMode,
+    setLanguage,
+    setViewMode,
+  ]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = language;
+    root.dir = isRtl ? 'rtl' : 'ltr';
+    document.title = t.documentTitle;
+    root.style.setProperty('--accent-primary', siteSettings.accentColor || '#00E5FF');
+  }, [language, isRtl, t.documentTitle, siteSettings.accentColor]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -77,12 +168,16 @@ export function App() {
     return undefined;
   }, [viewMode]);
 
+  const handleSelectProject = (project: ProjectItem) => {
+    setSelectedProjectId(project.id);
+  };
+
   const openLightbox = (images: ImageAsset[], index = 0) => {
     setLightbox({ images, index });
   };
 
   const handleCloseProjectModal = () => {
-    setSelectedProject(null);
+    setSelectedProjectId(null);
     if (useSpaceStore.getState().inspectionTarget?.kind === 'project') {
       setInspectionTarget(null);
     }
@@ -93,19 +188,21 @@ export function App() {
       {viewMode === '3D' ? (
         <div className="relative h-screen w-screen overflow-hidden bg-[#02040a] text-slate-100">
           <TelemetryPreloader />
-          <Suspense
-            fallback={
-              <div
-                aria-hidden="true"
-                className="fixed inset-0 z-0 bg-gradient-to-b from-[#02040a] via-[#070e21] to-[#02040a]"
-              />
-            }
-          >
-            <LazySpaceViewport />
-          </Suspense>
+          <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
+            <Suspense
+              fallback={
+                <div
+                  aria-hidden="true"
+                  className="fixed inset-0 z-0 bg-gradient-to-b from-[#02040a] via-[#070e21] to-[#02040a]"
+                />
+              }
+            >
+              <LazySpaceViewport />
+            </Suspense>
+          </SpaceViewportBoundary>
           <TargetingReticle />
           <SpaceHud
-            onSelectProject={setSelectedProject}
+            onSelectProject={handleSelectProject}
             onOpenLightbox={openLightbox}
           />
         </div>
@@ -113,7 +210,7 @@ export function App() {
         <Suspense
           fallback={
             <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-cyan-300">
-              Loading Simple View...
+              {t.loadingSimpleView}
             </div>
           }
         >
@@ -127,7 +224,7 @@ export function App() {
             onLaunchSpace3D={
               webglSupported ? () => setViewMode('3D') : undefined
             }
-            onSelectProject={setSelectedProject}
+            onSelectProject={handleSelectProject}
             onOpenLightbox={openLightbox}
           />
         </Suspense>
@@ -150,6 +247,12 @@ export function App() {
             initialIndex={lightbox.index}
             onClose={() => setLightbox(null)}
           />
+        </Suspense>
+      )}
+
+      {adminModalOpen && (
+        <Suspense fallback={null}>
+          <LazyAdminPanelModal />
         </Suspense>
       )}
     </>

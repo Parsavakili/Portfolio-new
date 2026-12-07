@@ -24,7 +24,12 @@ export function createSector05SubspaceComms(engine: SpaceEngine): CosmicSectorMo
 
   const phonePivot = new THREE.Group();
   phonePivot.position.y = -0.8;
-  phonePivot.rotation.set(0.16, 0.22, 0);
+  phonePivot.rotation.order = 'YXZ';
+  // Sector 05 group has facingYaw = Math.PI (outward -Z).
+  // Starting phonePivot at local Math.PI makes the telephone's front (+Z) face world +Z
+  // directly toward the viewer upon entering the site.
+  let currentBaseYaw = Math.PI;
+  phonePivot.rotation.set(0, currentBaseYaw, 0);
   group.add(phonePivot);
 
   const telephone = createTelephoneModel(engine.renderer);
@@ -76,8 +81,14 @@ export function createSector05SubspaceComms(engine: SpaceEngine): CosmicSectorMo
       waveMat.uniforms.uTime.value = elapsed;
       waveMat.uniforms.uSpeed.value = 0.34 + hoverValue * 0.24;
 
-      // Gentle welcoming sway so keypad & handset profile read cleanly from all angles
-      phonePivot.rotation.y = 0.22 + Math.sin(elapsed * 0.42) * 0.26;
+      // Face directly toward the viewer on entry/overview (world +Z), and smoothly rotate
+      // toward the outward Sector 05 camera when Contact is selected or inspected.
+      const isContactFocused = engine.cameraRig.getCurrentSector() === 5;
+      const targetBaseYaw = isContactFocused ? 0 : Math.PI;
+      currentBaseYaw = THREE.MathUtils.damp(currentBaseYaw, targetBaseYaw, 5.5, dt);
+
+      // Gentle welcoming sway centered directly on the viewer
+      phonePivot.rotation.y = currentBaseYaw + Math.sin(elapsed * 0.45) * 0.14;
 
       // Subtle incoming-call lift & gentle ring vibration on the handset when hovered
       const ringBurst = Math.max(0, Math.sin(elapsed * 1.4));

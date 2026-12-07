@@ -1,6 +1,7 @@
 import React from 'react';
 import { Expand, ExternalLink } from 'lucide-react';
-import { CERTIFICATIONS, type ImageAsset } from '../data/portfolio';
+import type { ImageAsset } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 
@@ -13,6 +14,8 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
+  const { t, data } = usePortfolioI18n();
+
   return (
     <section
       id="certifications"
@@ -21,19 +24,18 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
-            Verified Credentials &amp; Honors
+            {t.certifications.kicker}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            Licenses, Certifications &amp; Honors
+            {t.certifications.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
-            Specialized training in STM32 CAN protocols, Altium Designer PCB engineering, embedded
-            systems, competitive programming, and quantum computing.
+            {t.certifications.subtitle}
           </p>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {CERTIFICATIONS.map((cert) => (
+          {data.certifications.map((cert) => (
             <Tilt3DCard
               key={cert.id}
               disabled={!effects3D}
@@ -62,11 +64,18 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
 
                   {(cert.instructor || cert.credentialId) && (
                     <div className="mt-3 space-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                      {cert.instructor && <p>Instructor: {cert.instructor}</p>}
+                      {cert.instructor && (
+                        <p>
+                          {t.certifications.instructor} {cert.instructor}
+                        </p>
+                      )}
                       {cert.credentialId && (
                         <p>
-                          Credential ID:{' '}
-                          <span className="font-semibold text-emerald-700 dark:text-[#10B981]">
+                          {t.certifications.credentialId}{' '}
+                          <span
+                            dir="ltr"
+                            className="inline-block font-semibold text-emerald-700 dark:text-[#10B981]"
+                          >
                             {cert.credentialId}
                           </span>
                         </p>
@@ -81,7 +90,7 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                       className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
                     >
                       <Expand className="h-3.5 w-3.5" />
-                      Preview
+                      {t.certifications.preview}
                     </button>
 
                     {cert.verifyUrl && (
@@ -91,7 +100,7 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs font-medium text-emerald-700 transition-colors hover:underline dark:text-[#10B981]"
                       >
-                        Verify Credential
+                        {t.certifications.verifyCredential}
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}

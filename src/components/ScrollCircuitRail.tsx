@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
+import { usePortfolioI18n } from '../i18n/translations';
 
-const WAYPOINTS = [
-  { id: 'about', label: 'About' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'experience', label: 'Experience' },
-  { id: 'teaching', label: 'Teaching' },
-  { id: 'skills', label: 'Skills' },
-  { id: 'certifications', label: 'Certs' },
-  { id: 'testimonials', label: 'Review' },
-  { id: 'contact', label: 'Contact' },
-];
+const WAYPOINT_IDS = [
+  'about',
+  'projects',
+  'experience',
+  'teaching',
+  'skills',
+  'certifications',
+  'testimonials',
+  'contact',
+] as const;
 
 export const ScrollCircuitRail: React.FC = () => {
+  const { t, isRtl } = usePortfolioI18n();
   const [progress, setProgress] = useState(0);
   const [activeId, setActiveId] = useState('about');
 
@@ -25,11 +27,11 @@ export const ScrollCircuitRail: React.FC = () => {
       setProgress(ratio);
 
       const triggerY = window.scrollY + window.innerHeight * 0.35;
-      let current = WAYPOINTS[0].id;
-      for (const wp of WAYPOINTS) {
-        const el = document.getElementById(wp.id);
+      let current: string = WAYPOINT_IDS[0];
+      for (const id of WAYPOINT_IDS) {
+        const el = document.getElementById(id);
         if (el && el.offsetTop <= triggerY) {
-          current = wp.id;
+          current = id;
         }
       }
       setActiveId(current);
@@ -48,29 +50,32 @@ export const ScrollCircuitRail: React.FC = () => {
         className="pointer-events-none fixed left-0 right-0 top-16 z-40 h-[2px] bg-transparent"
       >
         <div
-          style={{ transform: `scaleX(${progress})`, transformOrigin: '0% 50%' }}
+          style={{
+            transform: `scaleX(${progress})`,
+            transformOrigin: isRtl ? '100% 50%' : '0% 50%',
+          }}
           className="h-full w-full bg-gradient-to-r from-[#00E5FF] via-cyan-400 to-[#10B981] transition-transform duration-75"
         />
       </div>
 
-      {/* Right-edge PCB Trace Section Waypoints (XL desktop only, unobtrusive) */}
+      {/* Edge PCB Trace Section Waypoints (XL desktop only, unobtrusive) */}
       <nav
-        aria-label="Section scroll rail"
-        className="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-2.5 2xl:flex"
+        aria-label={t.rail.aria}
+        className="fixed end-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-2.5 2xl:flex"
       >
-        {WAYPOINTS.map((wp) => {
+        {t.rail.waypoints.map((wp) => {
           const active = activeId === wp.id;
           return (
             <a
               key={wp.id}
               href={`#${wp.id}`}
-              className="group flex items-center gap-2 py-0.5 text-right focus:outline-none"
+              className="group flex items-center gap-2 py-0.5 text-end focus:outline-none"
             >
               <span
                 className={`font-mono text-[10px] tracking-tight transition-all duration-150 ${
                   active
                     ? 'translate-x-0 font-semibold text-cyan-700 opacity-100 dark:text-[#00E5FF]'
-                    : 'translate-x-1 text-slate-500 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 dark:text-slate-400'
+                    : 'text-slate-500 opacity-0 group-hover:opacity-100 dark:text-slate-400'
                 }`}
               >
                 {wp.label}

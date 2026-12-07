@@ -11,6 +11,8 @@ export interface IdleOrbitStepInput {
   dt: number;
   /** True while the user is actively dragging, flying, warping, inspecting, or typing. */
   suppressed: boolean;
+  /** Admin-configurable speed multiplier (0 disables auto-orbit; 1 is default). */
+  speedMultiplier?: number;
 }
 
 /**
@@ -49,11 +51,16 @@ export function stepIdleOrbitState(
   const safeDt = Number.isFinite(input.dt) && input.dt > 0 ? Math.min(input.dt, 0.1) : 0;
   if (safeDt === 0) return state;
 
-  if (input.suppressed) {
+  const speedMult =
+    typeof input.speedMultiplier === 'number' && Number.isFinite(input.speedMultiplier)
+      ? Math.max(0, Math.min(2.0, input.speedMultiplier))
+      : 1.0;
+
+  if (input.suppressed || speedMult <= 0.001) {
     const dampedBlend = state.blend * Math.exp(-14 * safeDt);
     const nextBlend = dampedBlend < 0.005 ? 0 : dampedBlend;
     return {
-      idleSeconds: 0,
+      idleSeconds: speedMult <= 0.001 ? state.idleSeconds : 0,
       blend: nextBlend,
       yaw: state.yaw,
     };
@@ -71,7 +78,7 @@ export function stepIdleOrbitState(
   }
 
   const nextBlend = 1 - (1 - state.blend) * Math.exp(-1.8 * safeDt);
-  const nextYaw = state.yaw + IDLE_ORBIT_SPEED_RAD * nextBlend * safeDt;
+  const nextYaw = state.yaw + IDLE_ORBIT_SPEED_RAD * speedMult * nextBlend * safeDt;
   return {
     idleSeconds: nextIdle,
     blend: nextBlend,

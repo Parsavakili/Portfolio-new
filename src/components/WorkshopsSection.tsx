@@ -1,6 +1,7 @@
 import React from 'react';
 import { Expand } from 'lucide-react';
-import { WORKSHOPS, type ImageAsset } from '../data/portfolio';
+import type { ImageAsset } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 
@@ -13,6 +14,9 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
+  const { t, data } = usePortfolioI18n();
+  const workshops = data.workshops;
+
   return (
     <section
       id="teaching"
@@ -21,19 +25,18 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
-            Community Instruction &amp; Technical Mentorship
+            {t.workshops.kicker}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            Workshops &amp; Technical Teaching
+            {t.workshops.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
-            Beyond university teaching assistantships, I design and instruct practical engineering
-            workshops hosted by the Electrical Engineering Scientific Association at IUST.
+            {t.workshops.subtitle}
           </p>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {WORKSHOPS.map((workshop) => (
+          {workshops.map((workshop) => (
             <Tilt3DCard
               key={workshop.id}
               disabled={!effects3D}
@@ -75,7 +78,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                       className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
                     >
                       <Expand className="h-3.5 w-3.5" />
-                      Inspect Workshop Poster
+                      {t.workshops.inspectPoster}
                     </button>
                   </div>
                 </div>

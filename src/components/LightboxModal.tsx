@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 
 interface LightboxModalProps {
@@ -14,6 +15,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   initialIndex = 0,
   onClose,
 }) => {
+  const { t } = usePortfolioI18n();
   const [index, setIndex] = useState(initialIndex);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close image viewer"
+            aria-label={t.lightbox.closeViewer}
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-200 transition-colors hover:border-[#00E5FF] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
           >
             <X className="h-5 w-5" />
@@ -87,7 +89,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIndex((prev) => (prev - 1 + images.length) % images.length)}
-                aria-label="Previous image"
+                aria-label={t.lightbox.prevImage}
                 className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-[#00E5FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -95,7 +97,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIndex((prev) => (prev + 1) % images.length)}
-                aria-label="Next image"
+                aria-label={t.lightbox.nextImage}
                 className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-[#00E5FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
               >
                 <ChevronRight className="h-5 w-5" />

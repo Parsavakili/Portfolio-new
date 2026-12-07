@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Expand, Play, X } from 'lucide-react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 
 interface ProjectDetailModalProps {
@@ -14,6 +15,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   onClose,
   onOpenLightbox,
 }) => {
+  const { t, getCategoryLabel } = usePortfolioI18n();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   useEffect(() => {
@@ -56,7 +58,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-cyan-500/25 dark:bg-[#050914]">
           <div className="min-w-0">
             <p className="font-mono text-xs text-cyan-700 dark:text-[#22d3ee]">
-              TACTICAL ARTIFACT INSPECTION // {project.category} · {project.organization}
+              {t.projects.modalPrefix} {getCategoryLabel(project.category)} ·{' '}
+              {project.organization}
             </p>
             <h3
               id="project-modal-title"
@@ -68,7 +71,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close project details"
+            aria-label={t.projects.closeModalAria}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-500 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -104,11 +107,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       {img.mediaType === 'video' ? (
                         <>
                           <Play className="h-3 w-3 fill-current" />
-                          Video: {img.label ?? 'Demo'}
+                          {t.projects.videoLabel}: {img.label ?? t.projects.demo}
                         </>
                       ) : (
                         <>
-                          Photo {i + 1}: {img.label ?? img.src.replace('/images/', '')}
+                          {t.projects.photoLabel} {i + 1}:{' '}
+                          {img.label ?? img.src.replace('/images/', '')}
                         </>
                       )}
                     </button>
@@ -126,7 +130,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-cyan-700 hover:underline dark:text-[#00E5FF]"
               >
                 <Expand className="h-3.5 w-3.5" />
-                Open Fullscreen
+                {t.projects.openFullscreen}
               </button>
             </div>
           </div>
@@ -138,7 +142,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           {/* Key Engineering Highlights */}
           <div>
             <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
-              Engineering Highlights
+              {t.projects.highlightsTitle}
             </h4>
             <ul className="mt-3 space-y-3">
               {project.highlights.map((item, idx) => (
@@ -163,9 +167,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           {/* Technical Stack */}
           <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
             <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
-              Hardware &amp; Software Stack
+              {t.projects.stackTitle}
             </h4>
-            <p className="mt-2 font-mono text-xs leading-6 text-slate-700 dark:text-slate-300">
+            <p
+              dir="ltr"
+              className="mt-2 font-mono text-xs leading-6 text-slate-700 dark:text-slate-300"
+            >
               {project.techStack.join(' · ')}
             </p>
           </div>

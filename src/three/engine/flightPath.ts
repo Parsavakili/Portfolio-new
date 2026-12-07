@@ -118,7 +118,7 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     5,
     'ORBIT 05',
     'CONTACT',
-    'Deep-Space Parabolic Comms Dish & Direct Uplink',
+    'Direct Contact Telephone & Communication Channels',
     1.0,
     180,
     2.2,

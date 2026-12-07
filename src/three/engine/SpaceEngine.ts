@@ -6,7 +6,13 @@ import {
   type QualityTier,
   type SectorIndex,
 } from '../../store/useSpaceStore';
-import { createNebulaSkyDome, type NebulaDomeBundle } from '../shaders/nebulaShader';
+import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
+import {
+  createNebulaSkyDome,
+  createPcbMotherboardFloor,
+  type NebulaDomeBundle,
+  type PcbFloorBundle,
+} from '../shaders/nebulaShader';
 import { createWarpStarfield, type StarfieldBundle } from '../shaders/starfieldShader';
 import { CameraRig } from './CameraRig';
 import {
@@ -75,6 +81,7 @@ export class SpaceEngine implements SpaceEngineBridge {
   private readonly container: HTMLElement;
   private readonly postPipeline: PostProcessingPipeline;
   private readonly nebula: NebulaDomeBundle;
+  private readonly pcbFloor: PcbFloorBundle;
   private readonly starfield: StarfieldBundle;
   private readonly envRenderTarget: THREE.WebGLRenderTarget;
 
@@ -125,6 +132,7 @@ export class SpaceEngine implements SpaceEngineBridge {
 
   // Store subscription cleanup
   private readonly unsubscribeStore: () => void;
+  private readonly unsubscribeSettings: () => void;
 
   // Pre-allocated scratch vector for external projections
   private readonly scratchProjVec = new THREE.Vector3();
@@ -167,10 +175,10 @@ export class SpaceEngine implements SpaceEngineBridge {
 
     container.appendChild(this.renderer.domElement);
 
-    // 2. Scene, Fog & IBL RoomEnvironment
+    // 2. Scene, Fog & IBL RoomEnvironment (deep emerald-obsidian PCB horizon)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#02040a');
-    this.scene.fog = new THREE.FogExp2(0x02040a, BASE_FOG_DENSITY);
+    this.scene.background = new THREE.Color('#03110e');
+    this.scene.fog = new THREE.FogExp2(0x03110e, BASE_FOG_DENSITY);
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     const roomEnvironment = new RoomEnvironment();
@@ -226,17 +234,40 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.postPipeline.setQualityTier('low');
     }
 
-    // 5. Core Deep-Space Cosmic Layer (Lightweight baked nebula on mobile, GLSL on desktop)
+    // 5. PCB Backdrop Sky-Dome, Seamless Motherboard Floor & Electronic Component Starfield
     this.nebula = createNebulaSkyDome(this.isMobile || this.isSoftwareGl);
     this.scene.add(this.nebula.mesh);
 
+    this.pcbFloor = createPcbMotherboardFloor(this.renderer);
+    this.scene.add(this.pcbFloor.mesh);
+
     const initialStars = this.isSoftwareGl
-      ? 1600
+      ? 480
       : this.isMobile
-        ? 1800
-        : Math.min(options.starCount ?? 4200, 4200);
+        ? 520
+        : Math.min(options.starCount ?? 680, 720);
     this.starfield = createWarpStarfield(initialStars);
     this.scene.add(this.starfield.mesh);
+
+    const initialSettings = useSiteSettingsStore.getState().settings;
+    this.setPcbBackgroundIntensity(initialSettings.pcbBackgroundIntensity);
+    this.setStarfieldOpacity(initialSettings.starfieldOpacity);
+    this.setAutoOrbitSpeed(initialSettings.autoOrbitSpeed);
+
+    this.unsubscribeSettings = useSiteSettingsStore.subscribe((state, prev) => {
+      if (
+        state.settings.pcbBackgroundIntensity !==
+        prev.settings.pcbBackgroundIntensity
+      ) {
+        this.setPcbBackgroundIntensity(state.settings.pcbBackgroundIntensity);
+      }
+      if (state.settings.starfieldOpacity !== prev.settings.starfieldOpacity) {
+        this.setStarfieldOpacity(state.settings.starfieldOpacity);
+      }
+      if (state.settings.autoOrbitSpeed !== prev.settings.autoOrbitSpeed) {
+        this.setAutoOrbitSpeed(state.settings.autoOrbitSpeed);
+      }
+    });
 
     store.setBootProgress(82);
 
@@ -531,11 +562,12 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.scene.fog.density = computeFogDensityForZoom(telemetry.zoomScale);
     }
 
-    // 2. Keep sky-dome centered on camera
+    // 2. Keep PCB sky-dome centered on camera & animate PCB motherboard trace pulses
     this.nebula.mesh.position.copy(telemetry.position);
     this.nebula.update(elapsed, telemetry.warpVelocity);
+    this.pcbFloor.update(elapsed, telemetry.warpVelocity);
 
-    // 3. Update infinite Relativistic Starfield
+    // 3. Update Electronic Component Constellation Starfield
     this.starfield.update(elapsed, telemetry.warpVelocity, telemetry.position.z);
 
     // 4. Update all mounted 3D cosmic sectors
@@ -932,6 +964,19 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.scheduleNextFrame();
   };
 
+  public setPcbBackgroundIntensity(intensity: number): void {
+    this.nebula.setIntensity(intensity);
+    this.pcbFloor.setIntensity(intensity);
+  }
+
+  public setStarfieldOpacity(opacity: number): void {
+    this.starfield.setOpacity(opacity);
+  }
+
+  public setAutoOrbitSpeed(speed: number): void {
+    this.cameraRig.setIdleOrbitSpeed(speed);
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -950,6 +995,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     }
 
     this.unsubscribeStore();
+    this.unsubscribeSettings();
 
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('pointerdown', this.handleWindowUserActivity);
@@ -986,6 +1032,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.cameraRig.dispose();
     this.postPipeline.dispose();
     this.nebula.dispose();
+    this.pcbFloor.dispose();
     this.starfield.dispose();
     this.envRenderTarget.dispose();
     this.renderer.dispose();

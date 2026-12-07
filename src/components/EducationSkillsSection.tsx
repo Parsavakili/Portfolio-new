@@ -1,7 +1,9 @@
 import React from 'react';
-import { EDUCATION, LANGUAGES, SKILL_GROUPS } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 
 export const EducationSkillsSection: React.FC = () => {
+  const { t, data } = usePortfolioI18n();
+
   return (
     <section
       id="skills"
@@ -12,15 +14,15 @@ export const EducationSkillsSection: React.FC = () => {
         <div>
           <div className="max-w-2xl">
             <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
-              Engineering Stack &amp; Tooling
+              {t.skillsEdu.skillsKicker}
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-              Technical Skills
+              {t.skillsEdu.skillsTitle}
             </h2>
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {SKILL_GROUPS.map((group) => (
+            {data.skillGroups.map((group) => (
               <div
                 key={group.id}
                 className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]"
@@ -36,6 +38,7 @@ export const EducationSkillsSection: React.FC = () => {
                   {group.skills.map((skill) => (
                     <li
                       key={skill}
+                      dir="ltr"
                       className="rounded-md border border-slate-200/90 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 transition-colors hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-800 dark:bg-[#0A0E17] dark:text-slate-200 dark:hover:border-[#00E5FF]/50 dark:hover:text-[#00E5FF]"
                     >
                       {skill}
@@ -52,14 +55,14 @@ export const EducationSkillsSection: React.FC = () => {
           {/* Education */}
           <div className="lg:col-span-7">
             <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
-              Academic Foundation
+              {t.skillsEdu.eduKicker}
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
-              Education
+              {t.skillsEdu.eduTitle}
             </h2>
 
             <div className="mt-6 space-y-4">
-              {EDUCATION.map((edu) => (
+              {data.education.map((edu) => (
                 <div
                   key={edu.institution}
                   className="rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]"
@@ -91,15 +94,15 @@ export const EducationSkillsSection: React.FC = () => {
           {/* Languages */}
           <div className="lg:col-span-5">
             <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
-              Communication
+              {t.skillsEdu.langKicker}
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
-              Languages
+              {t.skillsEdu.langTitle}
             </h2>
 
             <div className="mt-6 rounded-2xl border border-slate-200/90 bg-white p-6 dark:border-slate-800/90 dark:bg-[#0F1626]">
               <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {LANGUAGES.map((lang) => (
+                {data.languages.map((lang) => (
                   <li
                     key={lang.name}
                     className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"

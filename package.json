@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@types/three": "^0.187.0",
+    "eslint": "^10.16.0",
+    "firebase": "^13.4.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

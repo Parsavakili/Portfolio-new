@@ -86,6 +86,7 @@ export class CameraRig {
   // Gentle automatic orbital rotation when entering site or idling
   private idleOrbitState: IdleOrbitState = createInitialIdleOrbitState();
   private idleOrbitSuppressed = false;
+  private idleOrbitSpeedMultiplier = 1.0;
 
   private zoomScaleTarget = 1.0;
   private zoomScale = 1.0;
@@ -230,6 +231,10 @@ export class CameraRig {
 
   public setIdleOrbitSuppressed(suppressed: boolean): void {
     this.idleOrbitSuppressed = suppressed;
+  }
+
+  public setIdleOrbitSpeed(speed: number): void {
+    this.idleOrbitSpeedMultiplier = THREE.MathUtils.clamp(speed, 0.0, 2.0);
   }
 
   /**
@@ -524,6 +529,7 @@ export class CameraRig {
     this.idleOrbitState = stepIdleOrbitState(this.idleOrbitState, {
       dt: safeDt,
       suppressed: orbitSuppressed,
+      speedMultiplier: this.idleOrbitSpeedMultiplier,
     });
 
     if (this.inspecting) {

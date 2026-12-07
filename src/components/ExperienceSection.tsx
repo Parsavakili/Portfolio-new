@@ -1,7 +1,10 @@
 import React from 'react';
-import { EXPERIENCES } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 
 export const ExperienceSection: React.FC = () => {
+  const { t, data } = usePortfolioI18n();
+  const experiences = data.experiences;
+
   return (
     <section
       id="experience"
@@ -10,14 +13,13 @@ export const ExperienceSection: React.FC = () => {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
-            Career &amp; Academic Track
+            {t.experience.kicker}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            Professional Experience
+            {t.experience.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
-            Automotive infotainment hardware R&amp;D, industrial board-level troubleshooting, PCB
-            engineering, university teaching, and back-end systems.
+            {t.experience.subtitle}
           </p>
         </div>
 
@@ -26,16 +28,16 @@ export const ExperienceSection: React.FC = () => {
           {/* Vertical hairline rail */}
           <div
             aria-hidden="true"
-            className="absolute bottom-2 left-3 top-2 w-px bg-slate-300 sm:left-4 dark:bg-slate-800"
+            className="absolute bottom-2 start-3 top-2 w-px bg-slate-300 sm:start-4 dark:bg-slate-800"
           />
 
           <ol className="space-y-8">
-            {EXPERIENCES.map((exp, idx) => (
-              <li key={exp.id} className="relative pl-10 sm:pl-12">
+            {experiences.map((exp, idx) => (
+              <li key={exp.id} className="relative ps-10 sm:ps-12">
                 {/* Timeline node */}
                 <span
                   aria-hidden="true"
-                  className={`absolute left-[7px] top-6 h-2.5 w-2.5 rounded-full border-2 sm:left-[11px] ${
+                  className={`absolute start-[7px] top-6 h-2.5 w-2.5 rounded-full border-2 sm:start-[11px] ${
                     idx === 0
                       ? 'border-cyan-600 bg-cyan-500 dark:border-[#00E5FF] dark:bg-[#00E5FF]'
                       : 'border-slate-400 bg-white dark:border-slate-600 dark:bg-[#0A0E17]'
@@ -53,7 +55,7 @@ export const ExperienceSection: React.FC = () => {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-slate-500 sm:text-right dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-slate-500 sm:text-end dark:text-slate-400">
                       <span>{exp.duration}</span>
                       <span aria-hidden="true">·</span>
                       <span>{exp.location}</span>
@@ -85,7 +87,7 @@ export const ExperienceSection: React.FC = () => {
                                 : ''
                             } ${
                               cIdx % 2 === 0
-                                ? 'sm:border-r sm:border-slate-200/80 dark:sm:border-slate-800'
+                                ? 'sm:border-e sm:border-slate-200/80 dark:sm:border-slate-800'
                                 : ''
                             }`}
                           >
@@ -102,7 +104,10 @@ export const ExperienceSection: React.FC = () => {
                   )}
 
                   {/* Unboxed Monospace Focus Line */}
-                  <p className="mt-4 border-t border-slate-100 pt-3 font-mono text-[11px] text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+                  <p
+                    dir="ltr"
+                    className="mt-4 border-t border-slate-100 pt-3 font-mono text-[11px] text-slate-500 dark:border-slate-800/80 dark:text-slate-400"
+                  >
                     {exp.tags.join(' · ')}
                   </p>
                 </div>

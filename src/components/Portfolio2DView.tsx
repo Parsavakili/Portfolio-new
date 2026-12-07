@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { Navbar } from './Navbar';
 import { Hero } from './Hero';
 import { ProjectsSection } from './ProjectsSection';
@@ -9,6 +10,7 @@ import { EducationSkillsSection } from './EducationSkillsSection';
 import { CertificationsSection } from './CertificationsSection';
 import { TestimonialSection } from './TestimonialSection';
 import { ContactSection } from './ContactSection';
+import { CustomSectionsView } from './CustomSectionsView';
 import { Footer } from './Footer';
 import { ScrollCircuitRail } from './ScrollCircuitRail';
 
@@ -37,6 +39,8 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   onSelectProject,
   onOpenLightbox,
 }) => {
+  const siteSettings = useSiteSettingsStore((s) => s.settings);
+
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
     if (typeof IntersectionObserver === 'undefined') {
@@ -58,7 +62,16 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
 
     elements.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, []);
+  }, [
+    siteSettings.showProjects,
+    siteSettings.showExperience,
+    siteSettings.showWorkshops,
+    siteSettings.showSkillsEdu,
+    siteSettings.showCertifications,
+    siteSettings.showTestimonials,
+    siteSettings.showContact,
+    siteSettings.showCustomSections,
+  ]);
 
   return (
     <div className="relative min-h-screen bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
@@ -81,46 +94,66 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
         <main>
           <Hero onOpenLightbox={onOpenLightbox} effects3D={effects3D} />
 
-          <div className="reveal-section">
-            <ProjectsSection
-              onSelectProject={onSelectProject}
-              onOpenLightbox={onOpenLightbox}
-              effects3D={effects3D}
-            />
-          </div>
+          {siteSettings.showProjects && (
+            <div className="reveal-section">
+              <ProjectsSection
+                onSelectProject={onSelectProject}
+                onOpenLightbox={onOpenLightbox}
+                effects3D={effects3D}
+              />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <ExperienceSection />
-          </div>
+          {siteSettings.showExperience && (
+            <div className="reveal-section">
+              <ExperienceSection />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <WorkshopsSection
-              onOpenLightbox={onOpenLightbox}
-              effects3D={effects3D}
-            />
-          </div>
+          {siteSettings.showWorkshops && (
+            <div className="reveal-section">
+              <WorkshopsSection
+                onOpenLightbox={onOpenLightbox}
+                effects3D={effects3D}
+              />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <EducationSkillsSection />
-          </div>
+          {siteSettings.showSkillsEdu && (
+            <div className="reveal-section">
+              <EducationSkillsSection />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <CertificationsSection
-              onOpenLightbox={onOpenLightbox}
-              effects3D={effects3D}
-            />
-          </div>
+          {siteSettings.showCertifications && (
+            <div className="reveal-section">
+              <CertificationsSection
+                onOpenLightbox={onOpenLightbox}
+                effects3D={effects3D}
+              />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <TestimonialSection
-              onOpenLightbox={onOpenLightbox}
-              effects3D={effects3D}
-            />
-          </div>
+          {siteSettings.showTestimonials && (
+            <div className="reveal-section">
+              <TestimonialSection
+                onOpenLightbox={onOpenLightbox}
+                effects3D={effects3D}
+              />
+            </div>
+          )}
 
-          <div className="reveal-section">
-            <ContactSection />
-          </div>
+          {siteSettings.showCustomSections && (
+            <div className="reveal-section">
+              <CustomSectionsView onOpenLightbox={onOpenLightbox} />
+            </div>
+          )}
+
+          {siteSettings.showContact && (
+            <div className="reveal-section">
+              <ContactSection />
+            </div>
+          )}
         </main>
 
         <Footer />

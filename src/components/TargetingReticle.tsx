@@ -1,5 +1,6 @@
 import React from 'react';
 import { useHoveredArtifactProjection } from '../hooks/useScreenProjection';
+import { usePortfolioI18n } from '../i18n/translations';
 
 /**
  * 2D HUD Targeting Reticle dynamically locked onto any hovered 3D artifact
@@ -7,12 +8,16 @@ import { useHoveredArtifactProjection } from '../hooks/useScreenProjection';
  */
 export const TargetingReticle: React.FC = () => {
   const hovered = useHoveredArtifactProjection();
+  const { t, isRtl, translateArtifact } = usePortfolioI18n();
 
   if (!hovered || !hovered.visible) return null;
+
+  const localized = translateArtifact(hovered.meta);
 
   return (
     <div
       aria-hidden="true"
+      dir="ltr"
       style={{
         transform: `translate3d(${hovered.screenX}px, ${hovered.screenY}px, 0)`,
       }}
@@ -28,16 +33,19 @@ export const TargetingReticle: React.FC = () => {
       </div>
 
       {/* Target Callout Label */}
-      <div className="absolute left-16 top-1/2 w-56 -translate-y-1/2 border border-cyan-500/45 bg-[#050914]/95 px-3 py-2 shadow-lg">
+      <div
+        dir={isRtl ? 'rtl' : 'ltr'}
+        className="absolute left-16 top-1/2 w-56 -translate-y-1/2 border border-cyan-500/45 bg-[#050914]/95 px-3 py-2 shadow-lg"
+      >
         <p className="truncate font-mono text-[10px] tracking-wider text-[#22d3ee]">
-          LOCK · CLICK TO INSPECT
+          {t.reticle.lockText}
         </p>
         <p className="mt-0.5 truncate text-xs font-semibold text-white">
-          {hovered.meta.label}
+          {localized.label}
         </p>
-        {hovered.meta.subtitle && (
+        {localized.subtitle && (
           <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-            {hovered.meta.subtitle}
+            {localized.subtitle}
           </p>
         )}
       </div>

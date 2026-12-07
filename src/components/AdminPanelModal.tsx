@@ -1,0 +1,1467 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Award,
+  Briefcase,
+  Check,
+  Database,
+  Download,
+  Eye,
+  FolderKanban,
+  GraduationCap,
+  Layers,
+  Link2,
+  Lock,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Upload,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
+import type { CmsItemKind, CmsItemRecord } from '../cms/cmsTypes';
+import { usePortfolioI18n } from '../i18n/translations';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  DEFAULT_SITE_SETTINGS,
+  SITE_SETTINGS_LIMITS,
+  useSiteSettingsStore,
+  type SiteSettings,
+} from '../store/useSiteSettingsStore';
+import { getActiveSpaceEngine } from '../three/engine/engineBridge';
+import { CmsCollectionManager } from './CmsCollectionManager';
+
+type AdminTab =
+  | 'profile'
+  | 'contact'
+  | 'appearance'
+  | 'sections'
+  | 'backup'
+  | 'cms_projects'
+  | 'cms_experience'
+  | 'cms_credentials'
+  | 'cms_skills_edu'
+  | 'cms_kpis_reviews'
+  | 'cms_custom';
+
+const ACCENT_PRESETS = [
+  { hex: '#00E5FF', nameEn: 'Cyan', nameFa: 'فیروزه‌ای' },
+  { hex: '#10B981', nameEn: 'Emerald', nameFa: 'زمردی' },
+  { hex: '#F59E0B', nameEn: 'Amber', nameFa: 'کهربایی' },
+  { hex: '#3B82F6', nameEn: 'Cobalt', nameFa: 'آبی' },
+  { hex: '#A78BFA', nameEn: 'Violet', nameFa: 'بنفش' },
+  { hex: '#F43F5E', nameEn: 'Rose', nameFa: 'رز' },
+] as const;
+
+const INPUT_CLASS =
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+
+export const AdminPanelModal: React.FC = () => {
+  const { language, isRtl } = usePortfolioI18n();
+  const isFa = language === 'fa';
+
+  const settings = useSiteSettingsStore((s) => s.settings);
+  const cmsItemsMap = useSiteSettingsStore((s) => s.cmsItemsMap);
+  const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
+  const lastSavedAt = useSiteSettingsStore((s) => s.lastSavedAt);
+  const user = useSiteSettingsStore((s) => s.user);
+  const authReady = useSiteSettingsStore((s) => s.authReady);
+  const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
+  const authBusy = useSiteSettingsStore((s) => s.authBusy);
+  const saveBusy = useSiteSettingsStore((s) => s.saveBusy);
+  const cmsBusy = useSiteSettingsStore((s) => s.cmsBusy);
+  const errorMessage = useSiteSettingsStore((s) => s.errorMessage);
+
+  const closeAdminModal = useSiteSettingsStore((s) => s.closeAdminModal);
+  const clearError = useSiteSettingsStore((s) => s.clearError);
+  const signInWithGoogle = useSiteSettingsStore((s) => s.signInWithGoogle);
+  const signOutAdmin = useSiteSettingsStore((s) => s.signOutAdmin);
+  const saveSettings = useSiteSettingsStore((s) => s.saveSettings);
+  const resetSettingsToDefaults = useSiteSettingsStore(
+    (s) => s.resetSettingsToDefaults
+  );
+  const resetAllCmsItems = useSiteSettingsStore((s) => s.resetAllCmsItems);
+  const importFullBackup = useSiteSettingsStore((s) => s.importFullBackup);
+
+  const [tab, setTab] = useState<AdminTab>('profile');
+  const [credSubKind, setCredSubKind] = useState<CmsItemKind>('workshop');
+  const [skillsSubKind, setSkillsSubKind] = useState<CmsItemKind>('skillGroup');
+  const [kpiSubKind, setKpiSubKind] = useState<CmsItemKind>('kpi');
+
+  const [draft, setDraft] = useState<SiteSettings>(settings);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [confirmResetSettings, setConfirmResetSettings] = useState(false);
+  const [confirmResetCms, setConfirmResetCms] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
+
+  // Restore saved 3D uniforms if user closes modal without saving
+  const handleClose = () => {
+    const engine = getActiveSpaceEngine();
+    if (engine) {
+      engine.setPcbBackgroundIntensity(settings.pcbBackgroundIntensity);
+      engine.setStarfieldOpacity(settings.starfieldOpacity);
+      engine.setAutoOrbitSpeed(settings.autoOrbitSpeed);
+    }
+    closeAdminModal();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const isSettingsTab =
+    tab === 'profile' ||
+    tab === 'contact' ||
+    tab === 'appearance' ||
+    tab === 'sections';
+
+  const hasUnsavedChanges =
+    JSON.stringify(draft) !== JSON.stringify(settings);
+
+  const updateField = <K extends keyof SiteSettings>(
+    key: K,
+    value: SiteSettings[K]
+  ) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+    setSavedNotice(null);
+    if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setPcbBackgroundIntensity(value);
+    }
+    if (key === 'starfieldOpacity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setStarfieldOpacity(value);
+    }
+    if (key === 'autoOrbitSpeed' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    const ok = await saveSettings(draft);
+    if (ok) {
+      setSavedNotice(
+        isFa ? 'تنظیمات با موفقیت در دیتابیس ذخیره شد.' : 'Site settings saved live.'
+      );
+      window.setTimeout(() => setSavedNotice(null), 3000);
+    }
+  };
+
+  const handleExportBackup = () => {
+    const payload = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      settings,
+      cmsItems: Object.values(cmsItemsMap),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSavedNotice(isFa ? 'فایل بکاپ دانلود شد.' : 'JSON backup downloaded.');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as {
+        settings?: Partial<SiteSettings>;
+        cmsItems?: CmsItemRecord[];
+      };
+      const ok = await importFullBackup(parsed);
+      if (ok) {
+        setSavedNotice(
+          isFa
+            ? 'بکاپ با موفقیت بازیابی و اعمال شد.'
+            : 'Backup imported and applied live.'
+        );
+      }
+    } catch {
+      useSiteSettingsStore.setState({
+        errorMessage: isFa
+          ? 'فایل JSON نامعتبر است.'
+          : 'Invalid JSON backup file.',
+      });
+    }
+  };
+
+  const settingsTabs: Array<{
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'profile',
+      label: isFa ? 'پروفایل و برند' : 'Profile & Brand',
+      icon: <UserIcon className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'contact',
+      label: isFa ? 'تماس و شبکه‌ها' : 'Contact & Links',
+      icon: <Link2 className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'appearance',
+      label: isFa ? 'ظاهر و صحنه سه‌بعدی' : 'Theme & 3D Scene',
+      icon: <Sliders className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'sections',
+      label: isFa ? 'نمایش بخش‌ها' : 'Section Visibility',
+      icon: <Eye className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'backup',
+      label: isFa ? 'بکاپ و بازنشانی' : 'Backup & Reset',
+      icon: <Database className="h-3.5 w-3.5 shrink-0" />,
+    },
+  ];
+
+  const cmsTabs: Array<{
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'cms_projects',
+      label: isFa ? 'پروژه‌ها' : 'Projects',
+      icon: <FolderKanban className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'cms_experience',
+      label: isFa ? 'سوابق کاری' : 'Experience',
+      icon: <Briefcase className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'cms_credentials',
+      label: isFa ? 'کارگاه و مدارک' : 'Workshops & Certs',
+      icon: <Award className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'cms_skills_edu',
+      label: isFa ? 'مهارت، تحصیل، زبان' : 'Skills, Edu & Langs',
+      icon: <GraduationCap className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'cms_kpis_reviews',
+      label: isFa ? 'آمارها و توصیه‌نامه' : 'KPIs & Reviews',
+      icon: <Sparkles className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'cms_custom',
+      label: isFa ? 'بخش‌های سفارشی' : 'Custom Sections',
+      icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+    },
+  ];
+
+  const sectionToggleRows: Array<{
+    key: keyof SiteSettings;
+    en: string;
+    fa: string;
+  }> = [
+    { key: 'showProjects', en: 'Projects Showcase', fa: 'بخش پروژه‌ها' },
+    { key: 'showExperience', en: 'Work Experience & TA', fa: 'سوابق کاری و تدریس' },
+    { key: 'showWorkshops', en: 'Workshops & Teaching', fa: 'کارگاه‌های آموزشی' },
+    { key: 'showSkillsEdu', en: 'Skills, Education & Languages', fa: 'مهارت‌ها، تحصیلات و زبان‌ها' },
+    { key: 'showCertifications', en: 'Certifications & Honors', fa: 'مدارک و گواهینامه‌ها' },
+    { key: 'showTestimonials', en: 'Recommendations / Reviews', fa: 'توصیه‌نامه‌ها' },
+    { key: 'showCustomSections', en: 'Custom Sections', fa: 'بخش‌های سفارشی ادمین' },
+    { key: 'showContact', en: 'Contact Channels', fa: 'بخش تماس با من' },
+  ];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isFa ? 'پنل مدیریت کامل سایت' : 'Full Site Admin Console'}
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-5"
+    >
+      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden border border-slate-700/80 bg-[#090F1E] text-slate-100 shadow-2xl">
+        {/* Top Console Header */}
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[#00E5FF]/50 bg-[#00E5FF]/10 text-[#00E5FF]">
+              <ShieldCheck className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold text-white">
+                {isFa ? 'پنل مدیریت کامل سایت (CMS)' : 'Full Site Admin Console (CMS)'}
+              </h2>
+              <p className="truncate text-[11px] text-slate-400">
+                {isFa
+                  ? 'افزودن، ویرایش، حذف و شخصی‌سازی تمام بخش‌ها بدون تغییر کد'
+                  : 'Add, edit, delete & customize every part of the site without code'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {user && (
+              <div className="hidden items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px] sm:flex">
+                <span dir="ltr" className="font-mono text-slate-300">
+                  {user.email}
+                </span>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={signOutAdmin}
+                  className="inline-flex items-center gap-1 text-rose-400 hover:text-rose-300"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>{isFa ? 'خروج' : 'Sign out'}</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label={isFa ? 'بستن پنل ادمین' : 'Close admin panel'}
+              className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-[#00E5FF] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Global Error Banner */}
+        {errorMessage && (
+          <div className="flex items-center justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearError}
+              className="text-rose-300 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Auth Gate (if not signed in or unauthorized) */}
+        {!authReady ? (
+          <div className="flex flex-1 items-center justify-center p-8 text-xs text-slate-400">
+            {isFa ? 'در حال بررسی وضعیت احراز هویت...' : 'Checking authentication...'}
+          </div>
+        ) : !user || !isAdmin ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center border border-cyan-500/40 bg-cyan-500/10 text-[#00E5FF]">
+              <Lock className="h-6 w-6" />
+            </div>
+            <div className="max-w-md space-y-1.5">
+              <h3 className="text-base font-bold text-white">
+                {user && !isAdmin
+                  ? isFa
+                    ? 'این حساب دسترسی ادمین ندارد'
+                    : 'Account Not Authorized'
+                  : isFa
+                    ? 'ورود مدیر سایت'
+                    : 'Admin Sign-In Required'}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-400">
+                {user && !isAdmin
+                  ? isFa
+                    ? `شما با ایمیل ${user.email} وارد شده‌اید، اما فقط حساب مدیر مجاز (${BOOTSTRAPPED_ADMIN_EMAIL}) می‌تواند محتوا و تنظیمات سایت را تغییر دهد.`
+                    : `Signed in as ${user.email}, but only the authorized admin (${BOOTSTRAPPED_ADMIN_EMAIL}) can edit site content and settings.`
+                  : isFa
+                    ? `برای مدیریت کامل پروژه‌ها، سوابق، بخش‌های سفارشی و تنظیمات سایت، با حساب گوگل مدیر (${BOOTSTRAPPED_ADMIN_EMAIL}) وارد شوید.`
+                    : `Sign in with the authorized Google account (${BOOTSTRAPPED_ADMIN_EMAIL}) to add, edit, or delete content and customize all site settings.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {user && !isAdmin ? (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={signOutAdmin}
+                  className="inline-flex h-9 items-center gap-2 border border-slate-700 bg-[#050914] px-4 text-xs font-semibold text-white hover:border-[#00E5FF]"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {isFa ? 'خروج و تعویض حساب' : 'Sign Out & Switch Account'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={signInWithGoogle}
+                  className="inline-flex h-9 items-center gap-2 bg-[#00E5FF] px-5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-60"
+                >
+                  <LogIn className="h-4 w-4" />
+                  {authBusy
+                    ? isFa
+                      ? 'در حال ورود...'
+                      : 'Signing in...'
+                    : isFa
+                      ? 'ورود با حساب گوگل'
+                      : 'Sign in with Google'}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Authenticated Full Admin Shell */
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            {/* Left Sidebar Navigation */}
+            <aside className="shrink-0 overflow-y-auto border-b border-slate-800 bg-[#060B16] p-3 md:w-56 md:border-b-0 md:border-e">
+              <div className="space-y-4">
+                <div>
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                    {isFa ? 'تنظیمات سایت' : 'SITE SETTINGS'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
+                    {settingsTabs.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTab(item.id)}
+                        className={`flex items-center gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          tab === item.id
+                            ? 'border-s-2 border-[#00E5FF] bg-[#00E5FF]/10 text-[#00E5FF]'
+                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                        }`}
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                    {isFa ? 'مدیریت محتوا (افزودن/حذف)' : 'CONTENT MANAGER (CRUD)'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
+                    {cmsTabs.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTab(item.id)}
+                        className={`flex items-center gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          tab === item.id
+                            ? 'border-s-2 border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
+                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                        }`}
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            {/* Main Content Canvas */}
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+                {savedNotice && (
+                  <div className="mb-4 flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                    <Check className="h-4 w-4 shrink-0" />
+                    <span>{savedNotice}</span>
+                  </div>
+                )}
+
+                {/* ============ TAB 1: PROFILE & BRANDING ============ */}
+                {tab === 'profile' && (
+                  <div className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'نام (انگلیسی)' : 'Full Name (EN)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.nameEn.max}
+                          value={draft.nameEn}
+                          onChange={(e) => updateField('nameEn', e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'نام (فارسی)' : 'Full Name (FA)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.nameFa.max}
+                          value={draft.nameFa}
+                          onChange={(e) => updateField('nameFa', e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'نشان کوتاه لوگو (مثلاً PV)' : 'Brand Mark (e.g. PV)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.shortMark.max}
+                          value={draft.shortMark}
+                          onChange={(e) =>
+                            updateField('shortMark', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک عکس پروفایل' : 'Profile Portrait Image URL'}
+                      </label>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.profileImageUrl.max}
+                          value={draft.profileImageUrl}
+                          onChange={(e) =>
+                            updateField('profileImageUrl', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                        {draft.profileImageUrl.trim() && (
+                          <img
+                            src={draft.profileImageUrl}
+                            alt=""
+                            className="h-9 w-9 shrink-0 border border-slate-700 object-cover"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'عنوان تخصصی (انگلیسی)' : 'Headline (EN)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.headlineEn.max}
+                          value={draft.headlineEn}
+                          onChange={(e) =>
+                            updateField('headlineEn', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'عنوان تخصصی (فارسی)' : 'Headline (FA)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.headlineFa.max}
+                          value={draft.headlineFa}
+                          onChange={(e) =>
+                            updateField('headlineFa', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'بیوگرافی (انگلیسی)' : 'Summary / Bio (EN)'}
+                        </label>
+                        <textarea
+                          rows={4}
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.summaryEn.max}
+                          value={draft.summaryEn}
+                          onChange={(e) =>
+                            updateField('summaryEn', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'بیوگرافی (فارسی)' : 'Summary / Bio (FA)'}
+                        </label>
+                        <textarea
+                          rows={4}
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.summaryFa.max}
+                          value={draft.summaryFa}
+                          onChange={(e) =>
+                            updateField('summaryFa', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'موقعیت مکانی (انگلیسی)' : 'Location (EN)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.locationEn.max}
+                          value={draft.locationEn}
+                          onChange={(e) =>
+                            updateField('locationEn', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'موقعیت مکانی (فارسی)' : 'Location (FA)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.locationFa.max}
+                          value={draft.locationFa}
+                          onChange={(e) =>
+                            updateField('locationFa', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Announcement Banner */}
+                    <div className="border-t border-slate-800 pt-4">
+                      <label className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-semibold text-white">
+                          {isFa
+                            ? 'نمایش نوار اعلان (Announcement Banner)'
+                            : 'Show Announcement Banner'}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={draft.showAnnouncement}
+                          onChange={(e) =>
+                            updateField('showAnnouncement', e.target.checked)
+                          }
+                          className="h-4 w-4 accent-[#10B981]"
+                        />
+                      </label>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.announcementEn.max}
+                          value={draft.announcementEn}
+                          onChange={(e) =>
+                            updateField('announcementEn', e.target.value)
+                          }
+                          placeholder="Announcement (English)"
+                          className={INPUT_CLASS}
+                        />
+                        <input
+                          type="text"
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.announcementFa.max}
+                          value={draft.announcementFa}
+                          onChange={(e) =>
+                            updateField('announcementFa', e.target.value)
+                          }
+                          placeholder="متن نوار اعلان (فارسی)"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Footer Copyright */}
+                    <div className="border-t border-slate-800 pt-4">
+                      <p className="mb-2 text-xs font-semibold text-white">
+                        {isFa ? 'متن کپی‌رایت فوتر' : 'Footer Copyright Text'}
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          maxLength={SITE_SETTINGS_LIMITS.footerCopyrightEn.max}
+                          value={draft.footerCopyrightEn}
+                          onChange={(e) =>
+                            updateField('footerCopyrightEn', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                        <input
+                          type="text"
+                          dir="rtl"
+                          maxLength={SITE_SETTINGS_LIMITS.footerCopyrightFa.max}
+                          value={draft.footerCopyrightFa}
+                          onChange={(e) =>
+                            updateField('footerCopyrightFa', e.target.value)
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB 2: CONTACT & LINKS ============ */}
+                {tab === 'contact' && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'ایمیل مستقیم' : 'Email Address'}
+                      </label>
+                      <input
+                        type="email"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.email.max}
+                        value={draft.email}
+                        onChange={(e) => updateField('email', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک فایل رزومه (PDF)' : 'Resume PDF URL'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.cvUrl.max}
+                        value={draft.cvUrl}
+                        onChange={(e) => updateField('cvUrl', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'شماره تماس (فرمت tel:)' : 'Phone (tel: URI)'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.phone.max}
+                        value={draft.phone}
+                        onChange={(e) => updateField('phone', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'نمایش شماره تماس' : 'Phone Display'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.phoneDisplay.max}
+                        value={draft.phoneDisplay}
+                        onChange={(e) =>
+                          updateField('phoneDisplay', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک تلگرام' : 'Telegram URL'}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.telegram.max}
+                        value={draft.telegram}
+                        onChange={(e) =>
+                          updateField('telegram', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'آیدی نمایشی تلگرام' : 'Telegram Handle'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.telegramDisplay.max}
+                        value={draft.telegramDisplay}
+                        onChange={(e) =>
+                          updateField('telegramDisplay', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک اینستاگرام' : 'Instagram URL'}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.instagram.max}
+                        value={draft.instagram}
+                        onChange={(e) =>
+                          updateField('instagram', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'آیدی نمایشی اینستاگرام' : 'Instagram Handle'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.instagramDisplay.max}
+                        value={draft.instagramDisplay}
+                        onChange={(e) =>
+                          updateField('instagramDisplay', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک لینکدین' : 'LinkedIn URL'}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.linkedin.max}
+                        value={draft.linkedin}
+                        onChange={(e) =>
+                          updateField('linkedin', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'وب‌سایت شخصی' : 'Website URL'}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.website.max}
+                        value={draft.website}
+                        onChange={(e) => updateField('website', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'لینک گیت‌هاب' : 'GitHub URL'}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.github.max}
+                        value={draft.github}
+                        onChange={(e) => updateField('github', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        {isFa ? 'متن نمایشی گیت‌هاب' : 'GitHub Display'}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        maxLength={SITE_SETTINGS_LIMITS.githubDisplay.max}
+                        value={draft.githubDisplay}
+                        onChange={(e) =>
+                          updateField('githubDisplay', e.target.value)
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB 3: APPEARANCE & 3D SCENE ============ */}
+                {tab === 'appearance' && (
+                  <div className="space-y-5">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'زبان پیش‌فرض بازدیدکنندگان' : 'Default Language'}
+                        </label>
+                        <select
+                          value={draft.defaultLanguage}
+                          onChange={(e) =>
+                            updateField(
+                              'defaultLanguage',
+                              e.target.value as 'en' | 'fa'
+                            )
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          <option value="en">English (EN)</option>
+                          <option value="fa">فارسی (FA)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'نمای پیش‌فرض ورود' : 'Default View Mode'}
+                        </label>
+                        <select
+                          value={draft.defaultViewMode}
+                          onChange={(e) =>
+                            updateField(
+                              'defaultViewMode',
+                              e.target.value as 'space' | 'classic'
+                            )
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          <option value="space">
+                            {isFa ? 'نمای سه‌بعدی (3D PCB)' : '3D Interactive PCB'}
+                          </option>
+                          <option value="classic">
+                            {isFa ? 'نمای ساده (2D)' : 'Classic 2D View'}
+                          </option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-300">
+                          {isFa ? 'تم پیش‌فرض نمای ساده' : 'Default 2D Theme'}
+                        </label>
+                        <select
+                          value={draft.defaultTheme}
+                          onChange={(e) =>
+                            updateField(
+                              'defaultTheme',
+                              e.target.value as 'dark' | 'light'
+                            )
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          <option value="dark">{isFa ? 'تیره (Dark)' : 'Dark'}</option>
+                          <option value="light">{isFa ? 'روشن (Light)' : 'Light'}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Accent Color Picker */}
+                    <div className="border-t border-slate-800 pt-4">
+                      <label className="mb-2 block text-xs font-semibold text-white">
+                        {isFa ? 'رنگ اصلی سایت (Accent Color)' : 'Primary Accent Color'}
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ACCENT_PRESETS.map((preset) => {
+                          const active =
+                            draft.accentColor.toUpperCase() === preset.hex;
+                          return (
+                            <button
+                              key={preset.hex}
+                              type="button"
+                              onClick={() => updateField('accentColor', preset.hex)}
+                              className={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs transition-colors ${
+                                active
+                                  ? 'border-white bg-slate-800 text-white'
+                                  : 'border-slate-800 bg-[#050914] text-slate-300 hover:border-slate-600'
+                              }`}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 border border-white/25"
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                              <span>{isFa ? preset.nameFa : preset.nameEn}</span>
+                            </button>
+                          );
+                        })}
+                        <div className="flex items-center gap-1.5 border border-slate-700 bg-[#050914] px-2 py-1">
+                          <input
+                            type="color"
+                            value={draft.accentColor}
+                            onChange={(e) =>
+                              updateField(
+                                'accentColor',
+                                e.target.value.toUpperCase()
+                              )
+                            }
+                            aria-label="Custom accent color"
+                            className="h-5 w-6 cursor-pointer border-0 bg-transparent"
+                          />
+                          <span dir="ltr" className="font-mono text-[11px] text-slate-300">
+                            {draft.accentColor}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Live 3D Engine Sliders */}
+                    <div className="space-y-4 border-t border-slate-800 pt-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa
+                          ? 'تنظیمات زنده موتور سه‌بعدی (پیش‌نمایش آنی)'
+                          : 'Live 3D Engine Controls (Instant Preview)'}
+                      </p>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="text-slate-300">
+                            {isFa
+                              ? 'روشنایی پس‌زمینه برد PCB'
+                              : 'PCB Background Brightness'}
+                          </span>
+                          <span dir="ltr" className="font-mono text-[#00E5FF]">
+                            {Math.round(draft.pcbBackgroundIntensity * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.min}
+                          max={SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.max}
+                          step={0.05}
+                          value={draft.pcbBackgroundIntensity}
+                          onChange={(e) =>
+                            updateField(
+                              'pcbBackgroundIntensity',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-[#00E5FF]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="text-slate-300">
+                            {isFa
+                              ? 'شفافیت ستاره‌های قطعات الکترونیکی'
+                              : 'Electronic Component Stars Opacity'}
+                          </span>
+                          <span dir="ltr" className="font-mono text-[#10B981]">
+                            {Math.round(draft.starfieldOpacity * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={SITE_SETTINGS_LIMITS.starfieldOpacity.min}
+                          max={SITE_SETTINGS_LIMITS.starfieldOpacity.max}
+                          step={0.05}
+                          value={draft.starfieldOpacity}
+                          onChange={(e) =>
+                            updateField(
+                              'starfieldOpacity',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-[#10B981]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="text-slate-300">
+                            {isFa
+                              ? 'سرعت چرخش خودکار دوربین (۰ = توقف)'
+                              : 'Auto-Orbit Camera Speed (0 = Off)'}
+                          </span>
+                          <span dir="ltr" className="font-mono text-[#F59E0B]">
+                            {draft.autoOrbitSpeed.toFixed(2)}×
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={SITE_SETTINGS_LIMITS.autoOrbitSpeed.min}
+                          max={SITE_SETTINGS_LIMITS.autoOrbitSpeed.max}
+                          step={0.05}
+                          value={draft.autoOrbitSpeed}
+                          onChange={(e) =>
+                            updateField(
+                              'autoOrbitSpeed',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-[#F59E0B]"
+                        />
+                      </div>
+
+                      <label className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-2.5 text-xs">
+                        <span className="text-slate-200">
+                          {isFa
+                            ? 'نمایش راهنمای تعاملی ورود اول (Onboarding Bar)'
+                            : 'Show First-Visit 3D Onboarding Guide'}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={draft.showOnboardingGuide}
+                          onChange={(e) =>
+                            updateField('showOnboardingGuide', e.target.checked)
+                          }
+                          className="h-4 w-4 accent-[#00E5FF]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB 4: SECTION VISIBILITY ============ */}
+                {tab === 'sections' && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-400">
+                      {isFa
+                        ? 'با خاموش یا روشن کردن هر گزینه می‌توانید هر بخش را در نمای سه‌بعدی و دوبعدی مخفی یا فعال کنید.'
+                        : 'Toggle any portfolio section on or off across both 3D Space HUD and 2D Simple View.'}
+                    </p>
+                    <div className="divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
+                      {sectionToggleRows.map((row) => (
+                        <label
+                          key={row.key}
+                          className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-[#081022]"
+                        >
+                          <span className="font-medium text-slate-200">
+                            {isFa ? row.fa : row.en}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(draft[row.key])}
+                            onChange={(e) =>
+                              updateField(
+                                row.key,
+                                e.target.checked as SiteSettings[typeof row.key]
+                              )
+                            }
+                            className="h-4 w-4 accent-[#00E5FF]"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB 5: BACKUP & RESET ============ */}
+                {tab === 'backup' && (
+                  <div className="space-y-5">
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <h3 className="text-xs font-bold text-white">
+                        {isFa
+                          ? 'پشتیبان‌گیری و بازیابی کامل (JSON)'
+                          : 'Full Export & Import Backup (JSON)'}
+                      </h3>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'تمام تنظیمات سایت و تمام محتوای اضافه‌شده یا ویرایش‌شده (پروژه‌ها، سوابق، بخش‌های سفارشی و...) را در یک فایل JSON دانلود یا بازیابی کنید.'
+                          : 'Export all Site Settings and every CMS override/custom item as a single JSON file, or restore a previous backup anytime.'}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportBackup}
+                          className="inline-flex h-8 items-center gap-1.5 border border-[#00E5FF]/50 bg-[#00E5FF]/10 px-3 text-xs font-semibold text-[#00E5FF] hover:bg-[#00E5FF]/20"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {isFa ? 'دانلود بکاپ کامل JSON' : 'Export JSON Backup'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saveBusy || cmsBusy}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#090F1E] px-3 text-xs font-semibold text-slate-200 hover:border-[#10B981] hover:text-[#10B981] disabled:opacity-50"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          {isFa ? 'بازیابی از فایل JSON' : 'Import JSON Backup'}
+                        </button>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="application/json"
+                          onChange={handleImportFile}
+                          className="hidden"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border border-rose-500/30 bg-rose-500/5 p-4">
+                      <h3 className="text-xs font-bold text-rose-300">
+                        {isFa ? 'بازنشانی به حالت پیش‌فرض' : 'Reset to Factory Defaults'}
+                      </h3>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-500/20 pt-3">
+                        <span className="text-xs text-slate-300">
+                          {isFa
+                            ? 'بازنشانی تنظیمات کلی سایت (پروفایل، لینک‌ها، ظاهر)'
+                            : 'Reset Site Settings (Profile, Links, Theme)'}
+                        </span>
+                        {confirmResetSettings ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={saveBusy}
+                              onClick={async () => {
+                                const ok = await resetSettingsToDefaults();
+                                setConfirmResetSettings(false);
+                                if (ok) {
+                                  setDraft(DEFAULT_SITE_SETTINGS);
+                                  setSavedNotice(
+                                    isFa
+                                      ? 'تنظیمات سایت به حالت پیش‌فرض برگشت.'
+                                      : 'Site settings reset to defaults.'
+                                  );
+                                }
+                              }}
+                              className="h-7 border border-rose-500 bg-rose-500/25 px-2.5 text-[11px] font-semibold text-rose-100"
+                            >
+                              {isFa ? 'تأیید بازنشانی' : 'Confirm Reset'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmResetSettings(false)}
+                              className="h-7 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-300"
+                            >
+                              {isFa ? 'انصراف' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!hasRemoteOverrides || saveBusy}
+                            onClick={() => setConfirmResetSettings(true)}
+                            className="inline-flex h-8 items-center gap-1.5 border border-rose-500/50 bg-[#090F1E] px-3 text-xs text-rose-300 hover:bg-rose-500/15 disabled:opacity-40"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {isFa ? 'بازنشانی تنظیمات' : 'Reset Settings'}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-500/20 pt-3">
+                        <span className="text-xs text-slate-300">
+                          {isFa
+                            ? `بازنشانی کل محتوای CMS (${Object.keys(cmsItemsMap).length} تغییر ذخیره‌شده)`
+                            : `Reset all CMS Content (${Object.keys(cmsItemsMap).length} saved items/overrides)`}
+                        </span>
+                        {confirmResetCms ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={cmsBusy}
+                              onClick={async () => {
+                                const ok = await resetAllCmsItems();
+                                setConfirmResetCms(false);
+                                if (ok) {
+                                  setSavedNotice(
+                                    isFa
+                                      ? 'تمام تغییرات محتوا به پیش‌فرض بازنشانی شد.'
+                                      : 'All CMS items reset to built-in defaults.'
+                                  );
+                                }
+                              }}
+                              className="h-7 border border-rose-500 bg-rose-500/25 px-2.5 text-[11px] font-semibold text-rose-100"
+                            >
+                              {isFa ? 'تأیید پاک‌سازی' : 'Confirm Clear All'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmResetCms(false)}
+                              className="h-7 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-300"
+                            >
+                              {isFa ? 'انصراف' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={
+                              Object.keys(cmsItemsMap).length === 0 || cmsBusy
+                            }
+                            onClick={() => setConfirmResetCms(true)}
+                            className="inline-flex h-8 items-center gap-1.5 border border-rose-500/50 bg-[#090F1E] px-3 text-xs text-rose-300 hover:bg-rose-500/15 disabled:opacity-40"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {isFa ? 'بازنشانی کل محتوا' : 'Reset All Content'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ CMS TABS (FULL ADD / EDIT / DELETE / REORDER) ============ */}
+                {tab === 'cms_projects' && (
+                  <CmsCollectionManager kind="project" isFa={isFa} />
+                )}
+
+                {tab === 'cms_experience' && (
+                  <CmsCollectionManager kind="experience" isFa={isFa} />
+                )}
+
+                {tab === 'cms_credentials' && (
+                  <div className="space-y-4">
+                    <div className="flex gap-2">
+                      {(
+                        [
+                          { id: 'workshop', en: 'Workshops', fa: 'کارگاه‌ها' },
+                          { id: 'certification', en: 'Certifications', fa: 'مدارک و گواهینامه‌ها' },
+                        ] as const
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setCredSubKind(sub.id)}
+                          className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            credSubKind === sub.id
+                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {isFa ? sub.fa : sub.en}
+                        </button>
+                      ))}
+                    </div>
+                    <CmsCollectionManager kind={credSubKind} isFa={isFa} />
+                  </div>
+                )}
+
+                {tab === 'cms_skills_edu' && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { id: 'skillGroup', en: 'Skill Groups', fa: 'گروه‌های مهارتی' },
+                          { id: 'education', en: 'Education', fa: 'تحصیلات' },
+                          { id: 'language', en: 'Languages', fa: 'زبان‌ها' },
+                        ] as const
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setSkillsSubKind(sub.id)}
+                          className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            skillsSubKind === sub.id
+                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {isFa ? sub.fa : sub.en}
+                        </button>
+                      ))}
+                    </div>
+                    <CmsCollectionManager kind={skillsSubKind} isFa={isFa} />
+                  </div>
+                )}
+
+                {tab === 'cms_kpis_reviews' && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { id: 'kpi', en: 'Hero KPIs', fa: 'آمارهای شاخص (KPI)' },
+                          { id: 'testimonial', en: 'Recommendations', fa: 'توصیه‌نامه‌ها' },
+                        ] as const
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setKpiSubKind(sub.id)}
+                          className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            kpiSubKind === sub.id
+                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {isFa ? sub.fa : sub.en}
+                        </button>
+                      ))}
+                    </div>
+                    <CmsCollectionManager kind={kpiSubKind} isFa={isFa} />
+                  </div>
+                )}
+
+                {tab === 'cms_custom' && (
+                  <CmsCollectionManager kind="customSection" isFa={isFa} />
+                )}
+              </div>
+
+              {/* Sticky Footer for Site Settings Tabs */}
+              {isSettingsTab && (
+                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#060B16] px-4 py-3">
+                  <div className="text-[11px] text-slate-400">
+                    {hasUnsavedChanges
+                      ? isFa
+                        ? 'تغییرات ذخیره‌نشده دارید.'
+                        : 'You have unsaved changes.'
+                      : lastSavedAt
+                        ? isFa
+                          ? 'آخرین ذخیره هماهنگ است.'
+                          : 'All settings synced with database.'
+                        : isFa
+                          ? 'در حال استفاده از تنظیمات پیش‌فرض.'
+                          : 'Using default settings.'}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasUnsavedChanges && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraft(settings);
+                          const engine = getActiveSpaceEngine();
+                          engine?.setPcbBackgroundIntensity(
+                            settings.pcbBackgroundIntensity
+                          );
+                          engine?.setStarfieldOpacity(settings.starfieldOpacity);
+                          engine?.setAutoOrbitSpeed(settings.autoOrbitSpeed);
+                        }}
+                        className="h-8 border border-slate-700 bg-[#090F1E] px-3 text-xs text-slate-300 hover:text-white"
+                      >
+                        {isFa ? 'لغو تغییرات' : 'Discard'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={saveBusy || !hasUnsavedChanges}
+                      onClick={handleSaveSettings}
+                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {saveBusy
+                        ? isFa
+                          ? 'در حال ذخیره...'
+                          : 'Saving...'
+                        : isFa
+                          ? 'ذخیره تنظیمات سایت'
+                          : 'Save Site Settings'}
+                    </button>
+                  </div>
+                </footer>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

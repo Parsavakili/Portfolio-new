@@ -18,6 +18,9 @@ export interface SpaceEngineBridge {
   showOverview: () => void;
   setVirtualMove: (forward: number, right: number, up: number) => void;
   nudgeZoom: (delta: number) => void;
+  setPcbBackgroundIntensity: (intensity: number) => void;
+  setStarfieldOpacity: (opacity: number) => void;
+  setAutoOrbitSpeed: (speed: number) => void;
   projectWorldToScreen: (
     worldPosition: [number, number, number]
   ) => ScreenProjectionLike;

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 export type SectorIndex = 0 | 1 | 2 | 3 | 4 | 5;
 export type ViewMode = '3D' | '2D';
 export type QualityTier = 'high' | 'medium' | 'low';
+export type Language = 'en' | 'fa';
 
 export interface ArtifactMeta {
   id: string;
@@ -45,6 +46,7 @@ interface SpaceStoreState {
   hasInteracted: boolean;
 
   // Engine, Boot & UX Settings
+  language: Language;
   viewMode: ViewMode;
   qualityTier: QualityTier;
   fps: number;
@@ -71,6 +73,8 @@ interface SpaceStoreState {
   setPanelOpen: (open: boolean) => void;
   togglePanelOpen: () => void;
   markInteracted: () => void;
+  setLanguage: (lang: Language) => void;
+  toggleLanguage: () => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
   setQualityTier: (tier: QualityTier) => void;
@@ -81,6 +85,23 @@ interface SpaceStoreState {
   setBootComplete: (complete: boolean) => void;
   setWebglSupported: (supported: boolean) => void;
 }
+
+const getInitialLanguage = (): Language => {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    return localStorage.getItem('pv-lang') === 'fa' ? 'fa' : 'en';
+  } catch {
+    return 'en';
+  }
+};
+
+const persistLanguage = (lang: Language) => {
+  try {
+    localStorage.setItem('pv-lang', lang);
+  } catch {
+    // Ignore storage write errors in restricted iframes
+  }
+};
 
 const getInitialViewMode = (): ViewMode => {
   if (typeof window === 'undefined') return '3D';
@@ -114,6 +135,7 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   panelOpen: getInitialPanelOpen(),
   hasInteracted: false,
 
+  language: getInitialLanguage(),
   viewMode: getInitialViewMode(),
   qualityTier: 'high',
   fps: 60,
@@ -140,6 +162,16 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   togglePanelOpen: () => set((s) => ({ panelOpen: !s.panelOpen })),
   markInteracted: () => set((s) => (s.hasInteracted ? s : { hasInteracted: true })),
+  setLanguage: (language) => {
+    persistLanguage(language);
+    set({ language });
+  },
+  toggleLanguage: () =>
+    set((s) => {
+      const next: Language = s.language === 'en' ? 'fa' : 'en';
+      persistLanguage(next);
+      return { language: next };
+    }),
   setViewMode: (viewMode) => set({ viewMode }),
   toggleViewMode: () =>
     set((s) => ({ viewMode: s.viewMode === '3D' ? '2D' : '3D' })),

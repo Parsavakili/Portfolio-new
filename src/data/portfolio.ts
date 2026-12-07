@@ -101,11 +101,6 @@ export const PROFILE = {
   instagramDisplay: '@digitalparsa',
   cvUrl: '/Parsa_Vakili_Resume.pdf',
   cvFilename: 'Parsa_Vakili_Resume.pdf',
-  emailJs: {
-    publicKey: '0hdGdsW9YngoOZgo2',
-    serviceId: 'service_a1tr3ed',
-    templateId: 'template_hd613gm',
-  },
   profileImage: {
     src: IMAGES.profile,
     alt: 'Parsa Vakili — Embedded Systems & Hardware Developer portrait',
