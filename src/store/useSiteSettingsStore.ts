@@ -491,6 +491,7 @@ interface SiteSettingsState {
   // In-memory Bearer token only (never persisted in localStorage/sessionStorage)
   sessionToken: string | null;
   authReady: boolean;
+  apiUnavailable: boolean;
   needsSetup: boolean;
   envOverrideActive: boolean;
   isAdmin: boolean;
@@ -583,6 +584,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   adminModalOpen: false,
   sessionToken: null,
   authReady: false,
+  apiUnavailable: false,
   needsSetup: false,
   envOverrideActive: false,
   isAdmin: false,
@@ -621,12 +623,13 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       });
       const data = await parseJsonSafe<AuthStatusResponse>(res);
       if (!res.ok || !data) {
-        set({ authReady: true });
+        set({ authReady: true, apiUnavailable: true });
         return;
       }
       const nextToken = data.authenticated ? token : null;
       set({
         authReady: true,
+        apiUnavailable: false,
         needsSetup: Boolean(data.needsSetup),
         envOverrideActive: Boolean(data.envOverrideActive),
         isAdmin: Boolean(data.authenticated),
@@ -791,12 +794,22 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       }>(res);
 
       if (!res.ok || !data?.token) {
+        if (res.status === 404 || res.status === 405 || !data) {
+          set({
+            apiUnavailable: true,
+            errorMessage: isFa
+              ? 'سرور بک‌اند (/api) روی این دامنه فعال نیست (خطای 404). پروژه را با فایل‌های جدید روی Vercel/سرور دوباره دیپلوی کنید.'
+              : 'Backend API (/api) is not active on this deployment (HTTP 404). Redeploy with the latest server/API files.',
+          });
+          return false;
+        }
         const retrySec = Number(data?.retryAfterSeconds ?? 0);
         const locked = Boolean(data?.locked && retrySec > 0);
         if (res.status === 412) {
           set({ needsSetup: true });
         }
         set({
+          apiUnavailable: false,
           lockoutUntilMs: locked ? Date.now() + retrySec * 1000 : null,
           attemptsRemaining:
             typeof data?.attemptsRemaining === 'number'

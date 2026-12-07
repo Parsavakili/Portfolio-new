@@ -36,6 +36,7 @@ function formatCountdown(totalSeconds: number): string {
 
 export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const needsSetup = useSiteSettingsStore((s) => s.needsSetup);
+  const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
   const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
@@ -165,6 +166,18 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           <div className="mb-4 flex items-start gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <span>{authNotice}</span>
+          </div>
+        )}
+
+        {/* Backend API Unavailable Warning */}
+        {apiUnavailable && (
+          <div className="mb-4 flex items-start gap-2 border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>
+              {isFa
+                ? 'مسیرهای سرور (/api) روی این هاست در دسترس نیستند. برای فعال شدن ورود دستی، پروژه را با فایل‌های جدید (api/index.ts و vercel.json) دوباره دیپلوی کنید.'
+                : 'Backend API routes (/api) are not responding on this host. Redeploy with the latest server/Vercel API files to enable login.'}
+            </span>
           </div>
         )}
 

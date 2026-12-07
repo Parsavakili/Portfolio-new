@@ -38,7 +38,13 @@ export interface CmsItemRow {
   updated_by: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// On serverless platforms (e.g. Vercel), process.cwd() is read-only so use /tmp
+const IS_READONLY_FS = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+const DATA_DIR = IS_READONLY_FS
+  ? path.resolve('/tmp', 'portfolio-data')
+  : path.resolve(process.cwd(), 'data');
 const DB_PATH = path.resolve(DATA_DIR, 'portfolio.db');
 
 let dbInstance: Database.Database | null = null;
