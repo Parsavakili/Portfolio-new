@@ -52,6 +52,7 @@ import {
 } from '../three/engine/engineBridge';
 import { PortfolioImage } from './PortfolioImage';
 import { SubspaceUplinkForm } from './SubspaceUplinkForm';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface SpaceHudProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -297,195 +298,42 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       className="pointer-events-none fixed inset-0 z-20 flex h-dvh w-full max-w-full flex-col justify-between overflow-hidden"
     >
       {/* =====================================================================
-          TOP NAVIGATION BAR (Ultra-Compact Floating Liquid Glass Capsule)
+          TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
       ===================================================================== */}
-      <div className="pointer-events-none flex w-full justify-center px-2 pt-1.5 sm:px-3 sm:pt-2">
-        <header className="glass-hud-bar pointer-events-auto inline-flex max-w-full flex-col rounded-2xl px-2 py-1 sm:rounded-full sm:px-2.5 sm:py-1">
-          <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-2">
-            {/* Compact Brand Badge */}
+      <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-2 pt-1.5 sm:px-3 sm:pt-2">
+        <header className="pointer-events-none flex max-w-full min-w-0 items-center justify-center gap-1.5 sm:gap-2">
+          {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={10}
+            scale={22}
+            className="pointer-events-auto inline-flex shrink-0 items-center rounded-full p-0.5"
+          >
             <button
               type="button"
               onClick={() => goToSector(0)}
               aria-label={t.hud.goToAboutAria}
               title={profile.name}
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="flex min-w-0 shrink-0 items-center gap-1.5 text-start focus:outline-none"
+              className="lg-item inline-flex h-7 items-center gap-1.5 px-2 text-start"
             >
-              <span className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-cyan-400/45 font-mono text-[11px] font-bold text-cyan-300">
+              <span className="font-mono text-[11px] font-bold text-cyan-300">
                 {profile.shortMark}
               </span>
-              <span className="hidden max-w-[115px] truncate text-xs font-semibold tracking-tight text-white 2xl:inline">
+              <span className="hidden max-w-[110px] truncate text-xs font-semibold tracking-tight text-white 2xl:inline">
                 {profile.name}
               </span>
             </button>
+          </LiquidGlassSurface>
 
-            {/* Compact Single-Row Sector Tabs (lg and up) */}
-            <nav
-              aria-label={t.hud.navAria}
-              dir={isRtl ? 'rtl' : 'ltr'}
-              className="glass-hud-chip hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-white/14 p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
-            >
-              {visibleSectorIds.map((sectorId) => {
-                const meta = sectionMeta[sectorId];
-                const isActive = displaySector === sectorId;
-                return (
-                  <button
-                    key={sectorId}
-                    type="button"
-                    onClick={() => goToSector(sectorId)}
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium transition-all xl:px-2.5 ${
-                      isActive
-                        ? 'glass-hud-cta border-cyan-300/55 text-white'
-                        : 'border-transparent bg-transparent text-slate-100/85 hover:border-white/18 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <span className="me-1 hidden font-mono text-[9px] opacity-70 2xl:inline">
-                      {meta.number}
-                    </span>
-                    {meta.label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <span className="hidden h-4 w-px shrink-0 bg-white/15 lg:block" />
-
-            {/* Ultra-Compact Action Controls (Fixed-width Liquid Glass Pills — zero layout shift) */}
-            <div className="flex min-w-0 shrink-0 items-center justify-end gap-1">
-              <button
-                type="button"
-                onClick={showOrbitOverview}
-                aria-label={t.hud.orbitMapAria}
-                title={t.hud.orbitMapTitle}
-                className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/18 text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200"
-              >
-                <Orbit className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  markInteracted();
-                  toggleFreeOrbit();
-                }}
-                aria-pressed={freeOrbit}
-                aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
-                title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
-                className={`glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border text-[11px] font-medium transition-all 2xl:w-auto 2xl:px-2 ${
-                  freeOrbit
-                    ? 'border-[#10b981]/65 bg-[#10b981]/24 text-emerald-200'
-                    : 'border-white/18 text-slate-100 hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200'
-                }`}
-              >
-                <Move3d className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden 2xl:inline">
-                  {freeOrbit ? t.hud.flyShortOn : t.hud.free3D}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={togglePanelOpen}
-                aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
-                title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-                className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/18 text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200"
-              >
-                {panelOpen ? (
-                  <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5 shrink-0" />
-                )}
-              </button>
-
-              {siteSettings.showShop && (
-                <button
-                  type="button"
-                  onClick={openStoreView}
-                  data-testid="hud-open-store"
-                  aria-label={t.shop.title}
-                  title={t.shop.title}
-                  className="glass-hud-chip relative inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/45 bg-emerald-500/18 px-2 text-[11px] font-semibold text-emerald-200 transition-all hover:border-emerald-300/75 hover:bg-emerald-500/28"
-                >
-                  <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden 2xl:inline">{t.navbar.shopShort}</span>
-                  {cartCount > 0 && (
-                    <span className="rounded-full bg-emerald-400 px-1 font-mono text-[9px] font-bold text-[#02040a] tabular-nums">
-                      {cartCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setViewMode('2D')}
-                aria-label={t.hud.simpleViewAria}
-                title={t.hud.simpleViewTitle}
-                className="glass-hud-chip inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/18 px-2 text-[11px] font-medium text-slate-100 transition-all hover:border-[#10b981]/60 hover:bg-white/12 hover:text-emerald-200"
-              >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
-              </button>
-
-              {/* Language Switcher (EN <-> فارسی) */}
-              <button
-                type="button"
-                onClick={toggleLanguage}
-                aria-label={t.switchLangAria}
-                title={t.switchLangTitle}
-                className="glass-hud-chip inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-amber-400/50 bg-amber-500/18 px-2 text-[11px] font-semibold text-amber-100 transition-all hover:border-amber-300/75 hover:bg-amber-500/28"
-              >
-                <LanguagesIcon className="h-3 w-3 shrink-0" />
-                <span>{t.switchLangShort}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleAudio}
-                aria-pressed={audioEnabled}
-                aria-label={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
-                title={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
-                className={`glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all ${
-                  audioEnabled
-                    ? 'border-cyan-400/60 bg-cyan-500/24 text-cyan-200'
-                    : 'border-white/18 text-slate-200 hover:border-cyan-400/55 hover:bg-white/12 hover:text-white'
-                }`}
-              >
-                {audioEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5" />
-                ) : (
-                  <VolumeX className="h-3.5 w-3.5" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={openAdminModal}
-                aria-label={t.adminAria}
-                title={t.adminTitle}
-                className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/18 text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200"
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
-
-              <a
-                href={profile.cvUrl}
-                download={profile.cvFilename}
-                aria-label={t.hud.downloadCv}
-                title={t.hud.downloadCv}
-                className="glass-hud-cta hidden h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-cyan-300/60 px-2.5 text-[11px] font-semibold text-white md:inline-flex"
-              >
-                <Download className="h-3 w-3 shrink-0" />
-                <span className="hidden 2xl:inline">{t.hud.cvShort}</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Slim Single-Line Horizontal Scrollable Pill Strip (Mobile & Tablet < lg only) */}
-          <nav
-            aria-label={t.hud.mobileNavAria}
+          {/* Group 2: Tab Bar Capsule — Section Navigation ONLY (HIG Rule #1) */}
+          <LiquidGlassSurface
+            as="nav"
+            aria-label={t.hud.navAria}
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="mt-1 flex items-center gap-1 overflow-x-auto pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
+            bezel={12}
+            scale={26}
+            className="pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
           >
             {visibleSectorIds.map((sectorId) => {
               const meta = sectionMeta[sectorId];
@@ -495,21 +343,202 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   key={sectorId}
                   type="button"
                   onClick={() => goToSector(sectorId)}
-                  className={`inline-flex h-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 text-[10px] font-medium transition-all ${
-                    isActive
-                      ? 'glass-hud-cta border-cyan-300/60 text-white'
-                      : 'glass-hud-chip border-white/14 text-slate-100 hover:border-white/25 hover:bg-white/12 hover:text-white'
+                  className={`lg-item shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] font-medium xl:px-3 ${
+                    isActive ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
-                  <span className="font-mono text-[9px] opacity-70">
+                  <span className="me-1 hidden font-mono text-[9px] opacity-65 2xl:inline">
                     {meta.number}
                   </span>
-                  <span>{meta.label}</span>
+                  {meta.label}
                 </button>
               );
             })}
-          </nav>
+          </LiquidGlassSurface>
+
+          {/* Group 3: 3D Scene Toolbar Group — Shared Liquid Glass Capsule */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={11}
+            scale={24}
+            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-1"
+          >
+            <button
+              type="button"
+              onClick={showOrbitOverview}
+              aria-label={t.hud.orbitMapAria}
+              title={t.hud.orbitMapTitle}
+              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
+            >
+              <Orbit className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                markInteracted();
+                toggleFreeOrbit();
+              }}
+              aria-pressed={freeOrbit}
+              aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
+              title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
+              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium 2xl:w-auto 2xl:px-2 ${
+                freeOrbit ? 'lg-item--active text-emerald-200' : ''
+              }`}
+            >
+              <Move3d
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  freeOrbit ? 'text-emerald-300' : ''
+                }`}
+              />
+              <span className="hidden 2xl:inline">
+                {freeOrbit ? t.hud.flyShortOn : t.hud.free3D}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={togglePanelOpen}
+              aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
+              title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
+              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center ${
+                panelOpen ? 'lg-item--active' : ''
+              }`}
+            >
+              {panelOpen ? (
+                <EyeOff className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+              )}
+            </button>
+          </LiquidGlassSurface>
+
+          {/* Group 4: View & System Utilities Group — Shared Liquid Glass Capsule */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={11}
+            scale={24}
+            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-1"
+          >
+            {siteSettings.showShop && (
+              <button
+                type="button"
+                onClick={openStoreView}
+                data-testid="hud-open-store"
+                aria-label={t.shop.title}
+                title={t.shop.title}
+                className="lg-item relative inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+              >
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                <span className="hidden 2xl:inline">{t.navbar.shopShort}</span>
+                {cartCount > 0 && (
+                  <span className="rounded-full bg-emerald-400 px-1 font-mono text-[9px] font-bold text-[#02040a] tabular-nums">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setViewMode('2D')}
+              aria-label={t.hud.simpleViewAria}
+              title={t.hud.simpleViewTitle}
+              className="lg-item inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t.switchLangAria}
+              title={t.switchLangTitle}
+              className="lg-item inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+            >
+              <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
+              <span>{t.switchLangShort}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleAudio}
+              aria-pressed={audioEnabled}
+              aria-label={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
+              title={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
+              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center ${
+                audioEnabled ? 'lg-item--active text-cyan-200' : ''
+              }`}
+            >
+              {audioEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={openAdminModal}
+              aria-label={t.adminAria}
+              title={t.adminTitle}
+              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          </LiquidGlassSurface>
+
+          {/* Group 5: Single Prominent Trailing Action (HIG: reserve tint for 1 primary CTA) */}
+          <LiquidGlassSurface
+            as="div"
+            prominent
+            bezel={10}
+            scale={22}
+            className="pointer-events-auto hidden shrink-0 rounded-full md:inline-flex"
+          >
+            <a
+              href={profile.cvUrl}
+              download={profile.cvFilename}
+              aria-label={t.hud.downloadCv}
+              title={t.hud.downloadCv}
+              className="lg-pill-btn inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold text-white"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xl:inline">{t.hud.cvShort}</span>
+            </a>
+          </LiquidGlassSurface>
         </header>
+
+        {/* Mobile & Tablet (< lg): Shared Liquid Glass Tab Bar Capsule */}
+        <LiquidGlassSurface
+          as="nav"
+          aria-label={t.hud.mobileNavAria}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          bezel={10}
+          scale={22}
+          className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
+        >
+          {visibleSectorIds.map((sectorId) => {
+            const meta = sectionMeta[sectorId];
+            const isActive = displaySector === sectorId;
+            return (
+              <button
+                key={sectorId}
+                type="button"
+                onClick={() => goToSector(sectorId)}
+                className={`lg-item inline-flex h-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 text-[10px] font-medium ${
+                  isActive ? 'lg-item--active font-semibold' : ''
+                }`}
+              >
+                <span className="font-mono text-[9px] opacity-65">
+                  {meta.number}
+                </span>
+                <span>{meta.label}</span>
+              </button>
+            );
+          })}
+        </LiquidGlassSurface>
       </div>
 
       {/* =====================================================================
@@ -517,9 +546,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       ===================================================================== */}
       <div className="relative flex min-h-0 flex-1 items-start justify-between overflow-hidden px-2.5 py-1.5 sm:px-4 sm:py-2">
         {/* Left-Edge Interactive Section Stepper (Ultra-Slim Liquid Glass Capsule) */}
-        <nav
+        <LiquidGlassSurface
+          as="nav"
           aria-label={t.hud.stepperAria}
-          className="glass-hud-panel pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
+          bezel={8}
+          scale={18}
+          className="pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
         >
           {visibleSectorIds.map((sectorId) => {
             const meta = sectionMeta[sectorId];
@@ -541,20 +573,23 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 />
                 <span
                   dir={isRtl ? 'rtl' : 'ltr'}
-                  className="glass-hud-chip pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-full border border-white/18 px-2.5 py-0.5 text-[11px] font-medium text-slate-100 opacity-0 transition-opacity group-hover:opacity-100"
+                  className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-full border border-white/18 bg-slate-950/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
                 >
                   {meta.number} · {meta.label}
                 </span>
               </button>
             );
           })}
-        </nav>
+        </LiquidGlassSurface>
 
         {/* Compact On-Screen 3D Movement & Zoom Pad (Active in Free 3D Move mode) */}
         {freeOrbit && (
-          <div
+          <LiquidGlassSurface
+            as="div"
             aria-label={t.hud.dpadAria}
-            className="glass-hud-panel pointer-events-auto absolute bottom-2 left-2.5 z-30 flex items-end gap-1.5 rounded-2xl p-2 text-slate-100 select-none sm:left-4"
+            bezel={14}
+            scale={24}
+            className="pointer-events-auto absolute bottom-2 left-2.5 z-30 flex items-end gap-1.5 rounded-2xl p-2 text-slate-100 select-none sm:left-4"
           >
             {/* Planar Forward / Back / Left / Right D-Pad */}
             <div className="grid grid-cols-3 gap-1">
@@ -567,7 +602,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-slate-100 active:border-cyan-400 active:bg-cyan-500/28 active:text-cyan-200 hover:border-cyan-400/60 hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14"
               >
                 <ArrowUp className="h-3.5 w-3.5" />
               </button>
@@ -580,7 +615,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-slate-100 active:border-cyan-400 active:bg-cyan-500/28 active:text-cyan-200 hover:border-cyan-400/60 hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
               </button>
@@ -589,7 +624,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 aria-label={t.hud.resetPos}
                 title={t.hud.resetView}
                 onClick={resetCamera}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-[#f59e0b]/50 bg-[#f59e0b]/18 text-[#fde68a] hover:border-[#f59e0b] hover:bg-[#f59e0b]/28"
+                className="lg-item lg-item--active flex h-7 w-7 items-center justify-center rounded-lg text-amber-200"
               >
                 <RotateCcw className="h-3 w-3" />
               </button>
@@ -601,7 +636,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-slate-100 active:border-cyan-400 active:bg-cyan-500/28 active:text-cyan-200 hover:border-cyan-400/60 hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
@@ -614,7 +649,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-slate-100 active:border-cyan-400 active:bg-cyan-500/28 active:text-cyan-200 hover:border-cyan-400/60 hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14"
               >
                 <ArrowDown className="h-3.5 w-3.5" />
               </button>
@@ -631,7 +666,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14 text-emerald-200"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
               </button>
@@ -643,7 +678,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 onPointerUp={stopMove}
                 onPointerLeave={stopMove}
                 onPointerCancel={stopMove}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
+                className="lg-item flex h-7 w-7 items-center justify-center rounded-lg border border-white/14 text-emerald-200"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
@@ -651,14 +686,17 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 WASD · Q/E
               </span>
             </div>
-          </div>
+          </LiquidGlassSurface>
         )}
 
         {/* First-Visit Onboarding Guide (Compact Floating Liquid Glass Pill) */}
         {siteSettings.showOnboardingGuide && !hasInteracted && !freeOrbit && (
-          <div
+          <LiquidGlassSurface
+            as="div"
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="glass-hud-panel pointer-events-auto absolute bottom-2 left-1/2 hidden max-w-[calc(100vw-5rem)] -translate-x-1/2 items-center gap-2.5 rounded-full px-3 py-1 text-[11px] text-slate-100 xl:flex"
+            bezel={10}
+            scale={22}
+            className="pointer-events-auto absolute bottom-2 left-1/2 hidden max-w-[calc(100vw-5rem)] -translate-x-1/2 items-center gap-2.5 rounded-full px-3 py-1 text-[11px] text-slate-100 xl:flex"
           >
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Move className="h-3 w-3 shrink-0 text-[#10b981]" />
@@ -678,20 +716,20 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               type="button"
               onClick={markInteracted}
               aria-label={t.hud.dismissGuide}
-              className="ms-0.5 shrink-0 rounded-full p-0.5 text-slate-300 hover:bg-white/10 hover:text-white"
+              className="lg-item ms-0.5 shrink-0 p-0.5"
             >
               <X className="h-3 w-3" />
             </button>
-          </div>
+          </LiquidGlassSurface>
         )}
 
-        {/* Right-Side Collapsible Portfolio Details Panel (Liquid Glass Card) */}
+        {/* Right-Side Collapsible Portfolio Details Panel (Readable Panel Glass) */}
         {panelOpen && (
           <aside
             data-allow-scroll="true"
             dir={isRtl ? 'rtl' : 'ltr'}
             aria-label={t.hud.detailsAria}
-            className="glass-hud-panel pointer-events-auto ml-auto flex max-h-full w-full max-w-[440px] flex-col rounded-2xl text-slate-100"
+            className="lg-panel-readable pointer-events-auto ml-auto flex max-h-full w-full max-w-[440px] flex-col rounded-2xl text-slate-100"
           >
             {/* Panel Header */}
             <div className="flex items-start justify-between gap-3 border-b border-white/12 px-4 py-3">
@@ -708,7 +746,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 type="button"
                 onClick={() => setPanelOpen(false)}
                 aria-label={t.hud.hideDetailsAria}
-                className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/18 text-slate-200 hover:border-cyan-400/60 hover:bg-white/12 hover:text-white"
+                className="lg-item inline-flex h-7 w-7 shrink-0 items-center justify-center"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1407,15 +1445,21 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       </div>
 
       {/* =====================================================================
-          CLEAN BOTTOM PROGRESS, ZOOM & PREVIOUS / NEXT CONTROLS (Compact Floating Capsule)
+          CLEAN BOTTOM GROUPED CAPSULES: PROGRESS + ZOOM/RESET + PREV/NEXT
+          (Separate Liquid Glass capsules per HIG ToolbarSpacer rule; zero layout shift)
       ===================================================================== */}
       <div className="pointer-events-none flex w-full justify-center px-2 pb-1.5 sm:px-3 sm:pb-2">
         <footer
           dir={isRtl ? 'rtl' : 'ltr'}
-          className="glass-hud-bar pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full px-2.5 py-1 sm:gap-3 sm:px-3.5"
+          className="pointer-events-none inline-flex max-w-full items-center gap-1.5 sm:gap-2"
         >
-          {/* Current Section & Segmented Progress Bar */}
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Capsule 1: Current Section & Segmented Progress Bar */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={11}
+            scale={24}
+            className="pointer-events-auto inline-flex h-8.5 min-w-0 items-center gap-2 rounded-full px-3"
+          >
             <span className="min-w-0 truncate text-[11px] font-semibold text-white">
               <span className="me-1 font-mono text-[10px] text-cyan-300">
                 {currentPosLabel}/{totalVisibleLabel}
@@ -1439,20 +1483,24 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 />
               ))}
             </div>
-          </div>
+          </LiquidGlassSurface>
 
-          <span className="h-3.5 w-px shrink-0 bg-white/15" />
-
-          {/* Bottom Docked ZoomOut / Reset / ZoomIn Controls (Fixed width — zero layout shift) */}
-          <div dir="ltr" className="flex shrink-0 items-center gap-1">
+          {/* Capsule 2: Bottom-Docked ZoomOut / Reset / ZoomIn Group (Fixed width — zero layout shift) */}
+          <LiquidGlassSurface
+            as="div"
+            dir="ltr"
+            bezel={11}
+            scale={24}
+            className="pointer-events-auto inline-flex h-8.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+          >
             <button
               type="button"
               aria-label={t.hud.zoomOut}
               title={t.hud.zoomOut}
               onClick={() => nudgeZoom(0.32)}
-              className="glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
+              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
             >
-              <Minus className="h-3 w-3 shrink-0" />
+              <Minus className="h-3.5 w-3.5 shrink-0" />
             </button>
             <button
               type="button"
@@ -1460,10 +1508,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               title={t.hud.resetViewTitle}
               onClick={resetCamera}
               disabled={!cameraOffsetActive}
-              className={`glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border transition-all ${
-                cameraOffsetActive
-                  ? 'border-amber-400/60 bg-amber-500/22 text-amber-200 hover:bg-amber-500/32'
-                  : 'border-white/14 text-slate-400 opacity-40'
+              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center ${
+                cameraOffsetActive ? 'lg-item--active text-amber-200' : ''
               }`}
             >
               <RotateCcw className="h-3 w-3 shrink-0" />
@@ -1473,22 +1519,25 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-label={t.hud.zoomIn}
               title={t.hud.zoomIn}
               onClick={() => nudgeZoom(-0.24)}
-              className="glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
+              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
             >
-              <Plus className="h-3 w-3 shrink-0" />
+              <Plus className="h-3.5 w-3.5 shrink-0" />
             </button>
-          </div>
+          </LiquidGlassSurface>
 
-          <span className="h-3.5 w-px shrink-0 bg-white/15" />
-
-          {/* Compact Previous / Next Navigation Pills */}
-          <div className="flex shrink-0 items-center gap-1">
+          {/* Capsule 3: Previous / Next Section Stepper Group */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={11}
+            scale={24}
+            className="pointer-events-auto inline-flex h-8.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+          >
             <button
               type="button"
               onClick={() => stepSector(-1)}
               disabled={prevSector === null}
               aria-label={t.hud.previous}
-              className="glass-hud-chip inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/18 px-2 text-[11px] font-medium text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200 disabled:opacity-35 sm:px-2.5"
+              className="lg-item inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium sm:px-2.5"
             >
               {isRtl ? (
                 <ChevronRight className="h-3 w-3 shrink-0" />
@@ -1502,7 +1551,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={() => stepSector(1)}
               disabled={nextSector === null}
               aria-label={t.hud.next}
-              className="glass-hud-cta inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-300/60 px-2 text-[11px] font-semibold text-white disabled:opacity-35 sm:px-2.5"
+              className="lg-item lg-item--active inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:px-2.5"
             >
               <span className="hidden sm:inline">{t.hud.next}</span>
               {isRtl ? (
@@ -1511,7 +1560,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 <ChevronRight className="h-3 w-3 shrink-0" />
               )}
             </button>
-          </div>
+          </LiquidGlassSurface>
         </footer>
       </div>
     </div>
