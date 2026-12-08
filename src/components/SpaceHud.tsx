@@ -36,7 +36,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  PROJECT_CATEGORIES,
   type ImageAsset,
   type ProjectCategory,
   type ProjectItem,
@@ -88,7 +87,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     data,
     siteSettings,
     announcement,
-    getCategoryLabel,
+    projectCategories,
+    getProjectCategoryLabel,
     translateArtifact,
   } = usePortfolioI18n();
 
@@ -1023,7 +1023,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               {displaySector === 2 && (
                 <div className="space-y-3">
                   <div className="flex flex-wrap gap-1">
-                    {PROJECT_CATEGORIES.map((cat) => (
+                    {([
+                      'All',
+                      ...projectCategories.map(
+                        (c) => c.name as Exclude<ProjectCategory, 'All'>
+                      ),
+                    ] as ProjectCategory[]).map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -1034,7 +1039,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                             : 'border-slate-800 bg-[#081022] text-slate-400 hover:text-white'
                         }`}
                       >
-                        {getCategoryLabel(cat)}
+                        {getProjectCategoryLabel(cat)}
                       </button>
                     ))}
                   </div>
@@ -1049,7 +1054,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-mono text-[10px] text-cyan-500">
-                            {getCategoryLabel(project.category)} · {project.organization}
+                            {getProjectCategoryLabel(project.category)} ·{' '}
+                            {project.organization}
                           </p>
                           <span className="shrink-0 font-mono text-[10px] text-[#f59e0b] opacity-85 group-hover:opacity-100">
                             {t.hud.openCard}

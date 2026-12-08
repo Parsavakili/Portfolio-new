@@ -155,11 +155,6 @@ const KIND_SCHEMAS: Record<CmsItemKind, FieldSchema> = {
   },
 };
 
-const PROJECT_CATEGORY_OPTIONS = [
-  { value: 'Hardware & Automotive', en: 'Hardware & Automotive', fa: 'سخت‌افزار و خودرو' },
-  { value: 'Embedded & Robotics', en: 'Embedded & Robotics', fa: 'نهفته و رباتیک' },
-  { value: 'Software & AI', en: 'Software & AI', fa: 'نرم‌افزار و هوش مصنوعی' },
-] as const;
 
 const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
@@ -185,6 +180,21 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
   isFa,
 }) => {
   const cmsItemsMap = useSiteSettingsStore((s) => s.cmsItemsMap);
+  const savedCategories = useSiteSettingsStore(
+    (s) => s.settings.projectCategories
+  );
+
+  // Project categories come from the admin panel, so a newly added category is
+  // immediately selectable here.
+  const projectCategoryOptions = useMemo(
+    () =>
+      savedCategories.map((c) => ({
+        value: c.name,
+        en: c.labelEn,
+        fa: c.labelFa,
+      })),
+    [savedCategories]
+  );
   const cmsBusy = useSiteSettingsStore((s) => s.cmsBusy);
   const saveCmsItem = useSiteSettingsStore((s) => s.saveCmsItem);
   const deleteCmsItem = useSiteSettingsStore((s) => s.deleteCmsItem);
@@ -409,13 +419,17 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               {label(schema.badgeLabel!)}
             </label>
             <select
-              value={editing.badge || 'Hardware & Automotive'}
+              value={
+                editing.badge ||
+                projectCategoryOptions[0]?.value ||
+                'Hardware & Automotive'
+              }
               onChange={(e) =>
                 setEditing({ ...editing, badge: e.target.value })
               }
               className={INPUT_CLASS}
             >
-              {PROJECT_CATEGORY_OPTIONS.map((opt) => (
+              {projectCategoryOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {isFa ? opt.fa : opt.en}
                 </option>

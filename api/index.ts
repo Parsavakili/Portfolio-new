@@ -1834,6 +1834,7 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     pcbBackgroundIntensity: clampNum(raw.pcbBackgroundIntensity, 1.0, 0.1, 1.5),
     starfieldOpacity: clampNum(raw.starfieldOpacity, 1.0, 0.1, 1.5),
     autoOrbitSpeed: clampNum(raw.autoOrbitSpeed, 1.0, 0.0, 2.0),
+    glowIntensity: clampNum(raw.glowIntensity, 0.8, 0.0, 1.5),
     showOnboardingGuide: clampBool(raw.showOnboardingGuide, true),
     showProjects: clampBool(raw.showProjects, true),
     showShop: clampBool(raw.showShop, true),
@@ -1851,6 +1852,119 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     shopIban: clampString(raw.shopIban, '', 0, 40),
     shopPaymentLink: clampSafeUrl(raw.shopPaymentLink, 400),
     shopSupportWhatsapp: clampString(raw.shopSupportWhatsapp, '', 0, 40),
+    sectionOrder: sanitizeSectionOrder(raw.sectionOrder),
+    // Store economics: the server recalculates every order total from these.
+    shippingPostToman: clampNum(raw.shippingPostToman, 95_000, 0, 5_000_000),
+    shippingExpressToman: clampNum(raw.shippingExpressToman, 185_000, 0, 5_000_000),
+    shippingPostUsd: clampNum(raw.shippingPostUsd, 4, 0, 500),
+    shippingExpressUsd: clampNum(raw.shippingExpressUsd, 9, 0, 500),
+    freeShippingThresholdToman: clampNum(
+      raw.freeShippingThresholdToman,
+      3_500_000,
+      0,
+      500_000_000
+    ),
+    freeShippingThresholdUsd: clampNum(raw.freeShippingThresholdUsd, 60, 0, 100_000),
+    shopPaymentInstructionsEn: clampString(raw.shopPaymentInstructionsEn, '', 0, 800),
+    shopPaymentInstructionsFa: clampString(raw.shopPaymentInstructionsFa, '', 0, 800),
+    metaTitleEn: clampString(raw.metaTitleEn, '', 0, 120),
+    metaTitleFa: clampString(raw.metaTitleFa, '', 0, 120),
+    metaDescriptionEn: clampString(raw.metaDescriptionEn, '', 0, 320),
+    metaDescriptionFa: clampString(raw.metaDescriptionFa, '', 0, 320),
+    cvFilename: clampString(raw.cvFilename, '', 0, 120),
+    projectCategories: sanitizeProjectCategories(raw.projectCategories),
+  };
+}
+
+/**
+ * Admin-editable project categories: `{ name, labelEn, labelFa }`. Blank/dupe
+ * names are dropped and the list is capped. An empty result is allowed here —
+ * the client falls back to the built-in three.
+ */
+function sanitizeProjectCategories(raw: unknown): Array<{
+  name: string;
+  labelEn: string;
+  labelFa: string;
+}> {
+  const out: Array<{ name: string; labelEn: string; labelFa: string }> = [];
+  const seen = new Set<string>();
+  if (!Array.isArray(raw)) return out;
+  for (const entry of raw.slice(0, 12)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 48) : '';
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const labelEn =
+      typeof rec.labelEn === 'string' ? rec.labelEn.trim().slice(0, 60) : '';
+    const labelFa =
+      typeof rec.labelFa === 'string' ? rec.labelFa.trim().slice(0, 60) : '';
+    out.push({ name, labelEn: labelEn || name, labelFa: labelFa || name });
+  }
+  return out;
+}
+
+const SECTION_ORDER_IDS = [
+  'projects',
+  'experience',
+  'workshops',
+  'skillsEdu',
+  'certifications',
+  'testimonials',
+  'customSections',
+  'contact',
+] as const;
+
+/** Keeps only known section ids, deduplicated, with any missing ones appended. */
+function sanitizeSectionOrder(raw: unknown): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (id: unknown) => {
+    if (typeof id !== 'string') return;
+    if (!(SECTION_ORDER_IDS as readonly string[]).includes(id)) return;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  if (Array.isArray(raw)) raw.slice(0, 24).forEach(push);
+  (SECTION_ORDER_IDS as readonly string[]).forEach((id) => push(id));
+  return out;
+}
+
+interface ShippingSettings {
+  post: { toman: number; usd: number };
+  express: { toman: number; usd: number };
+  freeThresholdToman: number;
+  freeThresholdUsd: number;
+}
+
+/** Reads the admin-configured shipping fees (falls back to the built-in defaults). */
+function resolveShippingSettings(): ShippingSettings {
+  let stored: Record<string, unknown> = {};
+  try {
+    const row = getStore().getSiteSettings();
+    if (row) stored = JSON.parse(row.payload_json) as Record<string, unknown>;
+  } catch {
+    stored = {};
+  }
+  const num = (key: string, fallback: number) =>
+    clampNum(stored[key], fallback, 0, 500_000_000);
+  return {
+    post: {
+      toman: num('shippingPostToman', SERVER_SHIPPING_RATES.post.toman),
+      usd: num('shippingPostUsd', SERVER_SHIPPING_RATES.post.usd),
+    },
+    express: {
+      toman: num('shippingExpressToman', SERVER_SHIPPING_RATES.express.toman),
+      usd: num('shippingExpressUsd', SERVER_SHIPPING_RATES.express.usd),
+    },
+    freeThresholdToman: num(
+      'freeShippingThresholdToman',
+      FREE_SHIPPING_THRESHOLD_TOMAN
+    ),
+    freeThresholdUsd: num('freeShippingThresholdUsd', FREE_SHIPPING_THRESHOLD_USD),
   };
 }
 
@@ -2094,7 +2208,8 @@ function buildAndVerifyServerOrder(
     paymentMethod: PaymentMethod;
     notes: string;
   },
-  getProduct: (id: string) => ShopProductRecord | null
+  getProduct: (id: string) => ShopProductRecord | null,
+  shippingSettings: ShippingSettings = resolveShippingSettings()
 ):
   | {
       ok: true;
@@ -2168,12 +2283,19 @@ function buildAndVerifyServerOrder(
       orderItems.reduce((sum, item) => sum + item.unitPriceUsd * item.quantity, 0) * 100
     ) / 100;
 
+  // Fees and the free-shipping thresholds come from the admin panel, so the
+  // amount charged always matches what the storefront displayed.
   const freeShipping =
     input.shippingMethod === 'pickup' ||
-    subtotalToman >= FREE_SHIPPING_THRESHOLD_TOMAN ||
-    subtotalUsd >= FREE_SHIPPING_THRESHOLD_USD;
+    subtotalToman >= shippingSettings.freeThresholdToman ||
+    subtotalUsd >= shippingSettings.freeThresholdUsd;
 
-  const rate = SERVER_SHIPPING_RATES[input.shippingMethod] ?? SERVER_SHIPPING_RATES.post;
+  const rate =
+    input.shippingMethod === 'express'
+      ? shippingSettings.express
+      : input.shippingMethod === 'pickup'
+        ? { toman: 0, usd: 0 }
+        : shippingSettings.post;
   const shippingToman =
     input.shippingMethod === 'post' && freeShipping ? 0 : rate.toman;
   const shippingUsd =

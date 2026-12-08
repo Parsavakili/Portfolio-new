@@ -22,6 +22,7 @@ export interface SpaceEngineBridge {
   setPcbBackgroundIntensity: (intensity: number) => void;
   setStarfieldOpacity: (opacity: number) => void;
   setAutoOrbitSpeed: (speed: number) => void;
+  setGlowIntensity: (intensity: number) => void;
   projectWorldToScreen: (
     worldPosition: [number, number, number]
   ) => ScreenProjectionLike;
@@ -56,6 +57,40 @@ export function isSectorEnabled(
   return true;
 }
 
+/** Section id ↔ 3D sector mapping (sector 0 is the identity core, always first). */
+const SECTION_TO_SECTOR: Record<string, SectorIndex> = {
+  experience: 1,
+  projects: 2,
+  skillsEdu: 3,
+  certifications: 4,
+  workshops: 4,
+  testimonials: 4,
+  contact: 5,
+};
+
+/**
+ * Sector visiting order derived from the admin's section order.
+ * Sector 4 covers certifications/workshops/testimonials, so it is placed at the
+ * first position any of those sections appears in. Sector 0 (identity core) is
+ * always first and unknown sections are ignored.
+ */
+export function getSectorOrder(
+  settings: Pick<SiteSettings, 'sectionOrder'>
+): SectorIndex[] {
+  const order: SectorIndex[] = [0];
+  for (const sectionId of settings.sectionOrder) {
+    const sector = SECTION_TO_SECTOR[sectionId];
+    if (sector === undefined) continue;
+    if (order.includes(sector)) continue;
+    order.push(sector);
+  }
+  // Any sector the admin did not mention must still be reachable.
+  SECTOR_IDS.forEach((id) => {
+    if (!order.includes(id)) order.push(id);
+  });
+  return order;
+}
+
 export function getVisibleSectorIds(
   settings: Pick<
     SiteSettings,
@@ -66,9 +101,13 @@ export function getVisibleSectorIds(
     | 'showWorkshops'
     | 'showTestimonials'
     | 'showContact'
+    | 'sectionOrder'
   >
 ): SectorIndex[] {
-  return SECTOR_IDS.filter((id) => isSectorEnabled(id, settings));
+  const visible = new Set(
+    SECTOR_IDS.filter((id) => isSectorEnabled(id, settings))
+  );
+  return getSectorOrder(settings).filter((id) => visible.has(id));
 }
 
 let activeSpaceEngine: SpaceEngineBridge | null = null;

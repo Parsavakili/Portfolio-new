@@ -92,6 +92,13 @@ export const SITE_SETTINGS_LIMITS = {
   pcbBackgroundIntensity: { min: 0.1, max: 1.5 },
   starfieldOpacity: { min: 0.1, max: 1.5 },
   autoOrbitSpeed: { min: 0.0, max: 2.0 },
+  glowIntensity: { min: 0.0, max: 1.5 },
+  shippingPostToman: { min: 0, max: 5_000_000 },
+  shippingExpressToman: { min: 0, max: 5_000_000 },
+  shippingPostUsd: { min: 0, max: 500 },
+  shippingExpressUsd: { min: 0, max: 500 },
+  freeShippingThresholdToman: { min: 0, max: 500_000_000 },
+  freeShippingThresholdUsd: { min: 0, max: 100_000 },
   hiddenProjectIdsMax: 20,
   shopCardNumber: { min: 0, max: 32 },
   shopCardHolder: { min: 0, max: 100 },
@@ -99,7 +106,41 @@ export const SITE_SETTINGS_LIMITS = {
   shopIban: { min: 0, max: 40 },
   shopPaymentLink: { min: 0, max: 400 },
   shopSupportWhatsapp: { min: 0, max: 40 },
+  shopPaymentInstructionsEn: { min: 0, max: 800 },
+  shopPaymentInstructionsFa: { min: 0, max: 800 },
+  metaTitleEn: { min: 0, max: 120 },
+  metaTitleFa: { min: 0, max: 120 },
+  metaDescriptionEn: { min: 0, max: 320 },
+  metaDescriptionFa: { min: 0, max: 320 },
+  cvFilename: { min: 0, max: 120 },
 } as const;
+
+export interface ProjectCategorySetting {
+  name: string;
+  labelEn: string;
+  labelFa: string;
+}
+
+/** The three built-in categories, with the labels the site shipped with. */
+export const DEFAULT_PROJECT_CATEGORIES: ProjectCategorySetting[] = [
+  {
+    name: 'Hardware & Automotive',
+    labelEn: 'Hardware & Automotive',
+    labelFa: 'سخت‌افزار و خودرو',
+  },
+  {
+    name: 'Embedded & Robotics',
+    labelEn: 'Embedded & Robotics',
+    labelFa: 'نهفته و رباتیک',
+  },
+  {
+    name: 'Software & AI',
+    labelEn: 'Software & AI',
+    labelFa: 'نرم‌افزار و هوش مصنوعی',
+  },
+];
+
+export const PROJECT_CATEGORY_MAX = 12;
 
 export interface SiteSettings {
   nameEn: string;
@@ -136,6 +177,7 @@ export interface SiteSettings {
   pcbBackgroundIntensity: number;
   starfieldOpacity: number;
   autoOrbitSpeed: number;
+  glowIntensity: number;
   showOnboardingGuide: boolean;
   showProjects: boolean;
   showShop: boolean;
@@ -147,6 +189,31 @@ export interface SiteSettings {
   showContact: boolean;
   showCustomSections: boolean;
   hiddenProjectIds: string[];
+  /** Homepage/section ordering for the 2D and 3D section views. */
+  sectionOrder: string[];
+  /** Store shipping fees — the server recalculates the final order total from these. */
+  shippingPostToman: number;
+  shippingExpressToman: number;
+  shippingPostUsd: number;
+  shippingExpressUsd: number;
+  freeShippingThresholdToman: number;
+  freeShippingThresholdUsd: number;
+  /** Copy shown to customers on the checkout / payment instructions step. */
+  shopPaymentInstructionsEn: string;
+  shopPaymentInstructionsFa: string;
+  /** SEO / document metadata. */
+  metaTitleEn: string;
+  metaTitleFa: string;
+  metaDescriptionEn: string;
+  metaDescriptionFa: string;
+  /** Filename used for the CV download link. */
+  cvFilename: string;
+  /**
+   * Editable project categories. `name` is the stored value used by projects,
+   * the two labels are what visitors see.
+   */
+  projectCategories: ProjectCategorySetting[];
+  /** Optional per-section reorder copy for categories (comma separated). */
   shopCardNumber: string;
   shopCardHolder: string;
   shopBankName: string;
@@ -192,6 +259,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   pcbBackgroundIntensity: 1.0,
   starfieldOpacity: 1.0,
   autoOrbitSpeed: 1.0,
+  glowIntensity: 0.8,
   showOnboardingGuide: true,
   showProjects: true,
   showShop: true,
@@ -203,6 +271,23 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   showContact: true,
   showCustomSections: true,
   hiddenProjectIds: [],
+  sectionOrder: ['projects', 'experience', 'workshops', 'skillsEdu', 'certifications', 'testimonials', 'customSections', 'contact'],
+  shippingPostToman: 95_000,
+  shippingExpressToman: 185_000,
+  shippingPostUsd: 4,
+  shippingExpressUsd: 9,
+  freeShippingThresholdToman: 3_500_000,
+  freeShippingThresholdUsd: 60,
+  shopPaymentInstructionsEn: '',
+  shopPaymentInstructionsFa: '',
+  metaTitleEn: 'Parsa Vakili — Embedded Systems & Automotive Hardware Engineer',
+  metaTitleFa: 'پارسا وکیلی — مهندس سیستم‌های نهفته و الکترونیک خودرو',
+  metaDescriptionEn:
+    'Portfolio of Parsa Vakili, Electrical Engineering student at IUST specializing in Embedded Systems, Automotive Electronics (CAN/STM32), Altium PCB Design, and Bare-Metal C/C++.',
+  metaDescriptionFa:
+    'نمونه‌کارهای پارسا وکیلی، دانشجوی مهندسی برق دانشگاه علم و صنعت ایران، متخصص سیستم‌های نهفته، الکترونیک خودرو (CAN/STM32) و طراحی PCB با آلتیوم.',
+  cvFilename: PROFILE.cvFilename,
+  projectCategories: DEFAULT_PROJECT_CATEGORIES,
   shopCardNumber: '',
   shopCardHolder: 'پارسا وکیلی',
   shopBankName: '',
@@ -455,6 +540,12 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.autoOrbitSpeed.min,
       SITE_SETTINGS_LIMITS.autoOrbitSpeed.max
     ),
+    glowIntensity: clampNumber(
+      raw.glowIntensity,
+      d.glowIntensity,
+      SITE_SETTINGS_LIMITS.glowIntensity.min,
+      SITE_SETTINGS_LIMITS.glowIntensity.max
+    ),
     showOnboardingGuide: clampBool(
       raw.showOnboardingGuide,
       d.showOnboardingGuide
@@ -505,7 +596,145 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.shopSupportWhatsapp.min,
       SITE_SETTINGS_LIMITS.shopSupportWhatsapp.max
     ),
+    sectionOrder: clampSectionOrder(raw.sectionOrder, d.sectionOrder),
+    shippingPostToman: clampNumber(
+      raw.shippingPostToman,
+      d.shippingPostToman,
+      SITE_SETTINGS_LIMITS.shippingPostToman.min,
+      SITE_SETTINGS_LIMITS.shippingPostToman.max
+    ),
+    shippingExpressToman: clampNumber(
+      raw.shippingExpressToman,
+      d.shippingExpressToman,
+      SITE_SETTINGS_LIMITS.shippingExpressToman.min,
+      SITE_SETTINGS_LIMITS.shippingExpressToman.max
+    ),
+    shippingPostUsd: clampNumber(
+      raw.shippingPostUsd,
+      d.shippingPostUsd,
+      SITE_SETTINGS_LIMITS.shippingPostUsd.min,
+      SITE_SETTINGS_LIMITS.shippingPostUsd.max
+    ),
+    shippingExpressUsd: clampNumber(
+      raw.shippingExpressUsd,
+      d.shippingExpressUsd,
+      SITE_SETTINGS_LIMITS.shippingExpressUsd.min,
+      SITE_SETTINGS_LIMITS.shippingExpressUsd.max
+    ),
+    freeShippingThresholdToman: clampNumber(
+      raw.freeShippingThresholdToman,
+      d.freeShippingThresholdToman,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdToman.min,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdToman.max
+    ),
+    freeShippingThresholdUsd: clampNumber(
+      raw.freeShippingThresholdUsd,
+      d.freeShippingThresholdUsd,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.min,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.max
+    ),
+    shopPaymentInstructionsEn: clampString(
+      raw.shopPaymentInstructionsEn,
+      d.shopPaymentInstructionsEn,
+      0,
+      800
+    ),
+    shopPaymentInstructionsFa: clampString(
+      raw.shopPaymentInstructionsFa,
+      d.shopPaymentInstructionsFa,
+      0,
+      800
+    ),
+    metaTitleEn: clampString(raw.metaTitleEn, d.metaTitleEn, 0, 120),
+    metaTitleFa: clampString(raw.metaTitleFa, d.metaTitleFa, 0, 120),
+    metaDescriptionEn: clampString(
+      raw.metaDescriptionEn,
+      d.metaDescriptionEn,
+      0,
+      320
+    ),
+    metaDescriptionFa: clampString(
+      raw.metaDescriptionFa,
+      d.metaDescriptionFa,
+      0,
+      320
+    ),
+    cvFilename: clampString(raw.cvFilename, d.cvFilename, 0, 120),
+    projectCategories: clampProjectCategories(
+      raw.projectCategories,
+      d.projectCategories
+    ),
   };
+}
+
+/**
+ * Sanitizes admin-edited project categories: trims, drops blank/duplicate names,
+ * caps the list, and falls back to the built-in three when the list is unusable
+ * (so the Projects filter can never render empty).
+ */
+export function clampProjectCategories(
+  val: unknown,
+  fallback: ProjectCategorySetting[]
+): ProjectCategorySetting[] {
+  const out: ProjectCategorySetting[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(val)) {
+    for (const entry of val) {
+      if (!entry || typeof entry !== 'object') continue;
+      const raw = entry as Record<string, unknown>;
+      const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 48) : '';
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        name,
+        labelEn:
+          (typeof raw.labelEn === 'string' ? raw.labelEn.trim().slice(0, 60) : '') ||
+          name,
+        labelFa:
+          (typeof raw.labelFa === 'string' ? raw.labelFa.trim().slice(0, 60) : '') ||
+          name,
+      });
+      if (out.length >= PROJECT_CATEGORY_MAX) break;
+    }
+  }
+  return out.length > 0 ? out : fallback;
+}
+
+/** Section ids allowed in `sectionOrder` (unknown ids are dropped). */
+export const SECTION_ORDER_IDS = [
+  'projects',
+  'experience',
+  'workshops',
+  'skillsEdu',
+  'certifications',
+  'testimonials',
+  'customSections',
+  'contact',
+] as const;
+
+export type SectionOrderId = (typeof SECTION_ORDER_IDS)[number];
+
+/**
+ * Keeps the admin's section ordering, drops unknown/duplicate ids and appends
+ * any section the admin did not list so nothing can be accidentally hidden by a
+ * stale saved order.
+ */
+export function clampSectionOrder(val: unknown, fallback: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (id: unknown) => {
+    if (typeof id !== 'string') return;
+    if (!(SECTION_ORDER_IDS as readonly string[]).includes(id)) return;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  if (Array.isArray(val)) val.forEach(push);
+  if (out.length === 0) fallback.forEach(push);
+  SECTION_ORDER_IDS.forEach((id) => push(id));
+  return out;
 }
 
 function normalizeCmsRecord(

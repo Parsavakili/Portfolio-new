@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FolderKanban,
+  Globe,
   GraduationCap,
   KeyRound,
   Layers,
@@ -30,8 +31,11 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
 import {
   DEFAULT_SITE_SETTINGS,
+  SECTION_ORDER_IDS,
   SITE_SETTINGS_LIMITS,
   useSiteSettingsStore,
+  type ProjectCategorySetting,
+  type SectionOrderId,
   type SiteSettings,
 } from '../store/useSiteSettingsStore';
 import { getActiveSpaceEngine } from '../three/engine/engineBridge';
@@ -51,6 +55,7 @@ type AdminTab =
   | 'contact'
   | 'appearance'
   | 'sections'
+  | 'seo'
   | 'security'
   | 'backup'
   | 'cms_projects'
@@ -76,7 +81,7 @@ const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 export const AdminPanelModal: React.FC = () => {
-  const { language, isRtl } = usePortfolioI18n();
+  const { language, isRtl, data } = usePortfolioI18n();
   const isFa = language === 'fa';
 
   const settings = useSiteSettingsStore((s) => s.settings);
@@ -251,6 +256,7 @@ export const AdminPanelModal: React.FC = () => {
       engine.setPcbBackgroundIntensity(settings.pcbBackgroundIntensity);
       engine.setStarfieldOpacity(settings.starfieldOpacity);
       engine.setAutoOrbitSpeed(settings.autoOrbitSpeed);
+      engine.setGlowIntensity(settings.glowIntensity);
     }
     applyAccentToRoot(settings.accentColor);
     closeAdminModal();
@@ -271,7 +277,8 @@ export const AdminPanelModal: React.FC = () => {
     tab === 'profile' ||
     tab === 'contact' ||
     tab === 'appearance' ||
-    tab === 'sections';
+    tab === 'sections' ||
+    tab === 'seo';
 
   const hasUnsavedChanges =
     JSON.stringify(draft) !== JSON.stringify(settings);
@@ -311,6 +318,9 @@ export const AdminPanelModal: React.FC = () => {
     }
     if (key === 'autoOrbitSpeed' && typeof value === 'number') {
       getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+    }
+    if (key === 'glowIntensity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setGlowIntensity(value);
     }
     if (IMMEDIATE_PERSIST_KEYS.has(key)) {
       void saveSettings(nextDraft).then((ok) => {
@@ -408,6 +418,11 @@ export const AdminPanelModal: React.FC = () => {
       icon: <Eye className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      id: 'seo',
+      label: isFa ? 'سئو، عنوان و رزومه' : 'SEO, Title & CV',
+      icon: <Globe className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       id: 'security',
       label: isFa ? 'امنیت و ورود' : 'Account Security',
       icon: <KeyRound className="h-3.5 w-3.5 shrink-0" />,
@@ -479,6 +494,67 @@ export const AdminPanelModal: React.FC = () => {
       icon: <CreditCard className="h-3.5 w-3.5 shrink-0" />,
     },
   ];
+
+  const sectionOrderMeta: Record<
+    SectionOrderId,
+    { en: string; fa: string }
+  > = {
+    projects: { en: 'Projects Showcase', fa: 'پروژه‌ها' },
+    experience: { en: 'Work Experience & TA', fa: 'سوابق کاری و تدریس' },
+    workshops: { en: 'Workshops & Teaching', fa: 'کارگاه‌های آموزشی' },
+    skillsEdu: { en: 'Skills, Education & Languages', fa: 'مهارت، تحصیل و زبان' },
+    certifications: { en: 'Certifications & Honors', fa: 'مدارک و گواهینامه‌ها' },
+    testimonials: { en: 'Recommendations / Reviews', fa: 'توصیه‌نامه‌ها' },
+    customSections: { en: 'Custom Sections', fa: 'بخش‌های سفارشی' },
+    contact: { en: 'Contact Channels', fa: 'تماس با من' },
+  };
+
+  /** Moves a section one step up/down in the saved display order. */
+  const moveSection = (id: string, direction: -1 | 1) => {
+    const order = [...draft.sectionOrder];
+    const idx = order.indexOf(id);
+    if (idx < 0) return;
+    const target = idx + direction;
+    if (target < 0 || target >= order.length) return;
+    [order[idx], order[target]] = [order[target], order[idx]];
+    updateField(
+      'sectionOrder',
+      order.filter((x) => (SECTION_ORDER_IDS as readonly string[]).includes(x))
+    );
+  };
+
+  /** Patches one row of the editable project-category list. */
+  const updateProjectCategory = (
+    index: number,
+    patch: Partial<ProjectCategorySetting>
+  ) => {
+    updateField(
+      'projectCategories',
+      draft.projectCategories.map((cat, i) =>
+        i === index ? { ...cat, ...patch } : cat
+      )
+    );
+  };
+
+  /** Adds/removes a project id from the visitor-hidden list (max 20, as enforced server-side). */
+  const toggleProjectHidden = (projectId: string, hidden: boolean) => {
+    const current = draft.hiddenProjectIds.filter((x) => x !== projectId);
+    const next = hidden
+      ? [...current, projectId].slice(0, SITE_SETTINGS_LIMITS.hiddenProjectIdsMax)
+      : current;
+    updateField('hiddenProjectIds', next);
+  };
+
+  // Projects the admin can toggle between visible and visitor-hidden.
+  const projectHideCandidates: Array<{
+    id: string;
+    titleEn: string;
+    titleFa: string;
+  }> = data.projects.map((p) => ({
+    id: p.id,
+    titleEn: p.title,
+    titleFa: p.title,
+  }));
 
   const sectionToggleRows: Array<{
     key: keyof SiteSettings;
@@ -1356,6 +1432,38 @@ export const AdminPanelModal: React.FC = () => {
                         />
                       </div>
 
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="text-slate-300">
+                            {isFa
+                              ? 'شدت درخشش و هاله نورها (گوشی و کامپیوتر یکسان)'
+                              : 'Glow & Halo Intensity (same on phone and desktop)'}
+                          </span>
+                          <span dir="ltr" className="font-mono text-fuchsia-400">
+                            {Math.round(draft.glowIntensity * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={SITE_SETTINGS_LIMITS.glowIntensity.min}
+                          max={SITE_SETTINGS_LIMITS.glowIntensity.max}
+                          step={0.05}
+                          value={draft.glowIntensity}
+                          onChange={(e) =>
+                            updateField(
+                              'glowIntensity',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-fuchsia-500"
+                        />
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                          {isFa
+                            ? '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ.'
+                            : '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays.'}
+                        </p>
+                      </div>
+
                       <label className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-2.5 text-xs">
                         <span className="text-slate-200">
                           {isFa
@@ -1405,6 +1513,243 @@ export const AdminPanelModal: React.FC = () => {
                           />
                         </label>
                       ))}
+                    </div>
+
+                    {/* ---------- Section display order ---------- */}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'ترتیب نمایش بخش‌ها' : 'Section Display Order'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'با دکمه‌های بالا/پایین ترتیب بخش‌ها را در نمای دو‌بعدی و منوها تغییر دهید؛ همین ترتیب برای سفر سه‌بعدی هم اعمال می‌شود.'
+                          : 'Move sections up or down. The order applies to the 2D view and the 3D journey.'}
+                      </p>
+                      <div className="mt-2 divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
+                        {draft.sectionOrder.map((id, idx) => {
+                          const meta = sectionOrderMeta[id as SectionOrderId];
+                          if (!meta) return null;
+                          return (
+                            <div
+                              key={id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                            >
+                              <span className="font-medium text-slate-200">
+                                {isFa ? meta.fa : meta.en}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  aria-label="move up"
+                                  disabled={idx === 0}
+                                  onClick={() => moveSection(id, -1)}
+                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="move down"
+                                  disabled={idx === draft.sectionOrder.length - 1}
+                                  onClick={() => moveSection(id, 1)}
+                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* ---------- Hide individual projects ---------- */}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'پنهان‌کردن پروژه‌های خاص' : 'Hide Specific Projects'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'پروژه در پنل ادمین و CMS باقی می‌ماند ولی برای بازدیدکننده‌ها نمایش داده نمی‌شود (برخلاف حذف).'
+                          : 'The project stays in the admin/CMS but is hidden from visitors (unlike deleting it).'}
+                      </p>
+                      <div className="mt-2 max-h-56 divide-y divide-slate-800/80 overflow-y-auto border border-slate-800 bg-[#050914]">
+                        {projectHideCandidates.map((proj) => {
+                          const hidden = draft.hiddenProjectIds.includes(proj.id);
+                          return (
+                            <label
+                              key={proj.id}
+                              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[#081022]"
+                            >
+                              <span className="truncate text-slate-200">
+                                {isFa ? proj.titleFa || proj.titleEn : proj.titleEn}
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={hidden}
+                                onChange={(e) => toggleProjectHidden(proj.id, e.target.checked)}
+                                className="h-4 w-4 accent-rose-500"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB: SEO, DOCUMENT TITLE, CV & PAYMENT COPY ============ */}
+                {tab === 'seo' && (
+                  <div className="space-y-5">
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'عنوان و توضیحات سئو' : 'SEO Title & Description'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'این مقادیر در تب مرورگر و پیش‌نمایش گوگل/شبکه‌های اجتماعی استفاده می‌شوند.'
+                          : 'Used for the browser tab title and search/social previews.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'عنوان (انگلیسی)' : 'Title (English)'}
+                          </label>
+                          <input
+                            type="text"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaTitleEn.max}
+                            value={draft.metaTitleEn}
+                            onChange={(e) => updateField('metaTitleEn', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'عنوان (فارسی)' : 'Title (Persian)'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaTitleFa.max}
+                            value={draft.metaTitleFa}
+                            onChange={(e) => updateField('metaTitleFa', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'توضیحات متا (انگلیسی)' : 'Meta description (English)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaDescriptionEn.max}
+                            value={draft.metaDescriptionEn}
+                            onChange={(e) =>
+                              updateField('metaDescriptionEn', e.target.value)
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'توضیحات متا (فارسی)' : 'Meta description (Persian)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaDescriptionFa.max}
+                            value={draft.metaDescriptionFa}
+                            onChange={(e) =>
+                              updateField('metaDescriptionFa', e.target.value)
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'فایل رزومه (CV)' : 'CV Download'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'آدرس فایل و نامی که هنگام دانلود پیشنهاد می‌شود.'
+                          : 'File URL and the filename suggested on download.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'آدرس فایل رزومه' : 'CV file URL'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            placeholder="/Parsa_Vakili_Resume.pdf"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.cvUrl.max}
+                            value={draft.cvUrl}
+                            onChange={(e) => updateField('cvUrl', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'نام فایل هنگام دانلود' : 'Download filename'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.cvFilename.max}
+                            value={draft.cvFilename}
+                            onChange={(e) => updateField('cvFilename', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa
+                          ? 'متن راهنمای پرداخت در صفحه سفارش'
+                          : 'Payment instructions shown to customers'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'اگر خالی باشد، متن پیش‌فرض نمایش داده می‌شود.'
+                          : 'Leave empty to keep the built-in default text.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'متن (انگلیسی)' : 'Instructions (English)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            className={INPUT_CLASS}
+                            maxLength={800}
+                            value={draft.shopPaymentInstructionsEn}
+                            onChange={(e) =>
+                              updateField('shopPaymentInstructionsEn', e.target.value)
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'متن (فارسی)' : 'Instructions (Persian)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={800}
+                            value={draft.shopPaymentInstructionsFa}
+                            onChange={(e) =>
+                              updateField('shopPaymentInstructionsFa', e.target.value)
+                            }
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1767,7 +2112,106 @@ export const AdminPanelModal: React.FC = () => {
 
                 {/* ============ CMS TABS (FULL ADD / EDIT / DELETE / REORDER) ============ */}
                 {tab === 'cms_projects' && (
-                  <CmsCollectionManager kind="project" isFa={isFa} />
+                  <div className="space-y-5">
+                    {/* ---------- Editable project categories ---------- */}
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-white">
+                            {isFa ? 'دسته‌بندی پروژه‌ها' : 'Project Categories'}
+                          </p>
+                          <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-slate-400">
+                            {isFa
+                              ? 'نام دسته در فیلترها و روی کارت پروژه‌ها نمایش داده می‌شود. توجه: «کلید» همان مقداری است که پروژه‌ها با آن دسته‌بندی می‌شوند؛ اگر کلید را عوض کنی، پروژه‌های قبلی دیگر در آن دسته دیده نمی‌شوند.'
+                              : 'The labels are shown in the filter and on project cards. The "key" is the stored value projects are grouped by — renaming a key moves existing projects out of that category.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateField('projectCategories', [
+                              ...draft.projectCategories,
+                              {
+                                name: isFa ? 'دسته جدید' : 'New Category',
+                                labelEn: 'New Category',
+                                labelFa: 'دسته جدید',
+                              },
+                            ])
+                          }
+                          disabled={draft.projectCategories.length >= 12}
+                          className="inline-flex h-7 items-center gap-1 border border-slate-700 px-2.5 text-[11px] text-slate-200 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-40"
+                        >
+                          <span aria-hidden="true">+</span>{' '}
+                          {isFa ? 'افزودن دسته' : 'Add category'}
+                        </button>
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        {draft.projectCategories.map((cat, idx) => (
+                          <div
+                            key={`${cat.name}-${idx}`}
+                            className="grid gap-2 border border-slate-800 bg-[#03070f] p-2.5 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                          >
+                            <input
+                              type="text"
+                              dir="ltr"
+                              aria-label="category key"
+                              className={`${INPUT_CLASS} font-mono text-[11px]`}
+                              value={cat.name}
+                              maxLength={48}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { name: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              aria-label="English label"
+                              className={INPUT_CLASS}
+                              value={cat.labelEn}
+                              maxLength={60}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { labelEn: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              dir="rtl"
+                              aria-label="Persian label"
+                              className={INPUT_CLASS}
+                              value={cat.labelFa}
+                              maxLength={60}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { labelFa: e.target.value })
+                              }
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateField(
+                                  'projectCategories',
+                                  draft.projectCategories.filter((_, i) => i !== idx)
+                                )
+                              }
+                              className="inline-flex h-9 items-center justify-center border border-slate-700 px-2 text-[11px] text-rose-300 hover:border-rose-500 hover:text-rose-200"
+                              aria-label="remove category"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                        {draft.projectCategories.length === 0 && (
+                          <p className="text-[11px] text-amber-300">
+                            {isFa
+                              ? 'بدون دسته، سه دسته‌ی پیش‌فرض استفاده می‌شود.'
+                              : 'With no categories saved, the three built-in ones are used.'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <CmsCollectionManager kind="project" isFa={isFa} />
+                  </div>
                 )}
 
                 {tab === 'cms_experience' && (

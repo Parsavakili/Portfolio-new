@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, Images, Play } from 'lucide-react';
 import {
-  PROJECT_CATEGORIES,
   type ImageAsset,
   type ProjectCategory,
   type ProjectItem,
@@ -22,7 +21,17 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { t, data, getCategoryLabel } = usePortfolioI18n();
+  const { t, data, projectCategories, getProjectCategoryLabel } =
+    usePortfolioI18n();
+
+  // 'All' + the admin-edited category names, in the admin's order.
+  const categoryFilters: ProjectCategory[] = useMemo(
+    () => [
+      'All',
+      ...projectCategories.map((c) => c.name as Exclude<ProjectCategory, 'All'>),
+    ],
+    [projectCategories]
+  );
   const projects = data.projects;
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('All');
   const [cardImageIndex, setCardImageIndex] = useState<Record<string, number>>({});
@@ -65,7 +74,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             scale={24}
             className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full p-1"
           >
-            {PROJECT_CATEGORIES.map((category) => {
+            {categoryFilters.map((category) => {
               const selected = activeCategory === category;
               return (
                 <button
@@ -78,7 +87,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     selected ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
-                  {getCategoryLabel(category)}{' '}
+                  {getProjectCategoryLabel(category)}{' '}
                   <span className="font-mono tabular-nums opacity-70">
                     ({getCount(category)})
                   </span>
@@ -91,7 +100,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         {/* Projects Grid */}
         {filteredProjects.length === 0 ? (
           <div className="lg-card-2d mt-10 rounded-2xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-            {getCategoryLabel(activeCategory)} — 0
+            {getProjectCategoryLabel(activeCategory)} — 0
           </div>
         ) : (
           <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -160,7 +169,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       {/* Quiet 1-line unboxed metadata kicker */}
                       <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                         <span className="text-cyan-700 dark:text-cyan-400">
-                          {getCategoryLabel(project.category)}
+                          {getProjectCategoryLabel(project.category)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{project.organization}</span>

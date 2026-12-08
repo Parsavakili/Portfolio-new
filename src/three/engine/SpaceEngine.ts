@@ -32,7 +32,11 @@ import {
   type InteractiveCallbacks,
   type ScreenProjectionResult,
 } from './InteractionRaycaster';
-import { PostProcessingPipeline } from './PostProcessingPipeline';
+import {
+  CINEMATIC_PASS_MIN_WIDTH,
+  PostProcessingPipeline,
+} from './PostProcessingPipeline';
+import { computeBulbMultiplier } from './bloomProfile';
 
 export { getActiveSpaceEngine };
 
@@ -82,6 +86,7 @@ export class SpaceEngine implements SpaceEngineBridge {
 
   private readonly container: HTMLElement;
   private readonly postPipeline: PostProcessingPipeline;
+  private glowIntensity = 1;
   private readonly nebula: NebulaDomeBundle;
   private readonly pcbFloor: PcbFloorBundle;
   private readonly starfield: StarfieldBundle;
@@ -210,9 +215,12 @@ export class SpaceEngine implements SpaceEngineBridge {
     store.setBootProgress(50);
 
     // 4. Camera Rig, Raycaster & Post-Processing Pipeline
-    // Bypass heavy multi-FBO bloom on mobile phones to avoid iOS/Android VRAM crashes
-    // while keeping crisp high-DPR direct rendering!
-    const bypassPost = this.isSoftwareGl || this.isMobile;
+    // Software WebGL bypasses the composer entirely (it cannot afford extra FBOs).
+    // Every real GPU gets the SAME cheap glow profile: a small clamped bloom
+    // target for all devices, plus the full-resolution cinematic pass only on
+    // wide viewports. Phones and laptops therefore cost roughly the same.
+    const bypassPost = this.isSoftwareGl;
+    const enableCinematicPass = width >= CINEMATIC_PASS_MIN_WIDTH;
     this.cameraRig = new CameraRig(
       this.renderer.domElement,
       width,
@@ -229,7 +237,8 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.cameraRig.camera,
       width,
       height,
-      bypassPost
+      bypassPost,
+      enableCinematicPass
     );
 
     if (this.isSoftwareGl) {
@@ -256,6 +265,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.setPcbBackgroundIntensity(initialSettings.pcbBackgroundIntensity);
     this.setStarfieldOpacity(initialSettings.starfieldOpacity);
     this.setAutoOrbitSpeed(initialSettings.autoOrbitSpeed);
+    this.setGlowIntensity(initialSettings.glowIntensity);
     this.ionCyanRim.color.set(initialSettings.accentColor || '#00E5FF');
 
     this.unsubscribeSettings = useSiteSettingsStore.subscribe((state, prev) => {
@@ -270,6 +280,9 @@ export class SpaceEngine implements SpaceEngineBridge {
       }
       if (state.settings.autoOrbitSpeed !== prev.settings.autoOrbitSpeed) {
         this.setAutoOrbitSpeed(state.settings.autoOrbitSpeed);
+      }
+      if (state.settings.glowIntensity !== prev.settings.glowIntensity) {
+        this.setGlowIntensity(state.settings.glowIntensity);
       }
       if (state.settings.accentColor !== prev.settings.accentColor) {
         this.ionCyanRim.color.set(state.settings.accentColor || '#00E5FF');
@@ -355,6 +368,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     );
     this.sectors.set(sector.id, sector);
     this.scene.add(sector.group);
+    this.applyGlowToObject(sector.group);
     return () => {
       const cur = this.sectors.get(sector.id);
       if (cur === sector) {
@@ -1024,6 +1038,47 @@ export class SpaceEngine implements SpaceEngineBridge {
 
   public setAutoOrbitSpeed(speed: number): void {
     this.cameraRig.setIdleOrbitSpeed(speed);
+  }
+
+  /**
+   * Live "Glow Intensity" control (Admin -> Appearance). Applies a bloom profile
+   * scaled for the current device and dims the lamp emission by the matching
+   * factor, so one slider produces the same look on phones and desktops.
+   */
+  public setGlowIntensity(intensity: number): void {
+    const clamped = THREE.MathUtils.clamp(
+      Number.isFinite(intensity) ? intensity : 1,
+      0,
+      1.5
+    );
+    this.glowIntensity = clamped;
+    this.postPipeline.setGlowIntensity(clamped);
+    // UnrealBloomPass only blooms pixels above its threshold, so dimming the
+    // pass alone would make lamps stop glowing instead of glowing softer.
+    // Scale the emissive bulbs by the matching factor as well.
+    this.sectors.forEach((sector) => this.applyGlowToObject(sector.group));
+  }
+
+  private applyGlowToObject(root: THREE.Object3D): void {
+    const multiplier = computeBulbMultiplier(this.glowIntensity);
+    root.traverse((child) => {
+      const withMaterial = child as THREE.Mesh;
+      const raw = withMaterial.material as
+        | THREE.Material
+        | THREE.Material[]
+        | undefined;
+      if (!raw) return;
+      const materials = Array.isArray(raw) ? raw : [raw];
+      for (const material of materials) {
+        const lit = material as THREE.MeshStandardMaterial;
+        if (typeof lit.emissiveIntensity !== 'number') continue;
+        const cached = lit.userData.__baseEmissiveIntensity;
+        const base =
+          typeof cached === 'number' ? cached : lit.emissiveIntensity;
+        lit.userData.__baseEmissiveIntensity = base;
+        lit.emissiveIntensity = base * multiplier;
+      }
+    });
   }
 
   public dispose(): void {

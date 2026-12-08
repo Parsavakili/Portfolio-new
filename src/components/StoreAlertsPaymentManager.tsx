@@ -14,6 +14,14 @@ import {
   useSiteSettingsStore,
 } from '../store/useSiteSettingsStore';
 
+/** Parses a money input field; keeps the previous value when the field is not a number. */
+function parseMoneyInput(raw: string, fallback: number): number {
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  const parsed = Number.parseFloat(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  return Math.min(parsed, 500_000_000);
+}
+
 const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
@@ -55,6 +63,30 @@ export const StoreAlertsPaymentManager: React.FC<
   const [cardNumber, setCardNumber] = useState(settings.shopCardNumber);
   const [iban, setIban] = useState(settings.shopIban);
   const [paymentLink, setPaymentLink] = useState(settings.shopPaymentLink);
+  const [shippingPostToman, setShippingPostToman] = useState(
+    String(settings.shippingPostToman)
+  );
+  const [shippingExpressToman, setShippingExpressToman] = useState(
+    String(settings.shippingExpressToman)
+  );
+  const [shippingPostUsd, setShippingPostUsd] = useState(
+    String(settings.shippingPostUsd)
+  );
+  const [shippingExpressUsd, setShippingExpressUsd] = useState(
+    String(settings.shippingExpressUsd)
+  );
+  const [freeThresholdToman, setFreeThresholdToman] = useState(
+    String(settings.freeShippingThresholdToman)
+  );
+  const [freeThresholdUsd, setFreeThresholdUsd] = useState(
+    String(settings.freeShippingThresholdUsd)
+  );
+  const [payInstructionsEn, setPayInstructionsEn] = useState(
+    settings.shopPaymentInstructionsEn
+  );
+  const [payInstructionsFa, setPayInstructionsFa] = useState(
+    settings.shopPaymentInstructionsFa
+  );
   const [supportWhatsapp, setSupportWhatsapp] = useState(
     settings.shopSupportWhatsapp
   );
@@ -68,6 +100,14 @@ export const StoreAlertsPaymentManager: React.FC<
     setIban(settings.shopIban);
     setPaymentLink(settings.shopPaymentLink);
     setSupportWhatsapp(settings.shopSupportWhatsapp);
+    setShippingPostToman(String(settings.shippingPostToman));
+    setShippingExpressToman(String(settings.shippingExpressToman));
+    setShippingPostUsd(String(settings.shippingPostUsd));
+    setShippingExpressUsd(String(settings.shippingExpressUsd));
+    setFreeThresholdToman(String(settings.freeShippingThresholdToman));
+    setFreeThresholdUsd(String(settings.freeShippingThresholdUsd));
+    setPayInstructionsEn(settings.shopPaymentInstructionsEn);
+    setPayInstructionsFa(settings.shopPaymentInstructionsFa);
   }, [settings]);
 
   // Seller notification channels (saved privately on server)
@@ -134,6 +174,26 @@ export const StoreAlertsPaymentManager: React.FC<
       shopIban: iban.trim(),
       shopPaymentLink: trimmedLink,
       shopSupportWhatsapp: supportWhatsapp.trim(),
+      shippingPostToman: parseMoneyInput(shippingPostToman, settings.shippingPostToman),
+      shippingExpressToman: parseMoneyInput(
+        shippingExpressToman,
+        settings.shippingExpressToman
+      ),
+      shippingPostUsd: parseMoneyInput(shippingPostUsd, settings.shippingPostUsd),
+      shippingExpressUsd: parseMoneyInput(
+        shippingExpressUsd,
+        settings.shippingExpressUsd
+      ),
+      freeShippingThresholdToman: parseMoneyInput(
+        freeThresholdToman,
+        settings.freeShippingThresholdToman
+      ),
+      freeShippingThresholdUsd: parseMoneyInput(
+        freeThresholdUsd,
+        settings.freeShippingThresholdUsd
+      ),
+      shopPaymentInstructionsEn: payInstructionsEn.trim(),
+      shopPaymentInstructionsFa: payInstructionsFa.trim(),
     });
     if (ok) {
       setPaymentNotice(
@@ -447,6 +507,135 @@ export const StoreAlertsPaymentManager: React.FC<
               value={supportWhatsapp}
               onChange={(e) => setSupportWhatsapp(e.target.value)}
               className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+        </div>
+
+        {/* ---------- Shipping fees & free-shipping thresholds ---------- */}
+        <div className="border-t border-slate-800 pt-3">
+          <p className="mb-1 text-xs font-semibold text-white">
+            {isFa ? 'کرایه ارسال و آستانه ارسال رایگان' : 'Shipping Fees & Free Shipping'}
+          </p>
+          <p className="mb-3 text-[11px] leading-relaxed text-slate-400">
+            {isFa
+              ? 'مبلغ نهایی هر سفارش در سرور با همین اعداد محاسبه می‌شود؛ پس با قیمتی که مشتری می‌بیند همیشه یکی است.'
+              : 'The server recalculates every order total from these numbers, so the customer is charged exactly what the storefront shows.'}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'پست پیشتاز (تومان)' : 'Post shipping (Toman)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                dir="ltr"
+                value={shippingPostToman}
+                onChange={(e) => setShippingPostToman(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'پست پیشتاز (دلار)' : 'Post shipping (USD)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                dir="ltr"
+                value={shippingPostUsd}
+                onChange={(e) => setShippingPostUsd(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'پست سفارشی/پیشتاز سریع (تومان)' : 'Express shipping (Toman)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                dir="ltr"
+                value={shippingExpressToman}
+                onChange={(e) => setShippingExpressToman(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'ارسال سریع (دلار)' : 'Express shipping (USD)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                dir="ltr"
+                value={shippingExpressUsd}
+                onChange={(e) => setShippingExpressUsd(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'آستانه ارسال رایگان (تومان)' : 'Free shipping above (Toman)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={10000}
+                dir="ltr"
+                value={freeThresholdToman}
+                onChange={(e) => setFreeThresholdToman(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                {isFa ? 'آستانه ارسال رایگان (دلار)' : 'Free shipping above (USD)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                dir="ltr"
+                value={freeThresholdUsd}
+                onChange={(e) => setFreeThresholdUsd(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* ---------- Custom payment instructions ---------- */}
+        <div className="border-t border-slate-800 pt-3">
+          <p className="mb-1 text-xs font-semibold text-white">
+            {isFa ? 'متن راهنمای پرداخت (اختیاری)' : 'Payment Instructions (optional)'}
+          </p>
+          <p className="mb-3 text-[11px] leading-relaxed text-slate-400">
+            {isFa
+              ? 'اگر خالی بماند، متن پیش‌فرض نمایش داده می‌شود.'
+              : 'Leave empty to keep the built-in default copy.'}
+          </p>
+          <div className="grid gap-3">
+            <textarea
+              rows={3}
+              dir="rtl"
+              maxLength={800}
+              placeholder={isFa ? 'مثلاً: پس از واریز، ۴ رقم آخر کارت مبدا را ثبت کنید.' : ''}
+              value={payInstructionsFa}
+              onChange={(e) => setPayInstructionsFa(e.target.value)}
+              className={INPUT_CLASS}
+            />
+            <textarea
+              rows={3}
+              maxLength={800}
+              placeholder="e.g. After the transfer, submit the last 4 digits of the sender card."
+              value={payInstructionsEn}
+              onChange={(e) => setPayInstructionsEn(e.target.value)}
+              className={INPUT_CLASS}
             />
           </div>
         </div>

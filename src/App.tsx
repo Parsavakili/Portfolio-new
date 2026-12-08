@@ -262,11 +262,42 @@ export function App() {
     const root = document.documentElement;
     root.lang = language;
     root.dir = isRtl ? 'rtl' : 'ltr';
-    document.title = t.documentTitle;
+    // Admin-configurable title / description, falling back to the built-in copy.
+    const customTitle = isRtl ? siteSettings.metaTitleFa : siteSettings.metaTitleEn;
+    document.title = customTitle.trim() || t.documentTitle;
+    const customDescription = isRtl
+      ? siteSettings.metaDescriptionFa
+      : siteSettings.metaDescriptionEn;
+    const metaDescription = customDescription.trim();
+    if (metaDescription) {
+      const setMeta = (attr: 'name' | 'property', key: string) => {
+        let tag = document.head.querySelector<HTMLMetaElement>(
+          `meta[${attr}="${key}"]`
+        );
+        if (!tag) {
+          tag = document.createElement('meta');
+          tag.setAttribute(attr, key);
+          document.head.appendChild(tag);
+        }
+        tag.setAttribute('content', metaDescription);
+      };
+      setMeta('name', 'description');
+      setMeta('property', 'og:description');
+      setMeta('name', 'twitter:description');
+    }
     const accentHex = siteSettings.accentColor || '#00E5FF';
     root.style.setProperty('--accent-primary', accentHex);
     root.style.setProperty('--accent-rgb', hexToRgbChannels(accentHex));
-  }, [language, isRtl, t.documentTitle, siteSettings.accentColor]);
+  }, [
+    language,
+    isRtl,
+    t.documentTitle,
+    siteSettings.accentColor,
+    siteSettings.metaTitleEn,
+    siteSettings.metaTitleFa,
+    siteSettings.metaDescriptionEn,
+    siteSettings.metaDescriptionFa,
+  ]);
 
   useEffect(() => {
     const root = document.documentElement;

@@ -1231,7 +1231,22 @@ export function getDefaultCmsItems(): CmsItemRecord[] {
 }
 
 export function getCategoryLabel(category: ProjectCategory, lang: Language): string {
-  return CATEGORY_LABELS[lang][category];
+  return CATEGORY_LABELS[lang][category] ?? category;
+}
+
+/**
+ * Resolves the visitor-facing label for a project category using the admin's
+ * edited category list, falling back to the built-in labels.
+ */
+export function resolveCategoryLabel(
+  category: string,
+  lang: Language,
+  categories: Array<{ name: string; labelEn: string; labelFa: string }>
+): string {
+  if (category === 'All') return lang === 'fa' ? 'همه' : 'All';
+  const match = categories.find((c) => c.name === category);
+  if (!match) return category;
+  return (lang === 'fa' ? match.labelFa : match.labelEn) || match.name;
 }
 
 /**
@@ -1387,6 +1402,7 @@ export function usePortfolioI18n() {
     website: siteSettings.website,
     websiteDisplay: websiteDisplay || baseData.profile.websiteDisplay,
     cvUrl: siteSettings.cvUrl || baseData.profile.cvUrl,
+    cvFilename: siteSettings.cvFilename || baseData.profile.cvFilename,
     profileImage: customProfileSrc
       ? {
           ...baseData.profile.profileImage,
@@ -1404,7 +1420,8 @@ export function usePortfolioI18n() {
     language,
     baseData,
     mergedPublicItems,
-    siteSettings.hiddenProjectIds
+    siteSettings.hiddenProjectIds,
+    siteSettings.projectCategories.map((c) => c.name)
   );
 
   const data: PortfolioDataBundle & {
@@ -1446,6 +1463,9 @@ export function usePortfolioI18n() {
     announcement,
     footerCopyright,
     getCategoryLabel: (cat: ProjectCategory) => getCategoryLabel(cat, language),
+    projectCategories: siteSettings.projectCategories,
+    getProjectCategoryLabel: (cat: string) =>
+      resolveCategoryLabel(cat, language, siteSettings.projectCategories),
     translateArtifact: (meta: ArtifactMeta) => translateArtifactMeta(meta, language),
   };
 }
