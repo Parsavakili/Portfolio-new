@@ -350,20 +350,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
             <span className="hidden h-4 w-px shrink-0 bg-white/15 lg:block" />
 
-            {/* Ultra-Compact Action Controls (Icon-first 28px Liquid Glass Pills) */}
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:flex-nowrap">
-              {cameraOffsetActive && (
-                <button
-                  type="button"
-                  onClick={resetCamera}
-                  aria-label={t.hud.resetViewAria}
-                  title={t.hud.resetViewTitle}
-                  className="glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#f59e0b]/55 bg-[#f59e0b]/20 text-[#fde68a] transition-all hover:bg-[#f59e0b]/30"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              )}
-
+            {/* Ultra-Compact Action Controls (Fixed-width Liquid Glass Pills — zero layout shift) */}
+            <div className="flex min-w-0 shrink-0 items-center justify-end gap-1">
               <button
                 type="button"
                 onClick={showOrbitOverview}
@@ -383,14 +371,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 aria-pressed={freeOrbit}
                 aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
                 title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
-                className={`glass-hud-chip inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11px] font-medium transition-all ${
+                className={`glass-hud-chip inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border text-[11px] font-medium transition-all 2xl:w-auto 2xl:px-2 ${
                   freeOrbit
                     ? 'border-[#10b981]/65 bg-[#10b981]/24 text-emerald-200'
-                    : 'w-7 px-0 border-white/18 text-slate-100 hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200 2xl:w-auto 2xl:px-2'
+                    : 'border-white/18 text-slate-100 hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200'
                 }`}
               >
                 <Move3d className="h-3.5 w-3.5 shrink-0" />
-                <span className={freeOrbit ? 'hidden sm:inline' : 'hidden 2xl:inline'}>
+                <span className="hidden 2xl:inline">
                   {freeOrbit ? t.hud.flyShortOn : t.hud.free3D}
                 </span>
               </button>
@@ -633,97 +621,36 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               <div />
             </div>
 
-            {/* Vertical Altitude (Up/Down) + 3D Zoom (+/-) */}
+            {/* Vertical Altitude (Up/Down) */}
             <div className="flex flex-col gap-1 border-l border-white/16 pl-1.5">
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  aria-label={t.hud.moveUp}
-                  title={t.hud.moveUp}
-                  onPointerDown={() => startMove(0, 0, 1)}
-                  onPointerUp={stopMove}
-                  onPointerLeave={stopMove}
-                  onPointerCancel={stopMove}
-                  className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
-                >
-                  <ChevronUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t.hud.zoomIn}
-                  title={t.hud.zoomIn}
-                  onClick={() => nudgeZoom(-0.24)}
-                  className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-cyan-300 hover:border-cyan-400 hover:bg-white/12"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  aria-label={t.hud.moveDown}
-                  title={t.hud.moveDown}
-                  onPointerDown={() => startMove(0, 0, -1)}
-                  onPointerUp={stopMove}
-                  onPointerLeave={stopMove}
-                  onPointerCancel={stopMove}
-                  className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
-                >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t.hud.zoomOut}
-                  title={t.hud.zoomOut}
-                  onClick={() => nudgeZoom(0.35)}
-                  className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-cyan-300 hover:border-cyan-400 hover:bg-white/12"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label={t.hud.moveUp}
+                title={t.hud.moveUp}
+                onPointerDown={() => startMove(0, 0, 1)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={t.hud.moveDown}
+                title={t.hud.moveDown}
+                onPointerDown={() => startMove(0, 0, -1)}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-lg border border-white/18 text-emerald-200 hover:border-[#10b981] hover:bg-white/12"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
               <span className="mt-0.5 text-center font-mono text-[8px] text-slate-200/80">
                 WASD · Q/E
               </span>
             </div>
-          </div>
-        )}
-
-        {/* Compact One-Tap Zoom & Reset Quick Controls (Slim Liquid Glass Capsule) */}
-        {!freeOrbit && (
-          <div
-            className={`glass-hud-panel pointer-events-auto absolute bottom-2 left-2.5 z-10 flex-col gap-1 rounded-full p-1 sm:left-4 ${
-              panelOpen ? 'hidden md:flex' : 'flex'
-            }`}
-          >
-            <button
-              type="button"
-              aria-label={t.hud.zoomIn}
-              title={t.hud.zoomIn}
-              onClick={() => nudgeZoom(-0.24)}
-              className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label={t.hud.zoomOut}
-              title={t.hud.zoomOut}
-              onClick={() => nudgeZoom(0.32)}
-              className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            {cameraOffsetActive && (
-              <button
-                type="button"
-                aria-label={t.hud.resetViewAria}
-                title={t.hud.resetView}
-                onClick={resetCamera}
-                className="glass-hud-chip flex h-7 w-7 items-center justify-center rounded-full border border-amber-400/55 bg-amber-500/20 text-amber-100 transition-all hover:bg-amber-500/30"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            )}
           </div>
         )}
 
@@ -1480,12 +1407,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       </div>
 
       {/* =====================================================================
-          CLEAN BOTTOM PROGRESS & PREVIOUS / NEXT CONTROLS (Compact Floating Capsule)
+          CLEAN BOTTOM PROGRESS, ZOOM & PREVIOUS / NEXT CONTROLS (Compact Floating Capsule)
       ===================================================================== */}
       <div className="pointer-events-none flex w-full justify-center px-2 pb-1.5 sm:px-3 sm:pb-2">
         <footer
           dir={isRtl ? 'rtl' : 'ltr'}
-          className="glass-hud-bar pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-full px-2.5 py-1 sm:gap-3.5 sm:px-3.5"
+          className="glass-hud-bar pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full px-2.5 py-1 sm:gap-3 sm:px-3.5"
         >
           {/* Current Section & Segmented Progress Bar */}
           <div className="flex min-w-0 items-center gap-2">
@@ -1495,7 +1422,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               </span>
               {activeMeta.label}
             </span>
-            <div className="hidden shrink-0 items-center gap-1 sm:flex">
+            <div className="hidden shrink-0 items-center gap-1 md:flex">
               {visibleSectorIds.map((sectorId) => (
                 <button
                   key={sectorId}
@@ -1516,6 +1443,44 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
           <span className="h-3.5 w-px shrink-0 bg-white/15" />
 
+          {/* Bottom Docked ZoomOut / Reset / ZoomIn Controls (Fixed width — zero layout shift) */}
+          <div dir="ltr" className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={t.hud.zoomOut}
+              title={t.hud.zoomOut}
+              onClick={() => nudgeZoom(0.32)}
+              className="glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
+            >
+              <Minus className="h-3 w-3 shrink-0" />
+            </button>
+            <button
+              type="button"
+              aria-label={t.hud.resetViewAria}
+              title={t.hud.resetViewTitle}
+              onClick={resetCamera}
+              disabled={!cameraOffsetActive}
+              className={`glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border transition-all ${
+                cameraOffsetActive
+                  ? 'border-amber-400/60 bg-amber-500/22 text-amber-200 hover:bg-amber-500/32'
+                  : 'border-white/14 text-slate-400 opacity-40'
+              }`}
+            >
+              <RotateCcw className="h-3 w-3 shrink-0" />
+            </button>
+            <button
+              type="button"
+              aria-label={t.hud.zoomIn}
+              title={t.hud.zoomIn}
+              onClick={() => nudgeZoom(-0.24)}
+              className="glass-hud-chip inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full border border-white/18 text-cyan-300 transition-all hover:border-cyan-400/65 hover:bg-white/12 active:bg-cyan-500/24"
+            >
+              <Plus className="h-3 w-3 shrink-0" />
+            </button>
+          </div>
+
+          <span className="h-3.5 w-px shrink-0 bg-white/15" />
+
           {/* Compact Previous / Next Navigation Pills */}
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -1523,23 +1488,23 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={() => stepSector(-1)}
               disabled={prevSector === null}
               aria-label={t.hud.previous}
-              className="glass-hud-chip inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/18 px-2.5 text-[11px] font-medium text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200 disabled:opacity-35"
+              className="glass-hud-chip inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/18 px-2 text-[11px] font-medium text-slate-100 transition-all hover:border-cyan-400/60 hover:bg-white/12 hover:text-cyan-200 disabled:opacity-35 sm:px-2.5"
             >
               {isRtl ? (
                 <ChevronRight className="h-3 w-3 shrink-0" />
               ) : (
                 <ChevronLeft className="h-3 w-3 shrink-0" />
               )}
-              <span>{t.hud.previous}</span>
+              <span className="hidden sm:inline">{t.hud.previous}</span>
             </button>
             <button
               type="button"
               onClick={() => stepSector(1)}
               disabled={nextSector === null}
               aria-label={t.hud.next}
-              className="glass-hud-cta inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-300/60 px-2.5 text-[11px] font-semibold text-white disabled:opacity-35"
+              className="glass-hud-cta inline-flex h-6.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-300/60 px-2 text-[11px] font-semibold text-white disabled:opacity-35 sm:px-2.5"
             >
-              <span>{t.hud.next}</span>
+              <span className="hidden sm:inline">{t.hud.next}</span>
               {isRtl ? (
                 <ChevronLeft className="h-3 w-3 shrink-0" />
               ) : (
