@@ -47,17 +47,17 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       data-testid="standalone-store-view"
       className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100"
     >
-      {/* Dedicated Top Navigation Bar (Floating Liquid Glass Storefront Capsule) */}
-      <div className="sticky top-0 z-40 px-2 pt-2 sm:px-4 sm:pt-3">
-        <header className="glass-nav-bar mx-auto max-w-6xl rounded-2xl transition-colors">
-          <div className="flex h-14 items-center justify-between gap-2 px-3 sm:h-15 sm:gap-4 sm:px-5 lg:px-6">
+      {/* Dedicated Top Navigation Bar (Compact Floating Liquid Glass Storefront Capsule) */}
+      <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
+        <header className="glass-nav-bar mx-auto max-w-5xl rounded-full transition-colors">
+          <div className="flex h-11 items-center justify-between gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
             {/* Left: Back Navigation + Brand Mark */}
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => exitStoreView(preferredTarget)}
                 data-testid="store-back-btn"
-                className="glass-nav-chip inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/70 px-3 text-xs font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 sm:px-3.5 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="glass-nav-chip inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 sm:px-3 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
               >
                 <BackIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>
@@ -72,7 +72,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                   type="button"
                   onClick={() => exitStoreView('3D')}
                   title={t.shop.backToUniverse}
-                  className="glass-nav-chip hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/70 px-3 text-xs font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                  className="glass-nav-chip hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                 >
                   <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                   <span>{t.navbar.view3D}</span>
@@ -84,33 +84,33 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                   type="button"
                   onClick={() => exitStoreView('2D')}
                   title={t.shop.backToPortfolio}
-                  className="glass-nav-chip hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/70 px-3 text-xs font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                  className="glass-nav-chip hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                 >
                   <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
                   <span>{t.shop.portfolioShort}</span>
                 </button>
               )}
 
-              <div className="hidden min-w-0 border-s border-slate-300/60 ps-3 lg:block dark:border-white/16">
-                <p className="truncate text-sm font-bold text-slate-950 dark:text-white">
+              <div className="hidden min-w-0 items-center gap-2 border-s border-slate-300/60 ps-2.5 lg:flex dark:border-white/16">
+                <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
                   {data.profile.name}
                 </p>
-                <p className="truncate font-mono text-[10px] text-emerald-700 dark:text-[#10B981]">
+                <span className="font-mono text-[9px] text-emerald-700 dark:text-[#10B981]">
                   {t.shop.storefrontBadge}
-                </p>
+                </span>
               </div>
             </div>
 
             {/* Right: Language, Theme, Cart & Admin */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={toggleLanguage}
                 aria-label={t.switchLangAria}
                 title={t.switchLangTitle}
-                className="glass-nav-chip inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-xs font-semibold text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 sm:px-3 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="glass-nav-chip inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 sm:px-2.5 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
               >
-                <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
+                <LanguagesIcon className="h-3 w-3 shrink-0" />
                 <span>{t.switchLangShort}</span>
               </button>
 
@@ -123,12 +123,12 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 title={
                   theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
                 }
-                className="glass-nav-chip inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="glass-nav-chip inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
               >
                 {theme === 'dark' ? (
-                  <Sun className="h-4 w-4" />
+                  <Sun className="h-3.5 w-3.5" />
                 ) : (
-                  <Moon className="h-4 w-4" />
+                  <Moon className="h-3.5 w-3.5" />
                 )}
               </button>
 
@@ -137,11 +137,11 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="glass-hud-cta relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-cyan-500/50 px-3.5 text-xs font-semibold text-slate-950 dark:border-cyan-300/60 dark:text-white"
+                className="glass-hud-cta relative inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-500/50 px-2.5 text-[11px] font-semibold text-slate-950 dark:border-cyan-300/60 dark:text-white"
               >
-                <ShoppingBag className="h-4 w-4 shrink-0" />
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
-                <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-950/15 px-1.5 font-mono text-[10px] font-bold tabular-nums dark:bg-white/20">
+                <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-slate-950/15 px-1 font-mono text-[9px] font-bold tabular-nums dark:bg-white/20">
                   {cartCount}
                 </span>
               </button>
@@ -151,9 +151,9 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 onClick={openAdminModal}
                 aria-label={t.adminAria}
                 title={t.adminTitle}
-                className="glass-nav-chip inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-600 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="glass-nav-chip inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-600 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
               >
-                <Settings className="h-4 w-4" />
+                <Settings className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
