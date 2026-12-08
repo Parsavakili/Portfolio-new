@@ -52,21 +52,21 @@ export const Navbar: React.FC<NavbarProps> = ({
   });
 
   return (
-    <div className="sticky top-0 z-40 px-2 pt-2 sm:px-4 sm:pt-3">
-      <header className="glass-nav-bar mx-auto max-w-6xl rounded-2xl transition-colors">
-        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:h-15 sm:gap-4 sm:px-5 lg:gap-6 lg:px-6">
+    <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
+      <header className="glass-nav-bar mx-auto max-w-5xl rounded-full transition-colors">
+        <div className="flex h-11 items-center justify-between gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
             href="#about"
-            className="min-w-0 truncate whitespace-nowrap text-sm font-bold tracking-tight text-slate-950 transition-colors hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:text-base dark:text-white dark:hover:text-cyan-400"
+            className="min-w-0 truncate whitespace-nowrap text-xs font-bold tracking-tight text-slate-950 transition-colors hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:text-sm dark:text-white dark:hover:text-cyan-400"
           >
             {profile.name}
           </a>
 
-          {/* Zone 2: Clean Single-Line Navigation Links (Liquid Glass Capsule) */}
+          {/* Zone 2: Clean Single-Line Navigation Links (Compact Liquid Glass Capsule) */}
           <nav
             aria-label={t.navbar.primaryAria}
-            className="glass-nav-chip hidden items-center gap-1 rounded-full border border-white/65 px-2 py-1 lg:flex dark:border-white/15"
+            className="glass-nav-chip hidden items-center gap-0.5 rounded-full border border-white/65 px-1.5 py-0.5 lg:flex dark:border-white/15"
           >
             {visibleLinks.map((link) =>
               link.href === '#shop' ? (
@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={openStoreView}
                   data-testid="nav-open-store"
-                  className="relative shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/12 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:text-[#10B981] dark:hover:bg-emerald-500/18 dark:hover:text-emerald-300"
+                  className="relative shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/12 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:text-[#10B981] dark:hover:bg-emerald-500/18 dark:hover:text-emerald-300"
                 >
                   {link.label}
                 </button>
@@ -83,7 +83,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <a
                   key={link.href}
                   href={link.href}
-                  className="relative shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium text-slate-700 transition-colors hover:bg-white/65 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:text-slate-200 dark:hover:bg-white/12 dark:hover:text-white"
+                  className="relative shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:bg-white/65 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:text-slate-200 dark:hover:bg-white/12 dark:hover:text-white"
                 >
                   {link.label}
                 </a>
@@ -92,15 +92,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Zone 3: Compact Utilities + Single Primary CTA */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
               title={t.switchLangTitle}
-              className="glass-nav-chip inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-xs font-semibold text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:gap-1.5 sm:px-3 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+              className="glass-nav-chip inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:px-2.5 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
             >
-              <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
+              <LanguagesIcon className="h-3 w-3 shrink-0" />
               <span>{t.switchLangShort}</span>
             </button>
 
@@ -110,7 +110,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onLaunchSpace3D}
                 aria-label={t.navbar.view3D}
                 title={t.navbar.view3D}
-                className="glass-nav-chip inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/70 px-3 text-xs font-semibold text-slate-800 transition-all hover:border-cyan-500/60 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="glass-nav-chip inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-800 transition-all hover:border-cyan-500/60 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
               >
                 <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span className="hidden sm:inline">{t.navbar.view3D}</span>
@@ -122,7 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
                 aria-pressed={effects3D}
                 title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
-                className={`glass-nav-chip inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 font-mono text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                className={`glass-nav-chip inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 font-mono text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                   effects3D
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-800 dark:border-cyan-400/60 dark:bg-cyan-500/20 dark:text-cyan-200'
                     : 'border-white/70 text-slate-600 hover:border-slate-400 dark:border-white/18 dark:text-slate-300 dark:hover:text-white'
@@ -142,12 +142,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               title={
                 theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
               }
-              className="glass-nav-chip inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+              className="glass-nav-chip inline-flex h-7.5 w-7.5 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
             >
               {theme === 'dark' ? (
-                <Sun className="h-4 w-4" />
+                <Sun className="h-3.5 w-3.5" />
               ) : (
-                <Moon className="h-4 w-4" />
+                <Moon className="h-3.5 w-3.5" />
               )}
             </button>
 
@@ -157,11 +157,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={openStoreView}
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="glass-nav-chip relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-emerald-500/60 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-200 dark:hover:border-[#10B981]/60 dark:hover:text-[#10B981]"
+                className="glass-nav-chip relative inline-flex h-7.5 w-7.5 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-emerald-500/60 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-white/18 dark:text-slate-200 dark:hover:border-[#10B981]/60 dark:hover:text-[#10B981]"
               >
-                <ShoppingBag className="h-4 w-4" />
+                <ShoppingBag className="h-3.5 w-3.5" />
                 {cartCount > 0 && (
-                  <span className="absolute -end-1 -top-1 inline-flex min-w-[16px] items-center justify-center rounded-full bg-cyan-600 px-1 font-mono text-[10px] font-bold leading-4 tabular-nums text-white dark:bg-cyan-500 dark:text-[#0A0E17]">
+                  <span className="absolute -end-1 -top-1 inline-flex min-w-[15px] items-center justify-center rounded-full bg-cyan-600 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-cyan-500 dark:text-[#0A0E17]">
                     {cartCount}
                   </span>
                 )}
@@ -173,17 +173,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={openAdminModal}
               aria-label={t.adminAria}
               title={t.adminTitle}
-              className="glass-nav-chip hidden h-9 w-9 items-center justify-center rounded-full border border-white/70 text-slate-600 transition-all hover:border-cyan-500/60 hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:inline-flex dark:border-white/18 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+              className="glass-nav-chip hidden h-7.5 w-7.5 items-center justify-center rounded-full border border-white/70 text-slate-600 transition-all hover:border-cyan-500/60 hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:inline-flex dark:border-white/18 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-3.5 w-3.5" />
             </button>
 
             <a
               href={profile.cvUrl}
               download={profile.cvFilename}
-              className="glass-hud-cta hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-cyan-500/50 px-3.5 text-xs font-semibold text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:inline-flex dark:border-cyan-300/60 dark:text-white"
+              className="glass-hud-cta hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-500/50 px-3 text-[11px] font-semibold text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 sm:inline-flex dark:border-cyan-300/60 dark:text-white"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3 w-3" />
               {t.navbar.downloadCv}
             </a>
 
@@ -192,12 +192,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-label={t.navbar.toggleMenu}
               aria-expanded={mobileOpen}
-              className="glass-nav-chip inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/70 text-slate-700 lg:hidden dark:border-white/18 dark:text-slate-200"
+              className="glass-nav-chip inline-flex h-7.5 w-7.5 items-center justify-center rounded-full border border-white/70 text-slate-700 lg:hidden dark:border-white/18 dark:text-slate-200"
             >
               {mobileOpen ? (
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               ) : (
-                <Menu className="h-5 w-5" />
+                <Menu className="h-4 w-4" />
               )}
             </button>
           </div>
@@ -205,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="border-t border-slate-300/45 px-4 pb-5 pt-3 lg:hidden dark:border-white/12">
+          <div className="mt-1 rounded-2xl border-t border-slate-300/45 px-4 pb-4 pt-2.5 lg:hidden dark:border-white/12">
           <nav aria-label={t.navbar.mobileAria} className="flex flex-col gap-1">
             {visibleLinks.map((link) =>
               link.href === '#shop' ? (
