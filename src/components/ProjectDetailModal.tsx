@@ -3,6 +3,7 @@ import { CheckCircle2, Expand, Play, X } from 'lucide-react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface ProjectDetailModalProps {
   project: ProjectItem | null;
@@ -46,18 +47,18 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       aria-modal="true"
       aria-labelledby="project-modal-title"
       data-allow-scroll="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/88 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
         data-allow-scroll="true"
-        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto border border-cyan-500/35 bg-white shadow-2xl dark:border-cyan-500/40 dark:bg-[#050914]"
+        className="lg-card-2d relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white/88! dark:bg-[#080f1f]/86!"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-cyan-500/25 dark:bg-[#050914]">
+        {/* Sticky Header */}
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200/80 bg-white/88 px-6 py-4 backdrop-blur-md dark:border-white/12 dark:bg-[#080f1f]/88">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-cyan-700 dark:text-cyan-500">
+            <p className="font-mono text-xs text-cyan-700 dark:text-cyan-400">
               {t.projects.modalPrefix} {getCategoryLabel(project.category)} ·{' '}
               {project.organization}
             </p>
@@ -68,72 +69,86 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               {project.title}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.projects.closeModalAria}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-500 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
+          <LiquidGlassSurface
+            as="div"
+            variant="adaptive"
+            bezel={9}
+            scale={18}
+            className="inline-flex shrink-0 rounded-full"
           >
-            <X className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.projects.closeModalAria}
+              className="lg-pill-btn inline-flex h-8.5 w-8.5 items-center justify-center rounded-full text-slate-700 dark:text-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </LiquidGlassSurface>
         </div>
 
         {/* Body */}
         <div className="space-y-6 p-6">
           {/* Gallery */}
-          <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-              <PortfolioImage
-                asset={currentImage}
-                aspectClass="aspect-[16/10]"
-                onOpenLightbox={() => onOpenLightbox(project.images, activeImageIndex)}
-              />
-            </div>
+          {currentImage && (
+            <div className="space-y-3">
+              <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/12">
+                <PortfolioImage
+                  asset={currentImage}
+                  aspectClass="aspect-[16/10]"
+                  onOpenLightbox={() => onOpenLightbox(project.images, activeImageIndex)}
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {project.images.length > 1 ? (
-                <div className="flex flex-wrap gap-2">
-                  {project.images.map((img, i) => (
-                    <button
-                      key={img.src}
-                      type="button"
-                      onClick={() => setActiveImageIndex(i)}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
-                        i === activeImageIndex
-                          ? 'border-cyan-600 bg-cyan-50 text-cyan-800 dark:border-cyan-500 dark:bg-cyan-500/10 dark:text-cyan-500'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {img.mediaType === 'video' ? (
-                        <>
-                          <Play className="h-3 w-3 fill-current" />
-                          {t.projects.videoLabel}: {img.label ?? t.projects.demo}
-                        </>
-                      ) : (
-                        <>
-                          {t.projects.photoLabel} {i + 1}
-                          {img.label ? `: ${img.label}` : ''}
-                        </>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                  {currentImage.caption}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {project.images.length > 1 ? (
+                  <LiquidGlassSurface
+                    as="div"
+                    variant="adaptive"
+                    bezel={10}
+                    scale={20}
+                    className="inline-flex flex-wrap gap-1 rounded-full p-1"
+                  >
+                    {project.images.map((img, i) => (
+                      <button
+                        key={img.src}
+                        type="button"
+                        onClick={() => setActiveImageIndex(i)}
+                        className={`lg-item inline-flex items-center gap-1.5 px-3 py-1 font-mono text-xs ${
+                          i === activeImageIndex ? 'lg-item--active font-semibold' : ''
+                        }`}
+                      >
+                        {img.mediaType === 'video' ? (
+                          <>
+                            <Play className="h-3 w-3 fill-current" />
+                            {t.projects.videoLabel}: {img.label ?? t.projects.demo}
+                          </>
+                        ) : (
+                          <>
+                            {t.projects.photoLabel} {i + 1}
+                            {img.label ? `: ${img.label}` : ''}
+                          </>
+                        )}
+                      </button>
+                    ))}
+                  </LiquidGlassSurface>
+                ) : (
+                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    {currentImage.caption}
+                  </span>
+                )}
 
-              <button
-                type="button"
-                onClick={() => onOpenLightbox(project.images, activeImageIndex)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-cyan-700 hover:underline dark:text-cyan-500"
-              >
-                <Expand className="h-3.5 w-3.5" />
-                {t.projects.openFullscreen}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(project.images, activeImageIndex)}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 font-mono text-xs font-medium text-cyan-700 transition-all hover:border-cyan-500/60 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-cyan-300"
+                >
+                  <Expand className="h-3.5 w-3.5" />
+                  {t.projects.openFullscreen}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <p className="text-base leading-relaxed text-slate-700 dark:text-slate-200">
             {project.tagline}
@@ -165,7 +180,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           </div>
 
           {/* Technical Stack */}
-          <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="border-t border-slate-200/70 pt-4 dark:border-white/10">
             <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
               {t.projects.stackTitle}
             </h4>

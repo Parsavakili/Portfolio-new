@@ -27,7 +27,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
   return (
     <section
       id="testimonials"
-      className="border-b border-slate-200/80 bg-slate-50/55 py-20 dark:border-slate-800/80 dark:bg-[#0D1321]/45"
+      className="border-b border-slate-200/70 py-20 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
@@ -45,15 +45,15 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
               key={item.id}
               disabled={!effects3D}
               maxTilt={2.5}
-              className="rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm dark:border-slate-800/90 dark:bg-[#0F1626]/95"
+              className="lg-card-2d lg-card-2d--interactive rounded-2xl"
             >
               <figure className="p-6 sm:p-10">
-                <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-6 dark:border-slate-800/80">
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-50 text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-500">
+                <div className="flex items-center justify-between gap-4 border-b border-slate-200/60 pb-6 dark:border-white/10">
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/35 bg-cyan-500/12 text-cyan-700 dark:border-cyan-400/35 dark:bg-cyan-400/12 dark:text-cyan-400">
                     <Quote className="h-5 w-5" aria-hidden="true" />
                   </div>
 
-                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 dark:border-white/15">
                     <PortfolioImage
                       asset={item.logo}
                       aspectClass="aspect-square"
@@ -75,12 +75,12 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
                   ))}
                 </blockquote>
 
-                <figcaption className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-100 pt-6 sm:flex-row sm:items-center dark:border-slate-800/80">
+                <figcaption className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200/60 pt-6 sm:flex-row sm:items-center dark:border-white/10">
                   <div>
                     <p className="text-base font-bold text-slate-950 dark:text-white">
                       {item.author}
                     </p>
-                    <p className="mt-0.5 text-sm text-cyan-700 dark:text-cyan-500">
+                    <p className="mt-0.5 text-sm text-cyan-700 dark:text-cyan-400">
                       {item.role}
                     </p>
                   </div>

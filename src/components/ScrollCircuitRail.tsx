@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePortfolioI18n } from '../i18n/translations';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 export const ScrollCircuitRail: React.FC = () => {
   const { t, isRtl, siteSettings } = usePortfolioI18n();
@@ -51,7 +52,7 @@ export const ScrollCircuitRail: React.FC = () => {
       {/* Ultra-thin copper/cyan top scroll progress trace */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 right-0 top-16 z-40 h-[2px] bg-transparent"
+        className="pointer-events-none fixed left-0 right-0 top-0 z-50 h-[2px] bg-transparent"
       >
         <div
           style={{
@@ -62,39 +63,44 @@ export const ScrollCircuitRail: React.FC = () => {
         />
       </div>
 
-      {/* Edge PCB Trace Section Waypoints (XL desktop only, unobtrusive) */}
-      <nav
-        aria-label={t.rail.aria}
-        className="fixed end-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-2.5 2xl:flex"
-      >
-        {visibleWaypoints.map((wp) => {
-          const active = activeId === wp.id;
-          return (
-            <a
-              key={wp.id}
-              href={`#${wp.id}`}
-              className="group flex items-center gap-2 py-0.5 text-end focus:outline-none"
-            >
-              <span
-                className={`font-mono text-[10px] tracking-tight transition-all duration-150 ${
-                  active
-                    ? 'translate-x-0 font-semibold text-cyan-700 opacity-100 dark:text-cyan-500'
-                    : 'text-slate-500 opacity-0 group-hover:opacity-100 dark:text-slate-400'
-                }`}
+      {/* Edge Floating Liquid Glass Section Waypoint Capsule (2XL desktop) */}
+      <div className="pointer-events-none fixed end-3 top-1/2 z-30 hidden -translate-y-1/2 2xl:block">
+        <LiquidGlassSurface
+          as="nav"
+          aria-label={t.rail.aria}
+          variant="adaptive"
+          bezel={8}
+          scale={18}
+          className="pointer-events-auto flex flex-col items-center gap-2 rounded-full px-1.5 py-2.5"
+        >
+          {visibleWaypoints.map((wp) => {
+            const active = activeId === wp.id;
+            return (
+              <a
+                key={wp.id}
+                href={`#${wp.id}`}
+                title={wp.label}
+                className="group relative flex items-center justify-center p-0.5 focus:outline-none"
               >
-                {wp.label}
-              </span>
-              <span
-                className={`block transition-all duration-200 ${
-                  active
-                    ? 'h-2.5 w-2.5 rotate-45 border border-cyan-600 bg-cyan-500 dark:border-cyan-500'
-                    : 'h-2 w-2 rounded-full border border-slate-400 bg-transparent group-hover:border-cyan-500 dark:border-slate-600'
-                }`}
-              />
-            </a>
-          );
-        })}
-      </nav>
+                <span
+                  className={`pointer-events-none absolute end-full me-2.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/95 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-800 opacity-0 shadow-md transition-opacity group-hover:opacity-100 dark:border-white/18 dark:bg-slate-950/90 dark:text-slate-100 ${
+                    active ? 'font-semibold text-cyan-700 dark:text-cyan-300' : ''
+                  }`}
+                >
+                  {wp.label}
+                </span>
+                <span
+                  className={`block rounded-full transition-all duration-200 ${
+                    active
+                      ? 'h-2.5 w-2.5 scale-110 bg-cyan-500 shadow-[0_0_8px_rgb(var(--accent-rgb)/0.75)] dark:bg-cyan-400'
+                      : 'h-2 w-2 border border-slate-400/80 bg-slate-300/40 group-hover:border-cyan-500 dark:border-white/40 dark:bg-white/15 dark:group-hover:border-cyan-400'
+                  }`}
+                />
+              </a>
+            );
+          })}
+        </LiquidGlassSurface>
+      </div>
     </>
   );
 };

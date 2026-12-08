@@ -14,8 +14,8 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
   disabled = false,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const [transform, setTransform] = useState(
-    'perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)'
+  const [activeTransform, setActiveTransform] = useState<string | undefined>(
+    undefined
   );
   const [glare, setGlare] = useState<{ x: number; y: number; visible: boolean }>({
     x: 50,
@@ -35,7 +35,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
     const rotateY = (relX - 0.5) * maxTilt * 2;
     const rotateX = (0.5 - relY) * maxTilt * 2;
 
-    setTransform(
+    setActiveTransform(
       `perspective(1100px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(
         2
       )}deg) translate3d(0, -3px, 0)`
@@ -44,7 +44,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
   };
 
   const handlePointerLeave = () => {
-    setTransform('perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)');
+    setActiveTransform(undefined);
     setGlare((prev) => ({ ...prev, visible: false }));
   };
 
@@ -54,10 +54,9 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       style={{
-        transform: disabled ? undefined : transform,
-        transformStyle: 'preserve-3d',
+        transform: disabled ? undefined : activeTransform,
       }}
-      className={`relative will-change-transform transition-transform duration-200 ease-out ${className}`}
+      className={`relative transition-transform duration-200 ease-out ${className}`}
     >
       {/* Dynamic subtle cyan specular highlight tracking mouse in 3D */}
       {!disabled && (
@@ -65,7 +64,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
           aria-hidden="true"
           style={{
             opacity: glare.visible ? 1 : 0,
-            background: `radial-gradient(360px circle at ${glare.x}% ${glare.y}%, rgb(var(--accent-rgb) / 0.13), transparent 65%)`,
+            background: `radial-gradient(360px circle at ${glare.x}% ${glare.y}%, rgb(var(--accent-rgb) / 0.14), transparent 65%)`,
           }}
           className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] transition-opacity duration-200"
         />

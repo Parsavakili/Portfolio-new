@@ -195,15 +195,21 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
         <ShopSection onOpenLightbox={onOpenLightbox} standalone />
       </main>
 
-      {/* Minimal Store Footer */}
-      <footer className="border-t border-slate-200/80 bg-white/80 py-6 dark:border-slate-800/80 dark:bg-[#0A0E17]/80">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-slate-500 sm:px-6 lg:px-8 dark:text-slate-400">
+      {/* Minimal Store Footer (Floating Liquid Glass Capsule) */}
+      <footer className="px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+        <LiquidGlassSurface
+          as="div"
+          variant="adaptive"
+          bezel={12}
+          scale={22}
+          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-full px-5 py-2.5 text-xs text-slate-600 dark:text-slate-300"
+        >
           <p>{footerCopyright}</p>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => exitStoreView('2D')}
-              className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
+              className="lg-item px-3 py-1 font-medium"
             >
               {t.shop.backToPortfolio}
             </button>
@@ -211,13 +217,13 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               <button
                 type="button"
                 onClick={() => exitStoreView('3D')}
-                className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
+                className="lg-item px-3 py-1 font-medium"
               >
                 {t.shop.backToUniverse}
               </button>
             )}
           </div>
-        </div>
+        </LiquidGlassSurface>
       </footer>
     </div>
   );
