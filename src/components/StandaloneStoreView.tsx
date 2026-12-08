@@ -16,6 +16,7 @@ import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { ShopSection } from './ShopSection';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface StandaloneStoreViewProps {
   theme: 'dark' | 'light';
@@ -47,68 +48,87 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       data-testid="standalone-store-view"
       className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100"
     >
-      {/* Dedicated Top Navigation Bar (Compact Floating Liquid Glass Storefront Capsule) */}
+      {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
       <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
-        <header className="glass-nav-bar mx-auto max-w-5xl rounded-full transition-colors">
-          <div className="flex h-11 items-center justify-between gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
-            {/* Left: Back Navigation + Brand Mark */}
-            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+        <header className="mx-auto flex max-w-5xl items-center justify-between gap-1.5 sm:gap-2">
+          {/* Left Capsule: Back Navigation & View Switchers */}
+          <LiquidGlassSurface
+            as="div"
+            variant="adaptive"
+            bezel={11}
+            scale={24}
+            className="inline-flex h-9.5 min-w-0 items-center gap-0.5 rounded-full p-1"
+          >
+            <button
+              type="button"
+              onClick={() => exitStoreView(preferredTarget)}
+              data-testid="store-back-btn"
+              className="lg-item inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold sm:px-3"
+            >
+              <BackIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {preferredTarget === '3D'
+                  ? t.shop.backToUniverse
+                  : t.shop.backToPortfolio}
+              </span>
+            </button>
+
+            {webglSupported && preferredTarget !== '3D' && (
               <button
                 type="button"
-                onClick={() => exitStoreView(preferredTarget)}
-                data-testid="store-back-btn"
-                className="glass-nav-chip inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 sm:px-3 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                onClick={() => exitStoreView('3D')}
+                title={t.shop.backToUniverse}
+                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
               >
-                <BackIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {preferredTarget === '3D'
-                    ? t.shop.backToUniverse
-                    : t.shop.backToPortfolio}
-                </span>
+                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>{t.navbar.view3D}</span>
               </button>
+            )}
 
-              {webglSupported && preferredTarget !== '3D' && (
-                <button
-                  type="button"
-                  onClick={() => exitStoreView('3D')}
-                  title={t.shop.backToUniverse}
-                  className="glass-nav-chip hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
-                >
-                  <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                  <span>{t.navbar.view3D}</span>
-                </button>
-              )}
+            {preferredTarget !== '2D' && (
+              <button
+                type="button"
+                onClick={() => exitStoreView('2D')}
+                title={t.shop.backToPortfolio}
+                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
+              >
+                <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
+                <span>{t.shop.portfolioShort}</span>
+              </button>
+            )}
+          </LiquidGlassSurface>
 
-              {preferredTarget !== '2D' && (
-                <button
-                  type="button"
-                  onClick={() => exitStoreView('2D')}
-                  title={t.shop.backToPortfolio}
-                  className="glass-nav-chip hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2.5 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
-                >
-                  <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
-                  <span>{t.shop.portfolioShort}</span>
-                </button>
-              )}
+          {/* Center Capsule: Storefront Identity */}
+          <LiquidGlassSurface
+            as="div"
+            variant="adaptive"
+            bezel={11}
+            scale={22}
+            className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-3.5 lg:inline-flex"
+          >
+            <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
+              {data.profile.name}
+            </p>
+            <span className="font-mono text-[9px] text-emerald-700 dark:text-[#10B981]">
+              {t.shop.storefrontBadge}
+            </span>
+          </LiquidGlassSurface>
 
-              <div className="hidden min-w-0 items-center gap-2 border-s border-slate-300/60 ps-2.5 lg:flex dark:border-white/16">
-                <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
-                  {data.profile.name}
-                </p>
-                <span className="font-mono text-[9px] text-emerald-700 dark:text-[#10B981]">
-                  {t.shop.storefrontBadge}
-                </span>
-              </div>
-            </div>
-
-            {/* Right: Language, Theme, Cart & Admin */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {/* Right Side: Utilities Capsule + Separate Prominent Cart CTA Capsule */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <LiquidGlassSurface
+              as="div"
+              variant="adaptive"
+              bezel={11}
+              scale={24}
+              className="inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+            >
               <button
                 type="button"
                 onClick={toggleLanguage}
                 aria-label={t.switchLangAria}
                 title={t.switchLangTitle}
-                className="glass-nav-chip inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/70 px-2 text-[11px] font-semibold text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 sm:px-2.5 dark:border-white/18 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="lg-item inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:px-2.5"
               >
                 <LanguagesIcon className="h-3 w-3 shrink-0" />
                 <span>{t.switchLangShort}</span>
@@ -123,7 +143,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 title={
                   theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
                 }
-                className="glass-nav-chip inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center"
               >
                 {theme === 'dark' ? (
                   <Sun className="h-3.5 w-3.5" />
@@ -134,10 +154,30 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
 
               <button
                 type="button"
+                onClick={openAdminModal}
+                aria-label={t.adminAria}
+                title={t.adminTitle}
+                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center"
+              >
+                <Settings className="h-3.5 w-3.5" />
+              </button>
+            </LiquidGlassSurface>
+
+            {/* Single Prominent Trailing CTA: Cart */}
+            <LiquidGlassSurface
+              as="div"
+              variant="adaptive"
+              prominent
+              bezel={11}
+              scale={22}
+              className="inline-flex rounded-full"
+            >
+              <button
+                type="button"
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="glass-hud-cta relative inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-500/50 px-2.5 text-[11px] font-semibold text-slate-950 dark:border-cyan-300/60 dark:text-white"
+                className="lg-pill-btn relative inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold"
               >
                 <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
@@ -145,17 +185,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                   {cartCount}
                 </span>
               </button>
-
-              <button
-                type="button"
-                onClick={openAdminModal}
-                aria-label={t.adminAria}
-                title={t.adminTitle}
-                className="glass-nav-chip inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border border-white/70 text-slate-600 transition-all hover:border-cyan-500/60 hover:text-cyan-600 dark:border-white/18 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            </LiquidGlassSurface>
           </div>
         </header>
       </div>
