@@ -162,9 +162,9 @@ const PROJECT_CATEGORY_OPTIONS = [
 ] as const;
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 const TEXTAREA_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 function linesToArray(text: string): string[] {
   return text
@@ -296,7 +296,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-200 transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF]"
+              className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
             >
               {isFa ? (
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -335,7 +335,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               type="button"
               disabled={cmsBusy}
               onClick={handleSaveEditor}
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-3.5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-3.5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
               {cmsBusy
@@ -361,7 +361,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               onChange={(e) =>
                 setEditing({ ...editing, isPublic: e.target.checked })
               }
-              className="h-4 w-4 accent-[#00E5FF]"
+              className="h-4 w-4 accent-cyan-500"
             />
           </label>
 
@@ -441,7 +441,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                     }
                     className={`h-8 w-10 border font-mono text-xs font-semibold transition-colors ${
                       active
-                        ? 'border-[#00E5FF] bg-[#00E5FF]/20 text-[#00E5FF]'
+                        ? 'border-cyan-500 bg-cyan-500/20 text-cyan-500'
                         : 'border-slate-700 bg-[#050914] text-slate-400 hover:text-white'
                     }`}
                   >
@@ -769,7 +769,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
           type="button"
           disabled={cmsBusy}
           onClick={handleAddNew}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-3 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-3 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" />
           {isFa
@@ -861,7 +861,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                         swapCmsItemOrder(item, activeItems[idx - 1])
                       }
                       title={isFa ? 'انتقال به بالا' : 'Move up'}
-                      className="inline-flex h-7 w-7 items-center justify-center border border-slate-800 bg-[#090F1E] text-slate-300 hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-30"
+                      className="inline-flex h-7 w-7 items-center justify-center border border-slate-800 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-cyan-500 disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -872,7 +872,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                         swapCmsItemOrder(item, activeItems[idx + 1])
                       }
                       title={isFa ? 'انتقال به پایین' : 'Move down'}
-                      className="inline-flex h-7 w-7 items-center justify-center border border-slate-800 bg-[#090F1E] text-slate-300 hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-30"
+                      className="inline-flex h-7 w-7 items-center justify-center border border-slate-800 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-cyan-500 disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -906,7 +906,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                       disabled={cmsBusy}
                       onClick={() => openEditor(item)}
                       title={isFa ? 'ویرایش' : 'Edit'}
-                      className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] font-medium text-slate-200 hover:border-[#00E5FF] hover:text-[#00E5FF]"
+                      className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] font-medium text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
                     >
                       <Pencil className="h-3 w-3" />
                       <span>{isFa ? 'ویرایش' : 'Edit'}</span>

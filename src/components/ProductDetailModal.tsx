@@ -123,7 +123,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-[#050914]">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-cyan-700 dark:text-[#00E5FF]">
+            <p className="font-mono text-xs text-cyan-700 dark:text-cyan-500">
               {SHOP_CATEGORY_LABELS[language][product.category]} · {product.sku}
             </p>
             <h3
@@ -137,7 +137,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             type="button"
             onClick={closeProductModal}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-600 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-600 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -164,7 +164,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       onClick={() => setActiveImageIdx(i)}
                       className={`rounded-md border px-2.5 py-1 font-mono text-xs transition-colors ${
                         i === activeImageIdx
-                          ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-[#00E5FF] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]'
+                          ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-500'
                           : 'border-slate-200 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
@@ -177,7 +177,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenLightbox(imageAssets, activeImageIdx)}
-                className="inline-flex items-center gap-1.5 font-mono text-xs text-cyan-700 hover:underline dark:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 font-mono text-xs text-cyan-700 hover:underline dark:text-cyan-500"
               >
                 <Expand className="h-3.5 w-3.5" />
                 {t.projects.openFullscreen}
@@ -240,7 +240,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         onClick={() => setVariantId(v.id)}
                         className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                           selected
-                            ? 'border-cyan-600 bg-cyan-50 text-cyan-950 dark:border-[#00E5FF] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]'
+                            ? 'border-cyan-600 bg-cyan-50 text-cyan-950 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-500'
                             : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1221] dark:text-slate-300'
                         }`}
                       >
@@ -285,7 +285,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors disabled:opacity-40 ${
                   added
                     ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
-                    : 'border border-slate-300 bg-white text-slate-900 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#0B1221] dark:text-white dark:hover:border-[#00E5FF]'
+                    : 'border border-slate-300 bg-white text-slate-900 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#0B1221] dark:text-white dark:hover:border-cyan-500'
                 }`}
               >
                 {added ? (
@@ -302,7 +302,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 type="button"
                 disabled={outOfStock}
                 onClick={() => handleAddAndOpenCart(true)}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-40 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-40 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{t.shop.proceedCheckout}</span>
@@ -312,7 +312,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {/* Dispatch & Warranty */}
             <div className="mt-5 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-[#0B1221]">
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <Truck className="h-4 w-4 shrink-0 text-cyan-700 dark:text-[#00E5FF]" />
+                <Truck className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-500" />
                 <span>
                   <strong className="font-semibold">{t.shop.leadTimeLabel}:</strong>{' '}
                   {leadTime}

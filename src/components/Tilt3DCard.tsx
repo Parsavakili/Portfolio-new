@@ -65,7 +65,7 @@ export const Tilt3DCard: React.FC<Tilt3DCardProps> = ({
           aria-hidden="true"
           style={{
             opacity: glare.visible ? 1 : 0,
-            background: `radial-gradient(360px circle at ${glare.x}% ${glare.y}%, rgba(0, 229, 255, 0.13), transparent 65%)`,
+            background: `radial-gradient(360px circle at ${glare.x}% ${glare.y}%, rgb(var(--accent-rgb) / 0.13), transparent 65%)`,
           }}
           className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] transition-opacity duration-200"
         />

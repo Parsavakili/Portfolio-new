@@ -8,11 +8,16 @@ import {
   createPcbBoardModel,
 } from '../electronicComponents';
 import { INTERACTIVE_LAYER } from '../engine/InteractionRaycaster';
+import { isSectorEnabled } from '../engine/engineBridge';
 import { CORE_ORBIT_RADIUS, SECTOR_WAYPOINTS, getSectorWaypoint } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 import { createStoreStationModel } from '../storeStationModel';
 
-function createIdentityNameplateTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
+function createIdentityNameplateTexture(
+  renderer: THREE.WebGLRenderer,
+  nameText: string,
+  accentHex: string
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -21,16 +26,16 @@ function createIdentityNameplateTexture(renderer: THREE.WebGLRenderer): THREE.Ca
     ctx.clearRect(0, 0, 512, 128);
     ctx.fillStyle = 'rgba(5, 11, 24, 0.88)';
     ctx.fillRect(14, 14, 484, 100);
-    ctx.strokeStyle = '#22d3ee';
+    ctx.strokeStyle = accentHex;
     ctx.lineWidth = 4;
     ctx.strokeRect(14, 14, 484, 100);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 34px "Inter", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('PARSA VAKILI', 256, 62);
+    ctx.fillText((nameText || PROFILE.name).toUpperCase(), 256, 62, 456);
 
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = accentHex;
     ctx.font = '600 18px "JetBrains Mono", monospace';
     ctx.fillText('EMBEDDED · AUTOMOTIVE · PCB CORE', 256, 94);
   }
@@ -124,18 +129,35 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   });
   const loader = new THREE.TextureLoader();
   let disposed = false;
-  const loadedTex = loader.load(PROFILE.profileImage.src, (tex) => {
-    if (disposed) {
-      tex.dispose();
-      return;
+  const initialSettings = useSiteSettingsStore.getState().settings;
+  let currentPortraitUrl =
+    initialSettings.profileImageUrl.trim() || PROFILE.profileImage.src;
+  let activePortraitTex: THREE.Texture | null = null;
+
+  const loadPortraitUrl = (url: string) => {
+    const tex = loader.load(url, (loaded) => {
+      if (disposed) {
+        loaded.dispose();
+        return;
+      }
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.anisotropy = Math.min(engine.renderer.capabilities.getMaxAnisotropy(), 4);
+      loaded.needsUpdate = true;
+      if (activePortraitTex && activePortraitTex !== loaded) {
+        activePortraitTex.dispose();
+      }
+      activePortraitTex = loaded;
+      portraitMat.map = loaded;
+      portraitMat.needsUpdate = true;
+    });
+    if (!activePortraitTex) {
+      activePortraitTex = tex;
     }
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(engine.renderer.capabilities.getMaxAnisotropy(), 4);
-    tex.needsUpdate = true;
-    portraitMat.map = tex;
-    portraitMat.needsUpdate = true;
+  };
+  loadPortraitUrl(currentPortraitUrl);
+  disposables.push(portraitGeo, portraitMat, {
+    dispose: () => activePortraitTex?.dispose(),
   });
-  disposables.push(portraitGeo, portraitMat, loadedTex);
 
   const frontPortrait = new THREE.Mesh(portraitGeo, portraitMat);
   frontPortrait.position.z = 0.185;
@@ -145,7 +167,13 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   corePivot.add(frontPortrait, backPortrait);
 
   // Floating Nameplate Banner directly beneath the Portrait Core
-  const plateTex = createIdentityNameplateTexture(engine.renderer);
+  let currentNameEn = initialSettings.nameEn || PROFILE.name;
+  let currentAccentHex = initialSettings.accentColor || '#00E5FF';
+  let plateTex = createIdentityNameplateTexture(
+    engine.renderer,
+    currentNameEn,
+    currentAccentHex
+  );
   const plateGeo = new THREE.PlaneGeometry(4.4, 1.1);
   const plateMat = new THREE.MeshBasicMaterial({
     map: plateTex,
@@ -155,7 +183,11 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   const plateMesh = new THREE.Mesh(plateGeo, plateMat);
   plateMesh.position.set(0, -3.72, 0.1);
   corePivot.add(plateMesh);
-  disposables.push(plateTex, plateGeo, plateMat);
+  disposables.push(
+    { dispose: () => plateTex.dispose() },
+    plateGeo,
+    plateMat
+  );
 
   // Dual Gyroscopic Telemetry Rings cradling the Core
   const rig = attachOrbitalTelemetryRig(corePivot, 4.15, 0x22d3ee, 0xf59e0b);
@@ -231,6 +263,12 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   });
   disposables.push(conduitMat, nodePadGeo, nodePadMat);
 
+  const sectorConduits: Array<{
+    sectorId: 1 | 2 | 3 | 4 | 5;
+    tube: THREE.Mesh;
+    pad: THREE.Mesh;
+  }> = [];
+
   for (let i = 1; i < SECTOR_WAYPOINTS.length; i++) {
     const targetWp = SECTOR_WAYPOINTS[i];
     const [tx, ty, tz] = targetWp.anchorPos;
@@ -242,7 +280,8 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
 
     const curve = new THREE.CatmullRomCurve3([startPt, midPt, endPt]);
     const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.04, 6, false);
-    group.add(new THREE.Mesh(tubeGeo, conduitMat));
+    const tube = new THREE.Mesh(tubeGeo, conduitMat);
+    group.add(tube);
     disposables.push(tubeGeo);
 
     // Subtle orbital anchor ring beneath each sector's orbit station
@@ -250,6 +289,12 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(tx, ty - 4.4, tz);
     group.add(pad);
+
+    sectorConduits.push({
+      sectorId: targetWp.id as 1 | 2 | 3 | 4 | 5,
+      tube,
+      pad,
+    });
   }
 
   // Ambient Orbital Dust Halo around the Central Core
@@ -382,7 +427,44 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
 
       corePivot.scale.setScalar(1 + hoverValue * 0.08);
 
-      const shopVisible = useSiteSettingsStore.getState().settings.showShop;
+      const liveSettings = useSiteSettingsStore.getState().settings;
+      const nextPortraitUrl =
+        liveSettings.profileImageUrl.trim() || PROFILE.profileImage.src;
+      if (nextPortraitUrl !== currentPortraitUrl) {
+        currentPortraitUrl = nextPortraitUrl;
+        loadPortraitUrl(currentPortraitUrl);
+      }
+
+      const nextNameEn = liveSettings.nameEn || PROFILE.name;
+      const nextAccentHex = liveSettings.accentColor || '#00E5FF';
+      if (nextNameEn !== currentNameEn || nextAccentHex !== currentAccentHex) {
+        currentNameEn = nextNameEn;
+        currentAccentHex = nextAccentHex;
+        const oldPlate = plateTex;
+        plateTex = createIdentityNameplateTexture(
+          engine.renderer,
+          currentNameEn,
+          currentAccentHex
+        );
+        plateMat.map = plateTex;
+        plateMat.needsUpdate = true;
+        oldPlate.dispose();
+        cyanGlowMat.color.set(currentAccentHex);
+        cyanGlowMat.emissive.set(currentAccentHex);
+        mainTrackMat.color.set(currentAccentHex);
+        conduitMat.color.set(currentAccentHex);
+        nodePadMat.color.set(currentAccentHex);
+        dustMat.color.set(currentAccentHex);
+      }
+
+      for (let i = 0; i < sectorConduits.length; i++) {
+        const sc = sectorConduits[i];
+        const enabled = isSectorEnabled(sc.sectorId, liveSettings);
+        sc.tube.visible = enabled;
+        sc.pad.visible = enabled;
+      }
+
+      const shopVisible = liveSettings.showShop;
       if (storeDockGroup.visible !== shopVisible) {
         storeDockGroup.visible = shopVisible;
         storeStation.group.traverse((child) => {

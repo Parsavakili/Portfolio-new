@@ -63,7 +63,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                     {workshop.title}
                   </h3>
 
-                  <p className="mt-2 font-mono text-xs text-cyan-700 dark:text-[#00E5FF]">
+                  <p className="mt-2 font-mono text-xs text-cyan-700 dark:text-cyan-500">
                     {workshop.format}
                   </p>
 
@@ -75,7 +75,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenLightbox([workshop.image], 0)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
                     >
                       <Expand className="h-3.5 w-3.5" />
                       {t.workshops.inspectPoster}

@@ -29,7 +29,7 @@ export const TelemetryPreloader: React.FC = () => {
       }`}
     >
       <div className="flex items-center gap-2.5 border border-cyan-500/35 bg-[#050914]/95 px-3.5 py-2 shadow-lg">
-        <span className="h-2 w-2 bg-[#22d3ee]" />
+        <span className="h-2 w-2 bg-cyan-500" />
         <span className="font-mono text-[11px] tabular-nums text-cyan-300">
           {t.loading3DScene} {Math.min(100, Math.round(bootProgress))}%
         </span>

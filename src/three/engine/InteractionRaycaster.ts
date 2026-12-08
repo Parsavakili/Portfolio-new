@@ -167,6 +167,18 @@ export class InteractionRaycaster {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.interactiveObjects, true);
     for (let i = 0; i < hits.length; i++) {
+      // Skip any mesh whose ancestor chain is hidden (visible === false)
+      let visCheck: THREE.Object3D | null = hits[i].object;
+      let isVisible = true;
+      while (visCheck) {
+        if (!visCheck.visible) {
+          isVisible = false;
+          break;
+        }
+        visCheck = visCheck.parent;
+      }
+      if (!isVisible) continue;
+
       let current: THREE.Object3D | null = hits[i].object;
       while (current) {
         const artifactId = current.userData.artifactId as string | undefined;

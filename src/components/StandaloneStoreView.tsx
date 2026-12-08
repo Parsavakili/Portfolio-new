@@ -56,7 +56,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               type="button"
               onClick={() => exitStoreView(preferredTarget)}
               data-testid="store-back-btn"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 sm:px-3 dark:border-slate-700 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 sm:px-3 dark:border-slate-700 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
             >
               <BackIcon className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -71,9 +71,9 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 type="button"
                 onClick={() => exitStoreView('3D')}
                 title={t.shop.backToUniverse}
-                className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
               >
-                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-[#00E5FF]" />
+                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-500" />
                 <span>{t.navbar.view3D}</span>
               </button>
             )}
@@ -83,7 +83,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 type="button"
                 onClick={() => exitStoreView('2D')}
                 title={t.shop.backToPortfolio}
-                className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-600 hover:text-cyan-700 md:inline-flex dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
               >
                 <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
                 <span>{t.shop.portfolioShort}</span>
@@ -107,7 +107,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
               title={t.switchLangTitle}
-              className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200/90 bg-slate-50/80 px-2 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-500/60 hover:text-cyan-700 sm:px-2.5 dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-[#00E5FF]/60 dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200/90 bg-slate-50/80 px-2 text-xs font-semibold text-slate-700 transition-colors hover:border-cyan-500/60 hover:text-cyan-700 sm:px-2.5 dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-cyan-500/60 dark:hover:text-cyan-500"
             >
               <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
               <span>{t.switchLangShort}</span>
@@ -122,7 +122,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               title={
                 theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 text-slate-700 transition-colors hover:border-cyan-500/60 hover:text-cyan-600 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF]/60 dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 text-slate-700 transition-colors hover:border-cyan-500/60 hover:text-cyan-600 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500/60 dark:hover:text-cyan-500"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4" />
@@ -136,7 +136,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               onClick={() => openDrawer('cart')}
               data-testid="shop-open-cart"
               aria-label={t.navbar.cartAria}
-              className="relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+              className="relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{t.shop.cartBtn}</span>
@@ -150,7 +150,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               onClick={openAdminModal}
               aria-label={t.adminAria}
               title={t.adminTitle}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 text-slate-600 transition-colors hover:border-cyan-500/60 hover:text-cyan-600 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF]/60 dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 text-slate-600 transition-colors hover:border-cyan-500/60 hover:text-cyan-600 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500/60 dark:hover:text-cyan-500"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -171,7 +171,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             <button
               type="button"
               onClick={() => exitStoreView('2D')}
-              className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
+              className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
             >
               {t.shop.backToPortfolio}
             </button>
@@ -179,7 +179,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               <button
                 type="button"
                 onClick={() => exitStoreView('3D')}
-                className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
+                className="font-medium text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
               >
                 {t.shop.backToUniverse}
               </button>

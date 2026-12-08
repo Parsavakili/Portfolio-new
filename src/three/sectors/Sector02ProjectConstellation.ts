@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { makeBuiltInItemId } from '../../cms/cmsTypes';
 import { PROJECTS } from '../../data/portfolio';
+import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
 import {
   attachSubjectPedestal,
   createAutomotiveCarModel,
@@ -18,6 +20,8 @@ import {
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 interface ProjectSubjectNode {
+  projectId: string;
+  cmsId: string;
   pivot: THREE.Group;
   ringMat: THREE.MeshBasicMaterial;
   animateModel?: (elapsed: number, hover: number) => void;
@@ -115,6 +119,8 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
     disposables.push(...pedestal.disposables);
 
     const node: ProjectSubjectNode = {
+      projectId: project.id,
+      cmsId: makeBuiltInItemId('project', project.id),
       pivot,
       ringMat: pedestal.ringMat,
       animateModel: bundle.animate,
@@ -151,8 +157,21 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
     group,
     update: (dt, elapsed) => {
       nexusRing.rotation.z = elapsed * 0.06;
+      const storeState = useSiteSettingsStore.getState();
+      const hiddenIds = storeState.settings.hiddenProjectIds;
+      const cmsMap = storeState.cmsItemsMap;
+      const isAdmin = storeState.isAdmin;
+
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
+        const cmsOverride = cmsMap[n.cmsId];
+        const isHidden =
+          hiddenIds.includes(n.projectId) ||
+          Boolean(cmsOverride?.deleted) ||
+          Boolean(cmsOverride && !cmsOverride.isPublic && !isAdmin);
+        n.pivot.visible = !isHidden;
+        if (isHidden) continue;
+
         n.hoverValue = THREE.MathUtils.damp(n.hoverValue, n.hoverTarget, 7.5, dt);
         n.ringMat.opacity = 0.35 + n.hoverValue * 0.55;
         n.pivot.position.y = n.basePos.y + Math.sin(elapsed * 0.85 + n.phase) * 0.28;

@@ -143,7 +143,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           type="button"
           disabled={ordersBusy}
           onClick={() => void loadOrders()}
-          className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-3 text-xs text-slate-200 hover:border-[#00E5FF] hover:text-[#00E5FF]"
+          className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-3 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${ordersBusy ? 'animate-spin' : ''}`} />
           <span>{isFa ? 'به‌روزرسانی' : 'Refresh'}</span>
@@ -157,7 +157,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           onClick={() => setFilterStatus('all')}
           className={`border px-2.5 py-1 text-[11px] font-medium ${
             filterStatus === 'all'
-              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+              ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
               : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
           }`}
         >
@@ -173,7 +173,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
               onClick={() => setFilterStatus(st)}
               className={`border px-2.5 py-1 text-[11px] font-medium ${
                 filterStatus === st
-                  ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                  ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                   : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
               }`}
             >
@@ -245,7 +245,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span dir="ltr" className="font-mono text-sm font-bold text-[#00E5FF]">
+                      <span dir="ltr" className="font-mono text-sm font-bold text-cyan-500">
                         {order.orderCode}
                       </span>
                       <span dir="ltr" className="border border-slate-700 bg-[#090F1E] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
@@ -256,7 +256,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           paymentMeta.tone === 'emerald'
                             ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                             : paymentMeta.tone === 'cyan'
-                              ? 'border-cyan-500/40 bg-cyan-500/10 text-[#00E5FF]'
+                              ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-500'
                               : paymentMeta.tone === 'amber'
                                 ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                                 : 'border-slate-700 bg-slate-800/60 text-slate-300'
@@ -308,7 +308,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                         <button
                           type="button"
                           onClick={() => setReceiptZoomUrl(order.receiptImageDataUrl || null)}
-                          className="block overflow-hidden border border-slate-700 hover:border-[#00E5FF]"
+                          className="block overflow-hidden border border-slate-700 hover:border-cyan-500"
                         >
                           <img
                             src={order.receiptImageDataUrl}
@@ -340,7 +340,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                     <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <a
                         href={`tel:${order.phone}`}
-                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-[#00E5FF]"
+                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-cyan-500"
                       >
                         <Phone className="h-3 w-3" />
                         <span>{isFa ? 'تماس' : 'Call'}</span>
@@ -348,7 +348,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                       {order.email && (
                         <a
                           href={`mailto:${order.email}?subject=${encodeURIComponent(`Order ${order.orderCode}`)}`}
-                          className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-[#00E5FF]"
+                          className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-cyan-500"
                         >
                           <Mail className="h-3 w-3" />
                           <span>{isFa ? 'ایمیل' : 'Email'}</span>
@@ -357,7 +357,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                       <button
                         type="button"
                         onClick={() => void handleCopySummary(order)}
-                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-[#00E5FF]"
+                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-cyan-500"
                       >
                         {copiedId === order.id ? (
                           <Check className="h-3 w-3 text-emerald-400" />
@@ -378,7 +378,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                         type="button"
                         onClick={() => openInvoiceModal(order)}
                         data-testid={`admin-view-invoice-${order.orderCode}`}
-                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-[#00E5FF]"
+                        className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-200 hover:border-cyan-500"
                       >
                         <FileText className="h-3 w-3" />
                         <span>{isFa ? 'فاکتور' : 'Invoice'}</span>
@@ -432,7 +432,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                 {/* Order Messages / Customer Chat */}
                 <div className="space-y-2 border-t border-slate-800/80 pt-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                    <MessageSquare className="h-3.5 w-3.5 text-[#00E5FF]" />
+                    <MessageSquare className="h-3.5 w-3.5 text-cyan-500" />
                     <span>
                       {isFa
                         ? `پیام‌های این سفارش (${messages.length})`
@@ -484,7 +484,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value,
                         }))
                       }
-                      className="h-8 flex-1 border border-slate-700 bg-[#090F1E] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none"
+                      className="h-8 flex-1 border border-slate-700 bg-[#090F1E] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                     />
                     <button
                       type="button"
@@ -503,7 +503,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           }));
                         }
                       }}
-                      className="inline-flex h-8 items-center gap-1 border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-3 text-xs font-semibold text-[#00E5FF] hover:bg-[#00E5FF]/25 disabled:opacity-45"
+                      className="inline-flex h-8 items-center gap-1 border border-cyan-500/50 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-500 hover:bg-cyan-500/25 disabled:opacity-45"
                     >
                       <Send className="h-3 w-3" />
                       <span>{isFa ? 'ارسال پاسخ' : 'Reply'}</span>
@@ -523,7 +523,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value as OrderStatus,
                         }))
                       }
-                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
                     >
                       {ALL_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -544,7 +544,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value as PaymentStatus,
                         }))
                       }
-                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
                     >
                       {ALL_PAYMENT_STATUSES.map((pst) => (
                         <option key={pst} value={pst}>
@@ -570,7 +570,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value,
                         }))
                       }
-                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none"
+                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
@@ -616,7 +616,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
               type="button"
               onClick={() => setReceiptZoomUrl(null)}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="mb-2 inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-[#00E5FF] hover:text-white"
+              className="mb-2 inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>

@@ -73,7 +73,7 @@ const ACCENT_PRESETS = [
 ] as const;
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 export const AdminPanelModal: React.FC = () => {
   const { language, isRtl } = usePortfolioI18n();
@@ -216,11 +216,34 @@ export const AdminPanelModal: React.FC = () => {
     }
   };
 
+  const prevSettingsRef = useRef<SiteSettings>(settings);
   useEffect(() => {
-    setDraft(settings);
+    const prevSaved = prevSettingsRef.current;
+    prevSettingsRef.current = settings;
+    setDraft((prevDraft) => {
+      const nextDraft = { ...prevDraft };
+      (Object.keys(settings) as Array<keyof SiteSettings>).forEach((k) => {
+        if (JSON.stringify(prevDraft[k]) === JSON.stringify(prevSaved[k])) {
+          (nextDraft as Record<string, unknown>)[k] = settings[k];
+        }
+      });
+      return nextDraft;
+    });
   }, [settings]);
 
-  // Restore saved 3D uniforms if user closes modal without saving
+  const applyAccentToRoot = (hex: string) => {
+    if (typeof document === 'undefined') return;
+    const clean = /^#[0-9a-fA-F]{6}$/.test(hex.trim())
+      ? hex.trim()
+      : '#00E5FF';
+    const r = Number.parseInt(clean.slice(1, 3), 16);
+    const g = Number.parseInt(clean.slice(3, 5), 16);
+    const b = Number.parseInt(clean.slice(5, 7), 16);
+    document.documentElement.style.setProperty('--accent-primary', clean);
+    document.documentElement.style.setProperty('--accent-rgb', `${r} ${g} ${b}`);
+  };
+
+  // Restore saved 3D uniforms & accent preview if user closes modal without saving
   const handleCloseRef = useRef<() => void>(() => undefined);
   const handleClose = () => {
     const engine = getActiveSpaceEngine();
@@ -229,6 +252,7 @@ export const AdminPanelModal: React.FC = () => {
       engine.setStarfieldOpacity(settings.starfieldOpacity);
       engine.setAutoOrbitSpeed(settings.autoOrbitSpeed);
     }
+    applyAccentToRoot(settings.accentColor);
     closeAdminModal();
   };
   handleCloseRef.current = handleClose;
@@ -252,12 +276,33 @@ export const AdminPanelModal: React.FC = () => {
   const hasUnsavedChanges =
     JSON.stringify(draft) !== JSON.stringify(settings);
 
+  const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
+    'showProjects',
+    'showShop',
+    'showExperience',
+    'showWorkshops',
+    'showSkillsEdu',
+    'showCertifications',
+    'showTestimonials',
+    'showContact',
+    'showCustomSections',
+    'showOnboardingGuide',
+    'showAnnouncement',
+    'defaultLanguage',
+    'defaultViewMode',
+    'defaultTheme',
+  ]);
+
   const updateField = <K extends keyof SiteSettings>(
     key: K,
     value: SiteSettings[K]
   ) => {
-    setDraft((prev) => ({ ...prev, [key]: value }));
+    const nextDraft = { ...draft, [key]: value };
+    setDraft(nextDraft);
     setSavedNotice(null);
+    if (key === 'accentColor' && typeof value === 'string') {
+      applyAccentToRoot(value);
+    }
     if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
       getActiveSpaceEngine()?.setPcbBackgroundIntensity(value);
     }
@@ -266,6 +311,18 @@ export const AdminPanelModal: React.FC = () => {
     }
     if (key === 'autoOrbitSpeed' && typeof value === 'number') {
       getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+    }
+    if (IMMEDIATE_PERSIST_KEYS.has(key)) {
+      void saveSettings(nextDraft).then((ok) => {
+        if (ok) {
+          setSavedNotice(
+            isFa
+              ? 'تغییر بلافاصله اعمال و ذخیره شد.'
+              : 'Setting enabled and saved live.'
+          );
+          window.setTimeout(() => setSavedNotice(null), 2500);
+        }
+      });
     }
   };
 
@@ -457,7 +514,7 @@ export const AdminPanelModal: React.FC = () => {
             type="button"
             onClick={handleClose}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090F1E] text-slate-400 transition-colors hover:border-[#00E5FF] hover:text-white"
+            className="absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090F1E] text-slate-400 transition-colors hover:border-cyan-500 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -535,7 +592,7 @@ export const AdminPanelModal: React.FC = () => {
               type="button"
               onClick={handleClose}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-[#00E5FF] hover:text-white"
+              className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -578,7 +635,7 @@ export const AdminPanelModal: React.FC = () => {
                         onClick={() => setTab(item.id)}
                         className={`flex items-center gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
                           tab === item.id
-                            ? 'border-s-2 border-[#00E5FF] bg-[#00E5FF]/10 text-[#00E5FF]'
+                            ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-500'
                             : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
                         }`}
                       >
@@ -1155,7 +1212,27 @@ export const AdminPanelModal: React.FC = () => {
                             <button
                               key={preset.hex}
                               type="button"
-                              onClick={() => updateField('accentColor', preset.hex)}
+                              onClick={() => {
+                                const nextDraft = {
+                                  ...draft,
+                                  accentColor: preset.hex,
+                                };
+                                setDraft(nextDraft);
+                                applyAccentToRoot(preset.hex);
+                                void saveSettings(nextDraft).then((ok) => {
+                                  if (ok) {
+                                    setSavedNotice(
+                                      isFa
+                                        ? 'رنگ اصلی سایت تغییر یافت و ذخیره شد.'
+                                        : 'Accent color applied and saved live.'
+                                    );
+                                    window.setTimeout(
+                                      () => setSavedNotice(null),
+                                      2500
+                                    );
+                                  }
+                                });
+                              }}
                               className={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs transition-colors ${
                                 active
                                   ? 'border-white bg-slate-800 text-white'
@@ -1205,7 +1282,7 @@ export const AdminPanelModal: React.FC = () => {
                               ? 'روشنایی پس‌زمینه برد PCB'
                               : 'PCB Background Brightness'}
                           </span>
-                          <span dir="ltr" className="font-mono text-[#00E5FF]">
+                          <span dir="ltr" className="font-mono text-cyan-500">
                             {Math.round(draft.pcbBackgroundIntensity * 100)}%
                           </span>
                         </div>
@@ -1221,7 +1298,7 @@ export const AdminPanelModal: React.FC = () => {
                               Number(e.target.value)
                             )
                           }
-                          className="w-full accent-[#00E5FF]"
+                          className="w-full accent-cyan-500"
                         />
                       </div>
 
@@ -1291,7 +1368,7 @@ export const AdminPanelModal: React.FC = () => {
                           onChange={(e) =>
                             updateField('showOnboardingGuide', e.target.checked)
                           }
-                          className="h-4 w-4 accent-[#00E5FF]"
+                          className="h-4 w-4 accent-cyan-500"
                         />
                       </label>
                     </div>
@@ -1324,7 +1401,7 @@ export const AdminPanelModal: React.FC = () => {
                                 e.target.checked as SiteSettings[typeof row.key]
                               )
                             }
-                            className="h-4 w-4 accent-[#00E5FF]"
+                            className="h-4 w-4 accent-cyan-500"
                           />
                         </label>
                       ))}
@@ -1356,7 +1433,7 @@ export const AdminPanelModal: React.FC = () => {
                         <p className="text-[11px] text-slate-500">
                           {isFa ? 'روش ورود فعلی' : 'Sign-In Method'}
                         </p>
-                        <p className="mt-1 text-xs font-medium text-[#00E5FF]">
+                        <p className="mt-1 text-xs font-medium text-cyan-500">
                           {authMethod === 'manual'
                             ? isFa
                               ? 'نام کاربری و رمز عبور قوی'
@@ -1517,7 +1594,7 @@ export const AdminPanelModal: React.FC = () => {
                             <button
                               type="submit"
                               disabled={authBusy}
-                              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+                              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
                             >
                               <KeyRound className="h-3.5 w-3.5" />
                               <span>
@@ -1559,7 +1636,7 @@ export const AdminPanelModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleExportBackup}
-                          className="inline-flex h-8 items-center gap-1.5 border border-[#00E5FF]/50 bg-[#00E5FF]/10 px-3 text-xs font-semibold text-[#00E5FF] hover:bg-[#00E5FF]/20"
+                          className="inline-flex h-8 items-center gap-1.5 border border-cyan-500/50 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-500 hover:bg-cyan-500/20"
                         >
                           <Download className="h-3.5 w-3.5" />
                           {isFa ? 'دانلود بکاپ کامل JSON' : 'Export JSON Backup'}
@@ -1712,7 +1789,7 @@ export const AdminPanelModal: React.FC = () => {
                           onClick={() => setCredSubKind(sub.id)}
                           className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             credSubKind === sub.id
-                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                               : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
                           }`}
                         >
@@ -1740,7 +1817,7 @@ export const AdminPanelModal: React.FC = () => {
                           onClick={() => setSkillsSubKind(sub.id)}
                           className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             skillsSubKind === sub.id
-                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                               : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
                           }`}
                         >
@@ -1767,7 +1844,7 @@ export const AdminPanelModal: React.FC = () => {
                           onClick={() => setKpiSubKind(sub.id)}
                           className={`border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             kpiSubKind === sub.id
-                              ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                              ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                               : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
                           }`}
                         >
@@ -1792,8 +1869,8 @@ export const AdminPanelModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Sticky Footer for Site Settings Tabs */}
-              {isSettingsTab && (
+              {/* Sticky Footer for Site Settings Tabs (or whenever unsaved draft changes exist) */}
+              {(isSettingsTab || hasUnsavedChanges) && (
                 <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#060B16] px-4 py-3">
                   <div className="text-[11px] text-slate-400">
                     {hasUnsavedChanges
@@ -1814,6 +1891,7 @@ export const AdminPanelModal: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setDraft(settings);
+                          applyAccentToRoot(settings.accentColor);
                           const engine = getActiveSpaceEngine();
                           engine?.setPcbBackgroundIntensity(
                             settings.pcbBackgroundIntensity
@@ -1830,7 +1908,7 @@ export const AdminPanelModal: React.FC = () => {
                       type="button"
                       disabled={saveBusy || !hasUnsavedChanges}
                       onClick={handleSaveSettings}
-                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
                     >
                       <Save className="h-3.5 w-3.5" />
                       {saveBusy

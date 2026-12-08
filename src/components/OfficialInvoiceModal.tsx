@@ -92,7 +92,7 @@ export const OfficialInvoiceModal: React.FC = () => {
         className="no-print mb-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-[#0A0E17] px-4 py-3 text-white shadow-xl"
       >
         <div className="flex items-center gap-2 text-xs">
-          <FileText className="h-4 w-4 text-[#00E5FF]" />
+          <FileText className="h-4 w-4 text-cyan-500" />
           <span className="font-bold">
             {isVerified
               ? isFa
@@ -102,7 +102,7 @@ export const OfficialInvoiceModal: React.FC = () => {
                 ? 'پیش‌فاکتور آنی سفارش'
                 : 'Proforma Order Invoice'}
           </span>
-          <span dir="ltr" className="font-mono text-[#00E5FF]">
+          <span dir="ltr" className="font-mono text-cyan-500">
             {invoiceNo}
           </span>
         </div>
@@ -112,7 +112,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             type="button"
             onClick={() => window.print()}
             data-testid="invoice-print-btn"
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#00E5FF] px-3.5 text-xs font-bold text-[#02040a] hover:bg-cyan-300"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-500 px-3.5 text-xs font-bold text-[#02040a] hover:bg-cyan-300"
           >
             <Printer className="h-4 w-4" />
             <span>{isFa ? 'چاپ / ذخیره PDF فاکتور' : 'Print / Save PDF'}</span>
@@ -121,7 +121,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             type="button"
             onClick={closeInvoiceModal}
             aria-label={isFa ? 'بستن فاکتور' : 'Close invoice'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:border-[#00E5FF] hover:text-white"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>

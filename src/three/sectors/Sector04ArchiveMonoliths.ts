@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { makeBuiltInItemId } from '../../cms/cmsTypes';
 import { CERTIFICATIONS, TESTIMONIAL, WORKSHOPS } from '../../data/portfolio';
+import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
 import {
   attachOrbitalTelemetryRig,
   createArchiveMonolithModel,
@@ -13,6 +15,8 @@ import {
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 interface MonolithNode {
+  kind: 'certification' | 'workshop' | 'testimonial';
+  cmsId: string;
   pivot: THREE.Group;
   holoMat: THREE.ShaderMaterial;
   baseY: number;
@@ -39,6 +43,7 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
 
   type ArchiveSpec = {
     id: string;
+    cmsId: string;
     kind: 'certification' | 'workshop' | 'testimonial';
     title: string;
     subtitle: string;
@@ -53,6 +58,7 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
       const u = (i - 2) / 2; // -1 .. +1
       return {
         id: `cert:${cert.id}`,
+        cmsId: makeBuiltInItemId('certification', cert.id),
         kind: 'certification',
         title: cert.title,
         subtitle: `${cert.issuer} · ${cert.issued}`,
@@ -66,6 +72,7 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
       const side = i === 0 ? -1 : 1;
       return {
         id: `workshop:${ws.id}`,
+        cmsId: makeBuiltInItemId('workshop', ws.id),
         kind: 'workshop',
         title: ws.title,
         subtitle: `${ws.role} · IUST`,
@@ -77,6 +84,7 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
     // Lower center hero beacon: Behrouz Nourian Endorsement
     {
       id: 'testimonial:behrouz-nourian',
+      cmsId: makeBuiltInItemId('testimonial', 'primary'),
       kind: 'testimonial',
       title: `Endorsement: ${TESTIMONIAL.author}`,
       subtitle: 'CROUSE (P.J.S) CO. · DIRECT MANAGER',
@@ -119,6 +127,8 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
     disposables.push(frameGeo, holoMat);
 
     const node: MonolithNode = {
+      kind: spec.kind,
+      cmsId: spec.cmsId,
       pivot,
       holoMat,
       baseY: spec.pos[1],
@@ -153,8 +163,27 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
     id: 4,
     group,
     update: (dt, elapsed) => {
+      const storeState = useSiteSettingsStore.getState();
+      const settings = storeState.settings;
+      const cmsMap = storeState.cmsItemsMap;
+      const isAdmin = storeState.isAdmin;
+
       for (let i = 0; i < monoliths.length; i++) {
         const m = monoliths[i];
+        const kindVisible =
+          m.kind === 'certification'
+            ? settings.showCertifications
+            : m.kind === 'workshop'
+              ? settings.showWorkshops
+              : settings.showTestimonials;
+        const cmsOverride = cmsMap[m.cmsId];
+        const isHidden =
+          !kindVisible ||
+          Boolean(cmsOverride?.deleted) ||
+          Boolean(cmsOverride && !cmsOverride.isPublic && !isAdmin);
+        m.pivot.visible = !isHidden;
+        if (isHidden) continue;
+
         m.hoverValue = THREE.MathUtils.damp(m.hoverValue, m.hoverTarget, 7, dt);
         m.holoMat.uniforms.uTime.value = elapsed;
         m.holoMat.uniforms.uHover.value = m.hoverValue;

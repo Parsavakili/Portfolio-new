@@ -49,7 +49,7 @@ import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-[#00E5FF]';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500';
 
 export const CartCheckoutDrawer: React.FC = () => {
   const { language, isRtl, t, data } = usePortfolioI18n();
@@ -189,7 +189,7 @@ export const CartCheckoutDrawer: React.FC = () => {
           ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
           : meta.tone === 'rose'
             ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-            : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-[#00E5FF]';
+            : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-500';
 
     return (
       <span
@@ -209,7 +209,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         : meta.tone === 'amber'
           ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
           : meta.tone === 'cyan'
-            ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-[#00E5FF]'
+            ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-500'
             : 'border-slate-500/40 bg-slate-500/10 text-slate-700 dark:text-slate-300';
 
     return (
@@ -260,7 +260,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-[#0B1221]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-slate-950 dark:text-white">
-              <CreditCard className="h-4 w-4 text-cyan-700 dark:text-[#00E5FF]" />
+              <CreditCard className="h-4 w-4 text-cyan-700 dark:text-cyan-500" />
               <span>
                 {isFa ? 'پرداخت هزینه سفارش' : 'Order Payment'}
               </span>
@@ -272,7 +272,7 @@ export const CartCheckoutDrawer: React.FC = () => {
             <span className="text-slate-500 dark:text-slate-400">
               {isFa ? 'مبلغ قابل پرداخت' : 'Amount Due'}
             </span>
-            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-cyan-500">
               {formatShopPrice(
                 order.totalToman,
                 order.totalUsd,
@@ -289,7 +289,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="button"
                 onClick={openPaymentPortal}
                 data-testid="open-payment-portal-btn"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-700 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-cyan-600 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-700 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-cyan-600 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
               >
                 <CreditCard className="h-3.5 w-3.5" />
                 <span>
@@ -303,7 +303,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(order)}
               data-testid="open-invoice-modal-btn"
-              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#060B16] dark:text-slate-100 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#060B16] dark:text-slate-100 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -512,7 +512,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     type="submit"
                     disabled={paymentProofBusy || !authPhone}
                     data-testid="submit-payment-ref-btn"
-                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
                   >
                     {paymentProofBusy
                       ? isFa
@@ -531,7 +531,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         {/* 2. DIRECT CONTACT CHANNELS + ORDER CHAT */}
         <div className="space-y-3 rounded-xl border border-slate-200 p-4 text-xs dark:border-slate-800">
           <p className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-            <MessageSquare className="h-4 w-4 text-cyan-700 dark:text-[#00E5FF]" />
+            <MessageSquare className="h-4 w-4 text-cyan-700 dark:text-cyan-500" />
             <span>
               {isFa ? 'ارتباط مستقیم با فروشنده' : 'Direct Seller Communication'}
             </span>
@@ -544,7 +544,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="order-telegram-link"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-cyan-600/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-[#00E5FF]"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-cyan-600/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-500"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{isFa ? 'ارسال به تلگرام' : 'Telegram DM'}</span>
@@ -662,7 +662,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="submit"
                 disabled={orderMessageBusy || !authPhone}
                 data-testid="order-chat-send-btn"
-                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
               >
                 <Send className="h-3 w-3" />
                 <span>{isFa ? 'ارسال' : 'Send'}</span>
@@ -690,7 +690,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         {/* Drawer Header + Mode Switcher */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="h-5 w-5 text-cyan-700 dark:text-[#00E5FF]" />
+            <ShoppingBag className="h-5 w-5 text-cyan-700 dark:text-cyan-500" />
             <h3 className="text-base font-bold text-slate-950 dark:text-white">
               {drawerMode === 'cart'
                 ? t.shop.cartTitle
@@ -707,7 +707,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDrawerMode('track')}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
               >
                 <PackageSearch className="h-3.5 w-3.5" />
                 <span>{t.shop.trackOrderBtn}</span>
@@ -717,7 +717,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={closeDrawer}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -738,7 +738,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   <button
                     type="button"
                     onClick={closeDrawer}
-                    className="mt-5 inline-flex h-9 items-center rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                    className="mt-5 inline-flex h-9 items-center rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-[#0A0E17]"
                   >
                     {t.shop.browseStore}
                   </button>
@@ -856,7 +856,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                             key={m}
                             className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
                               active
-                                ? 'border-cyan-600 bg-cyan-50/70 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10'
+                                ? 'border-cyan-600 bg-cyan-50/70 dark:border-cyan-500 dark:bg-cyan-500/10'
                                 : 'border-slate-200 hover:border-slate-300 dark:border-slate-800'
                             }`}
                           >
@@ -866,7 +866,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                                 name="cart-shipping"
                                 checked={active}
                                 onChange={() => setShippingMethod(m)}
-                                className="accent-cyan-600 dark:accent-[#00E5FF]"
+                                className="accent-cyan-600 dark:accent-cyan-500"
                               />
                               <span>{isFa ? rate.labelFa : rate.labelEn}</span>
                             </div>
@@ -990,7 +990,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         }}
                         className={`rounded-lg border p-2.5 text-start text-xs transition-colors ${
                           active
-                            ? 'border-cyan-600 bg-cyan-50/70 text-cyan-950 dark:border-[#00E5FF] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]'
+                            ? 'border-cyan-600 bg-cyan-50/70 text-cyan-950 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-500'
                             : 'border-slate-200 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:text-slate-300'
                         }`}
                       >
@@ -1098,7 +1098,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         key={pm}
                         className={`block cursor-pointer rounded-lg border p-2.5 text-xs transition-colors ${
                           active
-                            ? 'border-cyan-600 bg-cyan-50/70 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10'
+                            ? 'border-cyan-600 bg-cyan-50/70 dark:border-cyan-500 dark:bg-cyan-500/10'
                             : 'border-slate-200 hover:border-slate-300 dark:border-slate-800'
                         }`}
                       >
@@ -1110,7 +1110,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                             onChange={() =>
                               setForm((prev) => ({ ...prev, paymentMethod: pm }))
                             }
-                            className="accent-cyan-600 dark:accent-[#00E5FF]"
+                            className="accent-cyan-600 dark:accent-cyan-500"
                           />
                           <span>{isFa ? meta.labelFa : meta.labelEn}</span>
                         </div>
@@ -1160,7 +1160,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     <p
                       dir="ltr"
                       data-testid="order-receipt-code"
-                      className="font-mono text-base font-bold text-slate-950 dark:text-[#00E5FF]"
+                      className="font-mono text-base font-bold text-slate-950 dark:text-cyan-500"
                     >
                       {lastOrder.orderCode}
                     </p>
@@ -1215,7 +1215,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 ))}
                 <div className="flex items-center justify-between px-3.5 py-2.5 font-semibold">
                   <span>{t.shop.total}</span>
-                  <span className="font-mono tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-500">
                     {formatShopPrice(
                       lastOrder.totalToman,
                       lastOrder.totalUsd,
@@ -1238,7 +1238,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                  className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-[#0A0E17]"
                 >
                   {t.shop.newOrderMore}
                 </button>
@@ -1297,7 +1297,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="submit"
                   disabled={trackBusy}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   <PackageSearch className="h-4 w-4" />
                   <span>{trackBusy ? t.shop.trackingBusy : t.shop.trackSubmit}</span>
@@ -1311,7 +1311,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                     <div>
-                      <p className="font-mono text-sm font-bold text-slate-950 dark:text-[#00E5FF]">
+                      <p className="font-mono text-sm font-bold text-slate-950 dark:text-cyan-500">
                         {trackedOrder.orderCode}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1373,7 +1373,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDrawerMode('cart')}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-700 hover:underline dark:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-700 hover:underline dark:text-cyan-500"
               >
                 {isRtl ? (
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -1417,7 +1417,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-950 dark:border-slate-800 dark:text-white">
                   <span>{t.shop.total}</span>
-                  <span className="font-mono tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-500">
                     {formatShopPrice(
                       totals.totalToman,
                       totals.totalUsd,
@@ -1433,7 +1433,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   type="button"
                   onClick={() => setDrawerMode('checkout')}
                   data-testid="proceed-checkout-btn"
-                  className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   {t.shop.proceedCheckout}
                 </button>
@@ -1451,7 +1451,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     disabled={checkoutBusy}
                     onClick={() => void handleCheckoutSubmit()}
                     data-testid="place-order-submit"
-                    className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                   >
                     {checkoutBusy ? t.shop.placingOrder : t.shop.placeOrder}
                   </button>

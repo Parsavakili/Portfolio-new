@@ -43,7 +43,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         {/* Section Heading + Interactive Segmented Filter */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
               {t.projects.kicker}
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -71,7 +71,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   onClick={() => setActiveCategory(category)}
                   className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                     selected
-                      ? 'bg-white text-slate-950 shadow-sm dark:bg-[#00E5FF] dark:text-[#0A0E17]'
+                      ? 'bg-white text-slate-950 shadow-sm dark:bg-cyan-500 dark:text-[#0A0E17]'
                       : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
@@ -103,7 +103,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 key={project.id}
                 disabled={!effects3D || activeAsset.mediaType === 'video'}
                 maxTilt={4.5}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm transition-colors duration-200 hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626]/95 dark:hover:border-[#00E5FF]/50"
+                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm transition-colors duration-200 hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626]/95 dark:hover:border-cyan-500/50"
               >
                 <article className="flex h-full flex-col">
                   {/* Media Container */}
@@ -134,7 +134,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                             }
                             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] transition-colors ${
                               i === activeImgIdx
-                                ? 'bg-[#00E5FF] font-semibold text-[#0A0E17]'
+                                ? 'bg-cyan-500 font-semibold text-[#0A0E17]'
                                 : 'text-slate-300 hover:text-white'
                             }`}
                           >
@@ -156,7 +156,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   <div className="flex flex-1 flex-col p-6">
                     {/* Quiet 1-line unboxed metadata kicker */}
                     <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                      <span className="text-cyan-700 dark:text-[#00E5FF]">
+                      <span className="text-cyan-700 dark:text-cyan-500">
                         {getCategoryLabel(project.category)}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -202,7 +202,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectProject(project)}
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-cyan-600 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-cyan-600 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
                         >
                           {t.projects.fullSpecs}
                           <ArrowUpRight className="h-3.5 w-3.5" />

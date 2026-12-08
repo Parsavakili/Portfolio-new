@@ -20,7 +20,7 @@ import type {
 import { useShopStore } from '../store/useShopStore';
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 function makeEmptyProduct(nextOrder: number): ShopProduct {
   const slug = `hw-${Date.now().toString(36)}`;
@@ -236,7 +236,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
         <div className="border border-cyan-500/25 bg-[#050914] p-3">
           <label
             htmlFor="shop-project-prefill"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#00E5FF]"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-cyan-500"
           >
             <FolderKanban className="h-3.5 w-3.5" />
             <span>
@@ -567,7 +567,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             <button
               type="button"
               onClick={addVariantRow}
-              className="border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-[#00E5FF] hover:bg-cyan-500/20"
+              className="border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-500 hover:bg-cyan-500/20"
             >
               {isFa ? '+ افزودن مدل' : '+ Add Option'}
             </button>
@@ -641,7 +641,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           <button
             type="submit"
             disabled={productsBusy}
-            className="inline-flex h-9 items-center gap-1.5 bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             <span>{isFa ? 'ذخیره محصول' : 'Save Product'}</span>
@@ -702,7 +702,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             type="button"
             onClick={startNew}
             data-testid="admin-add-product-btn"
-            className="inline-flex h-8 items-center gap-1.5 bg-[#00E5FF] px-3 text-xs font-semibold text-[#02040a] hover:bg-cyan-300"
+            className="inline-flex h-8 items-center gap-1.5 bg-cyan-500 px-3 text-xs font-semibold text-[#02040a] hover:bg-cyan-300"
           >
             <PackagePlus className="h-3.5 w-3.5" />
             <span>{isFa ? 'افزودن محصول' : 'Add Product'}</span>
@@ -751,7 +751,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] text-[#00E5FF]">
+                  <span className="font-mono text-[10px] text-cyan-500">
                     {p.sku}
                   </span>
                   {!p.isPublic && (
@@ -778,7 +778,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 disabled={productsBusy}
                 onClick={() => void saveProduct({ ...p, isPublic: !p.isPublic })}
                 title={p.isPublic ? (isFa ? 'مخفی کردن' : 'Hide') : (isFa ? 'نمایش' : 'Show')}
-                className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-[#00E5FF] hover:text-[#00E5FF]"
+                className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-500"
               >
                 {p.isPublic ? (
                   <Eye className="h-3.5 w-3.5" />
@@ -789,7 +789,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               <button
                 type="button"
                 onClick={() => startEdit(p)}
-                className="inline-flex h-8 items-center gap-1 border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-[#00E5FF] hover:text-[#00E5FF]"
+                className="inline-flex h-8 items-center gap-1 border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
               >
                 <Edit3 className="h-3.5 w-3.5" />
                 <span>{isFa ? 'ویرایش' : 'Edit'}</span>

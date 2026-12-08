@@ -13,7 +13,7 @@ export const EducationSkillsSection: React.FC = () => {
         {/* Technical Skills */}
         <div>
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
               {t.skillsEdu.skillsKicker}
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -41,7 +41,7 @@ export const EducationSkillsSection: React.FC = () => {
                   {group.skills.map((skill, idx) => (
                     <li
                       key={skill}
-                      className="flex items-baseline justify-between gap-3 py-2 font-mono text-xs text-slate-800 transition-colors hover:text-cyan-700 dark:text-slate-200 dark:hover:text-[#00E5FF]"
+                      className="flex items-baseline justify-between gap-3 py-2 font-mono text-xs text-slate-800 transition-colors hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-500"
                     >
                       <span>{skill}</span>
                       <span
@@ -62,7 +62,7 @@ export const EducationSkillsSection: React.FC = () => {
         <div className="grid grid-cols-1 gap-10 border-t border-slate-200/80 pt-14 lg:grid-cols-12 dark:border-slate-800/80">
           {/* Education */}
           <div className="lg:col-span-7">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
               {t.skillsEdu.eduKicker}
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
@@ -88,7 +88,7 @@ export const EducationSkillsSection: React.FC = () => {
                       {edu.subInstitution}
                     </p>
                   )}
-                  <p className="mt-2 text-sm font-medium text-cyan-700 dark:text-[#00E5FF]">
+                  <p className="mt-2 text-sm font-medium text-cyan-700 dark:text-cyan-500">
                     {edu.degree}
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
@@ -132,7 +132,7 @@ export const EducationSkillsSection: React.FC = () => {
                           key={step}
                           className={`h-1.5 w-4 rounded-xs ${
                             step <= lang.level
-                              ? 'bg-cyan-600 dark:bg-[#00E5FF]'
+                              ? 'bg-cyan-600 dark:bg-cyan-500'
                               : 'bg-slate-200 dark:bg-slate-800'
                           }`}
                         />

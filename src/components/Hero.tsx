@@ -11,7 +11,7 @@ interface HeroProps {
 }
 
 export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
-  const { t, data, announcement } = usePortfolioI18n();
+  const { t, data, announcement, siteSettings } = usePortfolioI18n();
   const { profile, heroKpis } = data;
 
   return (
@@ -22,7 +22,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
       {/* Subtle architectural ambient gradient */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-28 right-1/4 h-96 w-96 rounded-full bg-cyan-500/8 blur-3xl dark:bg-[#00E5FF]/8"
+        className="pointer-events-none absolute -top-28 right-1/4 h-96 w-96 rounded-full bg-cyan-500/8 blur-3xl dark:bg-cyan-500/8"
       />
 
       <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pb-24 lg:pt-20">
@@ -38,7 +38,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
           <div className="flex flex-col justify-center lg:col-span-7">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-600 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-cyan-600 dark:text-[#00E5FF]" />
+                <MapPin className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-500" />
                 {profile.location}
               </span>
               <span
@@ -52,7 +52,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 dir="ltr"
-                className="inline-flex items-center gap-1.5 text-slate-700 transition-colors hover:text-cyan-600 dark:text-slate-300 dark:hover:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 text-slate-700 transition-colors hover:text-cyan-600 dark:text-slate-300 dark:hover:text-cyan-500"
               >
                 <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
                 {profile.websiteDisplay}
@@ -63,7 +63,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               {profile.name}
             </h1>
 
-            <p className="mt-4 font-mono text-sm font-medium leading-relaxed text-cyan-700 sm:text-[15px] dark:text-[#00E5FF]">
+            <p className="mt-4 font-mono text-sm font-medium leading-relaxed text-cyan-700 sm:text-[15px] dark:text-cyan-500">
               {profile.headline}
             </p>
 
@@ -72,23 +72,29 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
             </p>
 
             {/* Primary & Secondary Action Pair */}
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <a
-                href="#projects"
-                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
-              >
-                {t.hero.viewProjects}
-                <ArrowDownRight className="h-4 w-4" />
-              </a>
+            {(siteSettings.showProjects || siteSettings.showContact) && (
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {siteSettings.showProjects && (
+                  <a
+                    href="#projects"
+                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  >
+                    {t.hero.viewProjects}
+                    <ArrowDownRight className="h-4 w-4" />
+                  </a>
+                )}
 
-              <a
-                href="#contact"
-                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-900 transition-colors duration-150 hover:border-cyan-600 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-slate-700 dark:bg-[#111827] dark:text-slate-100 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
-              >
-                <Mail className="h-4 w-4" />
-                {t.hero.contactMe}
-              </a>
-            </div>
+                {siteSettings.showContact && (
+                  <a
+                    href="#contact"
+                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-900 transition-colors duration-150 hover:border-cyan-600 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-100 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
+                  >
+                    <Mail className="h-4 w-4" />
+                    {t.hero.contactMe}
+                  </a>
+                )}
+              </div>
+            )}
 
             {/* Quiet Unboxed Profile Links */}
             <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -96,7 +102,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 href={profile.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+                className="transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
               >
                 {t.contact.linkedin}
               </a>
@@ -107,7 +113,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 href={profile.github}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+                className="transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
               >
                 {t.contact.github}
               </a>
@@ -171,9 +177,9 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
           {heroKpis.map((kpi) => (
             <div
               key={kpi.title}
-              className="rounded-xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-cyan-500/50 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-[#00E5FF]/45"
+              className="rounded-xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-cyan-500/50 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-cyan-500/45"
             >
-              <p className="font-mono text-lg font-semibold tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+              <p className="font-mono text-lg font-semibold tabular-nums text-cyan-700 dark:text-cyan-500">
                 {kpi.metric}
               </p>
               <h2 className="mt-1.5 text-sm font-semibold text-slate-950 dark:text-white">

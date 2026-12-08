@@ -12,7 +12,7 @@ export const ExperienceSection: React.FC = () => {
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+          <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
             {t.experience.kicker}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -39,18 +39,18 @@ export const ExperienceSection: React.FC = () => {
                   aria-hidden="true"
                   className={`absolute start-[7px] top-6 h-2.5 w-2.5 rotate-45 border-2 sm:start-[11px] ${
                     idx === 0
-                      ? 'border-cyan-600 bg-cyan-500 dark:border-[#00E5FF] dark:bg-[#00E5FF]'
+                      ? 'border-cyan-600 bg-cyan-500 dark:border-cyan-500 dark:bg-cyan-500'
                       : 'border-slate-400 bg-white dark:border-slate-600 dark:bg-[#0A0E17]'
                   }`}
                 />
 
-                <div className="rounded-2xl border border-slate-200/90 bg-white p-6 transition-colors hover:border-cyan-500/50 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-[#00E5FF]/40">
+                <div className="rounded-2xl border border-slate-200/90 bg-white p-6 transition-colors hover:border-cyan-500/50 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-cyan-500/40">
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
                     <div>
                       <h3 className="text-lg font-bold text-slate-950 dark:text-white">
                         {exp.company}
                       </h3>
-                      <p className="mt-0.5 text-sm font-medium text-cyan-700 dark:text-[#00E5FF]">
+                      <p className="mt-0.5 text-sm font-medium text-cyan-700 dark:text-cyan-500">
                         {exp.role}
                       </p>
                     </div>
@@ -67,7 +67,7 @@ export const ExperienceSection: React.FC = () => {
                       <li key={pIdx} className="flex items-start gap-2.5">
                         <span
                           aria-hidden="true"
-                          className="mt-2 h-1 w-1 shrink-0 rounded-full bg-cyan-600 dark:bg-[#00E5FF]"
+                          className="mt-2 h-1 w-1 shrink-0 rounded-full bg-cyan-600 dark:bg-cyan-500"
                         />
                         <span>{point}</span>
                       </li>

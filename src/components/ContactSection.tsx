@@ -63,7 +63,7 @@ export const ContactSection: React.FC = () => {
     <section id="contact" className="py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium text-cyan-700 dark:text-[#00E5FF]">
+          <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
             {t.contact.kicker}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -81,13 +81,13 @@ export const ContactSection: React.FC = () => {
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 dark:border-slate-800/90 dark:bg-[#0F1626]">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                  <Mail className="h-3.5 w-3.5 text-cyan-600 dark:text-[#00E5FF]" />
+                  <Mail className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-500" />
                   {t.contact.email}
                 </span>
                 <button
                   type="button"
                   onClick={handleCopyEmail}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-cyan-500 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-cyan-500 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
                 >
                   {copied ? (
                     <>
@@ -105,14 +105,14 @@ export const ContactSection: React.FC = () => {
               <a
                 href={`mailto:${profile.email}`}
                 dir="ltr"
-                className="mt-2 inline-block break-all font-mono text-sm font-semibold text-slate-950 transition-colors hover:text-cyan-700 dark:text-white dark:hover:text-[#00E5FF]"
+                className="mt-2 inline-block break-all font-mono text-sm font-semibold text-slate-950 transition-colors hover:text-cyan-700 dark:text-white dark:hover:text-cyan-500"
               >
                 {profile.email}
               </a>
               <div>
                 <a
                   href={`mailto:${profile.email}`}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   <Mail className="h-3.5 w-3.5" />
                   {t.contact.sendEmail}
@@ -130,7 +130,7 @@ export const ContactSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCopyPhone}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-emerald-500 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#10B981] dark:hover:text-[#10B981]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-emerald-500 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-[#10B981] dark:hover:text-[#10B981]"
                 >
                   {copiedPhone ? (
                     <>
@@ -166,7 +166,7 @@ export const ContactSection: React.FC = () => {
             {/* Location & Resume */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 dark:border-slate-800/90 dark:bg-[#0F1626]">
               <div className="flex items-center gap-3">
-                <MapPin className="h-4 w-4 text-cyan-600 dark:text-[#00E5FF]" />
+                <MapPin className="h-4 w-4 text-cyan-600 dark:text-cyan-500" />
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {t.contact.location}
@@ -179,7 +179,7 @@ export const ContactSection: React.FC = () => {
               <a
                 href={profile.cvUrl}
                 download={profile.cvFilename}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
               >
                 <Download className="h-3.5 w-3.5" />
                 {t.contact.downloadCv}
@@ -239,7 +239,7 @@ export const ContactSection: React.FC = () => {
                 className="flex items-center justify-between gap-3 p-4.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/50"
               >
                 <div className="flex items-center gap-3">
-                  <Linkedin className="h-4 w-4 text-cyan-600 dark:text-[#00E5FF]" />
+                  <Linkedin className="h-4 w-4 text-cyan-600 dark:text-cyan-500" />
                   <div>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.linkedin}
