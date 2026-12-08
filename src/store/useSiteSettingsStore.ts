@@ -1193,11 +1193,14 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
 
       if (!res.ok || !data?.token) {
         if (res.status === 404 || res.status === 405 || !data) {
+          // A 404/405 here almost always means the API function is not deployed
+          // (or wrongly routed), not a temporary outage — say so, and name the
+          // actual endpoint that answered, so it is diagnosable.
           set({
             apiUnavailable: true,
             errorMessage: isFa
-              ? 'سرویس احراز هویت موقتاً در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.'
-              : 'Authentication service is temporarily unavailable. Please try again later.',
+              ? `سرویس احراز هویت در دسترس نیست (پاسخ ${res.status} از /api/auth/login). این نشانه‌ی استقرار ناقص یا مسیریابی اشتباه API است، نه یک قطعی موقت.`
+              : `Authentication API unavailable (HTTP ${res.status} from /api/auth/login). This usually means the API function is not deployed or is misrouted — not a temporary outage.`,
           });
           return false;
         }
