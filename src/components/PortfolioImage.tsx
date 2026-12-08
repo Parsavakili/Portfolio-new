@@ -389,10 +389,10 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
       ) : (
         <div className="relative h-full w-full text-slate-500 dark:text-slate-400">
           <BlueprintSvg kind={asset.blueprint} />
-          {showSlotHint && !compact && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/45 to-transparent px-3.5 py-2.5">
+          {showSlotHint && !compact && (asset.label || asset.caption) && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/35 to-transparent px-3.5 py-2.5">
               <p className="truncate font-mono text-[11px] tracking-tight text-slate-200/90">
-                {asset.slotLabel}
+                {asset.label || asset.caption}
               </p>
             </div>
           )}

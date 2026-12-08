@@ -3,15 +3,17 @@
 
 @layer base {
   :root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-sans-fa: 'Vazirmatn', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans-fa: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     --font-mono-fa: 'Vazirmatn', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --accent-primary: #00E5FF;
   }
 
   html {
     font-family: var(--font-sans);
     scroll-padding-top: 5rem;
+    text-rendering: optimizeLegibility;
   }
 
   html[lang="fa"] {
@@ -47,31 +49,30 @@ html[lang="fa"] [dir="ltr"].font-mono {
 /* Subtle engineering PCB trace grid canvas */
 .pcb-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
 .dark .pcb-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(0, 229, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 229, 255, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(0, 229, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 229, 255, 0.04) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
-/* 3D Scroll reveal animation (zero-latency fallback for reduced motion) */
+/* Compositor-only scroll reveal animation */
 .reveal-section {
   opacity: 0;
-  transform: perspective(1200px) translateY(28px) rotateX(4deg) scale(0.985);
-  transform-origin: center top;
-  transition: opacity 520ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(18px);
+  transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 480ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
 
 .reveal-section.is-visible {
   opacity: 1;
-  transform: perspective(1200px) translateY(0) rotateX(0deg) scale(1);
+  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -102,4 +103,29 @@ html[lang="fa"] [dir="ltr"].font-mono {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 229, 255, 0.5);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body.invoice-print-open > #root {
+    display: none !important;
+  }
+
+  body.invoice-print-open > #official-invoice-portal {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
 }

@@ -6,6 +6,7 @@ import {
   initSiteSettingsSync,
   useSiteSettingsStore,
 } from './store/useSiteSettingsStore';
+import { initShopSync, useShopStore } from './store/useShopStore';
 import { SpaceHud } from './components/SpaceHud';
 import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
@@ -33,6 +34,31 @@ const LazyLightboxModal = lazyWithRetry(() =>
 const LazyAdminPanelModal = lazyWithRetry(() =>
   import('./components/AdminPanelModal').then((m) => ({
     default: m.AdminPanelModal,
+  }))
+);
+const LazyProductDetailModal = lazyWithRetry(() =>
+  import('./components/ProductDetailModal').then((m) => ({
+    default: m.ProductDetailModal,
+  }))
+);
+const LazyCartCheckoutDrawer = lazyWithRetry(() =>
+  import('./components/CartCheckoutDrawer').then((m) => ({
+    default: m.CartCheckoutDrawer,
+  }))
+);
+const LazyStandaloneStoreView = lazyWithRetry(() =>
+  import('./components/StandaloneStoreView').then((m) => ({
+    default: m.StandaloneStoreView,
+  }))
+);
+const LazyCardPaymentPortalModal = lazyWithRetry(() =>
+  import('./components/CardPaymentPortalModal').then((m) => ({
+    default: m.CardPaymentPortalModal,
+  }))
+);
+const LazyOfficialInvoiceModal = lazyWithRetry(() =>
+  import('./components/OfficialInvoiceModal').then((m) => ({
+    default: m.OfficialInvoiceModal,
   }))
 );
 
@@ -77,6 +103,10 @@ export function App() {
   const settingsLoaded = useSiteSettingsStore((s) => s.settingsLoaded);
   const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
   const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const selectedShopProductId = useShopStore((s) => s.selectedProductId);
+  const drawerOpen = useShopStore((s) => s.drawerOpen);
+  const paymentPortalOpen = useShopStore((s) => s.paymentPortalOpen);
+  const invoiceModalOpen = useShopStore((s) => s.invoiceModalOpen);
   const { language, isRtl, t, data } = usePortfolioI18n();
 
   const appliedDefaultsRef = useRef(false);
@@ -101,9 +131,10 @@ export function App() {
     ? (data.projects.find((p) => p.id === selectedProjectId) ?? null)
     : null;
 
-  // Boot Firebase Auth listener and load live site settings once
+  // Boot auth listener, site settings, and hardware store catalog once
   useEffect(() => {
     initSiteSettingsSync();
+    initShopSync();
   }, []);
 
   // Apply admin-configured defaults once for visitors without local overrides
@@ -119,7 +150,10 @@ export function App() {
       if (!localStorage.getItem('pv-theme')) {
         setTheme(siteSettings.defaultTheme);
       }
-      if (siteSettings.defaultViewMode === 'classic') {
+      if (
+        siteSettings.defaultViewMode === 'classic' &&
+        useSpaceStore.getState().viewMode === '3D'
+      ) {
         setViewMode('2D');
       }
     } catch {
@@ -206,6 +240,22 @@ export function App() {
             onOpenLightbox={openLightbox}
           />
         </div>
+      ) : viewMode === 'STORE' ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-emerald-300">
+              {t.shop.loadingStoreTitle}
+            </div>
+          }
+        >
+          <LazyStandaloneStoreView
+            theme={theme}
+            onToggleTheme={() =>
+              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+            }
+            onOpenLightbox={openLightbox}
+          />
+        </Suspense>
       ) : (
         <Suspense
           fallback={
@@ -253,6 +303,30 @@ export function App() {
       {adminModalOpen && (
         <Suspense fallback={null}>
           <LazyAdminPanelModal />
+        </Suspense>
+      )}
+
+      {selectedShopProductId && (
+        <Suspense fallback={null}>
+          <LazyProductDetailModal onOpenLightbox={openLightbox} />
+        </Suspense>
+      )}
+
+      {drawerOpen && (
+        <Suspense fallback={null}>
+          <LazyCartCheckoutDrawer />
+        </Suspense>
+      )}
+
+      {paymentPortalOpen && (
+        <Suspense fallback={null}>
+          <LazyCardPaymentPortalModal />
+        </Suspense>
+      )}
+
+      {invoiceModalOpen && (
+        <Suspense fallback={null}>
+          <LazyOfficialInvoiceModal />
         </Suspense>
       )}
     </>

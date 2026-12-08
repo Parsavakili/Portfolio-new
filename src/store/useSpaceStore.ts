@@ -1,13 +1,22 @@
 import { create } from 'zustand';
 
 export type SectorIndex = 0 | 1 | 2 | 3 | 4 | 5;
-export type ViewMode = '3D' | '2D';
+export type ViewMode = '3D' | '2D' | 'STORE';
 export type QualityTier = 'high' | 'medium' | 'low';
 export type Language = 'en' | 'fa';
 
 export interface ArtifactMeta {
   id: string;
-  kind: 'core' | 'experience' | 'project' | 'skill' | 'certification' | 'workshop' | 'testimonial' | 'comms';
+  kind:
+    | 'core'
+    | 'experience'
+    | 'project'
+    | 'skill'
+    | 'certification'
+    | 'workshop'
+    | 'testimonial'
+    | 'comms'
+    | 'store';
   sector: SectorIndex;
   label: string;
   subtitle?: string;
@@ -48,6 +57,7 @@ interface SpaceStoreState {
   // Engine, Boot & UX Settings
   language: Language;
   viewMode: ViewMode;
+  previousPortfolioView: '3D' | '2D';
   qualityTier: QualityTier;
   fps: number;
   audioEnabled: boolean;
@@ -77,13 +87,15 @@ interface SpaceStoreState {
   toggleLanguage: () => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
+  openStoreView: () => void;
+  exitStoreView: (target?: '3D' | '2D') => void;
   setQualityTier: (tier: QualityTier) => void;
   setFps: (fps: number) => void;
   setAudioEnabled: (enabled: boolean) => void;
   toggleAudio: () => void;
   setBootProgress: (progress: number) => void;
   setBootComplete: (complete: boolean) => void;
-  setWebglSupported: (supported: boolean) => void;
+  setWebglSupported: (webglSupported: boolean) => void;
 }
 
 const getInitialLanguage = (): Language => {
@@ -103,7 +115,7 @@ const persistLanguage = (lang: Language) => {
   }
 };
 
-const getInitialViewMode = (): ViewMode => {
+const getInitialPortfolioView = (): '3D' | '2D' => {
   if (typeof window === 'undefined') return '3D';
   try {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -113,6 +125,16 @@ const getInitialViewMode = (): ViewMode => {
     // Ignore media query errors
   }
   return '3D';
+};
+
+const getInitialViewMode = (): ViewMode => {
+  if (typeof window !== 'undefined') {
+    const hash = window.location.hash.toLowerCase();
+    if (hash === '#store' || hash === '#shop' || hash === '#/store' || hash === '#/shop') {
+      return 'STORE';
+    }
+  }
+  return getInitialPortfolioView();
 };
 
 const getInitialPanelOpen = (): boolean => {
@@ -137,6 +159,7 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
 
   language: getInitialLanguage(),
   viewMode: getInitialViewMode(),
+  previousPortfolioView: getInitialPortfolioView(),
   qualityTier: 'high',
   fps: 60,
   audioEnabled: false,
@@ -172,9 +195,40 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
       persistLanguage(next);
       return { language: next };
     }),
-  setViewMode: (viewMode) => set({ viewMode }),
+  setViewMode: (viewMode) =>
+    set((s) => ({
+      viewMode,
+      previousPortfolioView:
+        viewMode === 'STORE'
+          ? s.previousPortfolioView
+          : viewMode,
+    })),
   toggleViewMode: () =>
-    set((s) => ({ viewMode: s.viewMode === '3D' ? '2D' : '3D' })),
+    set((s) => {
+      const next: '3D' | '2D' = s.viewMode === '3D' ? '2D' : '3D';
+      return { viewMode: next, previousPortfolioView: next };
+    }),
+  openStoreView: () =>
+    set((s) => {
+      const prev: '3D' | '2D' =
+        s.viewMode === 'STORE' ? s.previousPortfolioView : s.viewMode;
+      return {
+        viewMode: 'STORE',
+        previousPortfolioView: prev,
+        inspectionTarget: null,
+        hoveredTarget: null,
+      };
+    }),
+  exitStoreView: (target) =>
+    set((s) => {
+      const resolved =
+        target ?? (s.webglSupported ? s.previousPortfolioView : '2D');
+      return {
+        viewMode: resolved === '3D' && !s.webglSupported ? '2D' : resolved,
+        previousPortfolioView:
+          resolved === '3D' && !s.webglSupported ? '2D' : resolved,
+      };
+    }),
   setQualityTier: (qualityTier) => set({ qualityTier }),
   setFps: (fps) => set({ fps }),
   setAudioEnabled: (audioEnabled) => set({ audioEnabled }),

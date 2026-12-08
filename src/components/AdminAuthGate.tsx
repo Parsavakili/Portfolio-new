@@ -8,13 +8,9 @@ import {
   KeyRound,
   Lock,
   LogIn,
-  ShieldCheck,
   UserPlus,
 } from 'lucide-react';
-import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  useSiteSettingsStore,
-} from '../store/useSiteSettingsStore';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import {
   evaluatePasswordStrength,
   isValidUsername,
@@ -26,7 +22,7 @@ interface AdminAuthGateProps {
 }
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full rounded-lg border border-slate-700/80 bg-[#050914] px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 transition-colors focus:border-[#00E5FF] focus:outline-none focus:ring-1 focus:ring-[#00E5FF]/40';
 
 function formatCountdown(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -37,11 +33,9 @@ function formatCountdown(totalSeconds: number): string {
 export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const needsSetup = useSiteSettingsStore((s) => s.needsSetup);
   const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
-  const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
   const lockoutUntilMs = useSiteSettingsStore((s) => s.lockoutUntilMs);
-  const attemptsRemaining = useSiteSettingsStore((s) => s.attemptsRemaining);
 
   const setupManualAdmin = useSiteSettingsStore((s) => s.setupManualAdmin);
   const signInManual = useSiteSettingsStore((s) => s.signInManual);
@@ -128,11 +122,11 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   };
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto p-5 sm:p-8">
-      <div className="w-full max-w-md border border-slate-800 bg-[#060B16] p-5 sm:p-6">
+    <div className="p-6 sm:p-7">
+      <div className="w-full">
         {/* Header */}
-        <div className="mb-4 flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center border border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]">
+        <div className="mb-5 flex items-center gap-3.5 pe-8">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#00E5FF]/35 bg-[#00E5FF]/10 text-[#00E5FF]">
             {needsSetup ? (
               <UserPlus className="h-5 w-5" />
             ) : (
@@ -140,56 +134,56 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             )}
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold tracking-tight text-white">
               {needsSetup
                 ? isFa
-                  ? 'راه‌اندازی اولیه حساب مدیر (ورود دستی قوی)'
-                  : 'First-Run Master Admin Setup'
+                  ? 'راه‌اندازی اولیه حساب مدیر'
+                  : 'Initial Admin Setup'
                 : isFa
-                  ? 'ورود مدیر سایت'
+                  ? 'ورود به پنل مدیریت'
                   : 'Admin Sign-In'}
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-400">
               {needsSetup
                 ? isFa
-                  ? 'یک نام کاربری و رمز عبور قوی بسازید تا ورود مستقیم بدون نیاز به گوگل فعال شود.'
-                  : 'Create your master username and strong password for direct server login (no Google required).'
+                  ? 'یک نام کاربری و رمز عبور قوی برای مدیریت سایت تعریف کنید.'
+                  : 'Create a username and strong password to manage this site.'
                 : isFa
-                  ? 'با نام کاربری و رمز عبور قوی (مستقیم روی سرور) یا حساب گوگل وارد شوید.'
-                  : 'Sign in with Manual Strong Login or normal Google Login.'}
+                  ? 'برای مدیریت محتوا و تنظیمات سایت وارد شوید.'
+                  : 'Authenticate to manage portfolio content and settings.'}
             </p>
           </div>
         </div>
 
         {/* Positive Notice */}
         {authNotice && (
-          <div className="mb-4 flex items-start gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+          <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <span>{authNotice}</span>
           </div>
         )}
 
-        {/* Backend API Unavailable Warning */}
+        {/* Generic Service Unavailable Banner (no internal paths or host details) */}
         {apiUnavailable && (
-          <div className="mb-4 flex items-start gap-2 border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <div className="mb-4 flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
             <span>
               {isFa
-                ? 'مسیرهای سرور (/api) روی این هاست در دسترس نیستند. برای فعال شدن ورود دستی، پروژه را با فایل‌های جدید (api/index.ts و vercel.json) دوباره دیپلوی کنید.'
-                : 'Backend API routes (/api) are not responding on this host. Redeploy with the latest server/Vercel API files to enable login.'}
+                ? 'سرویس احراز هویت موقتاً در دسترس نیست. لطفاً کمی بعد دوباره تلاش کنید.'
+                : 'Authentication service is temporarily unavailable. Please try again later.'}
             </span>
           </div>
         )}
 
         {/* Lockout Countdown Banner */}
         {isLockedOut && !needsSetup && (
-          <div className="mb-4 flex items-center justify-between gap-3 border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 shrink-0 text-amber-400" />
               <span>
                 {isFa
-                  ? 'ورود موقتاً مسدود شده است. زمان باقی‌مانده:'
-                  : 'Login temporarily locked. Try again in:'}
+                  ? 'ورود موقتاً محدود شده است. زمان باقی‌مانده:'
+                  : 'Sign-in temporarily locked. Try again in:'}
               </span>
             </div>
             <span
@@ -201,39 +195,12 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           </div>
         )}
 
-        {/* Remaining Attempts Warning */}
-        {!isLockedOut &&
-          !needsSetup &&
-          attemptsRemaining !== null &&
-          attemptsRemaining > 0 && (
-            <div className="mb-4 flex items-center gap-2 border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>
-                {isFa
-                  ? `تعداد تلاش باقی‌مانده پیش از قفل موقت: ${attemptsRemaining}`
-                  : `Remaining attempts before temporary lockout: ${attemptsRemaining}`}
-              </span>
-            </div>
-          )}
-
-        {/* Environment Override Hint */}
-        {envOverrideActive && !needsSetup && (
-          <div className="mb-4 flex items-center gap-2 border border-slate-800 bg-[#050914] px-3 py-2 text-[11px] text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
-            <span>
-              {isFa
-                ? 'اعتبارنامه مدیر از متغیرهای محیطی سرور (Secrets) خوانده می‌شود.'
-                : 'Manual admin credentials are managed via server environment secrets.'}
-            </span>
-          </div>
-        )}
-
         {/* Primary Form: First-Run Setup OR Manual Strong Login */}
         {needsSetup ? (
-          <form onSubmit={handleSetupSubmit} className="space-y-3">
+          <form onSubmit={handleSetupSubmit} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-300">
-                {isFa ? 'نام کاربری مدیر (انگلیسی، ۳ تا ۳۲ کاراکتر)' : 'Admin Username (3–32 chars)'}
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                {isFa ? 'نام کاربری (۳ تا ۳۲ کاراکتر)' : 'Username (3–32 characters)'}
               </label>
               <input
                 type="text"
@@ -244,13 +211,13 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="parsa_admin"
+                placeholder={isFa ? 'نام کاربری' : 'Enter username'}
                 className={INPUT_CLASS}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'رمز عبور قوی' : 'Strong Password'}
               </label>
               <div className="relative">
@@ -263,18 +230,18 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className={`${INPUT_CLASS} pe-9`}
+                  className={`${INPUT_CLASS} pe-10`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((p) => !p)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 end-0 flex items-center px-2.5 text-slate-400 hover:text-white"
+                  className="absolute inset-y-0 end-0 flex items-center px-3 text-slate-400 transition-colors hover:text-white"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <EyeOff className="h-4 w-4" />
                   ) : (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                   )}
                 </button>
               </div>
@@ -287,8 +254,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             />
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-300">
-                {isFa ? 'تکرار رمز عبور' : 'Confirm Strong Password'}
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                {isFa ? 'تکرار رمز عبور' : 'Confirm Password'}
               </label>
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -306,24 +273,24 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             <button
               type="submit"
               disabled={authBusy || !setupReady}
-              className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+              className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
             >
               <KeyRound className="h-4 w-4" />
               <span>
                 {authBusy
                   ? isFa
-                    ? 'در حال ایجاد حساب...'
+                    ? 'در حال ثبت...'
                     : 'Creating Account...'
                   : isFa
-                    ? 'ثبت حساب مدیر و ورود'
-                    : 'Create Master Admin & Sign In'}
+                    ? 'ثبت حساب و ورود'
+                    : 'Create Account & Sign In'}
               </span>
             </button>
           </form>
         ) : (
-          <form onSubmit={handleManualLoginSubmit} className="space-y-3">
+          <form onSubmit={handleManualLoginSubmit} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'نام کاربری' : 'Username'}
               </label>
               <input
@@ -334,13 +301,13 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="parsa_admin"
+                placeholder={isFa ? 'نام کاربری' : 'Enter username'}
                 className={`${INPUT_CLASS} disabled:opacity-50`}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'رمز عبور' : 'Password'}
               </label>
               <div className="relative">
@@ -353,18 +320,18 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className={`${INPUT_CLASS} pe-9 disabled:opacity-50`}
+                  className={`${INPUT_CLASS} pe-10 disabled:opacity-50`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((p) => !p)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 end-0 flex items-center px-2.5 text-slate-400 hover:text-white"
+                  className="absolute inset-y-0 end-0 flex items-center px-3 text-slate-400 transition-colors hover:text-white"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <EyeOff className="h-4 w-4" />
                   ) : (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                   )}
                 </button>
               </div>
@@ -373,47 +340,60 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             <button
               type="submit"
               disabled={authBusy || isLockedOut}
-              className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+              className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
             >
               <LogIn className="h-4 w-4" />
               <span>
                 {authBusy
                   ? isFa
-                    ? 'در حال بررسی...'
+                    ? 'در حال ورود...'
                     : 'Signing In...'
                   : isFa
-                    ? 'ورود دستی (نام کاربری و رمز عبور)'
-                    : 'Sign In (Manual Strong Login)'}
+                    ? 'ورود'
+                    : 'Sign In'}
               </span>
             </button>
           </form>
         )}
 
         {/* Divider */}
-        <div className="my-4 flex items-center gap-3 text-[11px] text-slate-500">
+        <div className="my-5 flex items-center gap-3 text-[11px] text-slate-500">
           <div className="h-px flex-1 bg-slate-800" />
-          <span>{isFa ? 'یا' : 'OR'}</span>
+          <span>{isFa ? 'یا' : 'or'}</span>
           <div className="h-px flex-1 bg-slate-800" />
         </div>
 
-        {/* Google Normal Login */}
+        {/* Google Sign-In */}
         <button
           type="button"
           disabled={authBusy}
           onClick={() => void signInWithGoogle(isFa)}
-          className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap border border-slate-700 bg-[#090F1E] px-4 text-xs font-medium text-slate-200 transition-colors hover:border-[#00E5FF] hover:text-white disabled:opacity-60"
+          className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-700/90 bg-[#090F1E] px-4 text-xs font-medium text-slate-200 transition-colors hover:border-[#00E5FF]/70 hover:text-white disabled:opacity-60"
         >
-          <LogIn className="h-3.5 w-3.5 text-[#00E5FF]" />
-          <span>
-            {isFa ? 'ورود عادی با حساب گوگل' : 'Sign in with Google'}
-          </span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-4 w-4 shrink-0"
+          >
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.88z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.01c-1.08.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.29v3.1A12 12 0 0 0 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.3 14.29a7.2 7.2 0 0 1 0-4.58v-3.1H1.29a12 12 0 0 0 0 10.78l4.01-3.1z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4.01 3.1c.94-2.83 3.58-4.94 6.7-4.94z"
+            />
+          </svg>
+          <span>{isFa ? 'ورود با حساب گوگل' : 'Continue with Google'}</span>
         </button>
-
-        <p className="mt-2.5 text-center text-[11px] text-slate-500">
-          {isFa
-            ? `حساب گوگل مجاز: ${BOOTSTRAPPED_ADMIN_EMAIL}`
-            : `Authorized Google account: ${BOOTSTRAPPED_ADMIN_EMAIL}`}
-        </p>
       </div>
     </div>
   );

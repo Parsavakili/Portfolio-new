@@ -30,6 +30,7 @@ import {
   RotateCcw,
   Send,
   Settings,
+  ShoppingBag,
   Volume2,
   VolumeX,
   X,
@@ -41,6 +42,7 @@ import {
   type ProjectItem,
 } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore, type SectorIndex } from '../store/useSpaceStore';
 import { getActiveSpaceEngine, SECTOR_IDS } from '../three/engine/engineBridge';
@@ -70,8 +72,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const audioEnabled = useSpaceStore((s) => s.audioEnabled);
   const toggleAudio = useSpaceStore((s) => s.toggleAudio);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
+  const openStoreView = useSpaceStore((s) => s.openStoreView);
 
   const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
+  const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.quantity, 0));
   const {
     isRtl,
     toggleLanguage,
@@ -119,9 +123,17 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     'certs'
   );
 
-  // Sync 3D artifact clicks to either ProjectDetailModal or Section Info Panel
+  // Sync 3D artifact clicks to Storefront, ProjectDetailModal, or Section Info Panel
   useEffect(() => {
     if (!inspectionTarget) return;
+
+    if (inspectionTarget.kind === 'store') {
+      setInspectionTarget(null);
+      if (siteSettings.showShop) {
+        openStoreView();
+      }
+      return;
+    }
 
     if (inspectionTarget.kind === 'project') {
       const slug = inspectionTarget.id.replace('project:', '');
@@ -136,7 +148,15 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     if (inspectionTarget.kind === 'certification') setArchiveTab('certs');
     if (inspectionTarget.kind === 'workshop') setArchiveTab('workshops');
     if (inspectionTarget.kind === 'testimonial') setArchiveTab('testimonial');
-  }, [inspectionTarget, onSelectProject, projects, setPanelOpen]);
+  }, [
+    inspectionTarget,
+    onSelectProject,
+    openStoreView,
+    projects,
+    setInspectionTarget,
+    setPanelOpen,
+    siteSettings.showShop,
+  ]);
 
   // Intuitive Keyboard Navigation: ArrowUp/Down/Left/Right, PageUp/Down, Escape
   useEffect(() => {
@@ -360,17 +380,36 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={togglePanelOpen}
               aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
               title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee] md:w-auto md:px-2.5 lg:w-8 lg:px-0 xl:w-auto xl:px-2.5"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee] md:w-auto md:px-2.5 lg:w-8 lg:px-0 2xl:w-auto 2xl:px-2.5"
             >
               {panelOpen ? (
                 <EyeOff className="h-3.5 w-3.5 shrink-0" />
               ) : (
                 <Eye className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span className="hidden md:inline lg:hidden xl:inline">
+              <span className="hidden md:inline lg:hidden 2xl:inline">
                 {panelOpen ? t.hud.hidePanel : t.hud.showInfo}
               </span>
             </button>
+
+            {siteSettings.showShop && (
+              <button
+                type="button"
+                onClick={openStoreView}
+                data-testid="hud-open-store"
+                aria-label={t.shop.title}
+                title={t.shop.title}
+                className="relative inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-emerald-500/45 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              >
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.navbar.shopShort}</span>
+                {cartCount > 0 && (
+                  <span className="rounded bg-emerald-400 px-1 font-mono text-[10px] font-bold text-[#02040a] tabular-nums">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -380,8 +419,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-slate-700 bg-[#081022] px-2 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#10b981] hover:text-[#10b981] sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="sm:hidden">{t.hud.simpleViewShort}</span>
-              <span className="hidden sm:inline">{t.hud.simpleView}</span>
+              <span className="sm:hidden lg:inline 2xl:hidden">
+                {t.hud.simpleViewShort}
+              </span>
+              <span className="hidden sm:inline lg:hidden 2xl:inline">
+                {t.hud.simpleView}
+              </span>
             </button>
 
             {/* Language Switcher (EN <-> فارسی) */}
@@ -475,7 +518,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           aria-label={t.hud.stepperAria}
           className="pointer-events-auto my-auto hidden flex-col gap-2 pl-1 md:flex"
         >
-          {SECTOR_IDS.map((sectorId) => {
+          {visibleSectorIds.map((sectorId) => {
             const meta = sectionMeta[sectorId];
             const isActive = displaySector === sectorId;
             return (
@@ -965,16 +1008,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                             <p className="font-mono text-[10px] tracking-wider text-[#f59e0b]">
                               {t.hud.taCoursesHeader(exp.taCourses.length)}
                             </p>
-                            <div className="mt-1.5 space-y-1">
+                            <div className="mt-1.5 divide-y divide-slate-800/70">
                               {exp.taCourses.map((c) => (
                                 <div
                                   key={`${c.course}-${c.period}`}
-                                  className="flex flex-wrap items-baseline justify-between gap-x-2 border-s-2 border-cyan-500/40 ps-2 text-[11px]"
+                                  className="flex flex-wrap items-baseline justify-between gap-x-2 py-1.5 text-[11px] first:pt-0 last:pb-0"
                                 >
                                   <span className="font-medium text-slate-100">
                                     {c.course}
                                   </span>
-                                  <span className="font-mono text-[10px] text-slate-400">
+                                  <span className="font-mono text-[10px] tabular-nums text-slate-400">
                                     {c.instructor} · {c.period}
                                   </span>
                                 </div>

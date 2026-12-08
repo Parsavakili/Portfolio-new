@@ -203,7 +203,8 @@ export const ContactSection: React.FC = () => {
                       {t.contact.telegram}
                     </p>
                     <p dir="ltr" className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      t.me/parsavakili ({profile.telegramDisplay})
+                      {profile.telegram.replace(/^https?:\/\/(www\.)?/, '')}
+                      {profile.telegramDisplay ? ` (${profile.telegramDisplay})` : ''}
                     </p>
                   </div>
                 </div>
@@ -223,7 +224,8 @@ export const ContactSection: React.FC = () => {
                       {t.contact.instagram}
                     </p>
                     <p dir="ltr" className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      instagram.com/digitalparsa ({profile.instagramDisplay})
+                      {profile.instagram.replace(/^https?:\/\/(www\.)?/, '')}
+                      {profile.instagramDisplay ? ` (${profile.instagramDisplay})` : ''}
                     </p>
                   </div>
                 </div>
@@ -243,7 +245,7 @@ export const ContactSection: React.FC = () => {
                       {t.contact.linkedin}
                     </p>
                     <p dir="ltr" className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      linkedin.com/in/parsa-vakili-4254a3289
+                      {profile.linkedin.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
                 </div>
@@ -263,7 +265,7 @@ export const ContactSection: React.FC = () => {
                       {t.contact.github}
                     </p>
                     <p dir="ltr" className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {profile.githubDisplay}
+                      {profile.githubDisplay || profile.github.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
                 </div>
@@ -283,7 +285,7 @@ export const ContactSection: React.FC = () => {
                       {t.contact.website}
                     </p>
                     <p dir="ltr" className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {profile.website}
+                      {profile.website.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
                 </div>

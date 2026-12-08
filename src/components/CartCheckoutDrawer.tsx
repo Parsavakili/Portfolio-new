@@ -1,0 +1,1465 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  FileText,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+  Minus,
+  PackageCheck,
+  PackageSearch,
+  Phone,
+  Plus,
+  Send,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { usePortfolioI18n } from '../i18n/translations';
+import {
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_STATUS_META,
+  SHIPPING_RATES,
+  buildOrderEmailUrl,
+  buildOrderTelegramUrl,
+  buildOrderWhatsappUrl,
+  calculateCartTotals,
+  formatBankCardNumber,
+  formatShopPrice,
+  resolveInvoiceNumber,
+  validateCheckoutForm,
+} from '../shop/shopLogic';
+import type {
+  CheckoutFormInput,
+  PaymentMethod,
+  PaymentStatus,
+  ShippingMethod,
+  ShopOrder,
+  TrackedOrderSummary,
+} from '../shop/shopTypes';
+import { useShopStore } from '../store/useShopStore';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-[#00E5FF]';
+
+export const CartCheckoutDrawer: React.FC = () => {
+  const { language, isRtl, t, data } = usePortfolioI18n();
+  const isFa = language === 'fa';
+
+  const drawerOpen = useShopStore((s) => s.drawerOpen);
+  const drawerMode = useShopStore((s) => s.drawerMode);
+  const products = useShopStore((s) => s.products);
+  const cart = useShopStore((s) => s.cart);
+  const currency = useShopStore((s) => s.currency);
+  const shippingMethod = useShopStore((s) => s.shippingMethod);
+  const lastOrder = useShopStore((s) => s.lastOrder);
+  const lastOrderPhone = useShopStore((s) => s.lastOrderPhone);
+  const checkoutBusy = useShopStore((s) => s.checkoutBusy);
+  const checkoutError = useShopStore((s) => s.checkoutError);
+  const trackedOrder = useShopStore((s) => s.trackedOrder);
+  const trackedPhoneFromStore = useShopStore((s) => s.trackedPhoneInput);
+  const trackBusy = useShopStore((s) => s.trackBusy);
+  const trackError = useShopStore((s) => s.trackError);
+  const paymentProofBusy = useShopStore((s) => s.paymentProofBusy);
+  const paymentProofError = useShopStore((s) => s.paymentProofError);
+  const orderMessageBusy = useShopStore((s) => s.orderMessageBusy);
+  const orderMessageError = useShopStore((s) => s.orderMessageError);
+
+  const siteSettings = useSiteSettingsStore((s) => s.settings);
+
+  const closeDrawer = useShopStore((s) => s.closeDrawer);
+  const setDrawerMode = useShopStore((s) => s.setDrawerMode);
+  const openPaymentPortal = useShopStore((s) => s.openPaymentPortal);
+  const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
+  const setShippingMethod = useShopStore((s) => s.setShippingMethod);
+  const updateCartQty = useShopStore((s) => s.updateCartQty);
+  const removeFromCart = useShopStore((s) => s.removeFromCart);
+  const submitOrder = useShopStore((s) => s.submitOrder);
+  const trackOrder = useShopStore((s) => s.trackOrder);
+  const submitPaymentProof = useShopStore((s) => s.submitPaymentProof);
+  const sendCustomerOrderMessage = useShopStore((s) => s.sendCustomerOrderMessage);
+
+  const [form, setForm] = useState<CheckoutFormInput>({
+    customerName: '',
+    phone: '',
+    email: '',
+    city: '',
+    postalCode: '',
+    address: '',
+    shippingMethod: 'post',
+    paymentMethod: 'card_to_card',
+    notes: '',
+  });
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<keyof CheckoutFormInput, string>>
+  >({});
+
+  const [trackCodeInput, setTrackCodeInput] = useState('');
+  const [trackPhoneInput, setTrackPhoneInput] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedCard, setCopiedCard] = useState(false);
+  const [copiedIban, setCopiedIban] = useState(false);
+  const [paymentRefInput, setPaymentRefInput] = useState('');
+  const [paymentSavedNotice, setPaymentSavedNotice] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+
+  useEffect(() => {
+    setForm((prev) => ({ ...prev, shippingMethod }));
+  }, [shippingMethod]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDrawer();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen, closeDrawer]);
+
+  if (!drawerOpen) return null;
+
+  const totals = calculateCartTotals(cart, products, form.shippingMethod);
+
+  const handleCheckoutSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const check = validateCheckoutForm(form, language);
+    setFieldErrors(check.errors);
+    if (!check.valid) return;
+
+    const order = await submitOrder(form, isFa);
+    if (order) {
+      setTrackCodeInput(order.orderCode);
+      setTrackPhoneInput(order.phone);
+      setPaymentRefInput(order.paymentRef || '');
+      setPaymentSavedNotice(false);
+      setChatDraft('');
+      setFieldErrors({});
+    }
+  };
+
+  const handleTrackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await trackOrder(trackCodeInput, trackPhoneInput, isFa);
+    if (ok) {
+      setPaymentSavedNotice(false);
+    }
+  };
+
+  const handleCopyText = async (
+    value: string,
+    target: 'code' | 'card' | 'iban'
+  ) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      if (target === 'code') {
+        setCopiedCode(true);
+        window.setTimeout(() => setCopiedCode(false), 1800);
+      } else if (target === 'card') {
+        setCopiedCard(true);
+        window.setTimeout(() => setCopiedCard(false), 1800);
+      } else {
+        setCopiedIban(true);
+        window.setTimeout(() => setCopiedIban(false), 1800);
+      }
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
+  };
+
+  const renderStatusPill = (status: keyof typeof ORDER_STATUS_META) => {
+    const meta = ORDER_STATUS_META[status] ?? ORDER_STATUS_META.pending;
+    const toneClass =
+      meta.tone === 'emerald'
+        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-[#10B981]'
+        : meta.tone === 'amber'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+          : meta.tone === 'rose'
+            ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+            : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-[#00E5FF]';
+
+    return (
+      <span
+        className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${toneClass}`}
+      >
+        {isFa ? meta.labelFa : meta.labelEn}
+      </span>
+    );
+  };
+
+  const renderPaymentStatusPill = (pStatus?: PaymentStatus) => {
+    const resolved = pStatus ?? 'unpaid';
+    const meta = PAYMENT_STATUS_META[resolved] ?? PAYMENT_STATUS_META.unpaid;
+    const toneClass =
+      meta.tone === 'emerald'
+        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-[#10B981]'
+        : meta.tone === 'amber'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+          : meta.tone === 'cyan'
+            ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-[#00E5FF]'
+            : 'border-slate-500/40 bg-slate-500/10 text-slate-700 dark:text-slate-300';
+
+    return (
+      <span
+        data-testid="order-payment-status-pill"
+        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${toneClass}`}
+      >
+        {isFa ? meta.labelFa : meta.labelEn}
+      </span>
+    );
+  };
+
+  const renderPaymentAndCommsPanel = (
+    order: ShopOrder | TrackedOrderSummary,
+    authPhone: string
+  ) => {
+    const paymentStatus: PaymentStatus =
+      order.paymentStatus ?? (order.paymentMethod === 'cod' ? 'cod' : 'unpaid');
+    const cardNumberClean = siteSettings.shopCardNumber.trim();
+    const formattedCard = cardNumberClean
+      ? formatBankCardNumber(cardNumberClean)
+      : '';
+    const ibanClean = siteSettings.shopIban.trim();
+    const gatewayLink = siteSettings.shopPaymentLink.trim();
+    const hasConfiguredPaymentMethod = Boolean(
+      gatewayLink || formattedCard || ibanClean
+    );
+
+    const telegramHref = buildOrderTelegramUrl(
+      siteSettings.telegram || data.profile.telegram,
+      order,
+      language
+    );
+    const whatsappHref = siteSettings.shopSupportWhatsapp.trim()
+      ? buildOrderWhatsappUrl(siteSettings.shopSupportWhatsapp, order, language)
+      : null;
+    const emailHref = buildOrderEmailUrl(
+      siteSettings.email || data.profile.email,
+      order,
+      language
+    );
+    const phoneHref = siteSettings.phone.trim() || data.profile.phone;
+    const messages = order.messages ?? [];
+
+    return (
+      <div className="space-y-4">
+        {/* 1. PAYMENT INSTRUCTIONS & RECEIPT REF */}
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-[#0B1221]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-slate-950 dark:text-white">
+              <CreditCard className="h-4 w-4 text-cyan-700 dark:text-[#00E5FF]" />
+              <span>
+                {isFa ? 'پرداخت هزینه سفارش' : 'Order Payment'}
+              </span>
+            </div>
+            {renderPaymentStatusPill(paymentStatus)}
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#060B16]">
+            <span className="text-slate-500 dark:text-slate-400">
+              {isFa ? 'مبلغ قابل پرداخت' : 'Amount Due'}
+            </span>
+            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+              {formatShopPrice(
+                order.totalToman,
+                order.totalUsd,
+                order.currency,
+                language
+              )}
+            </span>
+          </div>
+
+          {/* Quick Launch: Official/Proforma Invoice & Dedicated Card Payment Portal */}
+          <div className="flex flex-wrap gap-2">
+            {order.paymentMethod !== 'cod' && paymentStatus !== 'verified' && (
+              <button
+                type="button"
+                onClick={openPaymentPortal}
+                data-testid="open-payment-portal-btn"
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-700 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-cyan-600 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+              >
+                <CreditCard className="h-3.5 w-3.5" />
+                <span>
+                  {isFa
+                    ? 'درگاه کارت‌به‌کارت و آپلود رسید'
+                    : 'Card Portal & Receipt Upload'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openInvoiceModal(order)}
+              data-testid="open-invoice-modal-btn"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#060B16] dark:text-slate-100 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>
+                {paymentStatus === 'verified'
+                  ? isFa
+                    ? `فاکتور رسمی (${resolveInvoiceNumber(order)})`
+                    : `Official Invoice (${resolveInvoiceNumber(order)})`
+                  : isFa
+                    ? `پیش‌فاکتور (${resolveInvoiceNumber(order)})`
+                    : `Proforma Invoice (${resolveInvoiceNumber(order)})`}
+              </span>
+            </button>
+          </div>
+
+          {order.receiptImageDataUrl && (
+            <div className="rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-[#060B16]">
+              <p className="mb-1.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                {isFa ? 'تصویر رسید ثبت‌شده:' : 'Uploaded Transfer Receipt:'}
+              </p>
+              <img
+                src={order.receiptImageDataUrl}
+                alt={isFa ? 'رسید پرداخت سفارش' : 'Order receipt'}
+                className="max-h-36 w-full rounded border border-slate-200 object-contain dark:border-slate-800"
+              />
+            </div>
+          )}
+
+          {paymentStatus === 'verified' ? (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-emerald-700 dark:text-[#10B981]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>
+                {isFa
+                  ? 'پرداخت شما توسط فروشنده تأیید شده است و فاکتور رسمی خرید آماده چاپ/دانلود است.'
+                  : 'Your payment has been verified and your official purchase invoice is ready.'}
+              </span>
+            </div>
+          ) : order.paymentMethod === 'cod' ? (
+            <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+              {isFa
+                ? 'روش «پرداخت در محل» انتخاب شده است. هزینه هنگام تحویل مرسوله تسویه می‌شود.'
+                : 'Cash/POS on delivery is selected. You will pay upon inspection at delivery.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {gatewayLink && (
+                <a
+                  href={gatewayLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 dark:bg-[#10B981] dark:text-[#02040a]"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  <span>
+                    {isFa
+                      ? 'پرداخت آنلاین از طریق درگاه'
+                      : 'Pay via Online Gateway'}
+                  </span>
+                </a>
+              )}
+
+              {(formattedCard || ibanClean) && (
+                <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#060B16]">
+                  {siteSettings.shopBankName.trim() || siteSettings.shopCardHolder.trim() ? (
+                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      {siteSettings.shopBankName.trim()}
+                      {siteSettings.shopBankName.trim() && siteSettings.shopCardHolder.trim()
+                        ? ' · '
+                        : ''}
+                      {siteSettings.shopCardHolder.trim()}
+                    </p>
+                  ) : null}
+
+                  {formattedCard && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-[10px] text-slate-500">
+                          {isFa ? 'شماره کارت' : 'Card Number'}
+                        </span>
+                        <span
+                          dir="ltr"
+                          data-testid="receipt-card-number"
+                          className="font-mono text-sm font-bold tracking-wider text-slate-950 dark:text-white"
+                        >
+                          {formattedCard}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyText(formattedCard.replace(/-/g, ''), 'card')
+                        }
+                        className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 px-2 font-mono text-[10px] text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                      >
+                        {copiedCard ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedCard ? t.shop.copied : isFa ? 'کپی کارت' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {ibanClean && (
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800/80">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] text-slate-500">
+                          {isFa ? 'شماره شبا' : 'IBAN'}
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="block truncate font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                        >
+                          {ibanClean}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyText(ibanClean, 'iban')}
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-slate-300 px-2 font-mono text-[10px] text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                      >
+                        {copiedIban ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedIban ? t.shop.copied : isFa ? 'کپی شبا' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!hasConfiguredPaymentMethod && (
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  {isFa
+                    ? 'سفارش شما با موفقیت ثبت شده است. برای دریافت شماره کارت/درگاه و هماهنگی واریز، از دکمه‌های ارتباط مستقیم یا گفتگوی زیر پیام ارسال کنید.'
+                    : 'Your order is reserved. Use the direct contact buttons or order chat below to receive transfer/gateway details.'}
+                </p>
+              )}
+
+              {/* Submit Payment Reference Form */}
+              <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  {isFa
+                    ? 'پس از واریز، کد پیگیری / ۴ رقم آخر کارت مبدا را ثبت کنید:'
+                    : 'Already paid? Submit your bank tracking ref / last 4 card digits:'}
+                </p>
+
+                {order.paymentRef && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-900 dark:text-cyan-200">
+                    <span>
+                      {isFa ? 'کد پیگیری ثبت‌شده:' : 'Submitted Ref:'}{' '}
+                      <strong dir="ltr" className="font-mono">
+                        {order.paymentRef}
+                      </strong>
+                    </span>
+                    {order.paymentSubmittedAt && (
+                      <span className="font-mono text-[10px] opacity-75">
+                        {new Date(order.paymentSubmittedAt).toLocaleTimeString()}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {paymentProofError && (
+                  <p className="text-[11px] text-rose-500">{paymentProofError}</p>
+                )}
+                {paymentSavedNotice && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    {isFa
+                      ? 'شماره پیگیری پرداخت برای فروشنده ارسال و ثبت شد.'
+                      : 'Payment reference sent to seller.'}
+                  </p>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!paymentRefInput.trim() || !authPhone) return;
+                    const ok = await submitPaymentProof(
+                      order.orderCode,
+                      authPhone,
+                      paymentRefInput,
+                      isFa
+                    );
+                    if (ok) {
+                      setPaymentSavedNotice(true);
+                    }
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    dir="ltr"
+                    required
+                    data-testid="payment-ref-input"
+                    placeholder={
+                      isFa ? 'مثلاً 843219 یا TRX-...' : 'e.g. TRX-843219'
+                    }
+                    value={paymentRefInput}
+                    onChange={(e) => setPaymentRefInput(e.target.value)}
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={paymentProofBusy || !authPhone}
+                    data-testid="submit-payment-ref-btn"
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                  >
+                    {paymentProofBusy
+                      ? isFa
+                        ? 'ثبت...'
+                        : 'Saving...'
+                      : isFa
+                        ? 'ثبت فیش پرداخت'
+                        : 'Submit Proof'}
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 2. DIRECT CONTACT CHANNELS + ORDER CHAT */}
+        <div className="space-y-3 rounded-xl border border-slate-200 p-4 text-xs dark:border-slate-800">
+          <p className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+            <MessageSquare className="h-4 w-4 text-cyan-700 dark:text-[#00E5FF]" />
+            <span>
+              {isFa ? 'ارتباط مستقیم با فروشنده' : 'Direct Seller Communication'}
+            </span>
+          </p>
+
+          <div className="grid grid-cols-2 gap-2">
+            {telegramHref && (
+              <a
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="order-telegram-link"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-cyan-600/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-[#00E5FF]"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{isFa ? 'ارسال به تلگرام' : 'Telegram DM'}</span>
+              </a>
+            )}
+            {whatsappHref && (
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-emerald-500/10 px-2.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-[#10B981]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>{isFa ? 'واتساپ' : 'WhatsApp'}</span>
+              </a>
+            )}
+            <a
+              href={phoneHref}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              <span>{isFa ? 'تماس تلفنی' : 'Call Seller'}</span>
+            </a>
+            {emailHref && (
+              <a
+                href={emailHref}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>{isFa ? 'ایمیل' : 'Email'}</span>
+              </a>
+            )}
+          </div>
+
+          {/* Bidirectional Built-in Order Chat */}
+          <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              {isFa
+                ? 'گفتگوی مستقیم روی همین سفارش (ثبت دائمی):'
+                : 'Order Message Thread:'}
+            </p>
+
+            {messages.length > 0 ? (
+              <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-[#060B16]">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                      msg.sender === 'admin'
+                        ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100'
+                        : 'border border-cyan-500/30 bg-cyan-500/10 text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
+                    <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] opacity-75">
+                      <span className="font-bold">
+                        {msg.sender === 'admin'
+                          ? isFa
+                            ? 'پارسا وکیلی (فروشنده)'
+                            : 'Parsa Vakili (Seller)'
+                          : isFa
+                            ? 'شما'
+                            : 'You'}
+                      </span>
+                      <span dir="ltr" className="font-mono">
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isFa
+                  ? 'اگر سوالی درباره زمان ارسال، نسخه محصول یا پرداخت دارید همین‌جا بفرستید.'
+                  : 'Ask a question about dispatch timing, customization, or payment right here.'}
+              </p>
+            )}
+
+            {orderMessageError && (
+              <p className="text-[11px] text-rose-500">{orderMessageError}</p>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!chatDraft.trim() || !authPhone) return;
+                const ok = await sendCustomerOrderMessage(
+                  order.orderCode,
+                  authPhone,
+                  chatDraft,
+                  isFa
+                );
+                if (ok) {
+                  setChatDraft('');
+                }
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                required
+                data-testid="order-chat-input"
+                placeholder={
+                  isFa ? 'پیام خود را بنویسید...' : 'Write a message to seller...'
+                }
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                className={INPUT_CLASS}
+              />
+              <button
+                type="submit"
+                disabled={orderMessageBusy || !authPhone}
+                data-testid="order-chat-send-btn"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+              >
+                <Send className="h-3 w-3" />
+                <span>{isFa ? 'ارسال' : 'Send'}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.shop.cartTitle}
+      dir={isRtl ? 'rtl' : 'ltr'}
+      onClick={closeDrawer}
+      className="fixed inset-0 z-50 flex justify-end bg-[#02040a]/75 backdrop-blur-xs"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-lg flex-col border-s border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#060B16] dark:text-slate-100"
+      >
+        {/* Drawer Header + Mode Switcher */}
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <ShoppingBag className="h-5 w-5 text-cyan-700 dark:text-[#00E5FF]" />
+            <h3 className="text-base font-bold text-slate-950 dark:text-white">
+              {drawerMode === 'cart'
+                ? t.shop.cartTitle
+                : drawerMode === 'checkout'
+                  ? t.shop.checkoutTitle
+                  : drawerMode === 'receipt'
+                    ? t.shop.receiptTitle
+                    : t.shop.trackTitle}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {drawerMode !== 'track' && (
+              <button
+                type="button"
+                onClick={() => setDrawerMode('track')}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+              >
+                <PackageSearch className="h-3.5 w-3.5" />
+                <span>{t.shop.trackOrderBtn}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={closeDrawer}
+              aria-label={isFa ? 'بستن' : 'Close'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {/* ==================== CART VIEW ==================== */}
+          {drawerMode === 'cart' && (
+            <>
+              {totals.resolvedItems.length === 0 ? (
+                <div className="py-16 text-center">
+                  <ShoppingBag className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-700" />
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                    {t.shop.emptyCart}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={closeDrawer}
+                    className="mt-5 inline-flex h-9 items-center rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                  >
+                    {t.shop.browseStore}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Free Shipping Progress Notice */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#0B1221] dark:text-slate-300">
+                    {totals.freeShippingQualified
+                      ? t.shop.freeShippingUnlocked
+                      : t.shop.freeShippingRemaining(
+                          formatShopPrice(
+                            totals.amountToFreeShippingToman,
+                            totals.amountToFreeShippingUsd,
+                            currency,
+                            language
+                          )
+                        )}
+                  </div>
+
+                  {/* Line Items */}
+                  <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                    {totals.resolvedItems.map((line) => (
+                      <div key={line.cartKey} className="flex gap-3 p-3.5">
+                        <img
+                          src={line.product.imageUrl}
+                          alt={isFa ? line.product.titleFa : line.product.titleEn}
+                          className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-800"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
+                              {isFa ? line.product.titleFa : line.product.titleEn}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                removeFromCart(line.product.id, line.variant?.id)
+                              }
+                              aria-label={isFa ? 'حذف' : 'Remove item'}
+                              className="text-slate-400 hover:text-rose-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {line.variant && (
+                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              {isFa ? line.variant.labelFa : line.variant.labelEn}
+                            </p>
+                          )}
+
+                          <div className="mt-2.5 flex items-center justify-between gap-2">
+                            <div className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-[#090F1E]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCartQty(
+                                    line.product.id,
+                                    line.variant?.id,
+                                    line.quantity - 1
+                                  )
+                                }
+                                aria-label="Decrease quantity"
+                                className="inline-flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-950 dark:text-slate-300"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <span className="min-w-[1.8rem] text-center font-mono text-xs font-semibold tabular-nums">
+                                {line.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={line.quantity >= line.product.stockCount}
+                                onClick={() =>
+                                  updateCartQty(
+                                    line.product.id,
+                                    line.variant?.id,
+                                    line.quantity + 1
+                                  )
+                                }
+                                aria-label="Increase quantity"
+                                className="inline-flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 dark:text-slate-300"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+
+                            <span className="font-mono text-xs font-bold tabular-nums text-slate-950 dark:text-white">
+                              {formatShopPrice(
+                                line.lineToman,
+                                line.lineUsd,
+                                currency,
+                                language
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Quick Shipping Estimator */}
+                  <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                    <p className="mb-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      {t.shop.shippingMethod}
+                    </p>
+                    <div className="space-y-1.5">
+                      {(['post', 'express', 'pickup'] as ShippingMethod[]).map((m) => {
+                        const rate = SHIPPING_RATES[m];
+                        const isFreePost = m === 'post' && totals.freeShippingQualified;
+                        const active = shippingMethod === m;
+                        return (
+                          <label
+                            key={m}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                              active
+                                ? 'border-cyan-600 bg-cyan-50/70 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10'
+                                : 'border-slate-200 hover:border-slate-300 dark:border-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                name="cart-shipping"
+                                checked={active}
+                                onChange={() => setShippingMethod(m)}
+                                className="accent-cyan-600 dark:accent-[#00E5FF]"
+                              />
+                              <span>{isFa ? rate.labelFa : rate.labelEn}</span>
+                            </div>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
+                              {m === 'pickup' || isFreePost
+                                ? t.shop.freeLabel
+                                : formatShopPrice(rate.toman, rate.usd, currency, language)}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* ==================== CHECKOUT FORM ==================== */}
+          {drawerMode === 'checkout' && (
+            <form
+              id="shop-checkout-form"
+              onSubmit={handleCheckoutSubmit}
+              className="space-y-4"
+            >
+              {checkoutError && (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                  <span>{checkoutError}</span>
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="checkout-name"
+                    className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {t.shop.customerName} *
+                  </label>
+                  <input
+                    id="checkout-name"
+                    type="text"
+                    required
+                    placeholder={isFa ? 'مثلاً علی رضایی' : 'e.g. Ali Rezaei'}
+                    value={form.customerName}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, customerName: e.target.value }))
+                    }
+                    className={INPUT_CLASS}
+                  />
+                  {fieldErrors.customerName && (
+                    <p className="mt-1 text-[11px] text-rose-500">
+                      {fieldErrors.customerName}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="checkout-phone"
+                    className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {t.shop.phone} *
+                  </label>
+                  <input
+                    id="checkout-phone"
+                    type="tel"
+                    dir="ltr"
+                    required
+                    placeholder="09123456789"
+                    value={form.phone}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, phone: e.target.value }))
+                    }
+                    className={INPUT_CLASS}
+                  />
+                  {fieldErrors.phone && (
+                    <p className="mt-1 text-[11px] text-rose-500">{fieldErrors.phone}</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="checkout-email"
+                  className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {t.shop.email}
+                </label>
+                <input
+                  id="checkout-email"
+                  type="email"
+                  dir="ltr"
+                  value={form.email}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, email: e.target.value }))
+                  }
+                  className={INPUT_CLASS}
+                />
+                {fieldErrors.email && (
+                  <p className="mt-1 text-[11px] text-rose-500">{fieldErrors.email}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t.shop.shippingMethod}
+                </label>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(['post', 'express', 'pickup'] as ShippingMethod[]).map((m) => {
+                    const rate = SHIPPING_RATES[m];
+                    const active = form.shippingMethod === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => {
+                          setShippingMethod(m);
+                          setForm((prev) => ({ ...prev, shippingMethod: m }));
+                        }}
+                        className={`rounded-lg border p-2.5 text-start text-xs transition-colors ${
+                          active
+                            ? 'border-cyan-600 bg-cyan-50/70 text-cyan-950 dark:border-[#00E5FF] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]'
+                            : 'border-slate-200 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        <p className="font-semibold">
+                          {isFa ? rate.labelFa : rate.labelEn}
+                        </p>
+                        <p className="mt-0.5 text-[10px] opacity-75">
+                          {isFa ? rate.etaFa : rate.etaEn}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {form.shippingMethod !== 'pickup' && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="checkout-city"
+                        className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        {t.shop.city} *
+                      </label>
+                      <input
+                        id="checkout-city"
+                        type="text"
+                        required
+                        placeholder={isFa ? 'تهران' : 'Tehran'}
+                        value={form.city}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, city: e.target.value }))
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      {fieldErrors.city && (
+                        <p className="mt-1 text-[11px] text-rose-500">
+                          {fieldErrors.city}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="checkout-postal"
+                        className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        {t.shop.postalCode}
+                      </label>
+                      <input
+                        id="checkout-postal"
+                        type="text"
+                        dir="ltr"
+                        value={form.postalCode}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, postalCode: e.target.value }))
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      {fieldErrors.postalCode && (
+                        <p className="mt-1 text-[11px] text-rose-500">
+                          {fieldErrors.postalCode}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-address"
+                      className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {t.shop.address} *
+                    </label>
+                    <textarea
+                      id="checkout-address"
+                      rows={2}
+                      required
+                      value={form.address}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, address: e.target.value }))
+                      }
+                      className={INPUT_CLASS}
+                    />
+                    {fieldErrors.address && (
+                      <p className="mt-1 text-[11px] text-rose-500">
+                        {fieldErrors.address}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+
+              <div>
+                <p className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t.shop.paymentMethod}
+                </p>
+                <div className="space-y-2">
+                  {(['card_to_card', 'cod', 'invoice'] as PaymentMethod[]).map((pm) => {
+                    const meta = PAYMENT_METHOD_LABELS[pm];
+                    const active = form.paymentMethod === pm;
+                    return (
+                      <label
+                        key={pm}
+                        className={`block cursor-pointer rounded-lg border p-2.5 text-xs transition-colors ${
+                          active
+                            ? 'border-cyan-600 bg-cyan-50/70 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10'
+                            : 'border-slate-200 hover:border-slate-300 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-semibold">
+                          <input
+                            type="radio"
+                            name="payment-method"
+                            checked={active}
+                            onChange={() =>
+                              setForm((prev) => ({ ...prev, paymentMethod: pm }))
+                            }
+                            className="accent-cyan-600 dark:accent-[#00E5FF]"
+                          />
+                          <span>{isFa ? meta.labelFa : meta.labelEn}</span>
+                        </div>
+                        <p className="mt-1 ps-5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {isFa ? meta.hintFa : meta.hintEn}
+                        </p>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="checkout-notes"
+                  className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {t.shop.orderNotes}
+                </label>
+                <textarea
+                  id="checkout-notes"
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, notes: e.target.value }))
+                  }
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </form>
+          )}
+
+          {/* ==================== ORDER RECEIPT VIEW ==================== */}
+          {drawerMode === 'receipt' && lastOrder && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-[#10B981]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  <p className="text-sm font-bold">{t.shop.receiptTitle}</p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-white/80 px-3 py-2.5 dark:bg-[#060B16]/80">
+                  <div>
+                    <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                      {t.shop.orderCodeLabel}
+                    </p>
+                    <p
+                      dir="ltr"
+                      data-testid="order-receipt-code"
+                      className="font-mono text-base font-bold text-slate-950 dark:text-[#00E5FF]"
+                    >
+                      {lastOrder.orderCode}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText(lastOrder.orderCode, 'code')}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 px-2.5 font-mono text-[11px] font-semibold text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        <span>{t.shop.copied}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>{t.shop.copyCode}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {renderPaymentAndCommsPanel(lastOrder, lastOrderPhone || lastOrder.phone)}
+
+              <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
+                {lastOrder.items.map((item, idx) => (
+                  <div
+                    key={`${item.productId}-${idx}`}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-white">
+                        {isFa ? item.titleFa : item.titleEn} × {item.quantity}
+                      </p>
+                      {(item.variantLabelFa || item.variantLabelEn) && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isFa ? item.variantLabelFa : item.variantLabelEn}
+                        </p>
+                      )}
+                    </div>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {formatShopPrice(
+                        item.unitPriceToman * item.quantity,
+                        item.unitPriceUsd * item.quantity,
+                        lastOrder.currency,
+                        language
+                      )}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between px-3.5 py-2.5 font-semibold">
+                  <span>{t.shop.total}</span>
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+                    {formatShopPrice(
+                      lastOrder.totalToman,
+                      lastOrder.totalUsd,
+                      lastOrder.currency,
+                      language
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('track')}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <PackageSearch className="h-4 w-4" />
+                  <span>{t.shop.viewTracking}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDrawer}
+                  className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]"
+                >
+                  {t.shop.newOrderMore}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== ORDER TRACKING VIEW ==================== */}
+          {drawerMode === 'track' && (
+            <div className="space-y-4">
+              <form onSubmit={handleTrackSubmit} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="track-code"
+                    className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {t.shop.orderCodeLabel}
+                  </label>
+                  <input
+                    id="track-code"
+                    type="text"
+                    dir="ltr"
+                    required
+                    placeholder={t.shop.trackCodePlaceholder}
+                    value={trackCodeInput}
+                    onChange={(e) => setTrackCodeInput(e.target.value)}
+                    className={`${INPUT_CLASS} font-mono uppercase`}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="track-phone"
+                    className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {t.shop.phone}
+                  </label>
+                  <input
+                    id="track-phone"
+                    type="tel"
+                    dir="ltr"
+                    required
+                    placeholder={t.shop.trackPhonePlaceholder}
+                    value={trackPhoneInput}
+                    onChange={(e) => setTrackPhoneInput(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                {trackError && (
+                  <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                    <span>{trackError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={trackBusy}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                >
+                  <PackageSearch className="h-4 w-4" />
+                  <span>{trackBusy ? t.shop.trackingBusy : t.shop.trackSubmit}</span>
+                </button>
+              </form>
+
+              {trackedOrder && (
+                <div
+                  data-testid="tracked-order-result"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-[#0B1221]"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                    <div>
+                      <p className="font-mono text-sm font-bold text-slate-950 dark:text-[#00E5FF]">
+                        {trackedOrder.orderCode}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {trackedOrder.customerName}
+                        {trackedOrder.city ? ` · ${trackedOrder.city}` : ''}
+                      </p>
+                    </div>
+                    {renderStatusPill(trackedOrder.status)}
+                  </div>
+
+                  {trackedOrder.adminNote && (
+                    <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2.5 text-[11px] text-cyan-900 dark:text-cyan-200">
+                      <PackageCheck className="mb-1 inline-block me-1.5 h-3.5 w-3.5" />
+                      {trackedOrder.adminNote}
+                    </div>
+                  )}
+
+                  <ul className="space-y-1.5">
+                    {trackedOrder.items.map((it, idx) => (
+                      <li
+                        key={`${it.productId}-${idx}`}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {isFa ? it.titleFa : it.titleEn} × {it.quantity}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {formatShopPrice(
+                            it.unitPriceToman * it.quantity,
+                            it.unitPriceUsd * it.quantity,
+                            trackedOrder.currency,
+                            language
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 font-semibold dark:border-slate-800">
+                    <span>{t.shop.total}</span>
+                    <span className="font-mono tabular-nums">
+                      {formatShopPrice(
+                        trackedOrder.totalToman,
+                        trackedOrder.totalUsd,
+                        trackedOrder.currency,
+                        language
+                      )}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {trackedOrder &&
+                renderPaymentAndCommsPanel(
+                  trackedOrder,
+                  trackedPhoneFromStore || trackPhoneInput || lastOrderPhone
+                )}
+
+              <button
+                type="button"
+                onClick={() => setDrawerMode('cart')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-700 hover:underline dark:text-[#00E5FF]"
+              >
+                {isRtl ? (
+                  <ArrowRight className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                )}
+                <span>{t.shop.backToCart}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer Totals & Action for Cart / Checkout */}
+        {(drawerMode === 'cart' || drawerMode === 'checkout') &&
+          totals.resolvedItems.length > 0 && (
+            <footer className="shrink-0 space-y-3 border-t border-slate-200 bg-slate-50/90 px-5 py-4 dark:border-slate-800 dark:bg-[#050914]">
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <span>{t.shop.subtotal}</span>
+                  <span className="font-mono tabular-nums">
+                    {formatShopPrice(
+                      totals.subtotalToman,
+                      totals.subtotalUsd,
+                      currency,
+                      language
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <span>{t.shop.shipping}</span>
+                  <span className="font-mono tabular-nums">
+                    {totals.shippingToman === 0 && totals.shippingUsd === 0
+                      ? t.shop.freeLabel
+                      : formatShopPrice(
+                          totals.shippingToman,
+                          totals.shippingUsd,
+                          currency,
+                          language
+                        )}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-950 dark:border-slate-800 dark:text-white">
+                  <span>{t.shop.total}</span>
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-[#00E5FF]">
+                    {formatShopPrice(
+                      totals.totalToman,
+                      totals.totalUsd,
+                      currency,
+                      language
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              {drawerMode === 'cart' ? (
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('checkout')}
+                  data-testid="proceed-checkout-btn"
+                  className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                >
+                  {t.shop.proceedCheckout}
+                </button>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMode('cart')}
+                    className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 px-3.5 text-xs font-semibold text-slate-700 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white"
+                  >
+                    {t.shop.backToCart}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={checkoutBusy}
+                    onClick={() => void handleCheckoutSubmit()}
+                    data-testid="place-order-submit"
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  >
+                    {checkoutBusy ? t.shop.placingOrder : t.shop.placeOrder}
+                  </button>
+                </div>
+              )}
+            </footer>
+          )}
+      </div>
+    </div>
+  );
+};

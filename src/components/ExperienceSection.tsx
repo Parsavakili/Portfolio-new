@@ -34,10 +34,10 @@ export const ExperienceSection: React.FC = () => {
           <ol className="space-y-8">
             {experiences.map((exp, idx) => (
               <li key={exp.id} className="relative ps-10 sm:ps-12">
-                {/* Timeline node */}
+                {/* Timeline diamond node */}
                 <span
                   aria-hidden="true"
-                  className={`absolute start-[7px] top-6 h-2.5 w-2.5 rounded-full border-2 sm:start-[11px] ${
+                  className={`absolute start-[7px] top-6 h-2.5 w-2.5 rotate-45 border-2 sm:start-[11px] ${
                     idx === 0
                       ? 'border-cyan-600 bg-cyan-500 dark:border-[#00E5FF] dark:bg-[#00E5FF]'
                       : 'border-slate-400 bg-white dark:border-slate-600 dark:bg-[#0A0E17]'
@@ -74,22 +74,14 @@ export const ExperienceSection: React.FC = () => {
                     ))}
                   </ul>
 
-                  {/* Structured 7-Course TA Breakdown */}
+                  {/* Structured 7-Course TA Breakdown (hairline dividers, zero card-in-card nesting) */}
                   {exp.taCourses && exp.taCourses.length > 0 && (
-                    <div className="mt-5 overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-800">
-                      <div className="grid grid-cols-1 divide-y divide-slate-200/80 sm:grid-cols-2 sm:divide-y-0 dark:divide-slate-800">
-                        {exp.taCourses.map((course, cIdx) => (
+                    <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-slate-800/90">
+                      <div className="grid grid-cols-1 gap-x-6 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 dark:divide-slate-800/70">
+                        {exp.taCourses.map((course) => (
                           <div
                             key={course.course}
-                            className={`flex flex-col justify-between gap-1 bg-slate-50/70 px-4 py-3 dark:bg-[#0B101C]/80 ${
-                              cIdx < exp.taCourses!.length - 1
-                                ? 'sm:border-b sm:border-slate-200/80 dark:sm:border-slate-800'
-                                : ''
-                            } ${
-                              cIdx % 2 === 0
-                                ? 'sm:border-e sm:border-slate-200/80 dark:sm:border-slate-800'
-                                : ''
-                            }`}
+                            className="flex flex-col justify-between gap-0.5 border-b border-slate-100 py-2.5 last:border-b-0 sm:border-b dark:border-slate-800/70"
                           >
                             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                               {course.course}

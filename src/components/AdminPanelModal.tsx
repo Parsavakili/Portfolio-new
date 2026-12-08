@@ -4,6 +4,7 @@ import {
   Award,
   Briefcase,
   Check,
+  CreditCard,
   Database,
   Download,
   Eye,
@@ -14,9 +15,10 @@ import {
   Layers,
   Link2,
   LogOut,
+  Package,
+  ReceiptText,
   RotateCcw,
   Save,
-  ShieldCheck,
   Sliders,
   Sparkles,
   Upload,
@@ -25,8 +27,8 @@ import {
 } from 'lucide-react';
 import type { CmsItemKind, CmsItemRecord } from '../cms/cmsTypes';
 import { usePortfolioI18n } from '../i18n/translations';
+import { useShopStore } from '../store/useShopStore';
 import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_SITE_SETTINGS,
   SITE_SETTINGS_LIMITS,
   useSiteSettingsStore,
@@ -39,7 +41,10 @@ import {
 } from '../utils/passwordPolicy';
 import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
+import { OrdersAdminManager } from './OrdersAdminManager';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
+import { ShopAdminManager } from './ShopAdminManager';
+import { StoreAlertsPaymentManager } from './StoreAlertsPaymentManager';
 
 type AdminTab =
   | 'profile'
@@ -53,7 +58,10 @@ type AdminTab =
   | 'cms_credentials'
   | 'cms_skills_edu'
   | 'cms_kpis_reviews'
-  | 'cms_custom';
+  | 'cms_custom'
+  | 'shop_products'
+  | 'shop_orders'
+  | 'shop_alerts';
 
 const ACCENT_PRESETS = [
   { hex: '#00E5FF', nameEn: 'Cyan', nameFa: 'فیروزه‌ای' },
@@ -120,6 +128,18 @@ export const AdminPanelModal: React.FC = () => {
   const [secNewPassword, setSecNewPassword] = useState('');
   const [secConfirmPassword, setSecConfirmPassword] = useState('');
   const [secShowPasswords, setSecShowPasswords] = useState(false);
+
+  const shopOrders = useShopStore((s) => s.orders);
+  const loadShopOrders = useShopStore((s) => s.loadOrders);
+  const pendingOrdersCount = shopOrders.filter(
+    (o) => o.status === 'pending' || o.paymentStatus === 'submitted'
+  ).length;
+
+  useEffect(() => {
+    if (isAdmin) {
+      void loadShopOrders();
+    }
+  }, [isAdmin, loadShopOrders]);
 
   useEffect(() => {
     setSecUsername(adminUsername ?? '');
@@ -201,6 +221,7 @@ export const AdminPanelModal: React.FC = () => {
   }, [settings]);
 
   // Restore saved 3D uniforms if user closes modal without saving
+  const handleCloseRef = useRef<() => void>(() => undefined);
   const handleClose = () => {
     const engine = getActiveSpaceEngine();
     if (engine) {
@@ -210,16 +231,17 @@ export const AdminPanelModal: React.FC = () => {
     }
     closeAdminModal();
   };
+  handleCloseRef.current = handleClose;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        handleClose();
+        handleCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, []);
 
   const isSettingsTab =
     tab === 'profile' ||
@@ -377,12 +399,37 @@ export const AdminPanelModal: React.FC = () => {
     },
   ];
 
+  const storeTabs: Array<{
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
+    {
+      id: 'shop_products',
+      label: isFa ? 'محصولات فروشگاه' : 'Store Products',
+      icon: <Package className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'shop_orders',
+      label: isFa ? 'سفارش‌های مشتریان' : 'Customer Orders',
+      icon: <ReceiptText className="h-3.5 w-3.5 shrink-0" />,
+      badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+    },
+    {
+      id: 'shop_alerts',
+      label: isFa ? 'پرداخت و اطلاع‌رسانی' : 'Payment & Alerts',
+      icon: <CreditCard className="h-3.5 w-3.5 shrink-0" />,
+    },
+  ];
+
   const sectionToggleRows: Array<{
     key: keyof SiteSettings;
     en: string;
     fa: string;
   }> = [
     { key: 'showProjects', en: 'Projects Showcase', fa: 'بخش پروژه‌ها' },
+    { key: 'showShop', en: 'Hardware & Projects Store', fa: 'فروشگاه سخت‌افزار و محصولات' },
     { key: 'showExperience', en: 'Work Experience & TA', fa: 'سوابق کاری و تدریس' },
     { key: 'showWorkshops', en: 'Workshops & Teaching', fa: 'کارگاه‌های آموزشی' },
     { key: 'showSkillsEdu', en: 'Skills, Education & Languages', fa: 'مهارت‌ها، تحصیلات و زبان‌ها' },
@@ -392,43 +439,78 @@ export const AdminPanelModal: React.FC = () => {
     { key: 'showContact', en: 'Contact Channels', fa: 'بخش تماس با من' },
   ];
 
+  if (!isAdmin) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isFa ? 'ورود' : 'Sign In'}
+        dir={isRtl ? 'rtl' : 'ltr'}
+        onClick={handleClose}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative w-full max-w-md overflow-hidden rounded-xl border border-slate-800/90 bg-[#060B16] text-slate-100 shadow-2xl shadow-black/60"
+        >
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label={isFa ? 'بستن' : 'Close'}
+            className="absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090F1E] text-slate-400 transition-colors hover:border-[#00E5FF] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
+          {errorMessage && (
+            <div className="flex items-center justify-between gap-3 border-b border-rose-500/35 bg-rose-500/10 px-4 py-2.5 pe-14 text-xs text-rose-200">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                <span>{errorMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearError}
+                className="text-rose-300 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {!authReady ? (
+            <div className="flex items-center justify-center p-12 text-xs text-slate-400">
+              {isFa ? 'در حال بررسی...' : 'Loading...'}
+            </div>
+          ) : (
+            <AdminAuthGate isFa={isFa} />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isFa ? 'پنل مدیریت کامل سایت' : 'Full Site Admin Console'}
+      aria-label={isFa ? 'مدیریت سایت' : 'Site Settings'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-5"
     >
       <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden border border-slate-700/80 bg-[#090F1E] text-slate-100 shadow-2xl">
-        {/* Top Console Header */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[#00E5FF]/50 bg-[#00E5FF]/10 text-[#00E5FF]">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-sm font-bold text-white">
-                {isFa ? 'پنل مدیریت کامل سایت (CMS)' : 'Full Site Admin Console (CMS)'}
-              </h2>
-              <p className="truncate text-[11px] text-slate-400">
-                {isFa
-                  ? 'افزودن، ویرایش، حذف و شخصی‌سازی تمام بخش‌ها بدون تغییر کد'
-                  : 'Add, edit, delete & customize every part of the site without code'}
-              </p>
-            </div>
-          </div>
-
+        {/* Minimal Session Bar */}
+        <header className="flex shrink-0 items-center justify-end gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-2.5">
           <div className="flex shrink-0 items-center gap-2">
-            {isAdmin && adminIdentity && (
-              <div className="hidden items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px] sm:flex">
+            {adminIdentity && (
+              <div className="flex items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px]">
                 <span dir="ltr" className="font-mono text-slate-300">
                   {adminIdentity}
                 </span>
                 <span className="text-slate-600" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-slate-400">
+                <span className="hidden text-slate-400 sm:inline">
                   {authMethod === 'manual'
                     ? isFa
                       ? 'ورود دستی'
@@ -452,7 +534,7 @@ export const AdminPanelModal: React.FC = () => {
             <button
               type="button"
               onClick={handleClose}
-              aria-label={isFa ? 'بستن پنل ادمین' : 'Close admin panel'}
+              aria-label={isFa ? 'بستن' : 'Close'}
               className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-[#00E5FF] hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -477,14 +559,8 @@ export const AdminPanelModal: React.FC = () => {
           </div>
         )}
 
-        {/* Auth Gate (First-Run Setup, Manual Strong Login, and Google Normal Login) */}
-        {!authReady ? (
-          <div className="flex flex-1 items-center justify-center p-8 text-xs text-slate-400">
-            {isFa ? 'در حال بررسی وضعیت احراز هویت...' : 'Checking authentication...'}
-          </div>
-        ) : !isAdmin ? (
-          <AdminAuthGate isFa={isFa} />
-        ) : (
+        {/* Authenticated Admin Shell */}
+        {true && (
           /* Authenticated Full Admin Shell */
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
             {/* Left Sidebar Navigation */}
@@ -531,6 +607,37 @@ export const AdminPanelModal: React.FC = () => {
                       >
                         {item.icon}
                         <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                    {isFa ? 'فروشگاه و سفارش‌ها' : 'STOREFRONT & ORDERS'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
+                    {storeTabs.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`admin-tab-${item.id}`}
+                        onClick={() => setTab(item.id)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          tab === item.id
+                            ? 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300'
+                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          {item.icon}
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge !== undefined && (
+                          <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#02040a]">
+                            {item.badge}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -1236,7 +1343,7 @@ export const AdminPanelModal: React.FC = () => {
                     )}
 
                     {/* Active Session Summary */}
-                    <div className="grid gap-3 border border-slate-800 bg-[#050914] p-4 sm:grid-cols-3">
+                    <div className="grid gap-3 border border-slate-800 bg-[#050914] p-4 sm:grid-cols-2">
                       <div>
                         <p className="text-[11px] text-slate-500">
                           {isFa ? 'حساب فعال' : 'Active Identity'}
@@ -1252,19 +1359,11 @@ export const AdminPanelModal: React.FC = () => {
                         <p className="mt-1 text-xs font-medium text-[#00E5FF]">
                           {authMethod === 'manual'
                             ? isFa
-                              ? 'ورود دستی قوی (سرور + SQLite)'
-                              : 'Manual Strong Login (Server + SQLite)'
+                              ? 'نام کاربری و رمز عبور قوی'
+                              : 'Strong Username & Password'
                             : isFa
-                              ? 'ورود عادی گوگل (OAuth)'
-                              : 'Google Normal Login (OAuth)'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-500">
-                          {isFa ? 'حساب گوگل مجاز' : 'Authorized Google Account'}
-                        </p>
-                        <p dir="ltr" className="mt-1 font-mono text-xs text-slate-300">
-                          {BOOTSTRAPPED_ADMIN_EMAIL}
+                              ? 'حساب گوگل (OAuth)'
+                              : 'Google Sign-In (OAuth)'}
                         </p>
                       </div>
                     </div>
@@ -1350,7 +1449,7 @@ export const AdminPanelModal: React.FC = () => {
                               autoComplete="username"
                               value={secUsername}
                               onChange={(e) => setSecUsername(e.target.value)}
-                              placeholder="parsa_admin"
+                              placeholder={isFa ? 'نام کاربری' : 'Enter username'}
                               className={INPUT_CLASS}
                             />
                           </div>
@@ -1682,6 +1781,14 @@ export const AdminPanelModal: React.FC = () => {
 
                 {tab === 'cms_custom' && (
                   <CmsCollectionManager kind="customSection" isFa={isFa} />
+                )}
+
+                {tab === 'shop_products' && <ShopAdminManager isFa={isFa} />}
+
+                {tab === 'shop_orders' && <OrdersAdminManager isFa={isFa} />}
+
+                {tab === 'shop_alerts' && (
+                  <StoreAlertsPaymentManager isFa={isFa} />
                 )}
               </div>
 

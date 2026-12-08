@@ -111,8 +111,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                         </>
                       ) : (
                         <>
-                          {t.projects.photoLabel} {i + 1}:{' '}
-                          {img.label ?? img.src.replace('/images/', '')}
+                          {t.projects.photoLabel} {i + 1}
+                          {img.label ? `: ${img.label}` : ''}
                         </>
                       )}
                     </button>

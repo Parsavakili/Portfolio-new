@@ -1,0 +1,581 @@
+import type {
+  CartItem,
+  CheckoutFormInput,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  ProductCategoryId,
+  ShippingMethod,
+  ShopCategory,
+  ShopCurrency,
+  ShopOrder,
+  ShopProduct,
+  ShopProductVariant,
+  TrackedOrderSummary,
+} from './shopTypes';
+
+export const FREE_SHIPPING_THRESHOLD_TOMAN = 3_500_000;
+export const FREE_SHIPPING_THRESHOLD_USD = 60;
+
+export const SHIPPING_RATES: Record<
+  ShippingMethod,
+  {
+    toman: number;
+    usd: number;
+    labelEn: string;
+    labelFa: string;
+    etaEn: string;
+    etaFa: string;
+  }
+> = {
+  post: {
+    toman: 95_000,
+    usd: 4,
+    labelEn: 'Standard Insured Post',
+    labelFa: 'پست پیشتاز بیمه‌شده',
+    etaEn: '2–5 business days',
+    etaFa: '۲ تا ۵ روز کاری',
+  },
+  express: {
+    toman: 185_000,
+    usd: 9,
+    labelEn: 'Express Courier (Tehran / Air)',
+    labelFa: 'پیک سریع تهران / تیپاکس فوری',
+    etaEn: '24–48 hours',
+    etaFa: '۲۴ تا ۴۸ ساعت',
+  },
+  pickup: {
+    toman: 0,
+    usd: 0,
+    labelEn: 'In-Person Pickup (Tehran / IUST)',
+    labelFa: 'تحویل حضوری (تهران / علم و صنعت)',
+    etaEn: 'Coordinated via phone/Telegram',
+    etaFa: 'هماهنگی مستقیم تلفنی یا تلگرام',
+  },
+};
+
+export const PAYMENT_METHOD_LABELS: Record<
+  PaymentMethod,
+  { labelEn: string; labelFa: string; hintEn: string; hintFa: string }
+> = {
+  card_to_card: {
+    labelEn: 'Direct Card / Bank Transfer',
+    labelFa: 'کارت به کارت / انتقال بانکی',
+    hintEn: 'Receive card/IBAN details with your order code immediately after checkout.',
+    hintFa: 'شماره کارت و شبا بلافاصله پس از ثبت سفارش همراه با کد رهگیری نمایش داده می‌شود.',
+  },
+  cod: {
+    labelEn: 'Pay on Delivery (Tehran Courier)',
+    labelFa: 'پرداخت در محل (ویژه تهران)',
+    hintEn: 'Settle via POS or cash upon delivery inspection.',
+    hintFa: 'تسویه هنگام تحویل و تست اولیه دستگاه در محل.',
+  },
+  invoice: {
+    labelEn: 'Formal Proforma / Lab Invoice',
+    labelFa: 'صدور پیش‌فاکتور رسمی / سازمانی',
+    hintEn: 'For university labs, R&D teams, and corporate hardware procurement.',
+    hintFa: 'مناسب آزمایشگاه‌های دانشگاهی، تیم‌های R&D و خرید سازمانی.',
+  },
+};
+
+export const SHOP_CATEGORY_LABELS: Record<'en' | 'fa', Record<ShopCategory, string>> = {
+  en: {
+    All: 'All Hardware',
+    'can-automotive': 'CAN & Automotive',
+    'pcb-modules': 'PCB & Modules',
+    'robotics-kits': 'Robotics & Kits',
+    'software-licenses': 'Software & Tools',
+  },
+  fa: {
+    All: 'همه محصولات',
+    'can-automotive': 'CAN و خودرو',
+    'pcb-modules': 'برد و ماژول PCB',
+    'robotics-kits': 'رباتیک و کیت',
+    'software-licenses': 'نرم‌افزار و لایسنس',
+  },
+};
+
+export const ORDER_STATUS_META: Record<
+  OrderStatus,
+  { labelEn: string; labelFa: string; tone: 'amber' | 'cyan' | 'emerald' | 'rose' | 'slate' }
+> = {
+  pending: {
+    labelEn: 'Pending Confirmation',
+    labelFa: 'در انتظار تأیید',
+    tone: 'amber',
+  },
+  confirmed: {
+    labelEn: 'Confirmed',
+    labelFa: 'تأیید شده',
+    tone: 'cyan',
+  },
+  processing: {
+    labelEn: 'Assembling & Testing',
+    labelFa: 'در حال آماده‌سازی و تست',
+    tone: 'cyan',
+  },
+  shipped: {
+    labelEn: 'Shipped',
+    labelFa: 'ارسال شده',
+    tone: 'emerald',
+  },
+  delivered: {
+    labelEn: 'Delivered',
+    labelFa: 'تحویل داده شده',
+    tone: 'emerald',
+  },
+  cancelled: {
+    labelEn: 'Cancelled',
+    labelFa: 'لغو شده',
+    tone: 'rose',
+  },
+};
+
+export const PAYMENT_STATUS_META: Record<
+  PaymentStatus,
+  { labelEn: string; labelFa: string; tone: 'amber' | 'cyan' | 'emerald' | 'slate' }
+> = {
+  unpaid: {
+    labelEn: 'Awaiting Payment',
+    labelFa: 'در انتظار پرداخت',
+    tone: 'amber',
+  },
+  submitted: {
+    labelEn: 'Receipt Submitted (Pending Check)',
+    labelFa: 'فیش/کد پیگیری ثبت شد (در انتظار بررسی)',
+    tone: 'cyan',
+  },
+  verified: {
+    labelEn: 'Payment Verified',
+    labelFa: 'پرداخت تأیید شد',
+    tone: 'emerald',
+  },
+  cod: {
+    labelEn: 'Pay on Delivery',
+    labelFa: 'تسویه در محل هنگام تحویل',
+    tone: 'slate',
+  },
+};
+
+const VALID_PRODUCT_CATEGORIES: readonly ProductCategoryId[] = [
+  'can-automotive',
+  'pcb-modules',
+  'robotics-kits',
+  'software-licenses',
+];
+
+export function isValidProductCategory(val: string): val is ProductCategoryId {
+  return (VALID_PRODUCT_CATEGORIES as readonly string[]).includes(val);
+}
+
+export function formatShopPrice(
+  amountToman: number,
+  amountUsd: number,
+  currency: ShopCurrency,
+  lang: 'en' | 'fa'
+): string {
+  const safeToman = Math.max(0, Math.round(Number.isFinite(amountToman) ? amountToman : 0));
+  const safeUsd = Math.max(0, Math.round((Number.isFinite(amountUsd) ? amountUsd : 0) * 100) / 100);
+
+  if (currency === 'USD') {
+    const formatted = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: safeUsd % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(safeUsd);
+    return `$${formatted}`;
+  }
+
+  if (lang === 'fa') {
+    const formattedFa = new Intl.NumberFormat('fa-IR').format(safeToman);
+    return `${formattedFa} تومان`;
+  }
+
+  const formattedEn = new Intl.NumberFormat('en-US').format(safeToman);
+  return `${formattedEn} Toman`;
+}
+
+export function resolveVariant(
+  product: ShopProduct,
+  variantId?: string
+): ShopProductVariant | undefined {
+  if (!product.variants || product.variants.length === 0) return undefined;
+  if (variantId) {
+    const exact = product.variants.find((v) => v.id === variantId);
+    if (exact) return exact;
+  }
+  return product.variants[0];
+}
+
+export function getUnitPrices(
+  product: ShopProduct,
+  variantId?: string
+): { unitToman: number; unitUsd: number; variant?: ShopProductVariant } {
+  const variant = resolveVariant(product, variantId);
+  const unitToman = Math.max(
+    0,
+    Math.round(product.priceToman + (variant?.priceDeltaToman ?? 0))
+  );
+  const unitUsd = Math.max(
+    0,
+    Math.round((product.priceUsd + (variant?.priceDeltaUsd ?? 0)) * 100) / 100
+  );
+  return { unitToman, unitUsd, variant };
+}
+
+export interface ResolvedCartLine {
+  cartKey: string;
+  product: ShopProduct;
+  variant?: ShopProductVariant;
+  quantity: number;
+  unitToman: number;
+  unitUsd: number;
+  lineToman: number;
+  lineUsd: number;
+}
+
+export interface CartTotalsResult {
+  itemCount: number;
+  resolvedItems: ResolvedCartLine[];
+  subtotalToman: number;
+  shippingToman: number;
+  totalToman: number;
+  subtotalUsd: number;
+  shippingUsd: number;
+  totalUsd: number;
+  freeShippingQualified: boolean;
+  amountToFreeShippingToman: number;
+  amountToFreeShippingUsd: number;
+}
+
+export function makeCartKey(productId: string, variantId?: string): string {
+  return `${productId}::${variantId || 'default'}`;
+}
+
+export function clampQuantityForStock(qty: number, stockCount: number): number {
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
+  if (!Number.isFinite(stockCount) || stockCount <= 0) return 0;
+  return Math.min(Math.floor(qty), Math.floor(stockCount));
+}
+
+export function calculateCartTotals(
+  cart: CartItem[],
+  products: ShopProduct[],
+  shippingMethod: ShippingMethod
+): CartTotalsResult {
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  const resolvedItems: ResolvedCartLine[] = [];
+  let itemCount = 0;
+  let subtotalToman = 0;
+  let subtotalUsd = 0;
+
+  for (const item of cart) {
+    const product = productMap.get(item.productId);
+    if (!product || !product.isPublic || product.stockCount <= 0) continue;
+    const qty = clampQuantityForStock(item.quantity, product.stockCount);
+    if (qty <= 0) continue;
+
+    const { unitToman, unitUsd, variant } = getUnitPrices(product, item.variantId);
+    const lineToman = unitToman * qty;
+    const lineUsd = Math.round(unitUsd * qty * 100) / 100;
+
+    itemCount += qty;
+    subtotalToman += lineToman;
+    subtotalUsd = Math.round((subtotalUsd + lineUsd) * 100) / 100;
+
+    resolvedItems.push({
+      cartKey: makeCartKey(product.id, variant?.id),
+      product,
+      variant,
+      quantity: qty,
+      unitToman,
+      unitUsd,
+      lineToman,
+      lineUsd,
+    });
+  }
+
+  if (resolvedItems.length === 0) {
+    return {
+      itemCount: 0,
+      resolvedItems: [],
+      subtotalToman: 0,
+      shippingToman: 0,
+      totalToman: 0,
+      subtotalUsd: 0,
+      shippingUsd: 0,
+      totalUsd: 0,
+      freeShippingQualified: false,
+      amountToFreeShippingToman: FREE_SHIPPING_THRESHOLD_TOMAN,
+      amountToFreeShippingUsd: FREE_SHIPPING_THRESHOLD_USD,
+    };
+  }
+
+  const freeShippingQualified =
+    shippingMethod === 'pickup' ||
+    subtotalToman >= FREE_SHIPPING_THRESHOLD_TOMAN ||
+    subtotalUsd >= FREE_SHIPPING_THRESHOLD_USD;
+
+  const rate = SHIPPING_RATES[shippingMethod] ?? SHIPPING_RATES.post;
+  const shippingToman =
+    shippingMethod === 'post' && freeShippingQualified ? 0 : rate.toman;
+  const shippingUsd =
+    shippingMethod === 'post' && freeShippingQualified ? 0 : rate.usd;
+
+  return {
+    itemCount,
+    resolvedItems,
+    subtotalToman,
+    shippingToman,
+    totalToman: subtotalToman + shippingToman,
+    subtotalUsd,
+    shippingUsd,
+    totalUsd: Math.round((subtotalUsd + shippingUsd) * 100) / 100,
+    freeShippingQualified,
+    amountToFreeShippingToman: Math.max(0, FREE_SHIPPING_THRESHOLD_TOMAN - subtotalToman),
+    amountToFreeShippingUsd: Math.max(
+      0,
+      Math.round((FREE_SHIPPING_THRESHOLD_USD - subtotalUsd) * 100) / 100
+    ),
+  };
+}
+
+export function filterShopProducts(
+  products: ShopProduct[],
+  opts: {
+    category?: ShopCategory;
+    query?: string;
+    inStockOnly?: boolean;
+    includePrivate?: boolean;
+  }
+): ShopProduct[] {
+  const q = (opts.query ?? '').trim().toLowerCase();
+  const cat = opts.category ?? 'All';
+
+  return products
+    .filter((p) => (opts.includePrivate ? true : p.isPublic))
+    .filter((p) => (cat === 'All' ? true : p.category === cat))
+    .filter((p) => (opts.inStockOnly ? p.stockCount > 0 : true))
+    .filter((p) => {
+      if (!q) return true;
+      const haystack = [
+        p.sku,
+        p.titleEn,
+        p.titleFa,
+        p.subtitleEn,
+        p.subtitleFa,
+        ...p.tags,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    })
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.titleEn.localeCompare(b.titleEn));
+}
+
+export function normalizeDigitsForPhone(raw: string): string {
+  const persianZero = '۰'.charCodeAt(0);
+  const arabicZero = '٠'.charCodeAt(0);
+  let out = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code >= persianZero && code <= persianZero + 9) {
+      out += String(code - persianZero);
+    } else if (code >= arabicZero && code <= arabicZero + 9) {
+      out += String(code - arabicZero);
+    } else if (ch >= '0' && ch <= '9') {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+export function validateCheckoutForm(
+  input: CheckoutFormInput,
+  lang: 'en' | 'fa'
+): {
+  valid: boolean;
+  errors: Partial<Record<keyof CheckoutFormInput, string>>;
+} {
+  const isFa = lang === 'fa';
+  const errors: Partial<Record<keyof CheckoutFormInput, string>> = {};
+
+  if (input.customerName.trim().length < 2) {
+    errors.customerName = isFa
+      ? 'نام و نام خانوادگی را کامل وارد کنید.'
+      : 'Please enter your full name.';
+  }
+
+  const phoneDigits = normalizeDigitsForPhone(input.phone);
+  if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+    errors.phone = isFa
+      ? 'شماره تماس معتبر (حداقل ۸ رقم) وارد کنید.'
+      : 'Please enter a valid phone number (8–15 digits).';
+  }
+
+  const emailTrimmed = input.email.trim();
+  if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+    errors.email = isFa
+      ? 'فرمت ایمیل معتبر نیست.'
+      : 'Please enter a valid email address.';
+  }
+
+  if (input.shippingMethod !== 'pickup') {
+    if (input.city.trim().length < 2) {
+      errors.city = isFa ? 'نام شهر را وارد کنید.' : 'City is required for shipping.';
+    }
+    if (input.address.trim().length < 8) {
+      errors.address = isFa
+        ? 'نشانی پستی کامل برای ارسال را وارد کنید.'
+        : 'Please provide a complete delivery address.';
+    }
+    const postalDigits = normalizeDigitsForPhone(input.postalCode);
+    if (input.postalCode.trim() && (postalDigits.length < 5 || postalDigits.length > 12)) {
+      errors.postalCode = isFa
+        ? 'کد پستی باید بین ۵ تا ۱۲ رقم باشد.'
+        : 'Postal code must be 5–12 digits.';
+    }
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function canTransitionOrderStatus(
+  from: OrderStatus,
+  to: OrderStatus
+): boolean {
+  if (from === to) return true;
+  if (from === 'delivered' && to === 'cancelled') return false;
+  return true;
+}
+
+export function formatBankCardNumber(raw: string): string {
+  const digits = normalizeDigitsForPhone(raw).slice(0, 16);
+  if (!digits) return raw.trim();
+  return digits.replace(/(\d{4})(?=\d)/g, '$1-');
+}
+
+export function extractTelegramHandle(urlOrHandle: string): string {
+  const clean = urlOrHandle.trim();
+  if (!clean) return '';
+  if (clean.startsWith('@')) return clean.slice(1).split(/[/?#]/)[0] ?? '';
+  const match = clean.match(/(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]+)/i);
+  if (match?.[1]) return match[1];
+  return clean.replace(/[^a-zA-Z0-9_]/g, '');
+}
+
+export function buildOrderShareMessage(
+  order: Pick<
+    ShopOrder | TrackedOrderSummary,
+    'orderCode' | 'items' | 'totalToman' | 'totalUsd' | 'currency' | 'customerName' | 'paymentRef'
+  >,
+  lang: 'en' | 'fa'
+): string {
+  const total = formatShopPrice(order.totalToman, order.totalUsd, order.currency, lang);
+  const itemsText = order.items
+    .map((it) => `${lang === 'fa' ? it.titleFa : it.titleEn} x${it.quantity}`)
+    .join('، ');
+  if (lang === 'fa') {
+    return [
+      `سلام وقت بخیر، سفارش جدید ثبت کردم:`,
+      `کد پیگیری: ${order.orderCode}`,
+      `مشتری: ${order.customerName}`,
+      `اقلام: ${itemsText}`,
+      `مبلغ کل: ${total}`,
+      order.paymentRef ? `شماره پیگیری پرداخت: ${order.paymentRef}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  return [
+    `Hello, I placed a new store order:`,
+    `Order Code: ${order.orderCode}`,
+    `Customer: ${order.customerName}`,
+    `Items: ${itemsText}`,
+    `Total: ${total}`,
+    order.paymentRef ? `Payment Ref: ${order.paymentRef}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildOrderTelegramUrl(
+  telegramUrlOrHandle: string,
+  order: Pick<
+    ShopOrder | TrackedOrderSummary,
+    'orderCode' | 'items' | 'totalToman' | 'totalUsd' | 'currency' | 'customerName' | 'paymentRef'
+  >,
+  lang: 'en' | 'fa'
+): string | null {
+  const handle = extractTelegramHandle(telegramUrlOrHandle);
+  if (!handle) return null;
+  const text = encodeURIComponent(buildOrderShareMessage(order, lang));
+  return `https://t.me/${handle}?text=${text}`;
+}
+
+export function buildOrderWhatsappUrl(
+  phoneOrUrl: string,
+  order: Pick<
+    ShopOrder | TrackedOrderSummary,
+    'orderCode' | 'items' | 'totalToman' | 'totalUsd' | 'currency' | 'customerName' | 'paymentRef'
+  >,
+  lang: 'en' | 'fa'
+): string | null {
+  const digits = normalizeDigitsForPhone(phoneOrUrl);
+  if (digits.length < 8) return null;
+  const normalized = digits.startsWith('0') ? `98${digits.slice(1)}` : digits;
+  const text = encodeURIComponent(buildOrderShareMessage(order, lang));
+  return `https://wa.me/${normalized}?text=${text}`;
+}
+
+export function buildOrderEmailUrl(
+  email: string,
+  order: Pick<
+    ShopOrder | TrackedOrderSummary,
+    'orderCode' | 'items' | 'totalToman' | 'totalUsd' | 'currency' | 'customerName' | 'paymentRef'
+  >,
+  lang: 'en' | 'fa'
+): string | null {
+  const clean = email.trim();
+  if (!clean) return null;
+  const subject = encodeURIComponent(
+    lang === 'fa'
+      ? `سفارش فروشگاه — ${order.orderCode}`
+      : `Store Order ${order.orderCode}`
+  );
+  const body = encodeURIComponent(buildOrderShareMessage(order, lang));
+  return `mailto:${clean}?subject=${subject}&body=${body}`;
+}
+
+export function resolveInvoiceNumber(
+  order: Pick<ShopOrder | TrackedOrderSummary, 'orderCode' | 'invoiceNumber'>
+): string {
+  if (order.invoiceNumber?.trim()) {
+    return order.invoiceNumber.trim();
+  }
+  return order.orderCode.replace(/^PV-/i, 'INV-');
+}
+
+export function formatInvoiceDate(isoString: string, lang: 'en' | 'fa'): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return isoString;
+  if (lang === 'fa') {
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+

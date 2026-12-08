@@ -34,14 +34,22 @@ export const EducationSkillsSection: React.FC = () => {
                   {group.subtitle}
                 </p>
 
-                <ul className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-5 dark:border-slate-800/80">
-                  {group.skills.map((skill) => (
+                <ul
+                  dir="ltr"
+                  className="mt-5 divide-y divide-slate-100 border-t border-slate-100 pt-2 dark:divide-slate-800/70 dark:border-slate-800/80"
+                >
+                  {group.skills.map((skill, idx) => (
                     <li
                       key={skill}
-                      dir="ltr"
-                      className="rounded-md border border-slate-200/90 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 transition-colors hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-800 dark:bg-[#0A0E17] dark:text-slate-200 dark:hover:border-[#00E5FF]/50 dark:hover:text-[#00E5FF]"
+                      className="flex items-baseline justify-between gap-3 py-2 font-mono text-xs text-slate-800 transition-colors hover:text-cyan-700 dark:text-slate-200 dark:hover:text-[#00E5FF]"
                     >
-                      {skill}
+                      <span>{skill}</span>
+                      <span
+                        aria-hidden="true"
+                        className="text-[10px] tabular-nums text-slate-400 dark:text-slate-600"
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
                     </li>
                   ))}
                 </ul>

@@ -86,9 +86,16 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         </div>
 
         {/* Projects Grid */}
+        {filteredProjects.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-slate-200/90 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800/90 dark:bg-[#0F1626] dark:text-slate-400">
+            {getCategoryLabel(activeCategory)} — 0
+          </div>
+        ) : (
         <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
           {filteredProjects.map((project) => {
-            const activeImgIdx = cardImageIndex[project.id] ?? 0;
+            const rawIdx = cardImageIndex[project.id] ?? 0;
+            const activeImgIdx =
+              rawIdx >= 0 && rawIdx < project.images.length ? rawIdx : 0;
             const activeAsset = project.images[activeImgIdx] ?? project.images[0];
 
             return (
@@ -214,6 +221,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             );
           })}
         </div>
+        )}
       </div>
     </section>
   );

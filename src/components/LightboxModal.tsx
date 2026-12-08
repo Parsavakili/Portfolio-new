@@ -61,10 +61,13 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
         <div className="flex items-center justify-between gap-4 text-slate-200">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-white">{active.caption}</p>
-            <p className="truncate font-mono text-xs text-slate-400">
-              {active.label ?? active.src}
-              {images.length > 1 ? ` · ${index + 1} / ${images.length}` : ''}
-            </p>
+            {(active.label || images.length > 1) && (
+              <p className="truncate font-mono text-xs tabular-nums text-slate-400">
+                {active.label ?? ''}
+                {active.label && images.length > 1 ? ' · ' : ''}
+                {images.length > 1 ? `${index + 1} / ${images.length}` : ''}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -120,7 +123,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 }`}
               >
                 {img.mediaType === 'video' && <Play className="h-3 w-3 fill-current" />}
-                {i + 1}. {img.label ?? img.src.replace('/images/', '')}
+                {i + 1}
+                {img.label ? `. ${img.label}` : ''}
               </button>
             ))}
           </div>

@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { PROFILE } from '../../data/portfolio';
+import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
+import { useSpaceStore } from '../../store/useSpaceStore';
 import {
   attachOrbitalTelemetryRig,
   createMicrocontrollerModel,
   createPcbBoardModel,
 } from '../electronicComponents';
+import { INTERACTIVE_LAYER } from '../engine/InteractionRaycaster';
 import { CORE_ORBIT_RADIUS, SECTOR_WAYPOINTS, getSectorWaypoint } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
+import { createStoreStationModel } from '../storeStationModel';
 
 function createIdentityNameplateTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -268,9 +272,57 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   group.add(dustInst);
   disposables.push(dustGeo, dustMat);
 
+  // =========================================================================
+  // 4. CLICKABLE ORBITAL HARDWARE & PROJECTS STORE PAVILION (Front-Left Orbit)
+  // =========================================================================
+  const storeAngleRad = (-28 * Math.PI) / 180;
+  const storePos: [number, number, number] = [
+    Number((Math.sin(storeAngleRad) * CORE_ORBIT_RADIUS).toFixed(2)),
+    1.5,
+    Number((Math.cos(storeAngleRad) * CORE_ORBIT_RADIUS).toFixed(2)),
+  ];
+
+  const storeDockGroup = new THREE.Group();
+  group.add(storeDockGroup);
+
+  const storeDir = new THREE.Vector3(...storePos).normalize();
+  const storeStart = storeDir.clone().multiplyScalar(5.2);
+  const storeEnd = new THREE.Vector3(...storePos).addScaledVector(storeDir, -5.2);
+  const storeMid = storeStart.clone().lerp(storeEnd, 0.5);
+  storeMid.y -= 1.0;
+
+  const storeConduitCurve = new THREE.CatmullRomCurve3([storeStart, storeMid, storeEnd]);
+  const storeConduitGeo = new THREE.TubeGeometry(storeConduitCurve, 24, 0.048, 6, false);
+  const storeConduitMesh = new THREE.Mesh(storeConduitGeo, emeraldMat);
+  storeDockGroup.add(storeConduitMesh);
+
+  const storePadMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const storePad = new THREE.Mesh(nodePadGeo, storePadMat);
+  storePad.rotation.x = -Math.PI / 2;
+  storePad.position.set(storePos[0], storePos[1] - 4.1, storePos[2]);
+  storeDockGroup.add(storePad);
+
+  const storeStation = createStoreStationModel(engine.renderer);
+  storeStation.group.position.set(...storePos);
+  storeStation.group.scale.setScalar(1.22);
+  // Orient storefront marquee cleanly toward central Sector 00 camera & Orbit Map
+  storeStation.group.rotation.y = 0.28;
+  storeDockGroup.add(storeStation.group);
+
+  disposables.push(storeConduitGeo, storePadMat, ...storeStation.disposables);
+
   // Register interactive Central Core target
   let hoverTarget = 0;
   let hoverValue = 0;
+  let storeHoverTarget = 0;
+  let storeHoverValue = 0;
+
   unregisterFns.push(
     engine.registerInteractive(
       corePivot,
@@ -291,11 +343,36 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
     )
   );
 
+  unregisterFns.push(
+    engine.registerInteractive(
+      storeStation.group,
+      {
+        id: 'store:hub',
+        kind: 'store',
+        sector: 0,
+        label: 'Hardware & Projects Store',
+        subtitle: 'Click to Enter Standalone Storefront',
+        worldPosition: storePos,
+      },
+      {
+        onHover: (hovered) => {
+          storeHoverTarget = hovered ? 1 : 0;
+        },
+        onClick: () => {
+          if (useSiteSettingsStore.getState().settings.showShop) {
+            useSpaceStore.getState().openStoreView();
+          }
+        },
+      }
+    )
+  );
+
   return {
     id: 0,
     group,
     update: (dt, elapsed) => {
       hoverValue = THREE.MathUtils.damp(hoverValue, hoverTarget, 7, dt);
+      storeHoverValue = THREE.MathUtils.damp(storeHoverValue, storeHoverTarget, 7, dt);
 
       corePivot.position.y = Math.sin(elapsed * 0.85) * 0.28;
       // Gentle slow breathing sway so Parsa's portrait stays clearly legible from front & orbits smoothly
@@ -304,6 +381,28 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       rig.innerRing.rotation.z = -elapsed * 0.46;
 
       corePivot.scale.setScalar(1 + hoverValue * 0.08);
+
+      const shopVisible = useSiteSettingsStore.getState().settings.showShop;
+      if (storeDockGroup.visible !== shopVisible) {
+        storeDockGroup.visible = shopVisible;
+        storeStation.group.traverse((child) => {
+          if (shopVisible) {
+            child.layers.enable(INTERACTIVE_LAYER);
+          } else {
+            child.layers.disable(INTERACTIVE_LAYER);
+          }
+        });
+      }
+
+      if (shopVisible) {
+        storeStation.group.position.y =
+          storePos[1] + Math.sin(elapsed * 1.15 + 0.8) * 0.26 + storeHoverValue * 0.35;
+        storeStation.group.scale.setScalar(1.22 + storeHoverValue * 0.14);
+        storeStation.emblemGroup.position.y = 2.75 + Math.sin(elapsed * 2.1) * 0.16;
+        storeStation.emblemGroup.rotation.y = elapsed * 0.85;
+        storeStation.outerRing.rotation.z = -elapsed * 0.42;
+        storeStation.innerRing.rotation.z = elapsed * 0.54;
+      }
 
       satOrbitGroup.rotation.y = elapsed * 0.22;
       mcuSat.group.rotation.y = elapsed * 0.65;

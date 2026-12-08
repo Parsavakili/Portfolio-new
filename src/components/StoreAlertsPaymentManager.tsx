@@ -1,0 +1,836 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Bell,
+  Check,
+  CreditCard,
+  Mail,
+  Save,
+  Send,
+  Webhook,
+} from 'lucide-react';
+import {
+  SITE_SETTINGS_LIMITS,
+  useSiteSettingsStore,
+} from '../store/useSiteSettingsStore';
+
+const INPUT_CLASS =
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+
+interface NotificationStatusResponse {
+  telegramConfigured: boolean;
+  telegramChatId: string;
+  webhookConfigured: boolean;
+  webhookUrl: string;
+  webhookHost?: string;
+  gmailConfigured?: boolean;
+  gmailUser?: string;
+  resendConfigured?: boolean;
+  emailConfigured: boolean;
+  notifyEmail: string;
+  envOverrides?: {
+    telegram?: boolean;
+    webhook?: boolean;
+    gmail?: boolean;
+    email?: boolean;
+  };
+  updatedAt?: string | null;
+}
+
+interface StoreAlertsPaymentManagerProps {
+  isFa: boolean;
+}
+
+export const StoreAlertsPaymentManager: React.FC<
+  StoreAlertsPaymentManagerProps
+> = ({ isFa }) => {
+  const settings = useSiteSettingsStore((s) => s.settings);
+  const sessionToken = useSiteSettingsStore((s) => s.sessionToken);
+  const saveBusy = useSiteSettingsStore((s) => s.saveBusy);
+  const saveSettings = useSiteSettingsStore((s) => s.saveSettings);
+
+  // Payment & customer direct support details (saved into SiteSettings)
+  const [bankName, setBankName] = useState(settings.shopBankName);
+  const [cardHolder, setCardHolder] = useState(settings.shopCardHolder);
+  const [cardNumber, setCardNumber] = useState(settings.shopCardNumber);
+  const [iban, setIban] = useState(settings.shopIban);
+  const [paymentLink, setPaymentLink] = useState(settings.shopPaymentLink);
+  const [supportWhatsapp, setSupportWhatsapp] = useState(
+    settings.shopSupportWhatsapp
+  );
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBankName(settings.shopBankName);
+    setCardHolder(settings.shopCardHolder);
+    setCardNumber(settings.shopCardNumber);
+    setIban(settings.shopIban);
+    setPaymentLink(settings.shopPaymentLink);
+    setSupportWhatsapp(settings.shopSupportWhatsapp);
+  }, [settings]);
+
+  // Seller notification channels (saved privately on server)
+  const [notifyStatus, setNotifyStatus] =
+    useState<NotificationStatusResponse | null>(null);
+  const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [gmailUser, setGmailUser] = useState('');
+  const [gmailAppPassword, setGmailAppPassword] = useState('');
+  const [resendApiKey, setResendApiKey] = useState('');
+  const [notifyEmail, setNotifyEmail] = useState('');
+
+  const [alertsBusy, setAlertsBusy] = useState(false);
+  const [testBusy, setTestBusy] = useState(false);
+  const [alertsNotice, setAlertsNotice] = useState<string | null>(null);
+  const [alertsError, setAlertsError] = useState<string | null>(null);
+
+  const loadNotificationConfig = useCallback(async () => {
+    if (!sessionToken) return;
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as NotificationStatusResponse;
+      setNotifyStatus(data);
+      setTelegramChatId(data.telegramChatId || '');
+      setWebhookUrl(data.webhookUrl || '');
+      setGmailUser(data.gmailUser || '');
+      setNotifyEmail(data.notifyEmail || '');
+    } catch {
+      // Ignore network hiccup on initial load
+    }
+  }, [sessionToken]);
+
+  useEffect(() => {
+    void loadNotificationConfig();
+  }, [loadNotificationConfig]);
+
+  const handleSavePaymentDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentNotice(null);
+    setPaymentError(null);
+
+    const trimmedLink = paymentLink.trim();
+    if (
+      trimmedLink &&
+      !/^https?:\/\//i.test(trimmedLink)
+    ) {
+      setPaymentError(
+        isFa
+          ? 'لینک درگاه پرداخت باید با https:// یا http:// شروع شود.'
+          : 'Payment gateway link must start with https:// or http://.'
+      );
+      return;
+    }
+
+    const ok = await saveSettings({
+      ...settings,
+      shopBankName: bankName.trim(),
+      shopCardHolder: cardHolder.trim(),
+      shopCardNumber: cardNumber.trim(),
+      shopIban: iban.trim(),
+      shopPaymentLink: trimmedLink,
+      shopSupportWhatsapp: supportWhatsapp.trim(),
+    });
+    if (ok) {
+      setPaymentNotice(
+        isFa
+          ? 'اطلاعات پرداخت و پشتیبانی مشتری با موفقیت ذخیره شد.'
+          : 'Customer payment & support details saved.'
+      );
+      window.setTimeout(() => setPaymentNotice(null), 3500);
+    } else {
+      setPaymentError(
+        isFa
+          ? 'ذخیره اطلاعات پرداخت ناموفق بود.'
+          : 'Could not save payment settings.'
+      );
+    }
+  };
+
+  const handleSaveAlerts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sessionToken) return;
+    setAlertsBusy(true);
+    setAlertsNotice(null);
+    setAlertsError(null);
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          ...(telegramBotToken.trim()
+            ? { telegramBotToken: telegramBotToken.trim() }
+            : {}),
+          telegramChatId: telegramChatId.trim(),
+          webhookUrl: webhookUrl.trim(),
+          gmailUser: gmailUser.trim(),
+          ...(gmailAppPassword.trim()
+            ? { gmailAppPassword: gmailAppPassword.trim() }
+            : {}),
+          ...(resendApiKey.trim()
+            ? { resendApiKey: resendApiKey.trim() }
+            : {}),
+          notifyEmail: notifyEmail.trim(),
+        }),
+      });
+      const data = (await res.json()) as NotificationStatusResponse & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setAlertsError(
+          data?.error ??
+            (isFa
+              ? 'ذخیره تنظیمات اطلاع‌رسانی انجام نشد.'
+              : 'Could not save notification settings.')
+        );
+        setAlertsBusy(false);
+        return;
+      }
+      setNotifyStatus(data);
+      setTelegramBotToken('');
+      setGmailAppPassword('');
+      setResendApiKey('');
+      setAlertsNotice(
+        isFa
+          ? 'تنظیمات اطلاع‌رسانی آنی روی سرور ذخیره شد.'
+          : 'Server alert channels updated successfully.'
+      );
+    } catch {
+      setAlertsError(
+        isFa
+          ? 'خطای ارتباط با سرور هنگام ذخیره تنظیمات اطلاع‌رسانی.'
+          : 'Network error saving alert settings.'
+      );
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleClearSecret = async (target: 'telegram' | 'resend' | 'gmail') => {
+    if (!sessionToken) return;
+    setAlertsBusy(true);
+    setAlertsNotice(null);
+    setAlertsError(null);
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify(
+          target === 'telegram'
+            ? { clearTelegramToken: true }
+            : target === 'gmail'
+              ? { clearGmailPassword: true }
+              : { clearResendKey: true }
+        ),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as NotificationStatusResponse;
+        setNotifyStatus(data);
+        setAlertsNotice(
+          isFa ? 'کلید قبلی پاک شد.' : 'Stored secret token cleared.'
+        );
+      }
+    } catch {
+      setAlertsError(isFa ? 'خطای شبکه.' : 'Network error.');
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleTestAlert = async () => {
+    if (!sessionToken) return;
+    setTestBusy(true);
+    setAlertsNotice(null);
+    setAlertsError(null);
+    try {
+      const res = await fetch('/api/admin/notifications/test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = (await res.json()) as {
+        sentChannels?: string[];
+        errors?: string[];
+      };
+      const sent = data?.sentChannels ?? [];
+      const errs = data?.errors ?? [];
+      if (sent.length > 0) {
+        setAlertsNotice(
+          isFa
+            ? `پیام تست با موفقیت از طریق (${sent.join('، ')}) ارسال شد.${
+                errs.length > 0 ? ` خطاها: ${errs.join('، ')}` : ''
+              }`
+            : `Test alert delivered via: ${sent.join(', ')}.${
+                errs.length > 0 ? ` Errors: ${errs.join(', ')}` : ''
+              }`
+        );
+      } else {
+        setAlertsError(
+          errs.length > 0
+            ? isFa
+              ? `ارسال ناموفق (${errs.join('، ')}). توکن/چت‌آیدی یا لینک وب‌هوک را بررسی کنید.`
+              : `Test alert failed (${errs.join(', ')}). Check your tokens or webhook URL.`
+            : isFa
+              ? 'هنوز هیچ کانال اطلاع‌رسانی فعالی تنظیم نشده است. ابتدا توکن و Chat ID تلگرام یا وب‌هوک را ذخیره کنید.'
+              : 'No active alert channel configured yet. Save Telegram, Webhook, or Resend credentials first.'
+        );
+      }
+    } catch {
+      setAlertsError(
+        isFa ? 'خطای شبکه در ارسال تست.' : 'Network error sending test alert.'
+      );
+    } finally {
+      setTestBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* ================= CARD 1: CUSTOMER PAYMENT & DIRECT CONTACT ================= */}
+      <form
+        onSubmit={handleSavePaymentDetails}
+        className="space-y-4 border border-slate-800 bg-[#050914] p-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex items-start gap-2.5">
+            <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#00E5FF]" />
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {isFa
+                  ? 'اطلاعات پرداخت و تسویه مشتری'
+                  : 'Customer Payment & Support Details'}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {isFa
+                  ? 'این مشخصات بلافاصله بعد از ثبت سفارش روی رسید مشتری و صفحه پیگیری نمایش داده می‌شود تا خریدار پرداخت را انجام داده و شماره پیگیری واریز را ثبت کند.'
+                  : 'Shown on Order Receipt and Track Order so customers know exactly where to pay and submit their payment reference.'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {paymentNotice && (
+          <div className="flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <Check className="h-4 w-4 shrink-0" />
+            <span>{paymentNotice}</span>
+          </div>
+        )}
+        {paymentError && (
+          <div className="flex items-center gap-2 border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>{paymentError}</span>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="admin-shop-bank"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa ? 'نام بانک' : 'Bank Name'}
+            </label>
+            <input
+              id="admin-shop-bank"
+              type="text"
+              maxLength={SITE_SETTINGS_LIMITS.shopBankName.max}
+              placeholder={isFa ? 'مثلاً بانک ملت' : 'e.g. Bank Mellat'}
+              value={bankName}
+              onChange={(e) => setBankName(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-shop-holder"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa ? 'نام صاحب حساب / کارت' : 'Account / Card Holder Name'}
+            </label>
+            <input
+              id="admin-shop-holder"
+              data-testid="admin-shop-holder-input"
+              type="text"
+              maxLength={SITE_SETTINGS_LIMITS.shopCardHolder.max}
+              placeholder={isFa ? 'پارسا وکیلی' : 'Parsa Vakili'}
+              value={cardHolder}
+              onChange={(e) => setCardHolder(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-shop-card"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa ? 'شماره کارت ۱۶ رقمی' : '16-Digit Bank Card Number'}
+            </label>
+            <input
+              id="admin-shop-card"
+              data-testid="admin-shop-card-input"
+              type="text"
+              dir="ltr"
+              maxLength={SITE_SETTINGS_LIMITS.shopCardNumber.max}
+              placeholder="6104-3379-XXXX-XXXX"
+              value={cardNumber}
+              onChange={(e) => setCardNumber(e.target.value)}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-shop-iban"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa ? 'شماره شبا (اختیاری)' : 'IBAN / Sheba (Optional)'}
+            </label>
+            <input
+              id="admin-shop-iban"
+              type="text"
+              dir="ltr"
+              maxLength={SITE_SETTINGS_LIMITS.shopIban.max}
+              placeholder="IR000000000000000000000000"
+              value={iban}
+              onChange={(e) => setIban(e.target.value)}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-shop-paylink"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa
+                ? 'لینک درگاه پرداخت آنلاین (زرین‌پال / زیبال / IDPay)'
+                : 'Online Payment Gateway Link (ZarinPal / Zibal / Stripe)'}
+            </label>
+            <input
+              id="admin-shop-paylink"
+              type="url"
+              dir="ltr"
+              maxLength={SITE_SETTINGS_LIMITS.shopPaymentLink.max}
+              placeholder="https://zarinp.al/..."
+              value={paymentLink}
+              onChange={(e) => setPaymentLink(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-shop-whatsapp"
+              className="mb-1 block text-xs font-medium text-slate-300"
+            >
+              {isFa
+                ? 'شماره واتساپ پشتیبانی فروشگاه (اختیاری)'
+                : 'Support WhatsApp Number (Optional)'}
+            </label>
+            <input
+              id="admin-shop-whatsapp"
+              type="tel"
+              dir="ltr"
+              maxLength={SITE_SETTINGS_LIMITS.shopSupportWhatsapp.max}
+              placeholder="+989144020676"
+              value={supportWhatsapp}
+              onChange={(e) => setSupportWhatsapp(e.target.value)}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end border-t border-slate-800/80 pt-3">
+          <button
+            type="submit"
+            disabled={saveBusy}
+            data-testid="admin-save-payment-btn"
+            className="inline-flex h-8 items-center gap-1.5 bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>
+              {saveBusy
+                ? isFa
+                  ? 'در حال ذخیره...'
+                  : 'Saving...'
+                : isFa
+                  ? 'ذخیره اطلاعات پرداخت'
+                  : 'Save Payment Details'}
+            </span>
+          </button>
+        </div>
+      </form>
+
+      {/* ================= CARD 2: INSTANT SELLER NOTIFICATIONS ================= */}
+      <form
+        onSubmit={handleSaveAlerts}
+        className="space-y-4 border border-slate-800 bg-[#050914] p-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex items-start gap-2.5">
+            <Bell className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {isFa
+                  ? 'اطلاع‌رسانی آنی سفارش به شما (تلگرام / وب‌هوک / ایمیل)'
+                  : 'Instant Seller Alerts (Telegram / Webhook / Email)'}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {isFa
+                  ? 'به‌محض ثبت سفارش جدید، ثبت شماره پیگیری واریز توسط مشتری یا ارسال پیام جدید در گفتگو، سرور فوراً اعلان می‌فرستد. توکن‌ها محرمانه در سرور نگهداری می‌شوند.'
+                  : 'Triggered immediately whenever a customer places an order, submits a payment reference, or sends an order chat message. Secrets remain private on the server.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={testBusy || alertsBusy}
+            onClick={() => void handleTestAlert()}
+            data-testid="admin-test-alert-btn"
+            className="inline-flex h-8 items-center gap-1.5 border border-amber-400/50 bg-amber-400/10 px-3 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>
+              {testBusy
+                ? isFa
+                  ? 'در حال ارسال تست...'
+                  : 'Sending...'
+                : isFa
+                  ? 'ارسال پیام تست'
+                  : 'Send Test Alert'}
+            </span>
+          </button>
+        </div>
+
+        {/* Channel Status Summary */}
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
+            <p className="font-semibold text-slate-300">
+              {isFa ? 'ربات تلگرام' : 'Telegram Bot'}
+            </p>
+            <p
+              className={`mt-0.5 font-mono ${
+                notifyStatus?.telegramConfigured
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {notifyStatus?.telegramConfigured
+                ? isFa
+                  ? 'فعال و متصل'
+                  : 'Active'
+                : isFa
+                  ? 'تنظیم نشده'
+                  : 'Not set'}
+              {notifyStatus?.envOverrides?.telegram ? ' (ENV)' : ''}
+            </p>
+          </div>
+          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
+            <p className="font-semibold text-slate-300">
+              {isFa ? 'وب‌هوک HTTPS' : 'HTTPS Webhook'}
+            </p>
+            <p
+              className={`mt-0.5 font-mono ${
+                notifyStatus?.webhookConfigured
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {notifyStatus?.webhookConfigured
+                ? notifyStatus.webhookHost || (isFa ? 'فعال' : 'Active')
+                : isFa
+                  ? 'تنظیم نشده'
+                  : 'Not set'}
+              {notifyStatus?.envOverrides?.webhook ? ' (ENV)' : ''}
+            </p>
+          </div>
+          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
+            <p className="font-semibold text-slate-300">
+              {isFa ? 'جیمیل شخصی (SMTP)' : 'Personal Gmail SMTP'}
+            </p>
+            <p
+              className={`mt-0.5 font-mono ${
+                notifyStatus?.gmailConfigured
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {notifyStatus?.gmailConfigured
+                ? isFa
+                  ? 'فعال (با پیوست رسید)'
+                  : 'Active (with attachments)'
+                : isFa
+                  ? 'تنظیم نشده'
+                  : 'Not set'}
+              {notifyStatus?.envOverrides?.gmail ? ' (ENV)' : ''}
+            </p>
+          </div>
+          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
+            <p className="font-semibold text-slate-300">
+              {isFa ? 'سرویس Resend API' : 'Resend API'}
+            </p>
+            <p
+              className={`mt-0.5 font-mono ${
+                notifyStatus?.resendConfigured
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {notifyStatus?.resendConfigured
+                ? isFa
+                  ? 'فعال و متصل'
+                  : 'Active'
+                : isFa
+                  ? 'تنظیم نشده'
+                  : 'Not set'}
+              {notifyStatus?.envOverrides?.email ? ' (ENV)' : ''}
+            </p>
+          </div>
+        </div>
+
+        {alertsNotice && (
+          <div className="flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <Check className="h-4 w-4 shrink-0" />
+            <span>{alertsNotice}</span>
+          </div>
+        )}
+        {alertsError && (
+          <div className="flex items-center gap-2 border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>{alertsError}</span>
+          </div>
+        )}
+
+        {/* Telegram Bot Setup */}
+        <div className="space-y-3 border border-slate-800/80 bg-[#090F1E]/60 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-white">
+              {isFa ? '۱. اتصال ربات تلگرام (پیشنهادی)' : '1. Telegram Bot Alerts'}
+            </p>
+            {notifyStatus?.telegramConfigured &&
+              !notifyStatus?.envOverrides?.telegram && (
+                <button
+                  type="button"
+                  onClick={() => void handleClearSecret('telegram')}
+                  className="text-[11px] text-rose-400 hover:underline"
+                >
+                  {isFa ? 'حذف توکن فعلی' : 'Clear stored token'}
+                </button>
+              )}
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            {isFa
+              ? 'در تلگرام از ربات @BotFather یک ربات بسازید و توکن را وارد کنید، سپس ربات خودتان را /start بزنید و شناسه عددی خود را از @userinfobot بگیرید.'
+              : 'Create a bot via @BotFather, paste its token below, press /start on your bot, and enter your numeric Chat ID from @userinfobot.'}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-300">
+                {isFa ? 'توکن ربات تلگرام (Bot Token)' : 'Telegram Bot Token'}
+              </label>
+              <input
+                type="password"
+                dir="ltr"
+                autoComplete="off"
+                placeholder={
+                  notifyStatus?.telegramConfigured
+                    ? isFa
+                      ? '•••••••• (ذخیره شده — برای تغییر وارد کنید)'
+                      : '•••••••• (stored — enter to replace)'
+                    : '123456789:AAH...'
+                }
+                value={telegramBotToken}
+                onChange={(e) => setTelegramBotToken(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-300">
+                {isFa ? 'چت‌آیدی عددی شما (Chat ID)' : 'Telegram Chat ID'}
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                placeholder="123456789"
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Webhook Setup */}
+        <div className="space-y-2 border border-slate-800/80 bg-[#090F1E]/60 p-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-white">
+            <Webhook className="h-3.5 w-3.5 text-[#00E5FF]" />
+            <span>
+              {isFa
+                ? '۲. وب‌هوک HTTPS (دیسکورد، n8n، Zapier، بله)'
+                : '2. HTTPS Webhook (Discord / n8n / Zapier)'}
+            </span>
+          </div>
+          <input
+            type="url"
+            dir="ltr"
+            placeholder="https://discord.com/api/webhooks/..."
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+            className={`${INPUT_CLASS} font-mono`}
+          />
+        </div>
+
+        {/* Dual Email Engine: Personal Gmail SMTP + Resend API */}
+        <div className="space-y-4 border border-slate-800/80 bg-[#090F1E]/60 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-white">
+              <Mail className="h-3.5 w-3.5 text-emerald-400" />
+              <span>
+                {isFa
+                  ? '۳. ارسال خودکار ایمیل خرید و فاکتور رسمی (جیمیل شخصی + Resend)'
+                  : '3. Purchase Alerts & Official Invoice Emails (Gmail + Resend)'}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+              {isFa
+                ? 'ایمیل دریافت‌کننده اطلاع‌رسانی فروشنده (در ثبت سفارش و رسید)'
+                : 'Seller Notification Recipient Email'}
+            </label>
+            <input
+              type="email"
+              dir="ltr"
+              data-testid="admin-notify-email-input"
+              placeholder="parsa.vakili84@gmail.com"
+              value={notifyEmail}
+              onChange={(e) => setNotifyEmail(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          {/* 3A: Personal Gmail SMTP */}
+          <div className="space-y-2 border-t border-slate-800 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-cyan-300">
+                {isFa
+                  ? 'روش الف: جیمیل شخصی (ارسال به همراه عکس پیوست رسید مشتری)'
+                  : 'Option A: Personal Gmail SMTP (Includes receipt photo attachment)'}
+              </p>
+              {notifyStatus?.gmailConfigured &&
+                !notifyStatus?.envOverrides?.gmail && (
+                  <button
+                    type="button"
+                    onClick={() => void handleClearSecret('gmail')}
+                    className="text-[11px] text-rose-400 hover:underline"
+                  >
+                    {isFa ? 'حذف رمز جیمیل' : 'Clear Gmail App Password'}
+                  </button>
+                )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              {isFa
+                ? 'در حساب گوگل وارد بخش Security ← 2-Step Verification ← App Passwords شوید و یک رمز ۱۶ کاراکتری بسازید. (رمز اصلی اکانت گوگل را وارد نکنید)'
+                : 'In Google Account → Security → 2-Step Verification → App Passwords, generate a 16-character App Password (never enter your main Google password).'}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="email"
+                dir="ltr"
+                data-testid="admin-gmail-user-input"
+                placeholder="parsa.vakili84@gmail.com"
+                value={gmailUser}
+                onChange={(e) => setGmailUser(e.target.value)}
+                className={INPUT_CLASS}
+              />
+              <input
+                type="password"
+                dir="ltr"
+                autoComplete="off"
+                data-testid="admin-gmail-pass-input"
+                placeholder={
+                  notifyStatus?.gmailConfigured
+                    ? isFa
+                      ? '•••••••••••• (ذخیره شده — برای تغییر وارد کنید)'
+                      : '•••••••••••• (stored — enter to replace)'
+                    : 'Gmail App Password (16 chars)'
+                }
+                value={gmailAppPassword}
+                onChange={(e) => setGmailAppPassword(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+          </div>
+
+          {/* 3B: Resend API */}
+          <div className="space-y-2 border-t border-slate-800 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-emerald-300">
+                {isFa
+                  ? 'روش ب: سرویس Resend API (گزینه پشتیبان یا جایگزین بدون نیاز به جیمیل)'
+                  : 'Option B: Resend HTTPS API (Fallback or dedicated transactional email)'}
+              </p>
+              {notifyStatus?.resendConfigured &&
+                !notifyStatus?.envOverrides?.email && (
+                  <button
+                    type="button"
+                    onClick={() => void handleClearSecret('resend')}
+                    className="text-[11px] text-rose-400 hover:underline"
+                  >
+                    {isFa ? 'حذف کلید Resend' : 'Clear API key'}
+                  </button>
+                )}
+            </div>
+            <input
+              type="password"
+              dir="ltr"
+              autoComplete="off"
+              data-testid="admin-resend-key-input"
+              placeholder={
+                notifyStatus?.resendConfigured
+                  ? 're_•••••• (stored — enter to replace)'
+                  : 'Resend API Key (re_...)'
+              }
+              value={resendApiKey}
+              onChange={(e) => setResendApiKey(e.target.value)}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end border-t border-slate-800/80 pt-3">
+          <button
+            type="submit"
+            disabled={alertsBusy}
+            data-testid="admin-save-alerts-btn"
+            className="inline-flex h-8 items-center gap-1.5 bg-[#10B981] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-emerald-400 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>
+              {alertsBusy
+                ? isFa
+                  ? 'در حال ذخیره...'
+                  : 'Saving...'
+                : isFa
+                  ? 'ذخیره تنظیمات اطلاع‌رسانی'
+                  : 'Save Alert Settings'}
+            </span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};

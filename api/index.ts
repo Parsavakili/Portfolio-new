@@ -8,6 +8,7 @@ import express, {
   type Request,
   type Response,
 } from 'express';
+import nodemailer from 'nodemailer';
 
 // ============================================================================
 // CONSTANTS & TYPES (Self-contained so Vercel Serverless needs zero .ts imports)
@@ -123,6 +124,160 @@ interface CmsItemRecord {
   isOverridden?: boolean;
 }
 
+const SHOP_CATEGORIES = [
+  'can-automotive',
+  'pcb-modules',
+  'robotics-kits',
+  'software-licenses',
+] as const;
+type ProductCategoryId = (typeof SHOP_CATEGORIES)[number];
+type ShopCurrency = 'TOMAN' | 'USD';
+type ShippingMethod = 'post' | 'express' | 'pickup';
+type PaymentMethod = 'card_to_card' | 'cod' | 'invoice';
+type OrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+type PaymentStatus = 'unpaid' | 'submitted' | 'verified' | 'cod';
+
+interface OrderMessageRecord {
+  id: string;
+  sender: 'customer' | 'admin';
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
+interface AdminNotificationConfig {
+  telegramBotToken: string;
+  telegramChatId: string;
+  webhookUrl: string;
+  resendApiKey: string;
+  gmailUser?: string;
+  gmailAppPassword?: string;
+  notifyEmail: string;
+  updatedAt: string;
+}
+
+const FREE_SHIPPING_THRESHOLD_TOMAN = 3_500_000;
+const FREE_SHIPPING_THRESHOLD_USD = 60;
+const SERVER_SHIPPING_RATES: Record<ShippingMethod, { toman: number; usd: number }> = {
+  post: { toman: 95_000, usd: 4 },
+  express: { toman: 185_000, usd: 9 },
+  pickup: { toman: 0, usd: 0 },
+};
+
+interface ShopProductVariant {
+  id: string;
+  labelEn: string;
+  labelFa: string;
+  priceDeltaToman: number;
+  priceDeltaUsd: number;
+}
+
+interface ShopProductRecord {
+  id: string;
+  sku: string;
+  category: ProductCategoryId;
+  titleEn: string;
+  titleFa: string;
+  subtitleEn: string;
+  subtitleFa: string;
+  descriptionEn: string;
+  descriptionFa: string;
+  specsEn: string[];
+  specsFa: string[];
+  tags: string[];
+  priceToman: number;
+  priceUsd: number;
+  compareAtToman?: number;
+  compareAtUsd?: number;
+  stockCount: number;
+  leadTimeEn: string;
+  leadTimeFa: string;
+  warrantyEn: string;
+  warrantyFa: string;
+  imageUrl: string;
+  galleryUrls: string[];
+  blueprint: string;
+  variants: ShopProductVariant[];
+  isPublic: boolean;
+  featured: boolean;
+  sortOrder: number;
+  updatedAt?: string;
+}
+
+interface ShopProductRow {
+  id: string;
+  is_public: number;
+  sort_order: number;
+  stock_count: number;
+  payload_json: string;
+  updated_at: string;
+}
+
+interface ShopOrderItem {
+  productId: string;
+  sku: string;
+  titleEn: string;
+  titleFa: string;
+  variantId?: string;
+  variantLabelEn?: string;
+  variantLabelFa?: string;
+  quantity: number;
+  unitPriceToman: number;
+  unitPriceUsd: number;
+}
+
+interface ShopOrderRecord {
+  id: string;
+  orderCode: string;
+  status: OrderStatus;
+  paymentStatus?: PaymentStatus;
+  paymentRef?: string;
+  paymentSubmittedAt?: string;
+  receiptImageDataUrl?: string;
+  invoiceNumber?: string;
+  invoiceIssuedAt?: string;
+  currency: ShopCurrency;
+  items: ShopOrderItem[];
+  subtotalToman: number;
+  shippingToman: number;
+  totalToman: number;
+  subtotalUsd: number;
+  shippingUsd: number;
+  totalUsd: number;
+  customerName: string;
+  phone: string;
+  email: string;
+  city: string;
+  postalCode: string;
+  address: string;
+  shippingMethod: ShippingMethod;
+  paymentMethod: PaymentMethod;
+  notes: string;
+  adminNote: string;
+  messages?: OrderMessageRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ShopOrderRow {
+  id: string;
+  order_code: string;
+  status: string;
+  phone_digits: string;
+  payload_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// Storefront starts empty by default so only products/projects explicitly added via Admin are listed.
+const DEFAULT_SEED_PRODUCTS: ShopProductRecord[] = [];
+
 // Signing secret: prefers SESSION_SECRET, then derives a stable HMAC key from
 // ADMIN_USERNAME + ADMIN_PASSWORD (so Vercel serverless containers share the same
 // key across cold starts), falling back to ephemeral random bytes.
@@ -181,6 +336,53 @@ interface StorageAdapter {
   upsertCmsItem(row: CmsItemRow): void;
   deleteCmsItem(id: string): void;
   clearAllCmsItems(): void;
+
+  listShopProducts(includePrivate: boolean): ShopProductRow[];
+  upsertShopProduct(row: ShopProductRow): void;
+  deleteShopProduct(id: string): void;
+  resetShopProducts(): void;
+
+  placeShopOrder(input: {
+    items: Array<{ productId: string; variantId?: string; quantity: number }>;
+    currency: ShopCurrency;
+    customerName: string;
+    phone: string;
+    phoneDigits: string;
+    email: string;
+    city: string;
+    postalCode: string;
+    address: string;
+    shippingMethod: ShippingMethod;
+    paymentMethod: PaymentMethod;
+    notes: string;
+  }):
+    | { ok: true; order: ShopOrderRecord }
+    | { ok: false; status: number; error: string };
+  listShopOrders(): ShopOrderRow[];
+  findShopOrderForTracking(orderCode: string, phoneSuffix: string): ShopOrderRecord | null;
+  updateShopOrderStatus(
+    id: string,
+    status: OrderStatus,
+    adminNote: string,
+    restoreStockOnCancel: boolean,
+    paymentStatus?: PaymentStatus
+  ): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
+  submitOrderPaymentProof(
+    orderCode: string,
+    phoneSuffix: string,
+    paymentRef: string,
+    receiptImageDataUrl?: string
+  ): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
+  appendOrderMessage(opts: {
+    idOrCode: string;
+    sender: 'customer' | 'admin';
+    senderName: string;
+    body: string;
+    verifyPhoneSuffix?: string;
+  }): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
+  deleteShopOrder(id: string): void;
+  getAdminNotificationConfig(): AdminNotificationConfig | null;
+  setAdminNotificationConfig(cfg: AdminNotificationConfig): void;
 }
 
 interface JsonStoreShape {
@@ -189,6 +391,9 @@ interface JsonStoreShape {
   loginAttempts: Record<string, LoginAttemptRow>;
   siteSettings: SiteSettingsRow | null;
   cmsItems: Record<string, CmsItemRow>;
+  shopProducts: Record<string, ShopProductRow>;
+  shopOrders: Record<string, ShopOrderRow>;
+  adminNotifyConfig?: AdminNotificationConfig | null;
 }
 
 function createJsonFileStore(filePath: string): StorageAdapter {
@@ -207,6 +412,9 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           loginAttempts: parsed.loginAttempts ?? {},
           siteSettings: parsed.siteSettings ?? null,
           cmsItems: parsed.cmsItems ?? {},
+          shopProducts: parsed.shopProducts ?? {},
+          shopOrders: parsed.shopOrders ?? {},
+          adminNotifyConfig: parsed.adminNotifyConfig ?? null,
         };
         return cache;
       }
@@ -219,6 +427,9 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       loginAttempts: {},
       siteSettings: null,
       cmsItems: {},
+      shopProducts: {},
+      shopOrders: {},
+      adminNotifyConfig: null,
     };
     return cache;
   }
@@ -341,6 +552,245 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       state.cmsItems = {};
       persist(state);
     },
+    listShopProducts(includePrivate) {
+      const state = load();
+      if (!state.sessionMeta.shop_seeded) {
+        const nowIso = new Date().toISOString();
+        for (const p of DEFAULT_SEED_PRODUCTS) {
+          state.shopProducts[p.id] = {
+            id: p.id,
+            is_public: p.isPublic ? 1 : 0,
+            sort_order: p.sortOrder,
+            stock_count: p.stockCount,
+            payload_json: JSON.stringify(p),
+            updated_at: nowIso,
+          };
+        }
+        state.sessionMeta.shop_seeded = 1;
+        persist(state);
+      }
+      const all = Object.values(state.shopProducts);
+      const filtered = includePrivate ? all : all.filter((r) => r.is_public === 1);
+      filtered.sort(
+        (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)
+      );
+      return filtered.slice(0, 200);
+    },
+    upsertShopProduct(row) {
+      const state = load();
+      state.sessionMeta.shop_seeded = 1;
+      state.shopProducts[row.id] = row;
+      persist(state);
+    },
+    deleteShopProduct(id) {
+      const state = load();
+      state.sessionMeta.shop_seeded = 1;
+      delete state.shopProducts[id];
+      persist(state);
+    },
+    resetShopProducts() {
+      const state = load();
+      state.shopProducts = {};
+      const nowIso = new Date().toISOString();
+      for (const p of DEFAULT_SEED_PRODUCTS) {
+        state.shopProducts[p.id] = {
+          id: p.id,
+          is_public: p.isPublic ? 1 : 0,
+          sort_order: p.sortOrder,
+          stock_count: p.stockCount,
+          payload_json: JSON.stringify(p),
+          updated_at: nowIso,
+        };
+      }
+      state.sessionMeta.shop_seeded = 1;
+      persist(state);
+    },
+    placeShopOrder(input) {
+      const state = load();
+      if (!state.sessionMeta.shop_seeded) {
+        this.listShopProducts(true);
+      }
+      const built = buildAndVerifyServerOrder(
+        input,
+        (id) => {
+          const row = state.shopProducts[id];
+          return row ? rowToShopProduct(row) : null;
+        }
+      );
+      if (!built.ok) return built;
+
+      const nowIso = built.order.createdAt;
+      for (const qtyChange of built.stockDeductions) {
+        const row = state.shopProducts[qtyChange.productId];
+        if (!row) continue;
+        const parsed = rowToShopProduct(row);
+        parsed.stockCount = Math.max(0, parsed.stockCount - qtyChange.qty);
+        parsed.updatedAt = nowIso;
+        state.shopProducts[row.id] = {
+          ...row,
+          stock_count: parsed.stockCount,
+          payload_json: JSON.stringify(parsed),
+          updated_at: nowIso,
+        };
+      }
+
+      state.shopOrders[built.order.id] = {
+        id: built.order.id,
+        order_code: built.order.orderCode,
+        status: built.order.status,
+        phone_digits: input.phoneDigits,
+        payload_json: JSON.stringify(built.order),
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      persist(state);
+      return { ok: true, order: built.order };
+    },
+    listShopOrders() {
+      const all = Object.values(load().shopOrders);
+      all.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return all.slice(0, 300);
+    },
+    findShopOrderForTracking(orderCode, phoneSuffix) {
+      const normCode = orderCode.trim().toUpperCase();
+      for (const row of Object.values(load().shopOrders)) {
+        if (row.order_code.toUpperCase() === normCode) {
+          if (row.phone_digits.endsWith(phoneSuffix)) {
+            return JSON.parse(row.payload_json) as ShopOrderRecord;
+          }
+          return null;
+        }
+      }
+      return null;
+    },
+    updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus) {
+      const state = load();
+      const row = state.shopOrders[id];
+      if (!row) {
+        return { ok: false, status: 404, error: 'Order not found.' };
+      }
+      const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+      if (order.status === 'delivered' && status === 'cancelled') {
+        return { ok: false, status: 409, error: 'Delivered orders cannot be cancelled.' };
+      }
+      const nowIso = new Date().toISOString();
+      if (restoreStockOnCancel && order.status !== 'cancelled' && status === 'cancelled') {
+        for (const item of order.items) {
+          const prodRow = state.shopProducts[item.productId];
+          if (prodRow) {
+            const prod = rowToShopProduct(prodRow);
+            prod.stockCount += item.quantity;
+            prod.updatedAt = nowIso;
+            state.shopProducts[prod.id] = {
+              ...prodRow,
+              stock_count: prod.stockCount,
+              payload_json: JSON.stringify(prod),
+              updated_at: nowIso,
+            };
+          }
+        }
+      }
+      order.status = status;
+      order.adminNote = adminNote;
+      if (paymentStatus) {
+        order.paymentStatus = paymentStatus;
+        if (paymentStatus === 'verified') {
+          if (!order.invoiceNumber) {
+            order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
+          }
+          if (!order.invoiceIssuedAt) {
+            order.invoiceIssuedAt = nowIso;
+          }
+        }
+      }
+      order.updatedAt = nowIso;
+      state.shopOrders[id] = {
+        ...row,
+        status,
+        payload_json: JSON.stringify(order),
+        updated_at: nowIso,
+      };
+      persist(state);
+      return { ok: true, order };
+    },
+    submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl) {
+      const state = load();
+      const normCode = orderCode.trim().toUpperCase();
+      for (const [id, row] of Object.entries(state.shopOrders)) {
+        if (row.order_code.toUpperCase() === normCode) {
+          if (!row.phone_digits.endsWith(phoneSuffix)) {
+            return { ok: false, status: 403, error: 'Phone verification failed for this order.' };
+          }
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          const nowIso = new Date().toISOString();
+          if (paymentRef) {
+            order.paymentRef = paymentRef;
+          }
+          if (receiptImageDataUrl) {
+            order.receiptImageDataUrl = receiptImageDataUrl;
+          }
+          order.paymentSubmittedAt = nowIso;
+          order.paymentStatus = order.paymentStatus === 'verified' ? 'verified' : 'submitted';
+          if (!order.invoiceNumber) {
+            order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
+          }
+          order.updatedAt = nowIso;
+          state.shopOrders[id] = {
+            ...row,
+            payload_json: JSON.stringify(order),
+            updated_at: nowIso,
+          };
+          persist(state);
+          return { ok: true, order };
+        }
+      }
+      return { ok: false, status: 404, error: 'No matching order was found.' };
+    },
+    appendOrderMessage(opts) {
+      const state = load();
+      const target = opts.idOrCode.trim();
+      const targetUpper = target.toUpperCase();
+      for (const [id, row] of Object.entries(state.shopOrders)) {
+        if (id === target || row.order_code.toUpperCase() === targetUpper) {
+          if (opts.verifyPhoneSuffix && !row.phone_digits.endsWith(opts.verifyPhoneSuffix)) {
+            return { ok: false, status: 403, error: 'Phone verification failed for this order.' };
+          }
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          const nowIso = new Date().toISOString();
+          const messages = Array.isArray(order.messages) ? [...order.messages] : [];
+          messages.push({
+            id: `msg-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+            sender: opts.sender,
+            senderName: opts.senderName,
+            body: opts.body,
+            createdAt: nowIso,
+          });
+          order.messages = messages.slice(-60);
+          order.updatedAt = nowIso;
+          state.shopOrders[id] = {
+            ...row,
+            payload_json: JSON.stringify(order),
+            updated_at: nowIso,
+          };
+          persist(state);
+          return { ok: true, order };
+        }
+      }
+      return { ok: false, status: 404, error: 'Order not found.' };
+    },
+    deleteShopOrder(id) {
+      const state = load();
+      delete state.shopOrders[id];
+      persist(state);
+    },
+    getAdminNotificationConfig() {
+      return load().adminNotifyConfig ?? null;
+    },
+    setAdminNotificationConfig(cfg) {
+      const state = load();
+      state.adminNotifyConfig = cfg;
+      persist(state);
+    },
   };
 }
 
@@ -413,7 +863,60 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       );
       CREATE INDEX IF NOT EXISTS idx_cms_items_public
         ON cms_items (is_public, sort_order);
+      CREATE TABLE IF NOT EXISTS shop_products (
+        id TEXT PRIMARY KEY,
+        is_public INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 100,
+        stock_count INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_shop_products_public
+        ON shop_products (is_public, sort_order);
+      CREATE TABLE IF NOT EXISTS shop_orders (
+        id TEXT PRIMARY KEY,
+        order_code TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL,
+        phone_digits TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_shop_orders_created
+        ON shop_orders (created_at DESC);
     `);
+
+    function ensureSeededShopProducts(): void {
+      const seeded = db
+        .prepare("SELECT value FROM session_meta WHERE key = 'shop_seeded'")
+        .get() as { value: string } | undefined;
+      if (seeded?.value === '1') return;
+      const nowIso = new Date().toISOString();
+      db.transaction(() => {
+        const checkAgain = db
+          .prepare("SELECT value FROM session_meta WHERE key = 'shop_seeded'")
+          .get() as { value: string } | undefined;
+        if (checkAgain?.value === '1') return;
+        const insertStmt = db.prepare(
+          `INSERT OR IGNORE INTO shop_products (id, is_public, sort_order, stock_count, payload_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        );
+        for (const p of DEFAULT_SEED_PRODUCTS) {
+          insertStmt.run(
+            p.id,
+            p.isPublic ? 1 : 0,
+            p.sortOrder,
+            p.stockCount,
+            JSON.stringify(p),
+            nowIso
+          );
+        }
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('shop_seeded', '1')
+           ON CONFLICT(key) DO UPDATE SET value = '1'`
+        ).run();
+      })();
+    }
 
     return {
       getAdminCredential() {
@@ -548,6 +1051,281 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       },
       clearAllCmsItems() {
         db.prepare('DELETE FROM cms_items').run();
+      },
+      listShopProducts(includePrivate) {
+        ensureSeededShopProducts();
+        return (
+          includePrivate
+            ? db
+                .prepare(
+                  'SELECT * FROM shop_products ORDER BY sort_order ASC, id ASC LIMIT 200'
+                )
+                .all()
+            : db
+                .prepare(
+                  'SELECT * FROM shop_products WHERE is_public = 1 ORDER BY sort_order ASC, id ASC LIMIT 200'
+                )
+                .all()
+        ) as ShopProductRow[];
+      },
+      upsertShopProduct(row) {
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('shop_seeded', '1')
+           ON CONFLICT(key) DO UPDATE SET value = '1'`
+        ).run();
+        db.prepare(
+          `INSERT INTO shop_products (id, is_public, sort_order, stock_count, payload_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             is_public = excluded.is_public,
+             sort_order = excluded.sort_order,
+             stock_count = excluded.stock_count,
+             payload_json = excluded.payload_json,
+             updated_at = excluded.updated_at`
+        ).run(
+          row.id,
+          row.is_public,
+          row.sort_order,
+          row.stock_count,
+          row.payload_json,
+          row.updated_at
+        );
+      },
+      deleteShopProduct(id) {
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('shop_seeded', '1')
+           ON CONFLICT(key) DO UPDATE SET value = '1'`
+        ).run();
+        db.prepare('DELETE FROM shop_products WHERE id = ?').run(id);
+      },
+      resetShopProducts() {
+        const nowIso = new Date().toISOString();
+        db.transaction(() => {
+          db.prepare('DELETE FROM shop_products').run();
+          const insertStmt = db.prepare(
+            `INSERT INTO shop_products (id, is_public, sort_order, stock_count, payload_json, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          );
+          for (const p of DEFAULT_SEED_PRODUCTS) {
+            insertStmt.run(
+              p.id,
+              p.isPublic ? 1 : 0,
+              p.sortOrder,
+              p.stockCount,
+              JSON.stringify(p),
+              nowIso
+            );
+          }
+          db.prepare(
+            `INSERT INTO session_meta (key, value) VALUES ('shop_seeded', '1')
+             ON CONFLICT(key) DO UPDATE SET value = '1'`
+          ).run();
+        })();
+      },
+      placeShopOrder(input) {
+        ensureSeededShopProducts();
+        return db.transaction(() => {
+          const built = buildAndVerifyServerOrder(input, (id) => {
+            const row = db
+              .prepare('SELECT * FROM shop_products WHERE id = ?')
+              .get(id) as ShopProductRow | undefined;
+            return row ? rowToShopProduct(row) : null;
+          });
+          if (!built.ok) return built;
+
+          const nowIso = built.order.createdAt;
+          for (const qtyChange of built.stockDeductions) {
+            const row = db
+              .prepare('SELECT * FROM shop_products WHERE id = ?')
+              .get(qtyChange.productId) as ShopProductRow | undefined;
+            if (!row) {
+              return { ok: false as const, status: 409, error: 'Product unavailable.' };
+            }
+            const parsed = rowToShopProduct(row);
+            if (parsed.stockCount < qtyChange.qty) {
+              return {
+                ok: false as const,
+                status: 409,
+                error: `Insufficient stock for ${parsed.titleEn}.`,
+              };
+            }
+            parsed.stockCount -= qtyChange.qty;
+            parsed.updatedAt = nowIso;
+            db.prepare(
+              `UPDATE shop_products
+               SET stock_count = ?, payload_json = ?, updated_at = ?
+               WHERE id = ?`
+            ).run(parsed.stockCount, JSON.stringify(parsed), nowIso, row.id);
+          }
+
+          db.prepare(
+            `INSERT INTO shop_orders (id, order_code, status, phone_digits, payload_json, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            built.order.id,
+            built.order.orderCode,
+            built.order.status,
+            input.phoneDigits,
+            JSON.stringify(built.order),
+            nowIso,
+            nowIso
+          );
+
+          return { ok: true as const, order: built.order };
+        })();
+      },
+      listShopOrders() {
+        return db
+          .prepare('SELECT * FROM shop_orders ORDER BY created_at DESC LIMIT 300')
+          .all() as ShopOrderRow[];
+      },
+      findShopOrderForTracking(orderCode, phoneSuffix) {
+        const normCode = orderCode.trim().toUpperCase();
+        const row = db
+          .prepare('SELECT * FROM shop_orders WHERE UPPER(order_code) = ?')
+          .get(normCode) as ShopOrderRow | undefined;
+        if (!row) return null;
+        if (!row.phone_digits.endsWith(phoneSuffix)) return null;
+        return JSON.parse(row.payload_json) as ShopOrderRecord;
+      },
+      updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus) {
+        return db.transaction(() => {
+          const row = db
+            .prepare('SELECT * FROM shop_orders WHERE id = ?')
+            .get(id) as ShopOrderRow | undefined;
+          if (!row) {
+            return { ok: false as const, status: 404, error: 'Order not found.' };
+          }
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          if (order.status === 'delivered' && status === 'cancelled') {
+            return {
+              ok: false as const,
+              status: 409,
+              error: 'Delivered orders cannot be cancelled.',
+            };
+          }
+          const nowIso = new Date().toISOString();
+          if (
+            restoreStockOnCancel &&
+            order.status !== 'cancelled' &&
+            status === 'cancelled'
+          ) {
+            for (const item of order.items) {
+              const prodRow = db
+                .prepare('SELECT * FROM shop_products WHERE id = ?')
+                .get(item.productId) as ShopProductRow | undefined;
+              if (prodRow) {
+                const prod = rowToShopProduct(prodRow);
+                prod.stockCount += item.quantity;
+                prod.updatedAt = nowIso;
+                db.prepare(
+                  `UPDATE shop_products SET stock_count = ?, payload_json = ?, updated_at = ? WHERE id = ?`
+                ).run(prod.stockCount, JSON.stringify(prod), nowIso, prod.id);
+              }
+            }
+          }
+          order.status = status;
+          order.adminNote = adminNote;
+          if (paymentStatus) {
+            order.paymentStatus = paymentStatus;
+            if (paymentStatus === 'verified') {
+              if (!order.invoiceNumber) {
+                order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
+              }
+              if (!order.invoiceIssuedAt) {
+                order.invoiceIssuedAt = nowIso;
+              }
+            }
+          }
+          order.updatedAt = nowIso;
+          db.prepare(
+            `UPDATE shop_orders SET status = ?, payload_json = ?, updated_at = ? WHERE id = ?`
+          ).run(status, JSON.stringify(order), nowIso, id);
+          return { ok: true as const, order };
+        })();
+      },
+      submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl) {
+        return db.transaction(() => {
+          const normCode = orderCode.trim().toUpperCase();
+          const row = db
+            .prepare('SELECT * FROM shop_orders WHERE UPPER(order_code) = ?')
+            .get(normCode) as ShopOrderRow | undefined;
+          if (!row) {
+            return { ok: false as const, status: 404, error: 'No matching order was found.' };
+          }
+          if (!row.phone_digits.endsWith(phoneSuffix)) {
+            return { ok: false as const, status: 403, error: 'Phone verification failed for this order.' };
+          }
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          const nowIso = new Date().toISOString();
+          if (paymentRef) {
+            order.paymentRef = paymentRef;
+          }
+          if (receiptImageDataUrl) {
+            order.receiptImageDataUrl = receiptImageDataUrl;
+          }
+          order.paymentSubmittedAt = nowIso;
+          order.paymentStatus = order.paymentStatus === 'verified' ? 'verified' : 'submitted';
+          if (!order.invoiceNumber) {
+            order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
+          }
+          order.updatedAt = nowIso;
+          db.prepare(
+            `UPDATE shop_orders SET payload_json = ?, updated_at = ? WHERE id = ?`
+          ).run(JSON.stringify(order), nowIso, row.id);
+          return { ok: true as const, order };
+        })();
+      },
+      appendOrderMessage(opts) {
+        return db.transaction(() => {
+          const target = opts.idOrCode.trim();
+          const targetUpper = target.toUpperCase();
+          const row = db
+            .prepare('SELECT * FROM shop_orders WHERE id = ? OR UPPER(order_code) = ?')
+            .get(target, targetUpper) as ShopOrderRow | undefined;
+          if (!row) {
+            return { ok: false as const, status: 404, error: 'Order not found.' };
+          }
+          if (opts.verifyPhoneSuffix && !row.phone_digits.endsWith(opts.verifyPhoneSuffix)) {
+            return { ok: false as const, status: 403, error: 'Phone verification failed for this order.' };
+          }
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          const nowIso = new Date().toISOString();
+          const messages = Array.isArray(order.messages) ? [...order.messages] : [];
+          messages.push({
+            id: `msg-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+            sender: opts.sender,
+            senderName: opts.senderName,
+            body: opts.body,
+            createdAt: nowIso,
+          });
+          order.messages = messages.slice(-60);
+          order.updatedAt = nowIso;
+          db.prepare(
+            `UPDATE shop_orders SET payload_json = ?, updated_at = ? WHERE id = ?`
+          ).run(JSON.stringify(order), nowIso, row.id);
+          return { ok: true as const, order };
+        })();
+      },
+      deleteShopOrder(id) {
+        db.prepare('DELETE FROM shop_orders WHERE id = ?').run(id);
+      },
+      getAdminNotificationConfig() {
+        const row = db
+          .prepare("SELECT value FROM session_meta WHERE key = 'admin_notify_cfg'")
+          .get() as { value: string } | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.value) as AdminNotificationConfig;
+        } catch {
+          return null;
+        }
+      },
+      setAdminNotificationConfig(cfg) {
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('admin_notify_cfg', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+        ).run(JSON.stringify(cfg));
       },
     };
   } catch {
@@ -711,14 +1489,24 @@ function getAuthStatus(session: SessionPayload | null) {
   const envOverrideActive = Boolean(envCreds);
   const needsSetup = !envOverrideActive && !dbCred;
 
+  if (!session) {
+    return {
+      needsSetup,
+      envOverrideActive: false,
+      authenticated: false,
+      method: null,
+      identity: null,
+      username: null,
+    };
+  }
+
   return {
     needsSetup,
     envOverrideActive,
-    authenticated: Boolean(session),
-    method: session?.method ?? null,
-    identity: session?.sub ?? null,
-    username: session ? (envCreds?.username ?? dbCred?.username ?? null) : null,
-    googleEmail: AUTHORIZED_GOOGLE_ADMIN_EMAIL,
+    authenticated: true,
+    method: session.method,
+    identity: session.sub,
+    username: envCreds?.username ?? dbCred?.username ?? null,
   };
 }
 
@@ -838,7 +1626,7 @@ async function verifyFirebaseGoogleIdToken(
       return {
         ok: false,
         status: 403,
-        error: `Google account (${email || 'unknown'}) is not authorized for admin access.`,
+        error: 'This Google account is not authorized for admin access.',
       };
     }
 
@@ -1019,8 +1807,8 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     footerCopyrightEn: clampString(raw.footerCopyrightEn, '', 0, 200),
     footerCopyrightFa: clampString(raw.footerCopyrightFa, '', 0, 200),
     email: clampString(raw.email, 'parsa.vakili84@gmail.com', 3, 160),
-    phone: clampString(raw.phone, '+989371419130', 5, 40),
-    phoneDisplay: clampString(raw.phoneDisplay, '+98 937 141 9130', 5, 40),
+    phone: clampString(raw.phone, '+989144020676', 5, 40),
+    phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 5, 40),
     telegram: clampSafeUrl(raw.telegram, 240),
     telegramDisplay: clampString(raw.telegramDisplay, '', 0, 80),
     instagram: clampSafeUrl(raw.instagram, 240),
@@ -1048,6 +1836,7 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     autoOrbitSpeed: clampNum(raw.autoOrbitSpeed, 1.0, 0.0, 2.0),
     showOnboardingGuide: clampBool(raw.showOnboardingGuide, true),
     showProjects: clampBool(raw.showProjects, true),
+    showShop: clampBool(raw.showShop, true),
     showExperience: clampBool(raw.showExperience, true),
     showWorkshops: clampBool(raw.showWorkshops, true),
     showSkillsEdu: clampBool(raw.showSkillsEdu, true),
@@ -1056,6 +1845,12 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     showContact: clampBool(raw.showContact, true),
     showCustomSections: clampBool(raw.showCustomSections, true),
     hiddenProjectIds,
+    shopCardNumber: clampString(raw.shopCardNumber, '', 0, 32),
+    shopCardHolder: clampString(raw.shopCardHolder, 'پارسا وکیلی', 0, 100),
+    shopBankName: clampString(raw.shopBankName, '', 0, 80),
+    shopIban: clampString(raw.shopIban, '', 0, 40),
+    shopPaymentLink: clampSafeUrl(raw.shopPaymentLink, 400),
+    shopSupportWhatsapp: clampString(raw.shopSupportWhatsapp, '', 0, 40),
   };
 }
 
@@ -1128,14 +1923,746 @@ function rowToCmsRecord(row: CmsItemRow): CmsItemRecord {
   return { id: row.id, ...clean, isOverridden: true };
 }
 
+function normalizePhoneDigits(raw: string): string {
+  const persianZero = '۰'.charCodeAt(0);
+  const arabicZero = '٠'.charCodeAt(0);
+  let out = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code >= persianZero && code <= persianZero + 9) {
+      out += String(code - persianZero);
+    } else if (code >= arabicZero && code <= arabicZero + 9) {
+      out += String(code - arabicZero);
+    } else if (ch >= '0' && ch <= '9') {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function sanitizeIncomingShopProduct(
+  id: string,
+  raw: Record<string, unknown>
+): ShopProductRecord {
+  const catRaw = typeof raw.category === 'string' ? raw.category : 'pcb-modules';
+  const category: ProductCategoryId = (SHOP_CATEGORIES as readonly string[]).includes(
+    catRaw
+  )
+    ? (catRaw as ProductCategoryId)
+    : 'pcb-modules';
+
+  const priceToman = Math.max(
+    0,
+    Math.round(
+      typeof raw.priceToman === 'number' && Number.isFinite(raw.priceToman)
+        ? Math.min(2_000_000_000, raw.priceToman)
+        : 0
+    )
+  );
+  const priceUsd = Math.max(
+    0,
+    Math.round(
+      (typeof raw.priceUsd === 'number' && Number.isFinite(raw.priceUsd)
+        ? Math.min(100_000, raw.priceUsd)
+        : 0) * 100
+    ) / 100
+  );
+  const compareAtToman =
+    typeof raw.compareAtToman === 'number' &&
+    Number.isFinite(raw.compareAtToman) &&
+    raw.compareAtToman > priceToman
+      ? Math.round(Math.min(2_000_000_000, raw.compareAtToman))
+      : undefined;
+  const compareAtUsd =
+    typeof raw.compareAtUsd === 'number' &&
+    Number.isFinite(raw.compareAtUsd) &&
+    raw.compareAtUsd > priceUsd
+      ? Math.round(Math.min(100_000, raw.compareAtUsd) * 100) / 100
+      : undefined;
+
+  const variantsRaw = Array.isArray(raw.variants) ? raw.variants : [];
+  const variants: ShopProductVariant[] = variantsRaw
+    .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object'))
+    .slice(0, 12)
+    .map((v, idx) => {
+      const vIdRaw = typeof v.id === 'string' ? v.id.trim() : `v-${idx + 1}`;
+      const vId = VALID_DOC_ID_RE.test(vIdRaw) ? vIdRaw : `v-${idx + 1}`;
+      return {
+        id: vId,
+        labelEn: clampString(v.labelEn, `Option ${idx + 1}`, 1, 80),
+        labelFa: clampString(v.labelFa, `نسخه ${idx + 1}`, 1, 80),
+        priceDeltaToman: Math.round(
+          typeof v.priceDeltaToman === 'number' && Number.isFinite(v.priceDeltaToman)
+            ? Math.min(500_000_000, Math.max(-priceToman, v.priceDeltaToman))
+            : 0
+        ),
+        priceDeltaUsd:
+          Math.round(
+            (typeof v.priceDeltaUsd === 'number' && Number.isFinite(v.priceDeltaUsd)
+              ? Math.min(50_000, Math.max(-priceUsd, v.priceDeltaUsd))
+              : 0) * 100
+          ) / 100,
+      };
+    });
+
+  const galleryUrls = Array.isArray(raw.galleryUrls)
+    ? raw.galleryUrls
+        .map((u) => clampSafeUrl(u, 500))
+        .filter((u) => u.length > 0)
+        .slice(0, 8)
+    : [];
+  const imageUrl = clampSafeUrl(raw.imageUrl, 500) || galleryUrls[0] || '';
+  if (imageUrl && !galleryUrls.includes(imageUrl)) {
+    galleryUrls.unshift(imageUrl);
+  }
+
+  return {
+    id,
+    sku: clampString(raw.sku, `PV-${id.slice(0, 6).toUpperCase()}`, 1, 32),
+    category,
+    titleEn: clampString(raw.titleEn, 'Untitled Hardware', 1, 160),
+    titleFa: clampString(raw.titleFa, 'محصول جدید', 1, 160),
+    subtitleEn: clampString(raw.subtitleEn, '', 0, 240),
+    subtitleFa: clampString(raw.subtitleFa, '', 0, 240),
+    descriptionEn: clampString(raw.descriptionEn, '', 0, 3200),
+    descriptionFa: clampString(raw.descriptionFa, '', 0, 3200),
+    specsEn: clampList(raw.specsEn, 20, 240),
+    specsFa: clampList(raw.specsFa, 20, 240),
+    tags: clampList(raw.tags, 16, 48),
+    priceToman,
+    priceUsd,
+    compareAtToman,
+    compareAtUsd,
+    stockCount: Math.max(
+      0,
+      Math.min(
+        10_000,
+        Math.round(
+          typeof raw.stockCount === 'number' && Number.isFinite(raw.stockCount)
+            ? raw.stockCount
+            : 0
+        )
+      )
+    ),
+    leadTimeEn: clampString(raw.leadTimeEn, 'Ships within 2–3 business days', 0, 120),
+    leadTimeFa: clampString(raw.leadTimeFa, 'ارسال طی ۲ تا ۳ روز کاری', 0, 120),
+    warrantyEn: clampString(raw.warrantyEn, 'Tested before dispatch', 0, 120),
+    warrantyFa: clampString(raw.warrantyFa, 'تست‌شده پیش از ارسال', 0, 120),
+    imageUrl,
+    galleryUrls: galleryUrls.slice(0, 8),
+    blueprint: clampString(raw.blueprint, 'pcb', 1, 32),
+    variants,
+    isPublic: typeof raw.isPublic === 'boolean' ? raw.isPublic : true,
+    featured: typeof raw.featured === 'boolean' ? raw.featured : false,
+    sortOrder: Math.round(
+      Math.min(
+        10000,
+        Math.max(
+          0,
+          typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder)
+            ? raw.sortOrder
+            : 100
+        )
+      )
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function rowToShopProduct(row: ShopProductRow): ShopProductRecord {
+  const parsed = JSON.parse(row.payload_json) as Record<string, unknown>;
+  return sanitizeIncomingShopProduct(row.id, {
+    ...parsed,
+    isPublic: row.is_public === 1,
+    sortOrder: row.sort_order,
+    stockCount: row.stock_count,
+    updatedAt: row.updated_at,
+  });
+}
+
+function buildAndVerifyServerOrder(
+  input: {
+    items: Array<{ productId: string; variantId?: string; quantity: number }>;
+    currency: ShopCurrency;
+    customerName: string;
+    phone: string;
+    email: string;
+    city: string;
+    postalCode: string;
+    address: string;
+    shippingMethod: ShippingMethod;
+    paymentMethod: PaymentMethod;
+    notes: string;
+  },
+  getProduct: (id: string) => ShopProductRecord | null
+):
+  | {
+      ok: true;
+      order: ShopOrderRecord;
+      stockDeductions: Array<{ productId: string; qty: number }>;
+    }
+  | { ok: false; status: number; error: string } {
+  if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 25) {
+    return { ok: false, status: 400, error: 'Order must include between 1 and 25 items.' };
+  }
+
+  const orderItems: ShopOrderItem[] = [];
+  const requestedPerProduct = new Map<string, number>();
+
+  for (const line of input.items) {
+    if (!line || typeof line.productId !== 'string' || !VALID_DOC_ID_RE.test(line.productId)) {
+      return { ok: false, status: 400, error: 'Invalid product ID in cart.' };
+    }
+    const qty = Math.floor(Number(line.quantity));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 50) {
+      return { ok: false, status: 400, error: 'Invalid quantity requested.' };
+    }
+    const product = getProduct(line.productId);
+    if (!product || !product.isPublic) {
+      return { ok: false, status: 404, error: `Product not available: ${line.productId}` };
+    }
+
+    const totalForProd = (requestedPerProduct.get(product.id) ?? 0) + qty;
+    if (totalForProd > product.stockCount) {
+      return {
+        ok: false,
+        status: 409,
+        error: `Insufficient stock for ${product.titleEn} (available: ${product.stockCount}).`,
+      };
+    }
+    requestedPerProduct.set(product.id, totalForProd);
+
+    const variant =
+      product.variants.length > 0
+        ? product.variants.find((v) => v.id === line.variantId) ?? product.variants[0]
+        : undefined;
+
+    const unitPriceToman = Math.max(
+      0,
+      Math.round(product.priceToman + (variant?.priceDeltaToman ?? 0))
+    );
+    const unitPriceUsd =
+      Math.round(Math.max(0, product.priceUsd + (variant?.priceDeltaUsd ?? 0)) * 100) /
+      100;
+
+    orderItems.push({
+      productId: product.id,
+      sku: product.sku,
+      titleEn: product.titleEn,
+      titleFa: product.titleFa,
+      variantId: variant?.id,
+      variantLabelEn: variant?.labelEn,
+      variantLabelFa: variant?.labelFa,
+      quantity: qty,
+      unitPriceToman,
+      unitPriceUsd,
+    });
+  }
+
+  const subtotalToman = orderItems.reduce(
+    (sum, item) => sum + item.unitPriceToman * item.quantity,
+    0
+  );
+  const subtotalUsd =
+    Math.round(
+      orderItems.reduce((sum, item) => sum + item.unitPriceUsd * item.quantity, 0) * 100
+    ) / 100;
+
+  const freeShipping =
+    input.shippingMethod === 'pickup' ||
+    subtotalToman >= FREE_SHIPPING_THRESHOLD_TOMAN ||
+    subtotalUsd >= FREE_SHIPPING_THRESHOLD_USD;
+
+  const rate = SERVER_SHIPPING_RATES[input.shippingMethod] ?? SERVER_SHIPPING_RATES.post;
+  const shippingToman =
+    input.shippingMethod === 'post' && freeShipping ? 0 : rate.toman;
+  const shippingUsd =
+    input.shippingMethod === 'post' && freeShipping ? 0 : rate.usd;
+
+  const nowIso = new Date().toISOString();
+  const codeSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const id = `ord-${Date.now().toString(36)}-${codeSuffix.toLowerCase()}`;
+  const orderCode = `PV-${codeSuffix}`;
+
+  const order: ShopOrderRecord = {
+    id,
+    orderCode,
+    status: 'pending',
+    paymentStatus: input.paymentMethod === 'cod' ? 'cod' : 'unpaid',
+    invoiceNumber: `INV-${codeSuffix}`,
+    currency: input.currency === 'USD' ? 'USD' : 'TOMAN',
+    items: orderItems,
+    subtotalToman,
+    shippingToman,
+    totalToman: subtotalToman + shippingToman,
+    subtotalUsd,
+    shippingUsd,
+    totalUsd: Math.round((subtotalUsd + shippingUsd) * 100) / 100,
+    customerName: input.customerName,
+    phone: input.phone,
+    email: input.email,
+    city: input.city,
+    postalCode: input.postalCode,
+    address: input.address,
+    shippingMethod: input.shippingMethod,
+    paymentMethod: input.paymentMethod,
+    notes: input.notes,
+    adminNote: '',
+    messages: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const stockDeductions = Array.from(requestedPerProduct.entries()).map(
+    ([productId, qty]) => ({ productId, qty })
+  );
+
+  return { ok: true, order, stockDeductions };
+}
+
+function toTrackedOrderSummary(matched: ShopOrderRecord) {
+  return {
+    orderCode: matched.orderCode,
+    status: matched.status,
+    paymentStatus:
+      matched.paymentStatus ?? (matched.paymentMethod === 'cod' ? 'cod' : 'unpaid'),
+    paymentRef: matched.paymentRef,
+    paymentSubmittedAt: matched.paymentSubmittedAt,
+    receiptImageDataUrl: matched.receiptImageDataUrl,
+    invoiceNumber:
+      matched.invoiceNumber ?? matched.orderCode.replace(/^PV-/, 'INV-'),
+    invoiceIssuedAt: matched.invoiceIssuedAt,
+    currency: matched.currency,
+    items: matched.items,
+    subtotalToman: matched.subtotalToman,
+    shippingToman: matched.shippingToman,
+    totalToman: matched.totalToman,
+    subtotalUsd: matched.subtotalUsd,
+    shippingUsd: matched.shippingUsd,
+    totalUsd: matched.totalUsd,
+    customerName: matched.customerName,
+    city: matched.city,
+    shippingMethod: matched.shippingMethod,
+    paymentMethod: matched.paymentMethod,
+    adminNote: matched.adminNote,
+    messages: Array.isArray(matched.messages) ? matched.messages : [],
+    createdAt: matched.createdAt,
+    updatedAt: matched.updatedAt,
+  };
+}
+
+function sanitizeReceiptImageDataUrl(raw: unknown): {
+  valid: boolean;
+  value?: string;
+  error?: string;
+} {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, value: undefined };
+  }
+  if (typeof raw !== 'string') {
+    return { valid: false, error: 'Invalid receipt image format.' };
+  }
+  const clean = raw.trim();
+  const match = clean.match(
+    /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/
+  );
+  if (!match) {
+    return {
+      valid: false,
+      error: 'Receipt image must be a valid JPG, PNG, or WebP upload.',
+    };
+  }
+  if (clean.length > 980_000) {
+    return {
+      valid: false,
+      error: 'Receipt image file is too large (max ~700 KB after optimization).',
+    };
+  }
+  return { valid: true, value: clean };
+}
+
+function isAllowedPublicWebhookUrl(rawUrl: string): boolean {
+  const clean = rawUrl.trim();
+  if (!clean) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return false;
+    }
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function resolveEffectiveNotificationConfig(): {
+  telegramBotToken: string;
+  telegramChatId: string;
+  webhookUrl: string;
+  resendApiKey: string;
+  gmailUser: string;
+  gmailAppPassword: string;
+  notifyEmail: string;
+  envFlags: {
+    telegram: boolean;
+    webhook: boolean;
+    email: boolean;
+    gmail: boolean;
+  };
+} {
+  const stored = getStore().getAdminNotificationConfig();
+  const envTgToken = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? '';
+  const envTgChat = process.env.TELEGRAM_CHAT_ID?.trim() ?? '';
+  const envWebhook = process.env.ORDER_WEBHOOK_URL?.trim() ?? '';
+  const envResend = process.env.RESEND_API_KEY?.trim() ?? '';
+  const envGmailUser = process.env.GMAIL_USER?.trim() ?? '';
+  const envGmailPass = process.env.GMAIL_APP_PASSWORD?.trim() ?? '';
+  const envEmail = process.env.NOTIFY_EMAIL?.trim() ?? '';
+
+  const gmailUser = envGmailUser || stored?.gmailUser || '';
+  const gmailAppPassword = envGmailPass || stored?.gmailAppPassword || '';
+  const resendApiKey = envResend || stored?.resendApiKey || '';
+  const notifyEmail =
+    envEmail || stored?.notifyEmail || gmailUser || AUTHORIZED_GOOGLE_ADMIN_EMAIL;
+
+  return {
+    telegramBotToken: envTgToken || stored?.telegramBotToken || '',
+    telegramChatId: envTgChat || stored?.telegramChatId || '',
+    webhookUrl: envWebhook || stored?.webhookUrl || '',
+    resendApiKey,
+    gmailUser,
+    gmailAppPassword,
+    notifyEmail,
+    envFlags: {
+      telegram: Boolean(envTgToken && envTgChat),
+      webhook: Boolean(envWebhook),
+      email: Boolean((envResend || (envGmailUser && envGmailPass)) && notifyEmail),
+      gmail: Boolean(envGmailUser && envGmailPass),
+    },
+  };
+}
+
+function formatNotificationPrice(order: ShopOrderRecord): string {
+  if (order.currency === 'USD') {
+    return `$${order.totalUsd}`;
+  }
+  return `${new Intl.NumberFormat('en-US').format(order.totalToman)} Toman`;
+}
+
+function escapeHtmlSafe(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function sendEmailViaProviders(opts: {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  receiptDataUrl?: string;
+}): Promise<{ deliveredChannel: string | null; errors: string[] }> {
+  const cfg = resolveEffectiveNotificationConfig();
+  const errors: string[] = [];
+
+  // 1. Prefer direct Gmail SMTP when configured (works seamlessly for arbitrary recipient addresses without domain verification)
+  if (cfg.gmailUser && cfg.gmailAppPassword && opts.to) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: {
+          user: cfg.gmailUser,
+          pass: cfg.gmailAppPassword,
+        },
+        connectionTimeout: 4500,
+        greetingTimeout: 4500,
+        socketTimeout: 5000,
+      });
+
+      const attachments: Array<{
+        filename: string;
+        content: string;
+        encoding: 'base64';
+      }> = [];
+      if (opts.receiptDataUrl) {
+        const match = opts.receiptDataUrl.match(
+          /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/
+        );
+        if (match) {
+          attachments.push({
+            filename: `receipt.${match[1] === 'jpeg' ? 'jpg' : match[1]}`,
+            content: match[2],
+            encoding: 'base64',
+          });
+        }
+      }
+
+      await transporter.sendMail({
+        from: `"Parsa Vakili Store" <${cfg.gmailUser}>`,
+        to: opts.to,
+        subject: opts.subject,
+        text: opts.text,
+        html: opts.html,
+        attachments,
+      });
+      return { deliveredChannel: 'gmail', errors };
+    } catch (err) {
+      errors.push(
+        `gmail:${err instanceof Error ? err.message.slice(0, 40) : 'smtp_error'}`
+      );
+    }
+  }
+
+  // 2. Resend HTTPS API fallback/primary
+  if (cfg.resendApiKey && opts.to) {
+    try {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.resendApiKey}`,
+        },
+        body: JSON.stringify({
+          from: 'Store Alerts <onboarding@resend.dev>',
+          to: [opts.to],
+          subject: opts.subject,
+          text: opts.text,
+          ...(opts.html ? { html: opts.html } : {}),
+        }),
+        signal: AbortSignal.timeout(4500),
+      });
+      if (resp.ok) {
+        return { deliveredChannel: 'resend', errors };
+      }
+      errors.push(`resend:${resp.status}`);
+    } catch {
+      errors.push('resend:network');
+    }
+  }
+
+  return { deliveredChannel: null, errors };
+}
+
+function buildInvoiceEmailHtml(order: ShopOrderRecord, isPaidOfficial: boolean): string {
+  const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
+  const rowsHtml = order.items
+    .map(
+      (item) =>
+        `<tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${escapeHtmlSafe(item.titleFa)} / ${escapeHtmlSafe(item.titleEn)}${
+            item.variantLabelEn ? ` (${escapeHtmlSafe(item.variantLabelEn)})` : ''
+          }</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:center;">${item.quantity}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${
+            order.currency === 'USD'
+              ? `$${item.unitPriceUsd * item.quantity}`
+              : `${new Intl.NumberFormat('en-US').format(item.unitPriceToman * item.quantity)} Toman`
+          }</td>
+        </tr>`
+    )
+    .join('');
+
+  return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:640px;margin:0 auto;padding:20px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;">
+    <h2 style="margin:0 0 8px;color:#0f172a;">${
+      isPaidOfficial ? 'فاکتور رسمی تاییدشده خرید' : 'گزارش ثبت سفارش / پیش‌فاکتور'
+    }</h2>
+    <p style="margin:0 0 14px;font-size:13px;color:#475569;">
+      شماره فاکتور: <strong>${escapeHtmlSafe(invoiceNo)}</strong> | کد پیگیری: <strong>${escapeHtmlSafe(order.orderCode)}</strong>
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;">
+      خریدار: <strong>${escapeHtmlSafe(order.customerName)}</strong> (${escapeHtmlSafe(order.phone)})
+      ${order.paymentRef ? ` | کد پیگیری واریز: <strong>${escapeHtmlSafe(order.paymentRef)}</strong>` : ''}
+    </p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin:14px 0;">
+      <thead>
+        <tr style="background:#f8fafc;">
+          <th style="padding:8px 10px;text-align:right;border-bottom:2px solid #cbd5e1;">محصول</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid #cbd5e1;">تعداد</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:2px solid #cbd5e1;">مبلغ</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <p style="margin:12px 0 0;font-size:15px;font-weight:bold;">
+      جمع کل: ${escapeHtmlSafe(formatNotificationPrice(order))}
+      — وضعیت: <span style="color:${isPaidOfficial ? '#059669' : '#d97706'};">${
+        isPaidOfficial ? 'پرداخت تایید شده' : 'در انتظار بررسی رسید'
+      }</span>
+    </p>
+  </div>`;
+}
+
+async function dispatchSellerNotification(opts: {
+  eventType: 'new_order' | 'payment_proof' | 'customer_message' | 'test';
+  title: string;
+  lines: string[];
+  order?: ShopOrderRecord;
+}): Promise<{ sentChannels: string[]; errors: string[] }> {
+  const cfg = resolveEffectiveNotificationConfig();
+  const sentChannels: string[] = [];
+  const errors: string[] = [];
+  const plainText = [opts.title, '', ...opts.lines].join('\n');
+
+  const tasks: Array<Promise<void>> = [];
+
+  if (cfg.telegramBotToken && cfg.telegramChatId) {
+    tasks.push(
+      (async () => {
+        try {
+          const resp = await fetch(
+            `https://api.telegram.org/bot${encodeURIComponent(cfg.telegramBotToken)}/sendMessage`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: cfg.telegramChatId,
+                text: plainText,
+                disable_web_page_preview: true,
+              }),
+              signal: AbortSignal.timeout(4500),
+            }
+          );
+          if (resp.ok) {
+            sentChannels.push('telegram');
+          } else {
+            errors.push(`telegram:${resp.status}`);
+          }
+        } catch {
+          errors.push('telegram:network');
+        }
+      })()
+    );
+  }
+
+  if (cfg.webhookUrl && isAllowedPublicWebhookUrl(cfg.webhookUrl)) {
+    tasks.push(
+      (async () => {
+        try {
+          const resp = await fetch(cfg.webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              event: opts.eventType,
+              title: opts.title,
+              text: plainText,
+              content: plainText,
+              order: opts.order
+                ? {
+                    orderCode: opts.order.orderCode,
+                    invoiceNumber: opts.order.invoiceNumber,
+                    customerName: opts.order.customerName,
+                    phone: opts.order.phone,
+                    city: opts.order.city,
+                    total: formatNotificationPrice(opts.order),
+                    paymentStatus: opts.order.paymentStatus,
+                    paymentRef: opts.order.paymentRef,
+                  }
+                : undefined,
+            }),
+            signal: AbortSignal.timeout(4500),
+          });
+          if (resp.ok) {
+            sentChannels.push('webhook');
+          } else {
+            errors.push(`webhook:${resp.status}`);
+          }
+        } catch {
+          errors.push('webhook:network');
+        }
+      })()
+    );
+  }
+
+  if (cfg.notifyEmail && ((cfg.gmailUser && cfg.gmailAppPassword) || cfg.resendApiKey)) {
+    tasks.push(
+      (async () => {
+        const htmlBody = opts.order
+          ? buildInvoiceEmailHtml(opts.order, opts.order.paymentStatus === 'verified')
+          : undefined;
+        const emailResult = await sendEmailViaProviders({
+          to: cfg.notifyEmail,
+          subject: opts.title,
+          text: plainText,
+          html: htmlBody,
+          receiptDataUrl: opts.order?.receiptImageDataUrl,
+        });
+        if (emailResult.deliveredChannel) {
+          sentChannels.push(`email(${emailResult.deliveredChannel})`);
+        }
+        errors.push(...emailResult.errors);
+      })()
+    );
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+
+  return { sentChannels, errors };
+}
+
+async function dispatchCustomerInvoiceEmail(
+  order: ShopOrderRecord
+): Promise<{ sent: boolean; channel: string | null; error?: string }> {
+  if (!order.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.email)) {
+    return { sent: false, channel: null };
+  }
+  const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
+  const lines = [
+    `با سلام ${order.customerName} عزیز،`,
+    `پرداخت شما برای سفارش ${order.orderCode} با موفقیت تایید شد و فاکتور رسمی خرید به شماره ${invoiceNo} صادر گردید.`,
+    `مبلغ تاییدشده: ${formatNotificationPrice(order)}`,
+    order.adminNote ? `توضیحات فروشنده: ${order.adminNote}` : '',
+  ].filter(Boolean);
+
+  const res = await sendEmailViaProviders({
+    to: order.email,
+    subject: `فاکتور رسمی خرید ${invoiceNo} — فروشگاه پارسا وکیلی`,
+    text: lines.join('\n'),
+    html: buildInvoiceEmailHtml(order, true),
+  });
+  return {
+    sent: Boolean(res.deliveredChannel),
+    channel: res.deliveredChannel,
+    error: res.errors[0],
+  };
+}
+
 // ============================================================================
 // EXPRESS API APPLICATION FACTORY
 // ============================================================================
 
 export function createApiApp(): Express {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.path.startsWith('/api/auth')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
+  app.use(express.json({ limit: '2mb' }));
 
   // Auth status
   app.get('/api/auth/status', (req: Request, res: Response) => {
@@ -1207,7 +2734,6 @@ export function createApiApp(): Express {
         error: 'Too many failed sign-in attempts. Please wait before trying again.',
         locked: true,
         retryAfterSeconds: lockCheck.retryAfterSeconds,
-        attemptsRemaining: 0,
       });
       return;
     }
@@ -1233,11 +2759,10 @@ export function createApiApp(): Express {
       const fail = recordFailedLogin(clientIp, username);
       res.status(fail.locked ? 429 : 401).json({
         error: fail.locked
-          ? 'Account temporarily locked due to too many failed attempts.'
+          ? 'Sign-in temporarily locked due to too many failed attempts.'
           : 'Invalid username or password.',
         locked: fail.locked,
         retryAfterSeconds: fail.retryAfterSeconds,
-        attemptsRemaining: fail.attemptsRemaining,
       });
       return;
     }
@@ -1245,7 +2770,7 @@ export function createApiApp(): Express {
     const dbCred = getStore().getAdminCredential();
     if (!dbCred) {
       res.status(412).json({
-        error: 'Admin setup is not complete yet. Create your master admin account first.',
+        error: 'Initial admin setup has not been completed yet.',
         locked: false,
         retryAfterSeconds: 0,
       });
@@ -1276,11 +2801,10 @@ export function createApiApp(): Express {
     const fail = recordFailedLogin(clientIp, username);
     res.status(fail.locked ? 429 : 401).json({
       error: fail.locked
-        ? 'Account temporarily locked due to too many failed attempts.'
+        ? 'Sign-in temporarily locked due to too many failed attempts.'
         : 'Invalid username or password.',
       locked: fail.locked,
       retryAfterSeconds: fail.retryAfterSeconds,
-      attemptsRemaining: fail.attemptsRemaining,
     });
   });
 
@@ -1595,12 +3119,637 @@ export function createApiApp(): Express {
     }
   );
 
+  // ============================================================================
+  // HARDWARE & ENGINEERING STORE ROUTES
+  // ============================================================================
+
+  app.get('/api/shop/products', (req: Request, res: Response) => {
+    const session = verifyBearerToken(req.headers.authorization);
+    const rows = getStore().listShopProducts(Boolean(session));
+    const products: ShopProductRecord[] = [];
+    for (const row of rows) {
+      try {
+        products.push(rowToShopProduct(row));
+      } catch {
+        // Skip malformed row
+      }
+    }
+    res.json({ products });
+  });
+
+  app.put(
+    '/api/shop/products/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: `Invalid product ID: ${id}` });
+        return;
+      }
+      const clean = sanitizeIncomingShopProduct(
+        id,
+        (req.body ?? {}) as Record<string, unknown>
+      );
+      const updatedAt = clean.updatedAt ?? new Date().toISOString();
+      getStore().upsertShopProduct({
+        id,
+        is_public: clean.isPublic ? 1 : 0,
+        sort_order: clean.sortOrder,
+        stock_count: clean.stockCount,
+        payload_json: JSON.stringify(clean),
+        updated_at: updatedAt,
+      });
+      res.json({ product: clean });
+    }
+  );
+
+  app.delete(
+    '/api/shop/products/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: `Invalid product ID: ${id}` });
+        return;
+      }
+      getStore().deleteShopProduct(id);
+      res.json({ ok: true });
+    }
+  );
+
+  app.post(
+    '/api/shop/products/reset',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      getStore().resetShopProducts();
+      const rows = getStore().listShopProducts(true);
+      const products = rows.map(rowToShopProduct);
+      res.json({ products });
+    }
+  );
+
+  // Rate limit order placement & order lookup per IP (lightweight in-memory sliding window)
+  const publicOrderWindow = new Map<string, number[]>();
+  function isOrderRateLimited(ip: string, limit: number, windowMs: number): boolean {
+    const now = Date.now();
+    const list = (publicOrderWindow.get(ip) ?? []).filter((t) => now - t < windowMs);
+    if (list.length >= limit) {
+      publicOrderWindow.set(ip, list);
+      return true;
+    }
+    list.push(now);
+    publicOrderWindow.set(ip, list);
+    return false;
+  }
+
+  app.post('/api/shop/orders', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`create:${clientIp}`, 12, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many order submissions from this address. Please wait a few minutes.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const customerName = clampString(body.customerName, '', 0, 120);
+    const phone = clampString(body.phone, '', 0, 40);
+    const phoneDigits = normalizePhoneDigits(phone);
+    const email = clampString(body.email, '', 0, 160);
+    const city = clampString(body.city, '', 0, 80);
+    const postalCode = clampString(body.postalCode, '', 0, 24);
+    const address = clampString(body.address, '', 0, 400);
+    const notes = clampString(body.notes, '', 0, 600);
+
+    const shippingRaw = typeof body.shippingMethod === 'string' ? body.shippingMethod : 'post';
+    const shippingMethod: ShippingMethod =
+      shippingRaw === 'express' || shippingRaw === 'pickup' ? shippingRaw : 'post';
+
+    const paymentRaw = typeof body.paymentMethod === 'string' ? body.paymentMethod : 'card_to_card';
+    const paymentMethod: PaymentMethod =
+      paymentRaw === 'cod' || paymentRaw === 'invoice' ? paymentRaw : 'card_to_card';
+
+    const currency: ShopCurrency = body.currency === 'USD' ? 'USD' : 'TOMAN';
+
+    if (customerName.length < 2) {
+      res.status(400).json({ error: 'Customer full name is required.' });
+      return;
+    }
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      res.status(400).json({ error: 'Valid phone number (8–15 digits) is required.' });
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Invalid email address format.' });
+      return;
+    }
+    if (shippingMethod !== 'pickup') {
+      if (city.length < 2 || address.length < 8) {
+        res
+          .status(400)
+          .json({ error: 'City and full delivery address are required for shipping.' });
+        return;
+      }
+    }
+
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const items = rawItems
+      .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+      .map((it) => ({
+        productId: typeof it.productId === 'string' ? it.productId.trim() : '',
+        variantId: typeof it.variantId === 'string' ? it.variantId.trim() : undefined,
+        quantity: Number(it.quantity),
+      }));
+
+    const result = getStore().placeShopOrder({
+      items,
+      currency,
+      customerName,
+      phone,
+      phoneDigits,
+      email,
+      city,
+      postalCode,
+      address,
+      shippingMethod,
+      paymentMethod,
+      notes,
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    const ord = result.order;
+    await dispatchSellerNotification({
+      eventType: 'new_order',
+      title: `🛒 سفارش جدید فروشگاه: ${ord.orderCode}`,
+      order: ord,
+      lines: [
+        `مشتری: ${ord.customerName}`,
+        `شماره تماس: ${ord.phone}`,
+        ord.email ? `ایمیل: ${ord.email}` : '',
+        `شهر/آدرس: ${ord.city ? `${ord.city} — ` : ''}${ord.address || 'تحویل حضوری'}`,
+        `اقلام: ${ord.items.map((it) => `${it.titleFa || it.titleEn} x${it.quantity}`).join(' | ')}`,
+        `مبلغ کل: ${formatNotificationPrice(ord)}`,
+        `روش ارسال: ${ord.shippingMethod} | پرداخت: ${ord.paymentMethod}`,
+        ord.notes ? `یادداشت: ${ord.notes}` : '',
+      ].filter(Boolean),
+    });
+
+    res.status(201).json({ order: ord });
+  });
+
+  app.post('/api/shop/orders/track', (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`track:${clientIp}`, 25, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many tracking lookups. Please wait briefly.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as { orderCode?: unknown; phone?: unknown };
+    const orderCode =
+      typeof body.orderCode === 'string' ? body.orderCode.trim().slice(0, 32) : '';
+    const phoneDigits = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    if (!/^PV-[A-Z0-9]{4,12}$/i.test(orderCode) || phoneDigits.length < 4) {
+      res.status(400).json({
+        error: 'Enter a valid order code (e.g. PV-XXXXXX) and at least the last 4 digits of your phone.',
+      });
+      return;
+    }
+
+    const phoneSuffix = phoneDigits.slice(-4);
+    const matched = getStore().findShopOrderForTracking(orderCode, phoneSuffix);
+    if (!matched) {
+      res.status(404).json({
+        error: 'No matching order was found for that tracking code and phone number.',
+      });
+      return;
+    }
+
+    // Return order summary without exposing full street address / postal code
+    res.json({ summary: toTrackedOrderSummary(matched) });
+  });
+
+  app.post('/api/shop/orders/payment-proof', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`payproof:${clientIp}`, 20, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many payment reference submissions. Please wait briefly.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as {
+      orderCode?: unknown;
+      phone?: unknown;
+      paymentRef?: unknown;
+      receiptImageDataUrl?: unknown;
+    };
+    const orderCode =
+      typeof body.orderCode === 'string' ? body.orderCode.trim().slice(0, 32) : '';
+    const phoneDigits = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const paymentRef = clampString(body.paymentRef, '', 0, 160);
+    const imgCheck = sanitizeReceiptImageDataUrl(body.receiptImageDataUrl);
+    if (!imgCheck.valid) {
+      res.status(400).json({ error: imgCheck.error });
+      return;
+    }
+
+    if (!/^PV-[A-Z0-9]{4,12}$/i.test(orderCode) || phoneDigits.length < 4) {
+      res.status(400).json({
+        error: 'Valid order code and phone verification are required.',
+      });
+      return;
+    }
+    if (paymentRef.length < 3 && !imgCheck.value) {
+      res.status(400).json({
+        error: 'Upload a transfer receipt image or enter a valid bank tracking number.',
+      });
+      return;
+    }
+
+    const updated = getStore().submitOrderPaymentProof(
+      orderCode,
+      phoneDigits.slice(-4),
+      paymentRef || (imgCheck.value ? 'RECEIPT-IMG' : ''),
+      imgCheck.value
+    );
+    if (!updated.ok) {
+      res.status(updated.status).json({ error: updated.error });
+      return;
+    }
+
+    await dispatchSellerNotification({
+      eventType: 'payment_proof',
+      title: `💳 رسید کارت‌به‌کارت جدید ثبت شد: ${updated.order.orderCode}`,
+      order: updated.order,
+      lines: [
+        `مشتری: ${updated.order.customerName} (${updated.order.phone})`,
+        `شماره فاکتور: ${updated.order.invoiceNumber || updated.order.orderCode}`,
+        `شماره پیگیری / فیش: ${updated.order.paymentRef || 'تصویر رسید ضمیمه شد'}`,
+        imgCheck.value ? 'تصویر رسید کارت‌به‌کارت توسط مشتری آپلود و ضمیمه گردید.' : '',
+        `مبلغ: ${formatNotificationPrice(updated.order)}`,
+      ].filter(Boolean),
+    });
+
+    res.json({
+      order: updated.order,
+      summary: toTrackedOrderSummary(updated.order),
+    });
+  });
+
+  app.post('/api/shop/orders/message', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`msg:${clientIp}`, 30, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many messages sent. Please wait briefly.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as {
+      orderCode?: unknown;
+      phone?: unknown;
+      message?: unknown;
+    };
+    const orderCode =
+      typeof body.orderCode === 'string' ? body.orderCode.trim().slice(0, 32) : '';
+    const phoneDigits = normalizePhoneDigits(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
+    const messageText = clampString(body.message, '', 0, 800);
+
+    if (!/^PV-[A-Z0-9]{4,12}$/i.test(orderCode) || phoneDigits.length < 4) {
+      res.status(400).json({
+        error: 'Valid order code and phone verification are required.',
+      });
+      return;
+    }
+    if (messageText.length < 2) {
+      res.status(400).json({ error: 'Message text cannot be empty.' });
+      return;
+    }
+
+    const matched = getStore().findShopOrderForTracking(
+      orderCode,
+      phoneDigits.slice(-4)
+    );
+    if (!matched) {
+      res.status(404).json({
+        error: 'No matching order found for that code and phone number.',
+      });
+      return;
+    }
+
+    const appended = getStore().appendOrderMessage({
+      idOrCode: matched.id,
+      sender: 'customer',
+      senderName: matched.customerName,
+      body: messageText,
+      verifyPhoneSuffix: phoneDigits.slice(-4),
+    });
+    if (!appended.ok) {
+      res.status(appended.status).json({ error: appended.error });
+      return;
+    }
+
+    await dispatchSellerNotification({
+      eventType: 'customer_message',
+      title: `💬 پیام جدید مشتری روی سفارش ${appended.order.orderCode}`,
+      order: appended.order,
+      lines: [
+        `از طرف: ${appended.order.customerName} (${appended.order.phone})`,
+        `متن پیام: ${messageText}`,
+      ],
+    });
+
+    res.json({
+      order: appended.order,
+      summary: toTrackedOrderSummary(appended.order),
+    });
+  });
+
+  app.get(
+    '/api/shop/orders',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const rows = getStore().listShopOrders();
+      const orders: ShopOrderRecord[] = [];
+      for (const row of rows) {
+        try {
+          orders.push(JSON.parse(row.payload_json) as ShopOrderRecord);
+        } catch {
+          // Skip malformed order
+        }
+      }
+      res.json({ orders });
+    }
+  );
+
+  app.patch(
+    '/api/shop/orders/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        status?: unknown;
+        adminNote?: unknown;
+        restoreStockOnCancel?: unknown;
+        paymentStatus?: unknown;
+      };
+      const validStatuses: readonly OrderStatus[] = [
+        'pending',
+        'confirmed',
+        'processing',
+        'shipped',
+        'delivered',
+        'cancelled',
+      ];
+      const statusRaw = typeof body.status === 'string' ? body.status : '';
+      if (!(validStatuses as readonly string[]).includes(statusRaw)) {
+        res.status(400).json({ error: 'Invalid order status.' });
+        return;
+      }
+      const validPayStatuses: readonly PaymentStatus[] = [
+        'unpaid',
+        'submitted',
+        'verified',
+        'cod',
+      ];
+      const paymentStatus =
+        typeof body.paymentStatus === 'string' &&
+        (validPayStatuses as readonly string[]).includes(body.paymentStatus)
+          ? (body.paymentStatus as PaymentStatus)
+          : undefined;
+      const adminNote = clampString(body.adminNote, '', 0, 500);
+      const restoreStock = body.restoreStockOnCancel !== false;
+
+      const updated = getStore().updateShopOrderStatus(
+        id,
+        statusRaw as OrderStatus,
+        adminNote,
+        restoreStock,
+        paymentStatus
+      );
+      if (!updated.ok) {
+        res.status(updated.status).json({ error: updated.error });
+        return;
+      }
+
+      let customerInvoiceEmailSent = false;
+      if (paymentStatus === 'verified') {
+        const mailRes = await dispatchCustomerInvoiceEmail(updated.order);
+        customerInvoiceEmailSent = mailRes.sent;
+      }
+
+      res.json({
+        order: updated.order,
+        customerInvoiceEmailSent,
+      });
+    }
+  );
+
+  app.post(
+    '/api/shop/orders/:id/message',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      const body = (req.body ?? {}) as { message?: unknown };
+      const messageText = clampString(body.message, '', 0, 800);
+      if (messageText.length < 1) {
+        res.status(400).json({ error: 'Reply text cannot be empty.' });
+        return;
+      }
+      const appended = getStore().appendOrderMessage({
+        idOrCode: id,
+        sender: 'admin',
+        senderName: req.adminSession?.sub || 'Admin',
+        body: messageText,
+      });
+      if (!appended.ok) {
+        res.status(appended.status).json({ error: appended.error });
+        return;
+      }
+      res.json({ order: appended.order });
+    }
+  );
+
+  app.delete(
+    '/api/shop/orders/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      getStore().deleteShopOrder(id);
+      res.json({ ok: true });
+    }
+  );
+
+  app.get(
+    '/api/admin/notifications',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const stored = getStore().getAdminNotificationConfig();
+      const effective = resolveEffectiveNotificationConfig();
+      let webhookHost = '';
+      if (effective.webhookUrl) {
+        try {
+          webhookHost = new URL(effective.webhookUrl).hostname;
+        } catch {
+          webhookHost = '';
+        }
+      }
+      res.json({
+        telegramConfigured: Boolean(effective.telegramBotToken && effective.telegramChatId),
+        telegramChatId: stored?.telegramChatId || effective.telegramChatId,
+        webhookConfigured: Boolean(effective.webhookUrl && isAllowedPublicWebhookUrl(effective.webhookUrl)),
+        webhookUrl: stored?.webhookUrl ?? '',
+        webhookHost,
+        gmailConfigured: Boolean(effective.gmailUser && effective.gmailAppPassword),
+        gmailUser: stored?.gmailUser || effective.gmailUser,
+        resendConfigured: Boolean(effective.resendApiKey),
+        emailConfigured: Boolean(
+          ((effective.gmailUser && effective.gmailAppPassword) || effective.resendApiKey) &&
+            effective.notifyEmail
+        ),
+        notifyEmail: stored?.notifyEmail || effective.notifyEmail,
+        envOverrides: effective.envFlags,
+        updatedAt: stored?.updatedAt ?? null,
+      });
+    }
+  );
+
+  app.put(
+    '/api/admin/notifications',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as {
+        telegramBotToken?: unknown;
+        telegramChatId?: unknown;
+        clearTelegramToken?: unknown;
+        webhookUrl?: unknown;
+        resendApiKey?: unknown;
+        clearResendKey?: unknown;
+        gmailUser?: unknown;
+        gmailAppPassword?: unknown;
+        clearGmailPassword?: unknown;
+        notifyEmail?: unknown;
+      };
+      const prev = getStore().getAdminNotificationConfig();
+      const nextBotToken =
+        body.clearTelegramToken === true
+          ? ''
+          : typeof body.telegramBotToken === 'string' && body.telegramBotToken.trim()
+            ? body.telegramBotToken.trim().slice(0, 200)
+            : prev?.telegramBotToken ?? '';
+      const nextChatId =
+        typeof body.telegramChatId === 'string'
+          ? body.telegramChatId.trim().slice(0, 64)
+          : prev?.telegramChatId ?? '';
+      const rawWebhook =
+        typeof body.webhookUrl === 'string'
+          ? body.webhookUrl.trim().slice(0, 500)
+          : prev?.webhookUrl ?? '';
+      if (rawWebhook && !isAllowedPublicWebhookUrl(rawWebhook)) {
+        res.status(400).json({
+          error: 'Webhook URL must be a valid public HTTPS endpoint.',
+        });
+        return;
+      }
+      const nextResendKey =
+        body.clearResendKey === true
+          ? ''
+          : typeof body.resendApiKey === 'string' && body.resendApiKey.trim()
+            ? body.resendApiKey.trim().slice(0, 200)
+            : prev?.resendApiKey ?? '';
+      const nextGmailUser =
+        typeof body.gmailUser === 'string'
+          ? body.gmailUser.trim().slice(0, 160)
+          : prev?.gmailUser ?? '';
+      if (nextGmailUser && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextGmailUser)) {
+        res.status(400).json({ error: 'Invalid Gmail address.' });
+        return;
+      }
+      const nextGmailPass =
+        body.clearGmailPassword === true
+          ? ''
+          : typeof body.gmailAppPassword === 'string' && body.gmailAppPassword.trim()
+            ? body.gmailAppPassword.replace(/\s+/g, '').slice(0, 64)
+            : prev?.gmailAppPassword ?? '';
+      const nextEmail =
+        typeof body.notifyEmail === 'string'
+          ? body.notifyEmail.trim().slice(0, 160)
+          : prev?.notifyEmail ?? '';
+      if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        res.status(400).json({ error: 'Invalid notification email address.' });
+        return;
+      }
+
+      const nextCfg: AdminNotificationConfig = {
+        telegramBotToken: nextBotToken,
+        telegramChatId: nextChatId,
+        webhookUrl: rawWebhook,
+        resendApiKey: nextResendKey,
+        gmailUser: nextGmailUser,
+        gmailAppPassword: nextGmailPass,
+        notifyEmail: nextEmail,
+        updatedAt: new Date().toISOString(),
+      };
+      getStore().setAdminNotificationConfig(nextCfg);
+
+      const effective = resolveEffectiveNotificationConfig();
+      res.json({
+        telegramConfigured: Boolean(effective.telegramBotToken && effective.telegramChatId),
+        telegramChatId: nextCfg.telegramChatId || effective.telegramChatId,
+        webhookConfigured: Boolean(effective.webhookUrl && isAllowedPublicWebhookUrl(effective.webhookUrl)),
+        webhookUrl: nextCfg.webhookUrl,
+        gmailConfigured: Boolean(effective.gmailUser && effective.gmailAppPassword),
+        gmailUser: nextCfg.gmailUser || effective.gmailUser,
+        resendConfigured: Boolean(effective.resendApiKey),
+        emailConfigured: Boolean(
+          ((effective.gmailUser && effective.gmailAppPassword) || effective.resendApiKey) &&
+            effective.notifyEmail
+        ),
+        notifyEmail: nextCfg.notifyEmail || effective.notifyEmail,
+        envOverrides: effective.envFlags,
+        updatedAt: nextCfg.updatedAt,
+      });
+    }
+  );
+
+  app.post(
+    '/api/admin/notifications/test',
+    requireAdmin,
+    async (_req: AuthenticatedRequest, res: Response) => {
+      const result = await dispatchSellerNotification({
+        eventType: 'test',
+        title: '✅ پیام آزمایشی اطلاع‌رسانی فروشگاه پارسا وکیلی',
+        lines: [
+          'اتصال سیستم اطلاع‌رسانی سفارش‌ها با موفقیت برقرار است.',
+          `زمان: ${new Date().toISOString()}`,
+        ],
+      });
+      res.json(result);
+    }
+  );
+
   app.use(
-    (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-      const message =
-        err instanceof Error ? err.message : 'Internal server error.';
+    (_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
       if (!res.headersSent) {
-        res.status(500).json({ error: message });
+        res.status(500).json({ error: 'Internal server error.' });
       }
     }
   );

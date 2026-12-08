@@ -12,7 +12,6 @@ import {
   signOutGoogleIfInitialized,
 } from '../firebase';
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'parsa.vakili84@gmail.com';
 const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v3';
 const CMS_CACHE_KEY = 'pv-cms-items-cache-v3';
 
@@ -94,6 +93,12 @@ export const SITE_SETTINGS_LIMITS = {
   starfieldOpacity: { min: 0.1, max: 1.5 },
   autoOrbitSpeed: { min: 0.0, max: 2.0 },
   hiddenProjectIdsMax: 20,
+  shopCardNumber: { min: 0, max: 32 },
+  shopCardHolder: { min: 0, max: 100 },
+  shopBankName: { min: 0, max: 80 },
+  shopIban: { min: 0, max: 40 },
+  shopPaymentLink: { min: 0, max: 400 },
+  shopSupportWhatsapp: { min: 0, max: 40 },
 } as const;
 
 export interface SiteSettings {
@@ -133,6 +138,7 @@ export interface SiteSettings {
   autoOrbitSpeed: number;
   showOnboardingGuide: boolean;
   showProjects: boolean;
+  showShop: boolean;
   showExperience: boolean;
   showWorkshops: boolean;
   showSkillsEdu: boolean;
@@ -141,6 +147,12 @@ export interface SiteSettings {
   showContact: boolean;
   showCustomSections: boolean;
   hiddenProjectIds: string[];
+  shopCardNumber: string;
+  shopCardHolder: string;
+  shopBankName: string;
+  shopIban: string;
+  shopPaymentLink: string;
+  shopSupportWhatsapp: string;
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -182,6 +194,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   autoOrbitSpeed: 1.0,
   showOnboardingGuide: true,
   showProjects: true,
+  showShop: true,
   showExperience: true,
   showWorkshops: true,
   showSkillsEdu: true,
@@ -190,6 +203,12 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   showContact: true,
   showCustomSections: true,
   hiddenProjectIds: [],
+  shopCardNumber: '',
+  shopCardHolder: 'پارسا وکیلی',
+  shopBankName: '',
+  shopIban: '',
+  shopPaymentLink: '',
+  shopSupportWhatsapp: '',
 };
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -441,6 +460,7 @@ export function sanitizeSiteSettings(
       d.showOnboardingGuide
     ),
     showProjects: clampBool(raw.showProjects, d.showProjects),
+    showShop: clampBool(raw.showShop, d.showShop),
     showExperience: clampBool(raw.showExperience, d.showExperience),
     showWorkshops: clampBool(raw.showWorkshops, d.showWorkshops),
     showSkillsEdu: clampBool(raw.showSkillsEdu, d.showSkillsEdu),
@@ -449,6 +469,42 @@ export function sanitizeSiteSettings(
     showContact: clampBool(raw.showContact, d.showContact),
     showCustomSections: clampBool(raw.showCustomSections, d.showCustomSections),
     hiddenProjectIds,
+    shopCardNumber: clampString(
+      raw.shopCardNumber,
+      d.shopCardNumber,
+      SITE_SETTINGS_LIMITS.shopCardNumber.min,
+      SITE_SETTINGS_LIMITS.shopCardNumber.max
+    ),
+    shopCardHolder: clampString(
+      raw.shopCardHolder,
+      d.shopCardHolder,
+      SITE_SETTINGS_LIMITS.shopCardHolder.min,
+      SITE_SETTINGS_LIMITS.shopCardHolder.max
+    ),
+    shopBankName: clampString(
+      raw.shopBankName,
+      d.shopBankName,
+      SITE_SETTINGS_LIMITS.shopBankName.min,
+      SITE_SETTINGS_LIMITS.shopBankName.max
+    ),
+    shopIban: clampString(
+      raw.shopIban,
+      d.shopIban,
+      SITE_SETTINGS_LIMITS.shopIban.min,
+      SITE_SETTINGS_LIMITS.shopIban.max
+    ),
+    shopPaymentLink: clampString(
+      raw.shopPaymentLink,
+      d.shopPaymentLink,
+      SITE_SETTINGS_LIMITS.shopPaymentLink.min,
+      SITE_SETTINGS_LIMITS.shopPaymentLink.max
+    ),
+    shopSupportWhatsapp: clampString(
+      raw.shopSupportWhatsapp,
+      d.shopSupportWhatsapp,
+      SITE_SETTINGS_LIMITS.shopSupportWhatsapp.min,
+      SITE_SETTINGS_LIMITS.shopSupportWhatsapp.max
+    ),
   };
 }
 
@@ -474,7 +530,6 @@ interface AuthStatusResponse {
   method: AdminAuthMethod | null;
   identity: string | null;
   username: string | null;
-  googleEmail: string;
 }
 
 interface SiteSettingsState {
@@ -501,7 +556,6 @@ interface SiteSettingsState {
   authBusy: boolean;
   authNotice: string | null;
   lockoutUntilMs: number | null;
-  attemptsRemaining: number | null;
   saveBusy: boolean;
   errorMessage: string | null;
 
@@ -594,7 +648,6 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   authBusy: false,
   authNotice: null,
   lockoutUntilMs: null,
-  attemptsRemaining: null,
   saveBusy: false,
   errorMessage: null,
 
@@ -611,7 +664,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   clearLockoutIfExpired: () => {
     const until = get().lockoutUntilMs;
     if (until && until <= Date.now()) {
-      set({ lockoutUntilMs: null, attemptsRemaining: null });
+      set({ lockoutUntilMs: null });
     }
   },
 
@@ -747,10 +800,9 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         envOverrideActive: Boolean(data.status?.envOverrideActive),
         authReady: true,
         lockoutUntilMs: null,
-        attemptsRemaining: null,
         authNotice: isFa
-          ? 'حساب ادمین اصلی با موفقیت ساخته و قفل شد.'
-          : 'Master admin account created and secured.',
+          ? 'حساب مدیر با موفقیت ایجاد و فعال شد.'
+          : 'Admin account created and secured.',
       });
       void get().loadCmsItems(true);
       return true;
@@ -789,7 +841,6 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         error?: string;
         locked?: boolean;
         retryAfterSeconds?: number;
-        attemptsRemaining?: number;
         status?: AuthStatusResponse;
       }>(res);
 
@@ -798,8 +849,8 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
           set({
             apiUnavailable: true,
             errorMessage: isFa
-              ? 'سرور بک‌اند (/api) روی این دامنه فعال نیست (خطای 404). پروژه را با فایل‌های جدید روی Vercel/سرور دوباره دیپلوی کنید.'
-              : 'Backend API (/api) is not active on this deployment (HTTP 404). Redeploy with the latest server/API files.',
+              ? 'سرویس احراز هویت موقتاً در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.'
+              : 'Authentication service is temporarily unavailable. Please try again later.',
           });
           return false;
         }
@@ -811,18 +862,13 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         set({
           apiUnavailable: false,
           lockoutUntilMs: locked ? Date.now() + retrySec * 1000 : null,
-          attemptsRemaining:
-            typeof data?.attemptsRemaining === 'number'
-              ? data.attemptsRemaining
-              : null,
           errorMessage: locked
             ? isFa
               ? 'به دلیل تلاش‌های ناموفق متوالی، ورود موقتاً مسدود شده است.'
               : 'Too many failed attempts. Sign-in is temporarily locked.'
-            : data?.error ??
-              (isFa
-                ? 'نام کاربری یا رمز عبور نادرست است.'
-                : 'Invalid username or password.'),
+            : isFa
+              ? 'نام کاربری یا رمز عبور نادرست است.'
+              : 'Invalid username or password.',
         });
         return false;
       }
@@ -837,7 +883,6 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         envOverrideActive: Boolean(data.status?.envOverrideActive),
         authReady: true,
         lockoutUntilMs: null,
-        attemptsRemaining: null,
       });
       void get().loadCmsItems(true);
       return true;
@@ -885,13 +930,12 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         sessionToken: data.token,
         isAdmin: true,
         authMethod: 'google',
-        adminIdentity: data.identity ?? BOOTSTRAPPED_ADMIN_EMAIL,
+        adminIdentity: data.identity ?? 'Google Admin',
         adminUsername: data.status?.username ?? null,
         needsSetup: Boolean(data.status?.needsSetup),
         envOverrideActive: Boolean(data.status?.envOverrideActive),
         authReady: true,
         lockoutUntilMs: null,
-        attemptsRemaining: null,
       });
       void get().loadCmsItems(true);
       return true;
@@ -902,11 +946,15 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         if (isTransientNetworkError(error)) {
           set({
             errorMessage: isFa
-              ? 'ورود با گوگل روی شبکه فعلی در دسترس نیست. می‌توانید از «ورود دستی با نام کاربری و رمز عبور» بالا بدون نیاز به VPN استفاده کنید.'
-              : 'Google sign-in is unreachable on this network. Use Manual Strong Login above—it works directly on your server without Google.',
+              ? 'ورود با گوگل در حال حاضر در دسترس نیست. می‌توانید با نام کاربری و رمز عبور وارد شوید.'
+              : 'Google sign-in is unreachable right now. Please sign in with your username and password instead.',
           });
         } else {
-          set({ errorMessage: message });
+          set({
+            errorMessage: isFa
+              ? 'ورود با گوگل ناموفق بود. دوباره تلاش کنید.'
+              : 'Google sign-in could not be completed. Please try again.',
+          });
         }
       }
       return false;
