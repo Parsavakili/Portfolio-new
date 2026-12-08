@@ -294,29 +294,29 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   return (
     <div
       dir="ltr"
-      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between"
+      className="pointer-events-none fixed inset-0 z-20 flex h-dvh w-full max-w-full flex-col justify-between overflow-hidden"
     >
       {/* =====================================================================
           TOP NAVIGATION BAR (Clean, human-friendly labels, zero blur over WebGL)
       ===================================================================== */}
-      <header className="pointer-events-auto border-b border-cyan-500/20 bg-[#050914]/94 px-2.5 py-2 sm:px-5 sm:py-2.5">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-3">
+      <header className="pointer-events-auto w-full border-b border-cyan-500/20 bg-[#050914]/94 px-2 py-2 sm:px-4 sm:py-2.5">
+        <div className="mx-auto flex w-full max-w-[1600px] min-w-0 items-center justify-between gap-1.5 sm:gap-2.5">
           {/* Brand */}
           <button
             type="button"
             onClick={() => goToSector(0)}
             aria-label={t.hud.goToAboutAria}
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="flex shrink-0 items-center gap-2.5 text-start focus:outline-none"
+            className="flex min-w-0 shrink items-center gap-2 text-start focus:outline-none"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center border border-cyan-500/60 bg-[#081529] font-mono text-xs font-bold text-cyan-500">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-cyan-500/60 bg-[#081529] font-mono text-xs font-bold text-cyan-500">
               {profile.shortMark}
             </span>
-            <div className="hidden sm:block lg:hidden xl:block">
-              <p className="text-sm font-semibold tracking-tight text-white">
+            <div className="hidden min-w-0 sm:block lg:hidden 2xl:block">
+              <p className="max-w-[150px] truncate text-sm font-semibold tracking-tight text-white">
                 {profile.name}
               </p>
-              <p className="font-mono text-[10px] text-cyan-500">
+              <p className="max-w-[150px] truncate font-mono text-[10px] text-cyan-500">
                 {t.hud.brandSubtitle}
               </p>
             </div>
@@ -326,7 +326,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           <nav
             aria-label={t.hud.navAria}
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:flex"
           >
             {visibleSectorIds.map((sectorId) => {
               const meta = sectionMeta[sectorId];
@@ -336,13 +336,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   key={sectorId}
                   type="button"
                   onClick={() => goToSector(sectorId)}
-                  className={`whitespace-nowrap border px-2 py-1.5 text-xs font-medium transition-colors 2xl:px-3 ${
+                  className={`shrink-0 whitespace-nowrap border px-2 py-1.5 text-xs font-medium transition-colors 2xl:px-2.5 ${
                     isActive
                       ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                       : 'border-transparent bg-transparent text-slate-300 hover:border-slate-700 hover:bg-[#0a1326] hover:text-white'
                   }`}
                 >
-                  <span className="me-1.5 font-mono text-[10px] opacity-65">
+                  <span className="me-1 font-mono text-[10px] opacity-65">
                     {meta.number}
                   </span>
                   {meta.label}
@@ -351,8 +351,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             })}
           </nav>
 
-          {/* Clean Action Controls */}
-          <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5">
+          {/* Clean Action Controls (Never clips off-screen on any mobile/laptop width) */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:gap-1.5">
             {cameraOffsetActive && (
               <button
                 type="button"
@@ -371,10 +371,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={showOrbitOverview}
               aria-label={t.hud.orbitMapAria}
               title={t.hud.orbitMapTitle}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 md:w-auto md:px-2.5 lg:w-8 lg:px-0 2xl:w-auto 2xl:px-2.5"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 md:w-auto md:px-2.5 xl:w-8 xl:px-0 2xl:w-auto 2xl:px-2.5"
             >
               <Orbit className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
-              <span className="hidden md:inline lg:hidden 2xl:inline">
+              <span className="hidden md:inline xl:hidden 2xl:inline">
                 {t.hud.orbitMap}
               </span>
             </button>
@@ -388,17 +388,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-pressed={freeOrbit}
               aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
               title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
-              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border px-2 text-[11px] font-medium transition-colors sm:gap-1.5 sm:px-2.5 sm:text-xs ${
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border text-xs font-medium transition-colors sm:w-auto sm:px-2.5 xl:w-8 xl:px-0 2xl:w-auto 2xl:px-2.5 ${
                 freeOrbit
                   ? 'border-[#10b981] bg-[#10b981]/20 text-[#10b981]'
                   : 'border-slate-700 bg-[#081022] text-slate-200 hover:border-cyan-500 hover:text-cyan-500'
               }`}
             >
               <Move3d className="h-3.5 w-3.5 shrink-0" />
-              <span className="sm:hidden">
-                {freeOrbit ? t.hud.flyShortOn : t.hud.flyShortOff}
-              </span>
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline xl:hidden 2xl:inline">
                 {freeOrbit ? t.hud.flyOn : t.hud.free3D}
               </span>
             </button>
@@ -408,14 +405,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={togglePanelOpen}
               aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
               title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 md:w-auto md:px-2.5 lg:w-8 lg:px-0 2xl:w-auto 2xl:px-2.5"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-slate-700 bg-[#081022] text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 md:w-auto md:px-2.5 xl:w-8 xl:px-0 2xl:w-auto 2xl:px-2.5"
             >
               {panelOpen ? (
                 <EyeOff className="h-3.5 w-3.5 shrink-0" />
               ) : (
                 <Eye className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span className="hidden md:inline lg:hidden 2xl:inline">
+              <span className="hidden md:inline xl:hidden 2xl:inline">
                 {panelOpen ? t.hud.hidePanel : t.hud.showInfo}
               </span>
             </button>
@@ -427,10 +424,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 data-testid="hud-open-store"
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="relative inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-emerald-500/45 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                className="relative inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap border border-emerald-500/45 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 sm:gap-1.5 sm:px-2.5 sm:text-xs"
               >
                 <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.navbar.shopShort}</span>
+                <span className="hidden md:inline xl:hidden 2xl:inline">
+                  {t.navbar.shopShort}
+                </span>
                 {cartCount > 0 && (
                   <span className="rounded bg-emerald-400 px-1 font-mono text-[10px] font-bold text-[#02040a] tabular-nums">
                     {cartCount}
@@ -444,13 +443,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={() => setViewMode('2D')}
               aria-label={t.hud.simpleViewAria}
               title={t.hud.simpleViewTitle}
-              className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-slate-700 bg-[#081022] px-2 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#10b981] hover:text-[#10b981] sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap border border-slate-700 bg-[#081022] px-2 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#10b981] hover:text-[#10b981] sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="sm:hidden lg:inline 2xl:hidden">
+              <span className="hidden sm:inline 2xl:hidden">
                 {t.hud.simpleViewShort}
               </span>
-              <span className="hidden sm:inline lg:hidden 2xl:inline">
+              <span className="hidden 2xl:inline">
                 {t.hud.simpleView}
               </span>
             </button>
@@ -461,7 +460,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
               title={t.switchLangTitle}
-              className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-amber-400/50 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-300 transition-colors hover:border-amber-300 hover:bg-amber-500/20 hover:text-amber-200 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap border border-amber-400/50 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-300 transition-colors hover:border-amber-300 hover:bg-amber-500/20 hover:text-amber-200 sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
               <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
               <span>{t.switchLangShort}</span>
@@ -499,19 +498,23 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             <a
               href={profile.cvUrl}
               download={profile.cvFilename}
-              className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-3 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 sm:inline-flex"
+              aria-label={t.hud.downloadCv}
+              title={t.hud.downloadCv}
+              className="hidden h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap bg-cyan-500 px-2.5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 md:inline-flex"
             >
-              <Download className="h-3.5 w-3.5" />
-              {t.hud.cvShort}
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden lg:inline xl:hidden 2xl:inline">
+                {t.hud.cvShort}
+              </span>
             </a>
           </div>
         </div>
 
-        {/* Mobile / Tablet Section Tabs (3x2 grid on mobile, 6-column bar on tablet) */}
+        {/* Mobile / Tablet / Compact Laptop Section Tabs (below xl) */}
         <nav
           aria-label={t.hud.mobileNavAria}
           dir={isRtl ? 'rtl' : 'ltr'}
-          className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-6 lg:hidden"
+          className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-6 xl:hidden"
         >
           {visibleSectorIds.map((sectorId) => {
             const meta = sectionMeta[sectorId];
@@ -747,27 +750,27 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         {siteSettings.showOnboardingGuide && !hasInteracted && !freeOrbit && (
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="pointer-events-auto absolute bottom-3 left-1/2 hidden -translate-x-1/2 items-center gap-4 border border-cyan-500/35 bg-[#050914]/94 px-4 py-2 text-xs text-slate-200 shadow-xl md:flex"
+            className="pointer-events-auto absolute bottom-3 left-1/2 hidden max-w-[calc(100vw-6rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 border border-cyan-500/35 bg-[#050914]/94 px-3 py-2 text-xs text-slate-200 shadow-xl xl:flex"
           >
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Move className="h-3.5 w-3.5 text-[#10b981]" />
+              <Move className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
               {t.hud.guideDrag}
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Move3d className="h-3.5 w-3.5 text-cyan-500" />
+              <Move3d className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
               {t.hud.guideZoom}
             </span>
             <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <MousePointerClick className="h-3.5 w-3.5 text-[#f59e0b]" />
+              <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
               {t.hud.guideClick}
             </span>
             <button
               type="button"
               onClick={markInteracted}
               aria-label={t.hud.dismissGuide}
-              className="ms-1 text-slate-400 hover:text-white"
+              className="ms-1 shrink-0 text-slate-400 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -1500,18 +1503,18 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       ===================================================================== */}
       <footer
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="pointer-events-auto border-t border-cyan-500/20 bg-[#050914]/94 px-3 py-2 sm:px-5"
+        className="pointer-events-auto w-full border-t border-cyan-500/20 bg-[#050914]/94 px-2.5 py-2 sm:px-5"
       >
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3">
+        <div className="mx-auto flex w-full max-w-[1600px] min-w-0 items-center justify-between gap-2 sm:gap-3">
           {/* Current Section & Segmented Progress Bar */}
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-white">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <span className="min-w-0 truncate text-xs font-semibold text-white">
               <span className="me-1.5 font-mono text-cyan-500">
                 {currentPosLabel}/{totalVisibleLabel}
               </span>
               {activeMeta.label}
             </span>
-            <div className="hidden items-center gap-1 sm:flex">
+            <div className="hidden shrink-0 items-center gap-1 sm:flex">
               {visibleSectorIds.map((sectorId) => (
                 <button
                   key={sectorId}
@@ -1531,7 +1534,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </div>
 
           {/* Crisp Previous / Next Navigation Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span className="hidden text-[11px] text-slate-400 xl:inline">
               {freeOrbit ? t.hud.footerHintFly : t.hud.footerHintOrbit}
             </span>
@@ -1539,12 +1542,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               type="button"
               onClick={() => stepSector(-1)}
               disabled={prevSector === null}
-              className="inline-flex h-8 items-center gap-1 border border-slate-700 bg-[#081022] px-3 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 disabled:opacity-35"
+              className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-slate-700 bg-[#081022] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500 disabled:opacity-35 sm:px-3"
             >
               {isRtl ? (
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
               )}
               {t.hud.previous}
             </button>
@@ -1552,13 +1555,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               type="button"
               onClick={() => stepSector(1)}
               disabled={nextSector === null}
-              className="inline-flex h-8 items-center gap-1 bg-cyan-500 px-3 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-35"
+              className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap bg-cyan-500 px-2.5 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-35 sm:px-3"
             >
               {t.hud.next}
               {isRtl ? (
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" />
               )}
             </button>
           </div>

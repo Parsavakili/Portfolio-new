@@ -306,7 +306,7 @@ export function App() {
   return (
     <>
       {viewMode === '3D' ? (
-        <div className="relative h-screen w-screen overflow-hidden bg-[#02040a] text-slate-100">
+        <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
           <TelemetryPreloader />
           <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
             <Suspense

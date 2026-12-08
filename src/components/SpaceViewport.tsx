@@ -68,7 +68,7 @@ export const SpaceViewport: React.FC = () => {
     <div
       ref={containerRef}
       aria-label="3D Deep-Space Observatory Canvas"
-      className="fixed inset-0 z-0 h-screen w-screen overflow-hidden bg-[#02040a] select-none"
+      className="fixed inset-0 z-0 h-dvh w-full overflow-hidden bg-[#02040a] select-none"
     />
   );
 };
