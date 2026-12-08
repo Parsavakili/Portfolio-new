@@ -9,6 +9,7 @@ import {
 import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -37,13 +38,13 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   return (
     <section
       id="projects"
-      className="border-b border-slate-200/80 py-20 dark:border-slate-800/80"
+      className="border-b border-slate-200/70 py-20 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Section Heading + Interactive Segmented Filter */}
+        {/* Section Heading + Interactive Liquid Glass Segmented Filter */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-500">
+            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-400">
               {t.projects.kicker}
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -54,11 +55,15 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             </p>
           </div>
 
-          {/* Segmented Filter Control */}
-          <div
+          {/* Authentic Liquid Glass Segmented Tab Bar */}
+          <LiquidGlassSurface
+            as="div"
             role="tablist"
             aria-label={t.projects.filterAria}
-            className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/90 p-1 dark:border-slate-800 dark:bg-[#0F1626]/95"
+            variant="adaptive"
+            bezel={12}
+            scale={24}
+            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full p-1"
           >
             {PROJECT_CATEGORIES.map((category) => {
               const selected = activeCategory === category;
@@ -69,158 +74,156 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   type="button"
                   aria-selected={selected}
                   onClick={() => setActiveCategory(category)}
-                  className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                    selected
-                      ? 'bg-white text-slate-950 shadow-sm dark:bg-cyan-500 dark:text-[#0A0E17]'
-                      : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
+                  className={`lg-item whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
+                    selected ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
                   {getCategoryLabel(category)}{' '}
-                  <span className="font-mono tabular-nums opacity-75">
+                  <span className="font-mono tabular-nums opacity-70">
                     ({getCount(category)})
                   </span>
                 </button>
               );
             })}
-          </div>
+          </LiquidGlassSurface>
         </div>
 
         {/* Projects Grid */}
         {filteredProjects.length === 0 ? (
-          <div className="mt-10 rounded-2xl border border-slate-200/90 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800/90 dark:bg-[#0F1626] dark:text-slate-400">
+          <div className="lg-card-2d mt-10 rounded-2xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             {getCategoryLabel(activeCategory)} — 0
           </div>
         ) : (
-        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {filteredProjects.map((project) => {
-            const rawIdx = cardImageIndex[project.id] ?? 0;
-            const activeImgIdx =
-              rawIdx >= 0 && rawIdx < project.images.length ? rawIdx : 0;
-            const activeAsset = project.images[activeImgIdx] ?? project.images[0];
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            {filteredProjects.map((project) => {
+              const rawIdx = cardImageIndex[project.id] ?? 0;
+              const activeImgIdx =
+                rawIdx >= 0 && rawIdx < project.images.length ? rawIdx : 0;
+              const activeAsset = project.images[activeImgIdx] ?? project.images[0];
 
-            return (
-              <Tilt3DCard
-                key={project.id}
-                disabled={!effects3D || activeAsset.mediaType === 'video'}
-                maxTilt={4.5}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm transition-colors duration-200 hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626]/95 dark:hover:border-cyan-500/50"
-              >
-                <article className="flex h-full flex-col">
-                  {/* Media Container */}
-                  <div className="relative border-b border-slate-200/80 dark:border-slate-800/80">
-                    <PortfolioImage
-                      asset={activeAsset}
-                      aspectClass="aspect-[16/10]"
-                      onOpenLightbox={() => onOpenLightbox(project.images, activeImgIdx)}
-                    />
+              return (
+                <Tilt3DCard
+                  key={project.id}
+                  disabled={!effects3D || activeAsset?.mediaType === 'video'}
+                  maxTilt={4.5}
+                  className="lg-card-2d lg-card-2d--interactive flex flex-col overflow-hidden rounded-2xl"
+                >
+                  <article className="flex h-full flex-col">
+                    {/* Media Container */}
+                    <div className="relative border-b border-slate-200/70 dark:border-white/10">
+                      <PortfolioImage
+                        asset={activeAsset}
+                        aspectClass="aspect-[16/10]"
+                        onOpenLightbox={() => onOpenLightbox(project.images, activeImgIdx)}
+                      />
 
-                    {project.images.length > 1 && (
-                      <div
-                        dir="ltr"
-                        className={`absolute z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950/90 p-1 ${
-                          activeAsset.mediaType === 'video'
-                            ? 'top-3 left-3'
-                            : 'bottom-3 right-3'
-                        }`}
-                      >
-                        <Images className="ml-1.5 h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
-                        {project.images.map((img, i) => (
-                          <button
-                            key={img.src}
-                            type="button"
-                            aria-label={t.projects.viewMedia(img.label, i)}
-                            onClick={() =>
-                              setCardImageIndex((prev) => ({ ...prev, [project.id]: i }))
-                            }
-                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] transition-colors ${
-                              i === activeImgIdx
-                                ? 'bg-cyan-500 font-semibold text-[#0A0E17]'
-                                : 'text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {img.mediaType === 'video' ? (
-                              <>
-                                <Play className="h-2.5 w-2.5 fill-current" />
-                                <span>{t.projects.demo}</span>
-                              </>
-                            ) : (
-                              i + 1
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card Content */}
-                  <div className="flex flex-1 flex-col p-6">
-                    {/* Quiet 1-line unboxed metadata kicker */}
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                      <span className="text-cyan-700 dark:text-cyan-500">
-                        {getCategoryLabel(project.category)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{project.organization}</span>
+                      {project.images.length > 1 && (
+                        <div
+                          dir="ltr"
+                          className={`absolute z-20 flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 shadow-lg ${
+                            activeAsset?.mediaType === 'video'
+                              ? 'top-3 left-3'
+                              : 'bottom-3 right-3'
+                          }`}
+                        >
+                          <Images className="ml-0.5 h-3.5 w-3.5 text-slate-200" aria-hidden="true" />
+                          {project.images.map((img, i) => (
+                            <button
+                              key={img.src}
+                              type="button"
+                              aria-label={t.projects.viewMedia(img.label, i)}
+                              onClick={() =>
+                                setCardImageIndex((prev) => ({ ...prev, [project.id]: i }))
+                              }
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                                i === activeImgIdx
+                                  ? 'bg-cyan-400 font-semibold text-[#020617]'
+                                  : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                              }`}
+                            >
+                              {img.mediaType === 'video' ? (
+                                <>
+                                  <Play className="h-2.5 w-2.5 fill-current" />
+                                  <span>{t.projects.demo}</span>
+                                </>
+                              ) : (
+                                i + 1
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <h3 className="mt-2.5 text-lg font-bold leading-snug text-slate-950 dark:text-white">
-                      {project.title}
-                    </h3>
+                    {/* Card Content */}
+                    <div className="flex flex-1 flex-col p-6">
+                      {/* Quiet 1-line unboxed metadata kicker */}
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-cyan-700 dark:text-cyan-400">
+                          {getCategoryLabel(project.category)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{project.organization}</span>
+                      </div>
 
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                      {project.tagline}
-                    </p>
+                      <h3 className="mt-2.5 text-lg font-bold leading-snug text-slate-950 dark:text-white">
+                        {project.title}
+                      </h3>
 
-                    {/* Concise Engineering Highlights Preview */}
-                    <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600 dark:border-slate-800/80 dark:text-slate-300">
-                      {project.highlights.slice(0, 3).map((highlight, idx) => (
-                        <li key={idx} className="leading-relaxed">
-                          {highlight.label ? (
-                            <>
-                              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                                {highlight.label}:{' '}
-                              </span>
-                              {highlight.text}
-                            </>
-                          ) : (
-                            highlight.text
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* Tech Stack + Details CTA */}
-                    <div className="mt-auto pt-5">
-                      <p
-                        dir="ltr"
-                        className="border-t border-slate-100 pt-3.5 font-mono text-[11px] leading-5 text-slate-500 dark:border-slate-800/80 dark:text-slate-400"
-                      >
-                        {project.techStack.join(' · ')}
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        {project.tagline}
                       </p>
 
-                      <div className="mt-4 flex items-center justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => onSelectProject(project)}
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-cyan-600 hover:text-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
-                        >
-                          {t.projects.fullSpecs}
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </button>
+                      {/* Concise Engineering Highlights Preview */}
+                      <ul className="mt-4 space-y-2 border-t border-slate-200/60 pt-4 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300">
+                        {project.highlights.slice(0, 3).map((highlight, idx) => (
+                          <li key={idx} className="leading-relaxed">
+                            {highlight.label ? (
+                              <>
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {highlight.label}:{' '}
+                                </span>
+                                {highlight.text}
+                              </>
+                            ) : (
+                              highlight.text
+                            )}
+                          </li>
+                        ))}
+                      </ul>
 
-                        {project.highlights.length > 3 && (
-                          <span className="font-mono text-[11px] text-emerald-700 dark:text-[#10B981]">
-                            {t.projects.moreSpecs(project.highlights.length - 3)}
-                          </span>
-                        )}
+                      {/* Tech Stack + Details CTA */}
+                      <div className="mt-auto pt-5">
+                        <p
+                          dir="ltr"
+                          className="border-t border-slate-200/60 pt-3.5 font-mono text-[11px] leading-5 text-slate-500 dark:border-white/10 dark:text-slate-400"
+                        >
+                          {project.techStack.join(' · ')}
+                        </p>
+
+                        <div className="mt-4 flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => onSelectProject(project)}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:bg-white/16 dark:hover:text-cyan-300"
+                          >
+                            {t.projects.fullSpecs}
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </button>
+
+                          {project.highlights.length > 3 && (
+                            <span className="font-mono text-[11px] text-emerald-700 dark:text-[#10B981]">
+                              {t.projects.moreSpecs(project.highlights.length - 3)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              </Tilt3DCard>
-            );
-          })}
-        </div>
+                  </article>
+                </Tilt3DCard>
+              );
+            })}
+          </div>
         )}
       </div>
     </section>

@@ -20,7 +20,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
   return (
     <section
       id="teaching"
-      className="border-b border-slate-200/80 py-20 dark:border-slate-800/80"
+      className="border-b border-slate-200/70 py-20 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
@@ -41,10 +41,10 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
               key={workshop.id}
               disabled={!effects3D}
               maxTilt={4.5}
-              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-sm transition-colors hover:border-emerald-500/60 dark:border-slate-800/90 dark:bg-[#0F1626]/95 dark:hover:border-[#10B981]/50"
+              className="lg-card-2d lg-card-2d--interactive flex flex-col overflow-hidden rounded-2xl"
             >
               <article className="flex h-full flex-col">
-                <div className="border-b border-slate-200/80 dark:border-slate-800/80">
+                <div className="border-b border-slate-200/70 dark:border-white/10">
                   <PortfolioImage
                     asset={workshop.image}
                     aspectClass="aspect-[16/10]"
@@ -63,7 +63,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                     {workshop.title}
                   </h3>
 
-                  <p className="mt-2 font-mono text-xs text-cyan-700 dark:text-cyan-500">
+                  <p className="mt-2 font-mono text-xs text-cyan-700 dark:text-cyan-400">
                     {workshop.format}
                   </p>
 
@@ -75,7 +75,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenLightbox([workshop.image], 0)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 font-mono text-xs font-medium text-slate-800 transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                     >
                       <Expand className="h-3.5 w-3.5" />
                       {t.workshops.inspectPoster}
