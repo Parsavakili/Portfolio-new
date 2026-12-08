@@ -57,7 +57,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-cyan-500/25 dark:bg-[#050914]">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-cyan-700 dark:text-[#22d3ee]">
+            <p className="font-mono text-xs text-cyan-700 dark:text-cyan-500">
               {t.projects.modalPrefix} {getCategoryLabel(project.category)} ·{' '}
               {project.organization}
             </p>
@@ -72,7 +72,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t.projects.closeModalAria}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-500 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-500 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -100,7 +100,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       onClick={() => setActiveImageIndex(i)}
                       className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
                         i === activeImageIndex
-                          ? 'border-cyan-600 bg-cyan-50 text-cyan-800 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
+                          ? 'border-cyan-600 bg-cyan-50 text-cyan-800 dark:border-cyan-500 dark:bg-cyan-500/10 dark:text-cyan-500'
                           : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
@@ -127,7 +127,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenLightbox(project.images, activeImageIndex)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-cyan-700 hover:underline dark:text-[#00E5FF]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-cyan-700 hover:underline dark:text-cyan-500"
               >
                 <Expand className="h-3.5 w-3.5" />
                 {t.projects.openFullscreen}

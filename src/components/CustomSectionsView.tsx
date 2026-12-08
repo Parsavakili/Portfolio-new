@@ -99,7 +99,7 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
                         href={sec.linkUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-700 transition-colors hover:bg-cyan-500/20 dark:text-[#00E5FF]"
+                        className="inline-flex items-center gap-2 border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-700 transition-colors hover:bg-cyan-500/20 dark:text-cyan-500"
                       >
                         <span>
                           {sec.linkLabel ||

@@ -21,6 +21,8 @@ import {
 } from './cameraZoom';
 import {
   getActiveSpaceEngine,
+  getVisibleSectorIds,
+  isSectorEnabled,
   setActiveSpaceEngine,
   type SpaceEngineBridge,
 } from './engineBridge';
@@ -84,6 +86,7 @@ export class SpaceEngine implements SpaceEngineBridge {
   private readonly pcbFloor: PcbFloorBundle;
   private readonly starfield: StarfieldBundle;
   private readonly envRenderTarget: THREE.WebGLRenderTarget;
+  private readonly ionCyanRim: THREE.DirectionalLight;
 
   private readonly sectors = new Map<SectorIndex, CosmicSectorModule>();
   private readonly enableWheelFlight: boolean;
@@ -196,9 +199,9 @@ export class SpaceEngine implements SpaceEngineBridge {
     solarKey.position.set(42, 34, 48);
     this.scene.add(solarKey);
 
-    const ionCyanRim = new THREE.DirectionalLight(0x22d3ee, 1.6);
-    ionCyanRim.position.set(-48, 12, -32);
-    this.scene.add(ionCyanRim);
+    this.ionCyanRim = new THREE.DirectionalLight(0x22d3ee, 1.6);
+    this.ionCyanRim.position.set(-48, 12, -32);
+    this.scene.add(this.ionCyanRim);
 
     const amberCounterRim = new THREE.DirectionalLight(0xf59e0b, 0.9);
     amberCounterRim.position.set(28, -26, -120);
@@ -253,6 +256,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.setPcbBackgroundIntensity(initialSettings.pcbBackgroundIntensity);
     this.setStarfieldOpacity(initialSettings.starfieldOpacity);
     this.setAutoOrbitSpeed(initialSettings.autoOrbitSpeed);
+    this.ionCyanRim.color.set(initialSettings.accentColor || '#00E5FF');
 
     this.unsubscribeSettings = useSiteSettingsStore.subscribe((state, prev) => {
       if (
@@ -267,6 +271,10 @@ export class SpaceEngine implements SpaceEngineBridge {
       if (state.settings.autoOrbitSpeed !== prev.settings.autoOrbitSpeed) {
         this.setAutoOrbitSpeed(state.settings.autoOrbitSpeed);
       }
+      if (state.settings.accentColor !== prev.settings.accentColor) {
+        this.ionCyanRim.color.set(state.settings.accentColor || '#00E5FF');
+      }
+      this.syncSectorVisibility(state.settings);
     });
 
     store.setBootProgress(82);
@@ -341,6 +349,10 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.scene.remove(existing.group);
       existing.dispose();
     }
+    sector.group.visible = isSectorEnabled(
+      sector.id,
+      useSiteSettingsStore.getState().settings
+    );
     this.sectors.set(sector.id, sector);
     this.scene.add(sector.group);
     return () => {
@@ -353,6 +365,24 @@ export class SpaceEngine implements SpaceEngineBridge {
     };
   }
 
+  private syncSectorVisibility(
+    settings = useSiteSettingsStore.getState().settings
+  ): void {
+    this.sectors.forEach((sec) => {
+      sec.group.visible = isSectorEnabled(sec.id, settings);
+    });
+    const store = useSpaceStore.getState();
+    if (!isSectorEnabled(store.activeSector, settings)) {
+      this.warpToSector(0);
+    }
+    if (
+      store.inspectionTarget &&
+      !isSectorEnabled(store.inspectionTarget.sector, settings)
+    ) {
+      store.setInspectionTarget(null);
+    }
+  }
+
   public registerInteractive(
     object: THREE.Object3D,
     meta: ArtifactMeta,
@@ -362,27 +392,38 @@ export class SpaceEngine implements SpaceEngineBridge {
   }
 
   public warpToSector(sector: SectorIndex): void {
+    const settings = useSiteSettingsStore.getState().settings;
+    const resolvedSector: SectorIndex = isSectorEnabled(sector, settings)
+      ? sector
+      : 0;
     const store = useSpaceStore.getState();
     store.markInteracted();
     if (store.inspectionTarget) {
       store.setInspectionTarget(null);
     }
-    this.cameraRig.warpToSector(sector);
-    store.setActiveSector(sector);
+    this.cameraRig.warpToSector(resolvedSector);
+    store.setActiveSector(resolvedSector);
     store.setCameraOffsetActive(false);
     store.setIsWarping(this.cameraRig.isWarping());
   }
 
   public stepSector(direction: -1 | 1): void {
-    const next = this.cameraRig.stepSector(direction);
-    const store = useSpaceStore.getState();
-    store.markInteracted();
-    if (store.inspectionTarget) {
-      store.setInspectionTarget(null);
+    const settings = useSiteSettingsStore.getState().settings;
+    const visibleIds = getVisibleSectorIds(settings);
+    const current = this.cameraRig.getCurrentSector();
+    const curIdx = visibleIds.indexOf(current);
+    let next: SectorIndex = current;
+    if (curIdx === -1) {
+      next = 0;
+    } else {
+      const targetIdx = Math.max(
+        0,
+        Math.min(visibleIds.length - 1, curIdx + direction)
+      );
+      next = visibleIds[targetIdx];
     }
-    store.setActiveSector(next);
-    store.setCameraOffsetActive(false);
-    store.setIsWarping(this.cameraRig.isWarping());
+    if (next === current) return;
+    this.warpToSector(next);
   }
 
   public resetView(): void {
@@ -572,7 +613,9 @@ export class SpaceEngine implements SpaceEngineBridge {
 
     // 4. Update all mounted 3D cosmic sectors
     this.sectors.forEach((sector) => {
-      sector.update(dt, elapsed, telemetry.warpVelocity);
+      if (sector.group.visible) {
+        sector.update(dt, elapsed, telemetry.warpVelocity);
+      }
     });
 
     // 5. Render scene (direct high-DPR render on mobile/software GL, bloom composer on desktop)
@@ -588,6 +631,12 @@ export class SpaceEngine implements SpaceEngineBridge {
     if (now - this.lastTelemetrySyncMs >= 50) {
       this.lastTelemetrySyncMs = now;
       const store = useSpaceStore.getState();
+      const resolvedActiveSector = isSectorEnabled(
+        telemetry.activeSector,
+        useSiteSettingsStore.getState().settings
+      )
+        ? telemetry.activeSector
+        : 0;
       store.setFlightTelemetry(
         telemetry.progress,
         telemetry.warpVelocity,
@@ -596,7 +645,7 @@ export class SpaceEngine implements SpaceEngineBridge {
           y: telemetry.position.y,
           z: telemetry.position.z,
         },
-        telemetry.activeSector
+        resolvedActiveSector
       );
       if (store.isWarping !== telemetry.isWarping) {
         store.setIsWarping(telemetry.isWarping);

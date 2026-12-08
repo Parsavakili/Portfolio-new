@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import {
   createCapacitorModel,
   createInductorModel,
@@ -548,17 +549,30 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
 
-      // Adapt lighting/fog smoothly to Dark / Light theme without rebuilding scene
+      // Adapt lighting/fog & trace colors/intensity smoothly to Dark/Light theme and live SiteSettings
       const isDark = themeRef.current === 'dark';
+      const liveSettings = useSiteSettingsStore.getState().settings;
+      const accentHex = liveSettings.accentColor || '#00E5FF';
+      const pcbIntensity = liveSettings.pcbBackgroundIntensity;
+      const starOpacity = liveSettings.starfieldOpacity;
+      const speedMul = liveSettings.autoOrbitSpeed;
+
+      rimCyanLight.color.set(accentHex);
+      traceMatCyan.color.set(accentHex);
+      traceMatCyan.emissive.set(accentHex);
+      packetMat.color.set(accentHex);
+
       fog.color.lerp(isDark ? darkFogColor : lightFogColor, 0.12);
       hemiLight.intensity = THREE.MathUtils.damp(
         hemiLight.intensity,
-        isDark ? 0.9 : 1.35,
+        (isDark ? 0.9 : 1.35) * Math.max(0.5, pcbIntensity),
         6,
         delta
       );
-      traceMatCyan.opacity = isDark ? 0.34 : 0.22;
-      traceMatEmerald.opacity = isDark ? 0.3 : 0.2;
+      traceMatCyan.opacity = (isDark ? 0.34 : 0.22) * pcbIntensity;
+      traceMatEmerald.opacity = (isDark ? 0.3 : 0.2) * pcbIntensity;
+      viaMat.opacity = Math.min(1, starOpacity);
+      viaMat.transparent = starOpacity < 0.99;
 
       if (enabledRef.current) {
         // Exponentially damped scroll & pointer interpolation
@@ -575,15 +589,18 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
         camera.lookAt(smoothPointerX * 0.22, camY - 0.6, -2.5);
 
         // Animate each 3D electronic component traveling downward with scroll + gentle orbit
-        const motionMul = prefersReducedMotion ? 0 : 1;
+        const motionMul = prefersReducedMotion ? 0 : speedMul;
+        const actorScaleMul = starOpacity <= 0.15 ? 0.65 : 1;
         for (let i = 0; i < actors.length; i++) {
           const actor = actors[i];
+          actor.group.visible = starOpacity > 0.05;
           const bob = Math.sin(elapsed * actor.bobFreq + actor.phase) * actor.bobAmp * motionMul;
 
           // Scroll-driven downward travel (differential parallax makes parts glide past smoothly)
           actor.group.position.x =
             (actor.baseX + Math.sin(smoothScroll * Math.PI * 2 + actor.phase) * actor.scrollDriftX) *
-            viewportScaleX;
+            viewportScaleX *
+            actorScaleMul;
           actor.group.position.y =
             actor.baseY + smoothScroll * actor.scrollParallaxY + bob;
           actor.group.position.z =

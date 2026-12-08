@@ -71,13 +71,13 @@ export const SubspaceUplinkForm: React.FC = () => {
             dir="ltr"
             className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-cyan-300 hover:text-white"
           >
-            <Mail className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+            <Mail className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
             <span className="truncate">{profile.email}</span>
           </a>
           <button
             type="button"
             onClick={handleCopyEmail}
-            className="inline-flex shrink-0 items-center gap-1 border border-slate-700 px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-[#22d3ee] hover:text-[#22d3ee]"
+            className="inline-flex shrink-0 items-center gap-1 border border-slate-700 px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-cyan-500 hover:text-cyan-500"
           >
             {copied ? (
               <>
@@ -122,7 +122,7 @@ export const SubspaceUplinkForm: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 border border-slate-800/80 bg-[#070d1d]/70 px-3 py-2 font-mono text-[11px] text-slate-300">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
           <span>{profile.location}</span>
         </div>
 
@@ -169,10 +169,10 @@ export const SubspaceUplinkForm: React.FC = () => {
             href={profile.linkedin}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-1.5 border border-slate-800 bg-[#070d1d] px-2.5 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+            className="flex items-center justify-between gap-1.5 border border-slate-800 bg-[#070d1d] px-2.5 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
           >
             <span className="inline-flex items-center gap-1.5">
-              <Linkedin className="h-3.5 w-3.5 text-[#22d3ee]" />
+              <Linkedin className="h-3.5 w-3.5 text-cyan-500" />
               {t.contact.linkedin}
             </span>
             <ExternalLink className="h-3 w-3 opacity-60" />
@@ -182,7 +182,7 @@ export const SubspaceUplinkForm: React.FC = () => {
               href={profile.github}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex flex-1 items-center justify-center gap-1.5 border border-slate-800 bg-[#070d1d] px-2 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+              className="flex flex-1 items-center justify-center gap-1.5 border border-slate-800 bg-[#070d1d] px-2 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
             >
               <Github className="h-3.5 w-3.5" />
               {t.contact.github}
@@ -205,7 +205,7 @@ export const SubspaceUplinkForm: React.FC = () => {
       <div className="grid grid-cols-2 gap-2 pt-1">
         <a
           href={`mailto:${profile.email}`}
-          className="inline-flex items-center justify-center gap-1.5 bg-[#22d3ee] px-3 py-2 font-mono text-[11px] font-semibold tracking-wide text-[#02040a] transition-colors hover:bg-cyan-300"
+          className="inline-flex items-center justify-center gap-1.5 bg-cyan-500 px-3 py-2 font-mono text-[11px] font-semibold tracking-wide text-[#02040a] transition-colors hover:bg-cyan-300"
         >
           <Mail className="h-3.5 w-3.5" />
           {t.contact.emailDirectly}
@@ -222,7 +222,7 @@ export const SubspaceUplinkForm: React.FC = () => {
       <a
         href={profile.cvUrl}
         download={profile.cvFilename}
-        className="flex w-full items-center justify-center gap-2 border border-slate-700 bg-[#081022] px-3.5 py-2 font-mono text-[11px] font-medium text-slate-200 transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]"
+        className="flex w-full items-center justify-center gap-2 border border-slate-700 bg-[#081022] px-3.5 py-2 font-mono text-[11px] font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
       >
         <Download className="h-3.5 w-3.5" />
         {t.contact.downloadResumePdf}

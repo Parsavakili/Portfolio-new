@@ -89,6 +89,7 @@ service cloud.firestore {
         'autoOrbitSpeed',
         'showOnboardingGuide',
         'showProjects',
+        'showShop',
         'showExperience',
         'showWorkshops',
         'showSkillsEdu',
@@ -97,6 +98,12 @@ service cloud.firestore {
         'showContact',
         'showCustomSections',
         'hiddenProjectIds',
+        'shopCardNumber',
+        'shopCardHolder',
+        'shopBankName',
+        'shopIban',
+        'shopPaymentLink',
+        'shopSupportWhatsapp',
         'updatedAt',
         'updatedBy'
       ];
@@ -148,6 +155,7 @@ service cloud.firestore {
         && data.autoOrbitSpeed <= 2.0
         && data.showOnboardingGuide is bool
         && data.showProjects is bool
+        && data.showShop is bool
         && data.showExperience is bool
         && data.showWorkshops is bool
         && data.showSkillsEdu is bool
@@ -156,6 +164,12 @@ service cloud.firestore {
         && data.showContact is bool
         && data.showCustomSections is bool
         && isBoundedStringList(data.hiddenProjectIds, 20, 64)
+        && isBoundedString(data.shopCardNumber, 0, 32)
+        && isBoundedString(data.shopCardHolder, 0, 100)
+        && isBoundedString(data.shopBankName, 0, 80)
+        && isBoundedString(data.shopIban, 0, 40)
+        && isBoundedString(data.shopPaymentLink, 0, 400)
+        && isBoundedString(data.shopSupportWhatsapp, 0, 40)
         && data.updatedAt == request.time
         && data.updatedBy is string
         && data.updatedBy.size() > 0

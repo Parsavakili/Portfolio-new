@@ -73,7 +73,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t.lightbox.closeViewer}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-200 transition-colors hover:border-[#00E5FF] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-200 transition-colors hover:border-cyan-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
             <X className="h-5 w-5" />
           </button>
@@ -93,7 +93,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 type="button"
                 onClick={() => setIndex((prev) => (prev - 1 + images.length) % images.length)}
                 aria-label={t.lightbox.prevImage}
-                className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-[#00E5FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -101,7 +101,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 type="button"
                 onClick={() => setIndex((prev) => (prev + 1) % images.length)}
                 aria-label={t.lightbox.nextImage}
-                className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-[#00E5FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/80 text-white transition-colors hover:border-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -118,7 +118,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
                 onClick={() => setIndex(i)}
                 className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
                   i === index
-                    ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                    ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                     : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
                 }`}
               >

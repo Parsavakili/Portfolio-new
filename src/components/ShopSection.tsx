@@ -125,7 +125,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 onClick={() => setCurrency('TOMAN')}
                 className={`rounded-md px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors ${
                   currency === 'TOMAN'
-                    ? 'bg-slate-950 text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]'
+                    ? 'bg-slate-950 text-white dark:bg-cyan-500 dark:text-[#0A0E17]'
                     : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
@@ -136,7 +136,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 onClick={() => setCurrency('USD')}
                 className={`rounded-md px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors ${
                   currency === 'USD'
-                    ? 'bg-slate-950 text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]'
+                    ? 'bg-slate-950 text-white dark:bg-cyan-500 dark:text-[#0A0E17]'
                     : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
@@ -147,7 +147,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             <button
               type="button"
               onClick={() => openDrawer('track')}
-              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#0F1626] dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
             >
               <PackageSearch className="h-4 w-4 shrink-0" />
               <span>{t.shop.trackOrderBtn}</span>
@@ -158,7 +158,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 type="button"
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
               >
                 <ShoppingBag className="h-4 w-4 shrink-0" />
                 <span>{t.shop.cartBtn}</span>
@@ -206,7 +206,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       onClick={() => setCategory(cat)}
                       className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors sm:text-xs ${
                         selected
-                          ? 'bg-slate-950 text-white dark:bg-[#00E5FF] dark:text-[#0A0E17]'
+                          ? 'bg-slate-950 text-white dark:bg-cyan-500 dark:text-[#0A0E17]'
                           : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
@@ -228,7 +228,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t.shop.searchPlaceholder}
                     aria-label={t.shop.searchPlaceholder}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pe-3 ps-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-100 dark:focus:border-[#00E5FF]"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pe-3 ps-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-800 dark:bg-[#0F1626] dark:text-slate-100 dark:focus:border-cyan-500"
                   />
                 </div>
 
@@ -261,7 +261,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     setQuery('');
                     setInStockOnly(false);
                   }}
-                  className="mt-4 inline-flex h-9 items-center rounded-lg border border-slate-300 px-4 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200 dark:hover:border-[#00E5FF]"
+                  className="mt-4 inline-flex h-9 items-center rounded-lg border border-slate-300 px-4 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200 dark:hover:border-cyan-500"
                 >
                   {t.shop.resetFilters}
                 </button>
@@ -281,7 +281,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 <article
                   key={product.id}
                   data-testid={`shop-card-${product.id}`}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-colors hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-[#00E5FF]/50"
+                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-colors hover:border-cyan-500/60 dark:border-slate-800/90 dark:bg-[#0F1626] dark:hover:border-cyan-500/50"
                 >
                   {/* Uniform 4:3 Media Area */}
                   <div className="border-b border-slate-200/80 dark:border-slate-800/80">
@@ -311,7 +311,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   <div className="flex flex-1 flex-col p-5">
                     {/* 1. Quiet 1-line Category + Stock */}
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                      <span className="truncate text-cyan-700 dark:text-[#00E5FF]">
+                      <span className="truncate text-cyan-700 dark:text-cyan-500">
                         {SHOP_CATEGORY_LABELS[language][product.category]} · {product.sku}
                       </span>
                       <span
@@ -332,7 +332,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => openProductModal(product.id)}
-                        className="text-start transition-colors hover:text-cyan-700 focus:outline-none dark:hover:text-[#00E5FF]"
+                        className="text-start transition-colors hover:text-cyan-700 focus:outline-none dark:hover:text-cyan-500"
                       >
                         {title}
                       </button>
@@ -358,7 +358,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               }
                               className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                                 selected
-                                  ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-[#00E5FF] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]'
+                                  ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-500'
                                   : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-[#090F1E] dark:text-slate-400 dark:hover:text-slate-200'
                               }`}
                             >
@@ -393,7 +393,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openProductModal(product.id)}
-                          className="inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+                          className="inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
                         >
                           {t.shop.quickView}
                         </button>
@@ -405,7 +405,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                             isAdded
                               ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
-                              : 'bg-slate-950 text-white hover:bg-cyan-700 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300'
+                              : 'bg-slate-950 text-white hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300'
                           }`}
                         >
                           {isAdded ? (

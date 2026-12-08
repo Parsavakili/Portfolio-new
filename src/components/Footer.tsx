@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
             href={profile.linkedin}
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+            className="transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
           >
             {t.contact.linkedin}
           </a>
@@ -44,13 +44,13 @@ export const Footer: React.FC = () => {
             href={profile.github}
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+            className="transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
           >
             {t.contact.github}
           </a>
           <a
             href={`mailto:${profile.email}`}
-            className="transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+            className="transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
           >
             {t.footer.email}
           </a>
@@ -64,14 +64,14 @@ export const Footer: React.FC = () => {
           <button
             type="button"
             onClick={openAdminModal}
-            className="inline-flex items-center gap-1 transition-colors hover:text-cyan-700 dark:hover:text-[#00E5FF]"
+            className="inline-flex items-center gap-1 transition-colors hover:text-cyan-700 dark:hover:text-cyan-500"
           >
             <Settings className="h-3.5 w-3.5" />
             {t.adminLabel}
           </button>
           <a
             href="#about"
-            className="inline-flex items-center gap-1 font-mono text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-[#00E5FF]"
+            className="inline-flex items-center gap-1 font-mono text-slate-700 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-500"
           >
             {t.footer.top}
             <ArrowUp className="h-3.5 w-3.5" />

@@ -190,7 +190,7 @@ export const CardPaymentPortalModal: React.FC = () => {
         {/* Modal Header */}
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-[#060B16]">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-600/30 bg-cyan-500/10 text-cyan-700 dark:border-[#00E5FF]/30 dark:text-[#00E5FF]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-600/30 bg-cyan-500/10 text-cyan-700 dark:border-cyan-500/30 dark:text-cyan-500">
               <CreditCard className="h-5 w-5" />
             </div>
             <div>
@@ -199,7 +199,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isFa ? 'سفارش' : 'Order'}{' '}
-                <span dir="ltr" className="font-mono font-semibold text-cyan-700 dark:text-[#00E5FF]">
+                <span dir="ltr" className="font-mono font-semibold text-cyan-700 dark:text-cyan-500">
                   {activeOrder.orderCode}
                 </span>{' '}
                 ·{' '}
@@ -215,7 +215,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(activeOrder)}
               data-testid="portal-open-invoice-btn"
-              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#0B1221] dark:text-slate-200 dark:hover:border-[#00E5FF] dark:hover:text-[#00E5FF]"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#0B1221] dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -232,7 +232,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={closePaymentPortal}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-[#00E5FF] dark:hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -253,7 +253,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                     statusMeta.tone === 'emerald'
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-[#10B981]'
                       : statusMeta.tone === 'cyan'
-                        ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-[#00E5FF]'
+                        ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-500'
                         : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                   }`}
                 >
@@ -263,7 +263,7 @@ export const CardPaymentPortalModal: React.FC = () => {
 
               <p
                 data-testid="portal-amount-due"
-                className="mt-3 font-mono text-2xl font-extrabold tabular-nums text-slate-950 dark:text-[#00E5FF]"
+                className="mt-3 font-mono text-2xl font-extrabold tabular-nums text-slate-950 dark:text-cyan-500"
               >
                 {formatShopPrice(
                   activeOrder.totalToman,
@@ -300,7 +300,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               </div>
 
               {formattedCard ? (
-                <div className="rounded-xl border border-cyan-600/25 bg-slate-950 p-4 text-white dark:border-[#00E5FF]/30 dark:bg-[#0B1221]">
+                <div className="rounded-xl border border-cyan-600/25 bg-slate-950 p-4 text-white dark:border-cyan-500/30 dark:bg-[#0B1221]">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
                     <span>{siteSettings.shopBankName.trim() || (isFa ? 'کارت بانکی فروشنده' : 'Seller Bank Card')}</span>
                     <span>{siteSettings.shopCardHolder.trim() || 'Parsa Vakili'}</span>
@@ -308,14 +308,14 @@ export const CardPaymentPortalModal: React.FC = () => {
                   <p
                     dir="ltr"
                     data-testid="portal-card-number"
-                    className="mt-3 font-mono text-lg font-bold tracking-wider tabular-nums text-[#00E5FF]"
+                    className="mt-3 font-mono text-lg font-bold tracking-wider tabular-nums text-cyan-500"
                   >
                     {formattedCard}
                   </p>
                   <button
                     type="button"
                     onClick={() => void handleCopy(formattedCard.replace(/-/g, ''), 'card')}
-                    className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-100 hover:border-[#00E5FF] hover:text-[#00E5FF]"
+                    className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-100 hover:border-cyan-500 hover:text-cyan-500"
                   >
                     {copiedCard ? (
                       <>
@@ -505,11 +505,11 @@ export const CardPaymentPortalModal: React.FC = () => {
                     }}
                     className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors ${
                       draggingOver
-                        ? 'border-cyan-600 bg-cyan-50/70 dark:border-[#00E5FF] dark:bg-[#00E5FF]/10'
-                        : 'border-slate-300 bg-slate-50/80 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#090F1E] dark:hover:border-[#00E5FF]'
+                        ? 'border-cyan-600 bg-cyan-50/70 dark:border-cyan-500 dark:bg-cyan-500/10'
+                        : 'border-slate-300 bg-slate-50/80 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#090F1E] dark:hover:border-cyan-500'
                     }`}
                   >
-                    <Upload className="h-7 w-7 text-cyan-700 dark:text-[#00E5FF]" />
+                    <Upload className="h-7 w-7 text-cyan-700 dark:text-cyan-500" />
                     <p className="mt-2.5 text-xs font-bold text-slate-900 dark:text-white">
                       {compressing
                         ? isFa
@@ -545,7 +545,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                   placeholder={isFa ? 'مثلاً 843219 یا TRX-9091' : 'e.g. TRX-9091'}
                   value={paymentRef}
                   onChange={(e) => setPaymentRef(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-[#00E5FF]"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500"
                 />
               </div>
 
@@ -554,7 +554,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                   type="submit"
                   disabled={paymentProofBusy || compressing}
                   data-testid="portal-submit-receipt-btn"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-xs font-bold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-[#00E5FF] dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-xs font-bold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span>

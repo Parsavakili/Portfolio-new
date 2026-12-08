@@ -83,9 +83,11 @@ interface SpaceStoreState {
   setPanelOpen: (open: boolean) => void;
   togglePanelOpen: () => void;
   markInteracted: () => void;
-  setLanguage: (lang: Language) => void;
+  // Language / View / Theme actions (`persist` defaults to true for explicit user toggles,
+  // or false when applying site-wide defaults before the visitor makes a manual choice)
+  setLanguage: (lang: Language, persist?: boolean) => void;
   toggleLanguage: () => void;
-  setViewMode: (mode: ViewMode) => void;
+  setViewMode: (mode: ViewMode, persist?: boolean) => void;
   toggleViewMode: () => void;
   openStoreView: () => void;
   exitStoreView: (target?: '3D' | '2D') => void;
@@ -101,7 +103,16 @@ interface SpaceStoreState {
 const getInitialLanguage = (): Language => {
   if (typeof window === 'undefined') return 'en';
   try {
-    return localStorage.getItem('pv-lang') === 'fa' ? 'fa' : 'en';
+    const saved = localStorage.getItem('pv-lang');
+    if (saved === 'fa' || saved === 'en') return saved;
+    const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
+    if (rawSettings) {
+      const parsed = JSON.parse(rawSettings) as { defaultLanguage?: string };
+      if (parsed.defaultLanguage === 'fa' || parsed.defaultLanguage === 'en') {
+        return parsed.defaultLanguage;
+      }
+    }
+    return 'en';
   } catch {
     return 'en';
   }
@@ -118,11 +129,21 @@ const persistLanguage = (lang: Language) => {
 const getInitialPortfolioView = (): '3D' | '2D' => {
   if (typeof window === 'undefined') return '3D';
   try {
+    const savedView = localStorage.getItem('pv-view');
+    if (savedView === '2D' || savedView === '3D') {
+      return savedView;
+    }
+    const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
+    if (rawSettings) {
+      const parsed = JSON.parse(rawSettings) as { defaultViewMode?: string };
+      if (parsed.defaultViewMode === 'classic') return '2D';
+      if (parsed.defaultViewMode === 'space') return '3D';
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return '2D';
     }
   } catch {
-    // Ignore media query errors
+    // Ignore media query / storage errors
   }
   return '3D';
 };
@@ -185,8 +206,10 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   togglePanelOpen: () => set((s) => ({ panelOpen: !s.panelOpen })),
   markInteracted: () => set((s) => (s.hasInteracted ? s : { hasInteracted: true })),
-  setLanguage: (language) => {
-    persistLanguage(language);
+  setLanguage: (language, persist = true) => {
+    if (persist) {
+      persistLanguage(language);
+    }
     set({ language });
   },
   toggleLanguage: () =>
@@ -195,17 +218,30 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
       persistLanguage(next);
       return { language: next };
     }),
-  setViewMode: (viewMode) =>
+  setViewMode: (viewMode, persist = true) => {
+    if (persist && (viewMode === '2D' || viewMode === '3D')) {
+      try {
+        localStorage.setItem('pv-view', viewMode);
+      } catch {
+        // Ignore storage write errors
+      }
+    }
     set((s) => ({
       viewMode,
       previousPortfolioView:
         viewMode === 'STORE'
           ? s.previousPortfolioView
           : viewMode,
-    })),
+    }));
+  },
   toggleViewMode: () =>
     set((s) => {
       const next: '3D' | '2D' = s.viewMode === '3D' ? '2D' : '3D';
+      try {
+        localStorage.setItem('pv-view', next);
+      } catch {
+        // Ignore storage write errors
+      }
       return { viewMode: next, previousPortfolioView: next };
     }),
   openStoreView: () =>

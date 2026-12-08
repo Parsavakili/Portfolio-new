@@ -93,9 +93,20 @@ interface LightboxState {
   index: number;
 }
 
+function hexToRgbChannels(hex: string): string {
+  const clean = /^#[0-9a-fA-F]{6}$/.test(hex.trim())
+    ? hex.trim().slice(1)
+    : '00E5FF';
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return `${r} ${g} ${b}`;
+}
+
 export function App() {
   const viewMode = useSpaceStore((s) => s.viewMode);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
+  const exitStoreView = useSpaceStore((s) => s.exitStoreView);
   const setLanguage = useSpaceStore((s) => s.setLanguage);
   const webglSupported = useSpaceStore((s) => s.webglSupported);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
@@ -110,15 +121,41 @@ export function App() {
   const { language, isRtl, t, data } = usePortfolioI18n();
 
   const appliedDefaultsRef = useRef(false);
+  const prevDefaultsRef = useRef({
+    defaultLanguage: siteSettings.defaultLanguage,
+    defaultTheme: siteSettings.defaultTheme,
+    defaultViewMode: siteSettings.defaultViewMode,
+  });
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
     try {
-      return localStorage.getItem('pv-theme') === 'light' ? 'light' : 'dark';
+      const saved = localStorage.getItem('pv-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+      const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
+      if (rawSettings) {
+        const parsed = JSON.parse(rawSettings) as { defaultTheme?: string };
+        if (parsed.defaultTheme === 'light' || parsed.defaultTheme === 'dark') {
+          return parsed.defaultTheme;
+        }
+      }
+      return siteSettings.defaultTheme || 'dark';
     } catch {
       return 'dark';
     }
   });
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('pv-theme', next);
+      } catch {
+        // Ignore storage write errors in restricted iframes
+      }
+      return next;
+    });
+  };
 
   // In Simple View (2D), keep background WebGL off on small mobile screens for instant speed
   const [effects3D, setEffects3D] = useState<boolean>(() =>
@@ -137,27 +174,71 @@ export function App() {
     initShopSync();
   }, []);
 
-  // Apply admin-configured defaults once for visitors without local overrides
+  // Apply admin-configured defaults for visitors without explicit local overrides,
+  // and live-apply whenever an admin updates defaultLanguage / defaultTheme / defaultViewMode!
   useEffect(() => {
-    if (!settingsLoaded || !hasRemoteOverrides || appliedDefaultsRef.current) {
+    if (!settingsLoaded) {
       return;
     }
+
+    const prev = prevDefaultsRef.current;
+    const isFirstSync = !appliedDefaultsRef.current;
     appliedDefaultsRef.current = true;
+    prevDefaultsRef.current = {
+      defaultLanguage: siteSettings.defaultLanguage,
+      defaultTheme: siteSettings.defaultTheme,
+      defaultViewMode: siteSettings.defaultViewMode,
+    };
+
     try {
-      if (!localStorage.getItem('pv-lang')) {
-        setLanguage(siteSettings.defaultLanguage);
+      if (isFirstSync) {
+        if (hasRemoteOverrides) {
+          if (!localStorage.getItem('pv-lang')) {
+            setLanguage(siteSettings.defaultLanguage, false);
+          }
+          if (!localStorage.getItem('pv-theme')) {
+            setTheme(siteSettings.defaultTheme);
+          }
+          if (!localStorage.getItem('pv-view')) {
+            const curView = useSpaceStore.getState().viewMode;
+            if (curView !== 'STORE') {
+              const targetMode =
+                siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
+              if (targetMode === '3D' && !webglSupported) {
+                setViewMode('2D', false);
+              } else if (curView !== targetMode) {
+                setViewMode(targetMode, false);
+              }
+            }
+          }
+        }
+        return;
       }
-      if (!localStorage.getItem('pv-theme')) {
+
+      // Live update when admin saves or resets default settings during the session
+      if (prev.defaultLanguage !== siteSettings.defaultLanguage) {
+        localStorage.removeItem('pv-lang');
+        setLanguage(siteSettings.defaultLanguage, false);
+      }
+      if (prev.defaultTheme !== siteSettings.defaultTheme) {
+        localStorage.removeItem('pv-theme');
         setTheme(siteSettings.defaultTheme);
       }
-      if (
-        siteSettings.defaultViewMode === 'classic' &&
-        useSpaceStore.getState().viewMode === '3D'
-      ) {
-        setViewMode('2D');
+      if (prev.defaultViewMode !== siteSettings.defaultViewMode) {
+        localStorage.removeItem('pv-view');
+        const curView = useSpaceStore.getState().viewMode;
+        if (curView !== 'STORE') {
+          const targetMode =
+            siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
+          if (targetMode === '3D' && !webglSupported) {
+            setViewMode('2D', false);
+          } else {
+            setViewMode(targetMode, false);
+          }
+        }
       }
     } catch {
-      // Ignore storage read issues in restricted iframes
+      // Ignore storage read/write issues in restricted iframes
     }
   }, [
     settingsLoaded,
@@ -165,16 +246,26 @@ export function App() {
     siteSettings.defaultLanguage,
     siteSettings.defaultTheme,
     siteSettings.defaultViewMode,
+    webglSupported,
     setLanguage,
     setViewMode,
   ]);
+
+  // Guard Standalone Storefront view if admin disables showShop
+  useEffect(() => {
+    if (settingsLoaded && !siteSettings.showShop && viewMode === 'STORE') {
+      exitStoreView();
+    }
+  }, [settingsLoaded, siteSettings.showShop, viewMode, exitStoreView]);
 
   useEffect(() => {
     const root = document.documentElement;
     root.lang = language;
     root.dir = isRtl ? 'rtl' : 'ltr';
     document.title = t.documentTitle;
-    root.style.setProperty('--accent-primary', siteSettings.accentColor || '#00E5FF');
+    const accentHex = siteSettings.accentColor || '#00E5FF';
+    root.style.setProperty('--accent-primary', accentHex);
+    root.style.setProperty('--accent-rgb', hexToRgbChannels(accentHex));
   }, [language, isRtl, t.documentTitle, siteSettings.accentColor]);
 
   useEffect(() => {
@@ -183,11 +274,6 @@ export function App() {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
-    }
-    try {
-      localStorage.setItem('pv-theme', theme);
-    } catch {
-      // Ignore storage write errors in restricted iframes
     }
   }, [theme, viewMode]);
 
@@ -220,7 +306,7 @@ export function App() {
   return (
     <>
       {viewMode === '3D' ? (
-        <div className="relative h-screen w-screen overflow-hidden bg-[#02040a] text-slate-100">
+        <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
           <TelemetryPreloader />
           <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
             <Suspense
@@ -250,9 +336,7 @@ export function App() {
         >
           <LazyStandaloneStoreView
             theme={theme}
-            onToggleTheme={() =>
-              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-            }
+            onToggleTheme={handleToggleTheme}
             onOpenLightbox={openLightbox}
           />
         </Suspense>
@@ -266,9 +350,7 @@ export function App() {
         >
           <LazyPortfolio2DView
             theme={theme}
-            onToggleTheme={() =>
-              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-            }
+            onToggleTheme={handleToggleTheme}
             effects3D={effects3D}
             onToggle3D={() => setEffects3D((prev) => !prev)}
             onLaunchSpace3D={

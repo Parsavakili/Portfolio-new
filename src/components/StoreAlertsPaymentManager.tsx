@@ -15,7 +15,7 @@ import {
 } from '../store/useSiteSettingsStore';
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none';
+  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 interface NotificationStatusResponse {
   telegramConfigured: boolean;
@@ -302,7 +302,7 @@ export const StoreAlertsPaymentManager: React.FC<
       >
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
           <div className="flex items-start gap-2.5">
-            <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#00E5FF]" />
+            <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
             <div>
               <h3 className="text-sm font-bold text-white">
                 {isFa
@@ -456,7 +456,7 @@ export const StoreAlertsPaymentManager: React.FC<
             type="submit"
             disabled={saveBusy}
             data-testid="admin-save-payment-btn"
-            className="inline-flex h-8 items-center gap-1.5 bg-[#00E5FF] px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             <span>
@@ -675,7 +675,7 @@ export const StoreAlertsPaymentManager: React.FC<
         {/* Webhook Setup */}
         <div className="space-y-2 border border-slate-800/80 bg-[#090F1E]/60 p-3">
           <div className="flex items-center gap-2 text-xs font-bold text-white">
-            <Webhook className="h-3.5 w-3.5 text-[#00E5FF]" />
+            <Webhook className="h-3.5 w-3.5 text-cyan-500" />
             <span>
               {isFa
                 ? '۲. وب‌هوک HTTPS (دیسکورد، n8n، Zapier، بله)'

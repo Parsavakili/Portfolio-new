@@ -49,7 +49,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
             >
               <figure className="p-6 sm:p-10">
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-6 dark:border-slate-800/80">
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-50 text-cyan-700 dark:border-[#00E5FF]/30 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]">
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-50 text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-500">
                     <Quote className="h-5 w-5" aria-hidden="true" />
                   </div>
 
@@ -80,7 +80,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
                     <p className="text-base font-bold text-slate-950 dark:text-white">
                       {item.author}
                     </p>
-                    <p className="mt-0.5 text-sm text-cyan-700 dark:text-[#00E5FF]">
+                    <p className="mt-0.5 text-sm text-cyan-700 dark:text-cyan-500">
                       {item.role}
                     </p>
                   </div>

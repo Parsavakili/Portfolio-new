@@ -1,3 +1,4 @@
+import type { SiteSettings } from '../../store/useSiteSettingsStore';
 import type { SectorIndex } from '../../store/useSpaceStore';
 
 export interface ScreenProjectionLike {
@@ -27,6 +28,48 @@ export interface SpaceEngineBridge {
 }
 
 export const SECTOR_IDS: readonly SectorIndex[] = [0, 1, 2, 3, 4, 5] as const;
+
+export function isSectorEnabled(
+  sector: SectorIndex,
+  settings: Pick<
+    SiteSettings,
+    | 'showExperience'
+    | 'showProjects'
+    | 'showSkillsEdu'
+    | 'showCertifications'
+    | 'showWorkshops'
+    | 'showTestimonials'
+    | 'showContact'
+  >
+): boolean {
+  if (sector === 1) return settings.showExperience;
+  if (sector === 2) return settings.showProjects;
+  if (sector === 3) return settings.showSkillsEdu;
+  if (sector === 4) {
+    return (
+      settings.showCertifications ||
+      settings.showWorkshops ||
+      settings.showTestimonials
+    );
+  }
+  if (sector === 5) return settings.showContact;
+  return true;
+}
+
+export function getVisibleSectorIds(
+  settings: Pick<
+    SiteSettings,
+    | 'showExperience'
+    | 'showProjects'
+    | 'showSkillsEdu'
+    | 'showCertifications'
+    | 'showWorkshops'
+    | 'showTestimonials'
+    | 'showContact'
+  >
+): SectorIndex[] {
+  return SECTOR_IDS.filter((id) => isSectorEnabled(id, settings));
+}
 
 let activeSpaceEngine: SpaceEngineBridge | null = null;
 

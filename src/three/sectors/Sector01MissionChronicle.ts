@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { makeBuiltInItemId } from '../../cms/cmsTypes';
 import { EXPERIENCES } from '../../data/portfolio';
+import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
 import { createPcbBoardModel } from '../electronicComponents';
 import {
   attachSubjectPedestal,
@@ -17,6 +19,7 @@ import {
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 interface ChronicleNode {
+  cmsId: string;
   pivot: THREE.Group;
   ringMat: THREE.MeshBasicMaterial;
   animateModel?: (elapsed: number, hover: number) => void;
@@ -128,6 +131,7 @@ export function createSector01MissionChronicle(engine: SpaceEngine): CosmicSecto
     disposables.push(...pedestal.disposables);
 
     const node: ChronicleNode = {
+      cmsId: makeBuiltInItemId('experience', exp.id),
       pivot,
       ringMat: pedestal.ringMat,
       animateModel,
@@ -163,8 +167,19 @@ export function createSector01MissionChronicle(engine: SpaceEngine): CosmicSecto
     id: 1,
     group,
     update: (dt, elapsed) => {
+      const storeState = useSiteSettingsStore.getState();
+      const cmsMap = storeState.cmsItemsMap;
+      const isAdmin = storeState.isAdmin;
+
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
+        const cmsOverride = cmsMap[n.cmsId];
+        const isHidden =
+          Boolean(cmsOverride?.deleted) ||
+          Boolean(cmsOverride && !cmsOverride.isPublic && !isAdmin);
+        n.pivot.visible = !isHidden;
+        if (isHidden) continue;
+
         n.hoverValue = THREE.MathUtils.damp(n.hoverValue, n.hoverTarget, 7, dt);
         n.ringMat.opacity = 0.35 + n.hoverValue * 0.55;
         n.pivot.position.y = n.baseY + Math.sin(elapsed * 0.9 + n.phase) * 0.24;
