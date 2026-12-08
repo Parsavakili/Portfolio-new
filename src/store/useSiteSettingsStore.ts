@@ -41,6 +41,35 @@ function writeCachedSettings(settings: SiteSettings | null): void {
   }
 }
 
+// Session token is kept in sessionStorage (survives F5 / same-tab reload, is
+// dropped when the tab closes) instead of dying with the JS heap on every
+// reload. Without this, a page reload silently signed the admin out and any
+// unsaved admin-panel draft was lost.
+const SESSION_TOKEN_KEY = 'pv-admin-session-token-v1';
+
+function readSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage?.getItem(SESSION_TOKEN_KEY);
+    return raw && raw.length > 16 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.sessionStorage?.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      window.sessionStorage?.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage quota / iframe restrictions
+  }
+}
+
 function readCachedCmsItems(): Record<string, CmsItemRecord> {
   if (typeof window === 'undefined') return {};
   try {
@@ -62,6 +91,46 @@ function writeCachedCmsItems(map: Record<string, CmsItemRecord>): void {
   }
 }
 
+/**
+ * Compares the draft the admin submitted with what will actually be stored and
+ * explains every difference, so a clamped/renamed value is never silent.
+ */
+export function describeSettingsChanges(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): Array<{ field: string; note: string }> {
+  const notes: Array<{ field: string; note: string }> = [];
+  for (const key of Object.keys(after)) {
+    if (!(key in before)) continue;
+    const was = before[key];
+    const now = after[key];
+    if (JSON.stringify(was) === JSON.stringify(now)) continue;
+    if (key === 'sectionOrder') {
+      notes.push({
+        field: key,
+        note: 'Missing sections were appended so the order stays complete.',
+      });
+    } else if (key === 'defaultViewMode') {
+      notes.push({
+        field: key,
+        note: 'Allowed values are "space" (3D) or "classic" (2D).',
+      });
+    } else if (typeof was === 'string' && typeof now === 'string') {
+      const note =
+        was.trim() === '' || now.trim() === ''
+          ? `Stored as "${now.slice(0, 60)}".`
+          : `Stored as "${now.slice(0, 60)}" (was "${was.slice(0, 40)}").`;
+      notes.push({ field: key, note });
+    } else {
+      notes.push({
+        field: key,
+        note: `Adjusted to fit the allowed range/format: ${JSON.stringify(now).slice(0, 60)}.`,
+      });
+    }
+  }
+  return notes.slice(0, 20);
+}
+
 export const SITE_SETTINGS_LIMITS = {
   nameEn: { min: 1, max: 120 },
   nameFa: { min: 1, max: 120 },
@@ -70,16 +139,16 @@ export const SITE_SETTINGS_LIMITS = {
   headlineFa: { min: 1, max: 240 },
   summaryEn: { min: 1, max: 1600 },
   summaryFa: { min: 1, max: 1600 },
-  locationEn: { min: 1, max: 120 },
-  locationFa: { min: 1, max: 120 },
-  profileImageUrl: { min: 0, max: 500 },
+  locationEn: { min: 0, max: 120 },
+  locationFa: { min: 0, max: 120 },
+  profileImageUrl: { min: 0, max: 200000 },
   announcementEn: { min: 0, max: 240 },
   announcementFa: { min: 0, max: 240 },
   footerCopyrightEn: { min: 0, max: 200 },
   footerCopyrightFa: { min: 0, max: 200 },
-  email: { min: 3, max: 160 },
-  phone: { min: 5, max: 40 },
-  phoneDisplay: { min: 5, max: 40 },
+  email: { min: 0, max: 160 },
+  phone: { min: 0, max: 40 },
+  phoneDisplay: { min: 0, max: 40 },
   telegram: { min: 0, max: 240 },
   telegramDisplay: { min: 0, max: 80 },
   instagram: { min: 0, max: 240 },
@@ -88,10 +157,17 @@ export const SITE_SETTINGS_LIMITS = {
   github: { min: 0, max: 240 },
   githubDisplay: { min: 0, max: 120 },
   website: { min: 0, max: 240 },
-  cvUrl: { min: 0, max: 300 },
+  cvUrl: { min: 0, max: 2000 },
   pcbBackgroundIntensity: { min: 0.1, max: 1.5 },
   starfieldOpacity: { min: 0.1, max: 1.5 },
   autoOrbitSpeed: { min: 0.0, max: 2.0 },
+  glowIntensity: { min: 0.0, max: 1.5 },
+  shippingPostToman: { min: 0, max: 5_000_000 },
+  shippingExpressToman: { min: 0, max: 5_000_000 },
+  shippingPostUsd: { min: 0, max: 500 },
+  shippingExpressUsd: { min: 0, max: 500 },
+  freeShippingThresholdToman: { min: 0, max: 500_000_000 },
+  freeShippingThresholdUsd: { min: 0, max: 100_000 },
   hiddenProjectIdsMax: 20,
   shopCardNumber: { min: 0, max: 32 },
   shopCardHolder: { min: 0, max: 100 },
@@ -99,7 +175,41 @@ export const SITE_SETTINGS_LIMITS = {
   shopIban: { min: 0, max: 40 },
   shopPaymentLink: { min: 0, max: 400 },
   shopSupportWhatsapp: { min: 0, max: 40 },
+  shopPaymentInstructionsEn: { min: 0, max: 800 },
+  shopPaymentInstructionsFa: { min: 0, max: 800 },
+  metaTitleEn: { min: 0, max: 120 },
+  metaTitleFa: { min: 0, max: 120 },
+  metaDescriptionEn: { min: 0, max: 320 },
+  metaDescriptionFa: { min: 0, max: 320 },
+  cvFilename: { min: 0, max: 120 },
 } as const;
+
+export interface ProjectCategorySetting {
+  name: string;
+  labelEn: string;
+  labelFa: string;
+}
+
+/** The three built-in categories, with the labels the site shipped with. */
+export const DEFAULT_PROJECT_CATEGORIES: ProjectCategorySetting[] = [
+  {
+    name: 'Hardware & Automotive',
+    labelEn: 'Hardware & Automotive',
+    labelFa: 'سخت‌افزار و خودرو',
+  },
+  {
+    name: 'Embedded & Robotics',
+    labelEn: 'Embedded & Robotics',
+    labelFa: 'نهفته و رباتیک',
+  },
+  {
+    name: 'Software & AI',
+    labelEn: 'Software & AI',
+    labelFa: 'نرم‌افزار و هوش مصنوعی',
+  },
+];
+
+export const PROJECT_CATEGORY_MAX = 12;
 
 export interface SiteSettings {
   nameEn: string;
@@ -136,6 +246,7 @@ export interface SiteSettings {
   pcbBackgroundIntensity: number;
   starfieldOpacity: number;
   autoOrbitSpeed: number;
+  glowIntensity: number;
   showOnboardingGuide: boolean;
   showProjects: boolean;
   showShop: boolean;
@@ -144,9 +255,35 @@ export interface SiteSettings {
   showSkillsEdu: boolean;
   showCertifications: boolean;
   showTestimonials: boolean;
+  showGuestbook: boolean;
   showContact: boolean;
   showCustomSections: boolean;
   hiddenProjectIds: string[];
+  /** Homepage/section ordering for the 2D and 3D section views. */
+  sectionOrder: string[];
+  /** Store shipping fees — the server recalculates the final order total from these. */
+  shippingPostToman: number;
+  shippingExpressToman: number;
+  shippingPostUsd: number;
+  shippingExpressUsd: number;
+  freeShippingThresholdToman: number;
+  freeShippingThresholdUsd: number;
+  /** Copy shown to customers on the checkout / payment instructions step. */
+  shopPaymentInstructionsEn: string;
+  shopPaymentInstructionsFa: string;
+  /** SEO / document metadata. */
+  metaTitleEn: string;
+  metaTitleFa: string;
+  metaDescriptionEn: string;
+  metaDescriptionFa: string;
+  /** Filename used for the CV download link. */
+  cvFilename: string;
+  /**
+   * Editable project categories. `name` is the stored value used by projects,
+   * the two labels are what visitors see.
+   */
+  projectCategories: ProjectCategorySetting[];
+  /** Optional per-section reorder copy for categories (comma separated). */
   shopCardNumber: string;
   shopCardHolder: string;
   shopBankName: string;
@@ -192,6 +329,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   pcbBackgroundIntensity: 1.0,
   starfieldOpacity: 1.0,
   autoOrbitSpeed: 1.0,
+  glowIntensity: 0.8,
   showOnboardingGuide: true,
   showProjects: true,
   showShop: true,
@@ -200,9 +338,27 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   showSkillsEdu: true,
   showCertifications: true,
   showTestimonials: true,
+  showGuestbook: true,
   showContact: true,
   showCustomSections: true,
   hiddenProjectIds: [],
+  sectionOrder: ['projects', 'experience', 'workshops', 'skillsEdu', 'certifications', 'testimonials', 'customSections', 'contact'],
+  shippingPostToman: 95_000,
+  shippingExpressToman: 185_000,
+  shippingPostUsd: 4,
+  shippingExpressUsd: 9,
+  freeShippingThresholdToman: 3_500_000,
+  freeShippingThresholdUsd: 60,
+  shopPaymentInstructionsEn: '',
+  shopPaymentInstructionsFa: '',
+  metaTitleEn: 'Parsa Vakili — Embedded Systems & Automotive Hardware Engineer',
+  metaTitleFa: 'پارسا وکیلی — مهندس سیستم‌های نهفته و الکترونیک خودرو',
+  metaDescriptionEn:
+    'Portfolio of Parsa Vakili, Electrical Engineering student at IUST specializing in Embedded Systems, Automotive Electronics (CAN/STM32), Altium PCB Design, and Bare-Metal C/C++.',
+  metaDescriptionFa:
+    'نمونه‌کارهای پارسا وکیلی، دانشجوی مهندسی برق دانشگاه علم و صنعت ایران، متخصص سیستم‌های نهفته، الکترونیک خودرو (CAN/STM32) و طراحی PCB با آلتیوم.',
+  cvFilename: PROFILE.cvFilename,
+  projectCategories: DEFAULT_PROJECT_CATEGORIES,
   shopCardNumber: '',
   shopCardHolder: 'پارسا وکیلی',
   shopBankName: '',
@@ -213,6 +369,29 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const VALID_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+
+const SOCIAL_LINK_HOSTS: Record<string, string> = {
+  telegram: 't.me',
+  instagram: 'instagram.com',
+  linkedin: 'linkedin.com',
+  github: 'github.com',
+};
+
+/**
+ * Admins usually paste a handle ("@parsa", "parsa", "in/parsa") into the social
+ * fields, not a full URL. Promote those to a profile URL so the value is
+ * actually usable, and keep anything else verbatim so nothing typed is lost.
+ */
+function normalizeSocialLink(value: string, kind: string, max: number): string {
+  const trimmed = value.trim().slice(0, max);
+  if (!trimmed) return '';
+  const host = SOCIAL_LINK_HOSTS[kind];
+  if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed.slice(1)}`;
+  if (/^[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  return trimmed;
+}
 
 function clampString(
   val: unknown,
@@ -370,10 +549,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.phoneDisplay.min,
       SITE_SETTINGS_LIMITS.phoneDisplay.max
     ),
-    telegram: clampString(
-      raw.telegram,
-      d.telegram,
-      SITE_SETTINGS_LIMITS.telegram.min,
+    telegram: normalizeSocialLink(
+      clampString(
+        raw.telegram,
+        d.telegram,
+        SITE_SETTINGS_LIMITS.telegram.min,
+        SITE_SETTINGS_LIMITS.telegram.max
+      ),
+      'telegram',
       SITE_SETTINGS_LIMITS.telegram.max
     ),
     telegramDisplay: clampString(
@@ -382,10 +565,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.telegramDisplay.min,
       SITE_SETTINGS_LIMITS.telegramDisplay.max
     ),
-    instagram: clampString(
-      raw.instagram,
-      d.instagram,
-      SITE_SETTINGS_LIMITS.instagram.min,
+    instagram: normalizeSocialLink(
+      clampString(
+        raw.instagram,
+        d.instagram,
+        SITE_SETTINGS_LIMITS.instagram.min,
+        SITE_SETTINGS_LIMITS.instagram.max
+      ),
+      'instagram',
       SITE_SETTINGS_LIMITS.instagram.max
     ),
     instagramDisplay: clampString(
@@ -394,16 +581,24 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.instagramDisplay.min,
       SITE_SETTINGS_LIMITS.instagramDisplay.max
     ),
-    linkedin: clampString(
-      raw.linkedin,
-      d.linkedin,
-      SITE_SETTINGS_LIMITS.linkedin.min,
+    linkedin: normalizeSocialLink(
+      clampString(
+        raw.linkedin,
+        d.linkedin,
+        SITE_SETTINGS_LIMITS.linkedin.min,
+        SITE_SETTINGS_LIMITS.linkedin.max
+      ),
+      'linkedin',
       SITE_SETTINGS_LIMITS.linkedin.max
     ),
-    github: clampString(
-      raw.github,
-      d.github,
-      SITE_SETTINGS_LIMITS.github.min,
+    github: normalizeSocialLink(
+      clampString(
+        raw.github,
+        d.github,
+        SITE_SETTINGS_LIMITS.github.min,
+        SITE_SETTINGS_LIMITS.github.max
+      ),
+      'github',
       SITE_SETTINGS_LIMITS.github.max
     ),
     githubDisplay: clampString(
@@ -429,9 +624,11 @@ export function sanitizeSiteSettings(
         ? raw.defaultLanguage
         : d.defaultLanguage,
     defaultViewMode:
-      raw.defaultViewMode === 'space' || raw.defaultViewMode === 'classic'
-        ? raw.defaultViewMode
-        : d.defaultViewMode,
+      raw.defaultViewMode === 'space' || raw.defaultViewMode === '3D'
+        ? 'space'
+        : raw.defaultViewMode === 'classic' || raw.defaultViewMode === '2D'
+          ? 'classic'
+          : d.defaultViewMode,
     defaultTheme:
       raw.defaultTheme === 'dark' || raw.defaultTheme === 'light'
         ? raw.defaultTheme
@@ -455,6 +652,12 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.autoOrbitSpeed.min,
       SITE_SETTINGS_LIMITS.autoOrbitSpeed.max
     ),
+    glowIntensity: clampNumber(
+      raw.glowIntensity,
+      d.glowIntensity,
+      SITE_SETTINGS_LIMITS.glowIntensity.min,
+      SITE_SETTINGS_LIMITS.glowIntensity.max
+    ),
     showOnboardingGuide: clampBool(
       raw.showOnboardingGuide,
       d.showOnboardingGuide
@@ -466,6 +669,7 @@ export function sanitizeSiteSettings(
     showSkillsEdu: clampBool(raw.showSkillsEdu, d.showSkillsEdu),
     showCertifications: clampBool(raw.showCertifications, d.showCertifications),
     showTestimonials: clampBool(raw.showTestimonials, d.showTestimonials),
+    showGuestbook: clampBool(raw.showGuestbook, d.showGuestbook),
     showContact: clampBool(raw.showContact, d.showContact),
     showCustomSections: clampBool(raw.showCustomSections, d.showCustomSections),
     hiddenProjectIds,
@@ -505,7 +709,145 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.shopSupportWhatsapp.min,
       SITE_SETTINGS_LIMITS.shopSupportWhatsapp.max
     ),
+    sectionOrder: clampSectionOrder(raw.sectionOrder, d.sectionOrder),
+    shippingPostToman: clampNumber(
+      raw.shippingPostToman,
+      d.shippingPostToman,
+      SITE_SETTINGS_LIMITS.shippingPostToman.min,
+      SITE_SETTINGS_LIMITS.shippingPostToman.max
+    ),
+    shippingExpressToman: clampNumber(
+      raw.shippingExpressToman,
+      d.shippingExpressToman,
+      SITE_SETTINGS_LIMITS.shippingExpressToman.min,
+      SITE_SETTINGS_LIMITS.shippingExpressToman.max
+    ),
+    shippingPostUsd: clampNumber(
+      raw.shippingPostUsd,
+      d.shippingPostUsd,
+      SITE_SETTINGS_LIMITS.shippingPostUsd.min,
+      SITE_SETTINGS_LIMITS.shippingPostUsd.max
+    ),
+    shippingExpressUsd: clampNumber(
+      raw.shippingExpressUsd,
+      d.shippingExpressUsd,
+      SITE_SETTINGS_LIMITS.shippingExpressUsd.min,
+      SITE_SETTINGS_LIMITS.shippingExpressUsd.max
+    ),
+    freeShippingThresholdToman: clampNumber(
+      raw.freeShippingThresholdToman,
+      d.freeShippingThresholdToman,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdToman.min,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdToman.max
+    ),
+    freeShippingThresholdUsd: clampNumber(
+      raw.freeShippingThresholdUsd,
+      d.freeShippingThresholdUsd,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.min,
+      SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.max
+    ),
+    shopPaymentInstructionsEn: clampString(
+      raw.shopPaymentInstructionsEn,
+      d.shopPaymentInstructionsEn,
+      0,
+      800
+    ),
+    shopPaymentInstructionsFa: clampString(
+      raw.shopPaymentInstructionsFa,
+      d.shopPaymentInstructionsFa,
+      0,
+      800
+    ),
+    metaTitleEn: clampString(raw.metaTitleEn, d.metaTitleEn, 0, 120),
+    metaTitleFa: clampString(raw.metaTitleFa, d.metaTitleFa, 0, 120),
+    metaDescriptionEn: clampString(
+      raw.metaDescriptionEn,
+      d.metaDescriptionEn,
+      0,
+      320
+    ),
+    metaDescriptionFa: clampString(
+      raw.metaDescriptionFa,
+      d.metaDescriptionFa,
+      0,
+      320
+    ),
+    cvFilename: clampString(raw.cvFilename, d.cvFilename, 0, 120),
+    projectCategories: clampProjectCategories(
+      raw.projectCategories,
+      d.projectCategories
+    ),
   };
+}
+
+/**
+ * Sanitizes admin-edited project categories: trims, drops blank/duplicate names,
+ * caps the list, and falls back to the built-in three when the list is unusable
+ * (so the Projects filter can never render empty).
+ */
+export function clampProjectCategories(
+  val: unknown,
+  fallback: ProjectCategorySetting[]
+): ProjectCategorySetting[] {
+  const out: ProjectCategorySetting[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(val)) {
+    for (const entry of val) {
+      if (!entry || typeof entry !== 'object') continue;
+      const raw = entry as Record<string, unknown>;
+      const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 48) : '';
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        name,
+        labelEn:
+          (typeof raw.labelEn === 'string' ? raw.labelEn.trim().slice(0, 60) : '') ||
+          name,
+        labelFa:
+          (typeof raw.labelFa === 'string' ? raw.labelFa.trim().slice(0, 60) : '') ||
+          name,
+      });
+      if (out.length >= PROJECT_CATEGORY_MAX) break;
+    }
+  }
+  return out.length > 0 ? out : fallback;
+}
+
+/** Section ids allowed in `sectionOrder` (unknown ids are dropped). */
+export const SECTION_ORDER_IDS = [
+  'projects',
+  'experience',
+  'workshops',
+  'skillsEdu',
+  'certifications',
+  'testimonials',
+  'customSections',
+  'contact',
+] as const;
+
+export type SectionOrderId = (typeof SECTION_ORDER_IDS)[number];
+
+/**
+ * Keeps the admin's section ordering, drops unknown/duplicate ids and appends
+ * any section the admin did not list so nothing can be accidentally hidden by a
+ * stale saved order.
+ */
+export function clampSectionOrder(val: unknown, fallback: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (id: unknown) => {
+    if (typeof id !== 'string') return;
+    if (!(SECTION_ORDER_IDS as readonly string[]).includes(id)) return;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  if (Array.isArray(val)) val.forEach(push);
+  if (out.length === 0) fallback.forEach(push);
+  SECTION_ORDER_IDS.forEach((id) => push(id));
+  return out;
 }
 
 function normalizeCmsRecord(
@@ -537,6 +879,8 @@ interface SiteSettingsState {
   hasRemoteOverrides: boolean;
   settingsLoaded: boolean;
   lastSavedAt: string | null;
+  // Fields the server had to normalise during the last save (never silently).
+  lastAdjustments: Array<{ field: string; note: string }>;
 
   cmsItemsMap: Record<string, CmsItemRecord>;
   cmsLoaded: boolean;
@@ -606,6 +950,7 @@ let initialized = false;
 
 const initialCachedSettings = readCachedSettings();
 const initialCachedCms = readCachedCmsItems();
+const initialSessionToken = readSessionToken();
 
 function authHeaders(token: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -630,13 +975,14 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   hasRemoteOverrides: Boolean(initialCachedSettings),
   settingsLoaded: false,
   lastSavedAt: null,
+  lastAdjustments: [],
 
   cmsItemsMap: initialCachedCms,
   cmsLoaded: false,
   cmsBusy: false,
 
   adminModalOpen: false,
-  sessionToken: null,
+  sessionToken: initialSessionToken,
   authReady: false,
   apiUnavailable: false,
   needsSetup: false,
@@ -790,6 +1136,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -873,6 +1220,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -926,6 +1274,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -1008,6 +1357,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       }
 
       const nextUser = data.username ?? newUsername.trim();
+      if (data.token) writeSessionToken(data.token);
       set((state) => ({
         sessionToken: data.token!,
         adminUsername: nextUser,
@@ -1041,6 +1391,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         }).catch(() => undefined);
       }
       await signOutGoogleIfInitialized();
+      writeSessionToken(null);
       set({
         sessionToken: null,
         isAdmin: false,
@@ -1062,6 +1413,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
     }
     set({ saveBusy: true, errorMessage: null });
     const sanitized = sanitizeSiteSettings(next);
+    const localAdjustments = describeSettingsChanges(
+      next as unknown as Record<string, unknown>,
+      sanitized as unknown as Record<string, unknown>
+    );
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
@@ -1072,10 +1427,12 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         settings?: Record<string, unknown>;
         updatedAt?: string;
         error?: string;
+        adjusted?: Array<{ field: string; note: string }>;
       }>(res);
 
       if (!res.ok) {
         if (res.status === 401) {
+          writeSessionToken(null);
           set({ sessionToken: null, isAdmin: false, authMethod: null });
         }
         set({
@@ -1093,6 +1450,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         settings: saved,
         hasRemoteOverrides: true,
         lastSavedAt: data?.updatedAt ?? new Date().toISOString(),
+        lastAdjustments: [
+          ...localAdjustments,
+          ...(Array.isArray(data?.adjusted) ? data.adjusted : []),
+        ],
         saveBusy: false,
       });
       return true;

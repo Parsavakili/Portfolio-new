@@ -10,6 +10,18 @@ import express, {
 } from 'express';
 import nodemailer from 'nodemailer';
 
+// Guestbook: anonymous public messages, admin-moderated before they are shown.
+import {
+  GUESTBOOK_LIMITS,
+  cleanText,
+  normalizeGuestbookContact,
+  scoreGuestbookSubmission,
+  validateGuestbookSubmission,
+  type GuestbookStatus,
+  type GuestbookStoredRecord,
+  type PublicGuestbookEntry,
+} from '../src/guestbook/guestbookTypes';
+
 // ============================================================================
 // CONSTANTS & TYPES (Self-contained so Vercel Serverless needs zero .ts imports)
 // ============================================================================
@@ -278,9 +290,16 @@ interface ShopOrderRow {
 // Storefront starts empty by default so only products/projects explicitly added via Admin are listed.
 const DEFAULT_SEED_PRODUCTS: ShopProductRecord[] = [];
 
-// Signing secret: prefers SESSION_SECRET, then derives a stable HMAC key from
-// ADMIN_USERNAME + ADMIN_PASSWORD (so Vercel serverless containers share the same
-// key across cold starts), falling back to ephemeral random bytes.
+
+// Signing secret resolution order:
+//   1. SESSION_SECRET (explicit, recommended for production)
+//   2. Derived from ADMIN_USERNAME + ADMIN_PASSWORD (Vercel / serverless cold starts)
+//   3. Persisted in the storage adapter (session_meta) so it survives restarts
+//   4. Ephemeral random bytes (serverless without env credentials)
+//
+// Step 3 matters for local / self-hosted deployments: the secret used to be
+// regenerated on every process start, which silently invalidated the admin
+// session (and any unsaved admin-panel draft) after a server reload.
 function resolveSessionSecret(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
@@ -292,10 +311,28 @@ function resolveSessionSecret(): string {
       .update(`${envUser.toLowerCase()}:${envPass}`)
       .digest('hex');
   }
-  return crypto.randomBytes(32).toString('hex');
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return crypto.randomBytes(32).toString('hex');
+  }
+  try {
+    const store = getStore();
+    const stored = store.getSessionSecret();
+    if (stored && stored.length >= 32) return stored;
+    const generated = crypto.randomBytes(32).toString('hex');
+    store.setSessionSecret(generated);
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
 
-const SESSION_SECRET = resolveSessionSecret();
+// Resolved lazily and memoised: the storage adapter is initialised further down
+// this module, so touching it during top-level evaluation would hit a TDZ error.
+let cachedSessionSecret: string | null = null;
+function getSessionSecret(): string {
+  if (!cachedSessionSecret) cachedSessionSecret = resolveSessionSecret();
+  return cachedSessionSecret;
+}
 
 // ============================================================================
 // STORAGE ADAPTER
@@ -323,6 +360,8 @@ interface StorageAdapter {
 
   getSessionVersion(key: string): number;
   bumpSessionVersion(key: string): number;
+  getSessionSecret(): string | null;
+  setSessionSecret(secret: string): void;
 
   getLoginAttempt(bucket: string): LoginAttemptRow | undefined;
   upsertLoginAttempt(row: LoginAttemptRow): void;
@@ -383,17 +422,33 @@ interface StorageAdapter {
   deleteShopOrder(id: string): void;
   getAdminNotificationConfig(): AdminNotificationConfig | null;
   setAdminNotificationConfig(cfg: AdminNotificationConfig): void;
+
+  listGuestbookEntries(filter: {
+    status?: GuestbookStatus;
+  }): GuestbookStoredRecord[];
+  createGuestbookEntry(entry: GuestbookStoredRecord): void;
+  updateGuestbookEntry(
+    id: string,
+    patch: Partial<
+      Pick<
+        GuestbookStoredRecord,
+        'status' | 'adminReply' | 'repliedAt' | 'moderationNote' | 'updatedAt'
+      >
+    >
+  ): GuestbookStoredRecord | null;
+  deleteGuestbookEntry(id: string): void;
 }
 
 interface JsonStoreShape {
   adminCredential: AdminCredentialRow | null;
-  sessionMeta: Record<string, number>;
+  sessionMeta: Record<string, number | string>;
   loginAttempts: Record<string, LoginAttemptRow>;
   siteSettings: SiteSettingsRow | null;
   cmsItems: Record<string, CmsItemRow>;
   shopProducts: Record<string, ShopProductRow>;
   shopOrders: Record<string, ShopOrderRow>;
   adminNotifyConfig?: AdminNotificationConfig | null;
+  guestbook: Record<string, GuestbookStoredRecord>;
 }
 
 function createJsonFileStore(filePath: string): StorageAdapter {
@@ -415,6 +470,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           shopProducts: parsed.shopProducts ?? {},
           shopOrders: parsed.shopOrders ?? {},
           adminNotifyConfig: parsed.adminNotifyConfig ?? null,
+          guestbook: parsed.guestbook ?? {},
         };
         return cache;
       }
@@ -430,6 +486,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       shopProducts: {},
       shopOrders: {},
       adminNotifyConfig: null,
+      guestbook: {},
     };
     return cache;
   }
@@ -489,9 +546,19 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       const val = load().sessionMeta[key];
       return typeof val === 'number' && val > 0 ? val : 1;
     },
+    getSessionSecret() {
+      const val = load().sessionMeta['signing_secret'];
+      return typeof val === 'string' && val.length >= 32 ? val : null;
+    },
+    setSessionSecret(secret) {
+      const state = load();
+      state.sessionMeta['signing_secret'] = secret;
+      persist(state);
+    },
     bumpSessionVersion(key) {
       const state = load();
-      const next = (state.sessionMeta[key] ?? 1) + 1;
+      const current = state.sessionMeta[key];
+      const next = (typeof current === 'number' ? current : 1) + 1;
       state.sessionMeta[key] = next;
       persist(state);
       return next;
@@ -791,6 +858,34 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       state.adminNotifyConfig = cfg;
       persist(state);
     },
+    listGuestbookEntries(filter) {
+      const all = Object.values(load().guestbook);
+      const scoped = filter.status
+        ? all.filter((entry) => entry.status === filter.status)
+        : all;
+      return scoped
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    createGuestbookEntry(entry) {
+      const state = load();
+      state.guestbook[entry.id] = entry;
+      persist(state);
+    },
+    updateGuestbookEntry(id, patch) {
+      const state = load();
+      const existing = state.guestbook[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      state.guestbook[id] = updated;
+      persist(state);
+      return updated;
+    },
+    deleteGuestbookEntry(id) {
+      const state = load();
+      delete state.guestbook[id];
+      persist(state);
+    },
   };
 }
 
@@ -884,6 +979,17 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       );
       CREATE INDEX IF NOT EXISTS idx_shop_orders_created
         ON shop_orders (created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS guestbook_entries (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        origin_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_guestbook_status_created
+        ON guestbook_entries (status, created_at DESC);
     `);
 
     function ensureSeededShopProducts(): void {
@@ -971,6 +1077,20 @@ function tryCreateSqliteStore(): StorageAdapter | null {
            ON CONFLICT(key) DO UPDATE SET value = excluded.value`
         ).run(key, String(next));
         return next;
+      },
+      getSessionSecret() {
+        const row = db
+          .prepare("SELECT value FROM session_meta WHERE key = 'signing_secret'")
+          .get() as { value: string } | undefined;
+        return row && typeof row.value === 'string' && row.value.length >= 32
+          ? row.value
+          : null;
+      },
+      setSessionSecret(secret) {
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('signing_secret', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+        ).run(secret);
       },
       getLoginAttempt(bucket) {
         return db
@@ -1327,6 +1447,68 @@ function tryCreateSqliteStore(): StorageAdapter | null {
            ON CONFLICT(key) DO UPDATE SET value = excluded.value`
         ).run(JSON.stringify(cfg));
       },
+      listGuestbookEntries(filter) {
+        const rows = (
+          filter.status
+            ? db
+                .prepare(
+                  `SELECT payload_json FROM guestbook_entries
+                   WHERE status = ? ORDER BY created_at DESC LIMIT 500`
+                )
+                .all(filter.status)
+            : db
+                .prepare(
+                  `SELECT payload_json FROM guestbook_entries
+                   ORDER BY created_at DESC LIMIT 500`
+                )
+                .all()
+        ) as Array<{ payload_json: string }>;
+        const entries: GuestbookStoredRecord[] = [];
+        for (const row of rows) {
+          try {
+            entries.push(JSON.parse(row.payload_json) as GuestbookStoredRecord);
+          } catch {
+            // Skip a corrupt row instead of failing the whole list
+          }
+        }
+        return entries;
+      },
+      createGuestbookEntry(entry) {
+        db.prepare(
+          `INSERT INTO guestbook_entries
+             (id, status, origin_hash, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          entry.id,
+          entry.status,
+          entry.originHash,
+          JSON.stringify(entry),
+          entry.createdAt,
+          entry.updatedAt
+        );
+      },
+      updateGuestbookEntry(id, patch) {
+        const row = db
+          .prepare('SELECT payload_json FROM guestbook_entries WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        let existing: GuestbookStoredRecord;
+        try {
+          existing = JSON.parse(row.payload_json) as GuestbookStoredRecord;
+        } catch {
+          return null;
+        }
+        const updated = { ...existing, ...patch };
+        db.prepare(
+          `UPDATE guestbook_entries
+             SET status = ?, payload_json = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(updated.status, JSON.stringify(updated), updated.updatedAt, id);
+        return updated;
+      },
+      deleteGuestbookEntry(id) {
+        db.prepare('DELETE FROM guestbook_entries WHERE id = ?').run(id);
+      },
     };
   } catch {
     return null;
@@ -1436,7 +1618,7 @@ function issueSessionToken(sub: string, method: AuthMethod): string {
     'base64url'
   );
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encodedPayload)
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
@@ -1451,7 +1633,7 @@ function verifyBearerToken(authHeader: string | undefined): SessionPayload | nul
   const encodedPayload = token.slice(0, dotIdx);
   const providedSig = token.slice(dotIdx + 1);
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encodedPayload)
     .digest('base64url');
 
@@ -1749,6 +1931,39 @@ function clampString(
   return sliced.length < minLen ? fallback.slice(0, maxLen) : sliced;
 }
 
+const SOCIAL_LINK_HOSTS: Record<string, string> = {
+  telegram: 't.me',
+  instagram: 'instagram.com',
+  linkedin: 'linkedin.com',
+  github: 'github.com',
+};
+
+// Social fields are shared as bare handles ("@parsa", "parsa", "in/parsa") far
+// more often than as full URLs. Blanking those silently deleted the admin's
+// input, so they are promoted to a full profile URL instead. Input that is not
+// a usable handle and not a URL is kept verbatim (it is rendered as plain text,
+// never as href) so nothing typed into the panel can vanish.
+function normalizeSocialLink(val: unknown, kind: string, maxLen: number): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim().slice(0, maxLen);
+  if (!trimmed) return '';
+  const cleanHost = SOCIAL_LINK_HOSTS[kind];
+  if (isSafeUrlValue(trimmed)) {
+    const bareHandle = /^@[A-Za-z0-9._-]+$/.test(trimmed);
+    return bareHandle ? `https://${cleanHost}/${trimmed.slice(1)}` : trimmed;
+  }
+  if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed.slice(1)}`;
+  }
+  if (/^[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed}`;
+  }
+  if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed}`;
+  }
+  return trimmed;
+}
+
 function clampSafeUrl(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
   const trimmed = val.trim().slice(0, maxLen);
@@ -1771,6 +1986,42 @@ function clampList(val: unknown, maxItems: number, maxItemLen: number): string[]
     .map((s) => s.trim().slice(0, maxItemLen))
     .filter((s) => s.length > 0)
     .slice(0, maxItems);
+}
+
+/** Human-readable notes for every field the sanitizer had to change. */
+function diffSanitizedSettings(
+  raw: Record<string, unknown>,
+  sanitized: Record<string, unknown>
+): Array<{ field: string; note: string }> {
+  const notes: Array<{ field: string; note: string }> = [];
+  for (const key of Object.keys(sanitized)) {
+    if (!(key in raw)) continue;
+    const before = raw[key];
+    const after = sanitized[key];
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    if (key === 'sectionOrder') {
+      notes.push({
+        field: key,
+        note: 'Missing sections were appended so the order stays complete.',
+      });
+    } else if (key === 'defaultViewMode') {
+      notes.push({
+        field: key,
+        note: 'Allowed values are "space" (3D) or "classic" (2D).',
+      });
+    } else if (typeof before === 'string' && typeof after === 'string' && before !== after) {
+      notes.push({
+        field: key,
+        note: `Stored as "${after.slice(0, 60)}".`,
+      });
+    } else {
+      notes.push({
+        field: key,
+        note: `Value was adjusted to the allowed range/format (${JSON.stringify(after).slice(0, 60)}).`,
+      });
+    }
+  }
+  return notes.slice(0, 20);
 }
 
 function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, unknown> {
@@ -1798,34 +2049,40 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     headlineFa: clampString(raw.headlineFa, 'توسعه‌دهنده سیستم‌های نهفته و سخت‌افزار', 1, 240),
     summaryEn: clampString(raw.summaryEn, '', 0, 1600),
     summaryFa: clampString(raw.summaryFa, '', 0, 1600),
-    locationEn: clampString(raw.locationEn, 'Tehran, Iran', 1, 120),
-    locationFa: clampString(raw.locationFa, 'تهران، ایران', 1, 120),
-    profileImageUrl: clampSafeUrl(raw.profileImageUrl, 500),
+    locationEn: clampString(raw.locationEn, 'Tehran, Iran', 0, 120),
+    locationFa: clampString(raw.locationFa, 'تهران، ایران', 0, 120),
+    // data: URLs (small pasted images) are allowed; 200k covers a compressed avatar.
+    profileImageUrl: clampSafeUrl(raw.profileImageUrl, 200000),
     announcementEn: clampString(raw.announcementEn, '', 0, 240),
     announcementFa: clampString(raw.announcementFa, '', 0, 240),
     showAnnouncement: clampBool(raw.showAnnouncement, false),
     footerCopyrightEn: clampString(raw.footerCopyrightEn, '', 0, 200),
     footerCopyrightFa: clampString(raw.footerCopyrightFa, '', 0, 200),
-    email: clampString(raw.email, 'parsa.vakili84@gmail.com', 3, 160),
-    phone: clampString(raw.phone, '+989144020676', 5, 40),
-    phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 5, 40),
-    telegram: clampSafeUrl(raw.telegram, 240),
+    email: clampString(raw.email, 'parsa.vakili84@gmail.com', 0, 160),
+    phone: clampString(raw.phone, '+989144020676', 0, 40),
+    phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 0, 40),
+    telegram: normalizeSocialLink(raw.telegram, 'telegram', 240),
     telegramDisplay: clampString(raw.telegramDisplay, '', 0, 80),
-    instagram: clampSafeUrl(raw.instagram, 240),
+    instagram: normalizeSocialLink(raw.instagram, 'instagram', 240),
     instagramDisplay: clampString(raw.instagramDisplay, '', 0, 80),
-    linkedin: clampSafeUrl(raw.linkedin, 240),
-    github: clampSafeUrl(raw.github, 240),
+    linkedin: normalizeSocialLink(raw.linkedin, 'linkedin', 240),
+    github: normalizeSocialLink(raw.github, 'github', 240),
     githubDisplay: clampString(raw.githubDisplay, '', 0, 120),
     website: clampSafeUrl(raw.website, 240),
-    cvUrl: clampSafeUrl(raw.cvUrl, 300),
+    cvUrl: clampSafeUrl(raw.cvUrl, 2000),
     defaultLanguage:
       raw.defaultLanguage === 'en' || raw.defaultLanguage === 'fa'
         ? raw.defaultLanguage
         : 'en',
+    // Accept both the stored vocabulary (space/classic) and the UI vocabulary
+    // (3D/2D) so a value coming from the view toggle is never downgraded.
     defaultViewMode:
-      raw.defaultViewMode === 'space' || raw.defaultViewMode === 'classic'
-        ? raw.defaultViewMode
-        : 'space',
+      raw.defaultViewMode === 'space' ||
+      raw.defaultViewMode === '3D'
+        ? 'space'
+        : raw.defaultViewMode === 'classic' || raw.defaultViewMode === '2D'
+          ? 'classic'
+          : 'space',
     defaultTheme:
       raw.defaultTheme === 'dark' || raw.defaultTheme === 'light'
         ? raw.defaultTheme
@@ -1834,6 +2091,7 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     pcbBackgroundIntensity: clampNum(raw.pcbBackgroundIntensity, 1.0, 0.1, 1.5),
     starfieldOpacity: clampNum(raw.starfieldOpacity, 1.0, 0.1, 1.5),
     autoOrbitSpeed: clampNum(raw.autoOrbitSpeed, 1.0, 0.0, 2.0),
+    glowIntensity: clampNum(raw.glowIntensity, 0.8, 0.0, 1.5),
     showOnboardingGuide: clampBool(raw.showOnboardingGuide, true),
     showProjects: clampBool(raw.showProjects, true),
     showShop: clampBool(raw.showShop, true),
@@ -1842,6 +2100,7 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     showSkillsEdu: clampBool(raw.showSkillsEdu, true),
     showCertifications: clampBool(raw.showCertifications, true),
     showTestimonials: clampBool(raw.showTestimonials, true),
+    showGuestbook: clampBool(raw.showGuestbook, true),
     showContact: clampBool(raw.showContact, true),
     showCustomSections: clampBool(raw.showCustomSections, true),
     hiddenProjectIds,
@@ -1851,6 +2110,119 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     shopIban: clampString(raw.shopIban, '', 0, 40),
     shopPaymentLink: clampSafeUrl(raw.shopPaymentLink, 400),
     shopSupportWhatsapp: clampString(raw.shopSupportWhatsapp, '', 0, 40),
+    sectionOrder: sanitizeSectionOrder(raw.sectionOrder),
+    // Store economics: the server recalculates every order total from these.
+    shippingPostToman: clampNum(raw.shippingPostToman, 95_000, 0, 5_000_000),
+    shippingExpressToman: clampNum(raw.shippingExpressToman, 185_000, 0, 5_000_000),
+    shippingPostUsd: clampNum(raw.shippingPostUsd, 4, 0, 500),
+    shippingExpressUsd: clampNum(raw.shippingExpressUsd, 9, 0, 500),
+    freeShippingThresholdToman: clampNum(
+      raw.freeShippingThresholdToman,
+      3_500_000,
+      0,
+      500_000_000
+    ),
+    freeShippingThresholdUsd: clampNum(raw.freeShippingThresholdUsd, 60, 0, 100_000),
+    shopPaymentInstructionsEn: clampString(raw.shopPaymentInstructionsEn, '', 0, 800),
+    shopPaymentInstructionsFa: clampString(raw.shopPaymentInstructionsFa, '', 0, 800),
+    metaTitleEn: clampString(raw.metaTitleEn, '', 0, 120),
+    metaTitleFa: clampString(raw.metaTitleFa, '', 0, 120),
+    metaDescriptionEn: clampString(raw.metaDescriptionEn, '', 0, 320),
+    metaDescriptionFa: clampString(raw.metaDescriptionFa, '', 0, 320),
+    cvFilename: clampString(raw.cvFilename, '', 0, 120),
+    projectCategories: sanitizeProjectCategories(raw.projectCategories),
+  };
+}
+
+/**
+ * Admin-editable project categories: `{ name, labelEn, labelFa }`. Blank/dupe
+ * names are dropped and the list is capped. An empty result is allowed here —
+ * the client falls back to the built-in three.
+ */
+function sanitizeProjectCategories(raw: unknown): Array<{
+  name: string;
+  labelEn: string;
+  labelFa: string;
+}> {
+  const out: Array<{ name: string; labelEn: string; labelFa: string }> = [];
+  const seen = new Set<string>();
+  if (!Array.isArray(raw)) return out;
+  for (const entry of raw.slice(0, 12)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 48) : '';
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const labelEn =
+      typeof rec.labelEn === 'string' ? rec.labelEn.trim().slice(0, 60) : '';
+    const labelFa =
+      typeof rec.labelFa === 'string' ? rec.labelFa.trim().slice(0, 60) : '';
+    out.push({ name, labelEn: labelEn || name, labelFa: labelFa || name });
+  }
+  return out;
+}
+
+const SECTION_ORDER_IDS = [
+  'projects',
+  'experience',
+  'workshops',
+  'skillsEdu',
+  'certifications',
+  'testimonials',
+  'customSections',
+  'contact',
+] as const;
+
+/** Keeps only known section ids, deduplicated, with any missing ones appended. */
+function sanitizeSectionOrder(raw: unknown): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (id: unknown) => {
+    if (typeof id !== 'string') return;
+    if (!(SECTION_ORDER_IDS as readonly string[]).includes(id)) return;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  if (Array.isArray(raw)) raw.slice(0, 24).forEach(push);
+  (SECTION_ORDER_IDS as readonly string[]).forEach((id) => push(id));
+  return out;
+}
+
+interface ShippingSettings {
+  post: { toman: number; usd: number };
+  express: { toman: number; usd: number };
+  freeThresholdToman: number;
+  freeThresholdUsd: number;
+}
+
+/** Reads the admin-configured shipping fees (falls back to the built-in defaults). */
+function resolveShippingSettings(): ShippingSettings {
+  let stored: Record<string, unknown> = {};
+  try {
+    const row = getStore().getSiteSettings();
+    if (row) stored = JSON.parse(row.payload_json) as Record<string, unknown>;
+  } catch {
+    stored = {};
+  }
+  const num = (key: string, fallback: number) =>
+    clampNum(stored[key], fallback, 0, 500_000_000);
+  return {
+    post: {
+      toman: num('shippingPostToman', SERVER_SHIPPING_RATES.post.toman),
+      usd: num('shippingPostUsd', SERVER_SHIPPING_RATES.post.usd),
+    },
+    express: {
+      toman: num('shippingExpressToman', SERVER_SHIPPING_RATES.express.toman),
+      usd: num('shippingExpressUsd', SERVER_SHIPPING_RATES.express.usd),
+    },
+    freeThresholdToman: num(
+      'freeShippingThresholdToman',
+      FREE_SHIPPING_THRESHOLD_TOMAN
+    ),
+    freeThresholdUsd: num('freeShippingThresholdUsd', FREE_SHIPPING_THRESHOLD_USD),
   };
 }
 
@@ -2094,7 +2466,8 @@ function buildAndVerifyServerOrder(
     paymentMethod: PaymentMethod;
     notes: string;
   },
-  getProduct: (id: string) => ShopProductRecord | null
+  getProduct: (id: string) => ShopProductRecord | null,
+  shippingSettings: ShippingSettings = resolveShippingSettings()
 ):
   | {
       ok: true;
@@ -2168,12 +2541,19 @@ function buildAndVerifyServerOrder(
       orderItems.reduce((sum, item) => sum + item.unitPriceUsd * item.quantity, 0) * 100
     ) / 100;
 
+  // Fees and the free-shipping thresholds come from the admin panel, so the
+  // amount charged always matches what the storefront displayed.
   const freeShipping =
     input.shippingMethod === 'pickup' ||
-    subtotalToman >= FREE_SHIPPING_THRESHOLD_TOMAN ||
-    subtotalUsd >= FREE_SHIPPING_THRESHOLD_USD;
+    subtotalToman >= shippingSettings.freeThresholdToman ||
+    subtotalUsd >= shippingSettings.freeThresholdUsd;
 
-  const rate = SERVER_SHIPPING_RATES[input.shippingMethod] ?? SERVER_SHIPPING_RATES.post;
+  const rate =
+    input.shippingMethod === 'express'
+      ? shippingSettings.express
+      : input.shippingMethod === 'pickup'
+        ? { toman: 0, usd: 0 }
+        : shippingSettings.post;
   const shippingToman =
     input.shippingMethod === 'post' && freeShipping ? 0 : rate.toman;
   const shippingUsd =
@@ -2964,7 +3344,10 @@ export function createApiApp(): Express {
         updatedAt,
         req.adminSession!.sub
       );
-      res.json({ settings: sanitized, updatedAt });
+      // Tell the panel which fields the server had to normalise, so a value is
+      // never silently altered (this is what used to look like "not saving").
+      const adjusted = diffSanitizedSettings(raw, sanitized);
+      res.json({ settings: sanitized, updatedAt, adjusted });
     }
   );
 
@@ -2973,6 +3356,232 @@ export function createApiApp(): Express {
     requireAdmin,
     (_req: AuthenticatedRequest, res: Response) => {
       getStore().deleteSiteSettings();
+      res.json({ ok: true });
+    }
+  );
+
+  // ==========================================================================
+  // GUESTBOOK (anonymous messages, admin-moderated)
+  //
+  // Security model:
+  //  - The public route accepts ONLY { name, message, contact }; everything else
+  //    (status, adminReply, ids) is server-assigned, so a visitor can never
+  //    publish directly or overwrite an existing entry.
+  //  - New entries are always 'pending'. Nothing reaches the public list until
+  //    an authenticated admin approves it.
+  //  - Only approved entries are exposed publicly, and only whitelisted fields:
+  //    the origin hash, moderation notes and status never leave the server.
+  //  - Rate limited per IP (burst + hourly), with a honeypot and a minimum fill
+  //    time to stop trivial bots; all limits are enforced server-side.
+  //  - ids are server-generated and validated on every admin mutation.
+  // ==========================================================================
+  const guestbookWindow = new Map<string, number[]>();
+  function isGuestbookRateLimited(
+    bucket: string,
+    limit: number,
+    windowMs: number
+  ): boolean {
+    const now = Date.now();
+    const list = (guestbookWindow.get(bucket) ?? []).filter(
+      (t) => now - t < windowMs
+    );
+    if (list.length >= limit) {
+      guestbookWindow.set(bucket, list);
+      return true;
+    }
+    list.push(now);
+    guestbookWindow.set(bucket, list);
+    // Keep the map from growing without bound under a distributed flood.
+    if (guestbookWindow.size > 5000) {
+      for (const [key, stamps] of guestbookWindow) {
+        if (stamps.every((t) => now - t >= windowMs)) guestbookWindow.delete(key);
+      }
+    }
+    return false;
+  }
+
+  // Anonymous, non-reversible tag for moderation triage (never the raw IP).
+  function guestbookOriginHash(ip: string): string {
+    return crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`guestbook:${ip}`)
+      .digest('hex')
+      .slice(0, 16);
+  }
+
+  function toPublicGuestbookEntry(
+    entry: GuestbookStoredRecord
+  ): PublicGuestbookEntry {
+    return {
+      id: entry.id,
+      name: entry.name,
+      message: entry.message,
+      contact: entry.contact,
+      adminReply: entry.adminReply,
+      repliedAt: entry.repliedAt,
+      createdAt: entry.createdAt,
+    };
+  }
+
+  // Public: only approved entries, only safe fields.
+  app.get('/api/guestbook', (_req: Request, res: Response) => {
+    const approved = getStore().listGuestbookEntries({ status: 'approved' });
+    res.json({
+      entries: approved
+        .slice(0, GUESTBOOK_LIMITS.itemsPerFetch)
+        .map(toPublicGuestbookEntry),
+    });
+  });
+
+  // Public: submit a message. Always lands as 'pending'.
+  app.post('/api/guestbook', (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+
+    if (
+      isGuestbookRateLimited(
+        `gb:burst:${clientIp}`,
+        GUESTBOOK_LIMITS.submitLimit,
+        GUESTBOOK_LIMITS.submitWindowMs
+      ) ||
+      isGuestbookRateLimited(`gb:hour:${clientIp}`, GUESTBOOK_LIMITS.submitHourlyLimit, 60 * 60 * 1000)
+    ) {
+      res.status(429).json({
+        error: 'Too many messages from this address. Please try again later.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+
+    // Honeypot: a hidden field real users never fill. Answer 202 so bots think
+    // they succeeded, but store nothing.
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    // Minimum fill time: anything submitted under ~1.5s is a script. Clients
+    // send the ms they took; a missing/absurd value is treated as suspicious
+    // only when combined with other signals, so it never blocks real users.
+    const elapsedMs = Number(body.elapsedMs);
+    const tooFast = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 1200;
+
+    const validation = validateGuestbookSubmission(body);
+    if (!validation.ok) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const { name, message, contact } = validation.value;
+    if (tooFast) {
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    const spam = scoreGuestbookSubmission({ name, message, contact });
+    if (spam.score >= 5) {
+      // Silently drop clear spam but keep the response identical to success so
+      // a bot cannot probe which of its signals tripped the filter.
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const entry: GuestbookStoredRecord = {
+      id: `gb_${crypto.randomBytes(9).toString('hex')}`,
+      status: 'pending',
+      name,
+      message,
+      contact,
+      adminReply: '',
+      repliedAt: null,
+      moderationNote:
+        spam.score > 0 ? `auto:${spam.reasons.join('+')} (score ${spam.score})` : '',
+      originHash: guestbookOriginHash(clientIp),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    getStore().createGuestbookEntry(entry);
+
+    res.status(201).json({
+      ok: true,
+      status: 'pending',
+      id: entry.id,
+      message:
+        'Your message was received. It will appear after review by the site owner.',
+    });
+  });
+
+  // Admin: full moderation list (pending first, then the rest by date).
+  app.get(
+    '/api/guestbook/admin',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const all = getStore().listGuestbookEntries({});
+      res.json({ entries: all });
+    }
+  );
+
+  // Admin: approve / reject / reply / edit note.
+  app.put(
+    '/api/guestbook/admin/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^gb_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid entry id.' });
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const patch: Partial<
+        Pick<
+          GuestbookStoredRecord,
+          'status' | 'adminReply' | 'repliedAt' | 'moderationNote' | 'updatedAt'
+        >
+      > = {};
+
+      if (body.status !== undefined) {
+        const next = String(body.status) as GuestbookStatus;
+        if (next !== 'pending' && next !== 'approved' && next !== 'rejected') {
+          res.status(400).json({ error: 'Invalid status value.' });
+          return;
+        }
+        patch.status = next;
+      }
+      if (body.adminReply !== undefined) {
+        const reply = cleanText(body.adminReply, GUESTBOOK_LIMITS.replyMax);
+        patch.adminReply = reply;
+        patch.repliedAt = reply ? new Date().toISOString() : null;
+      }
+      if (body.moderationNote !== undefined) {
+        patch.moderationNote = cleanText(body.moderationNote, 240);
+      }
+      if (Object.keys(patch).length === 0) {
+        res.status(400).json({ error: 'Nothing to update.' });
+        return;
+      }
+      patch.updatedAt = new Date().toISOString();
+
+      const updated = getStore().updateGuestbookEntry(id, patch);
+      if (!updated) {
+        res.status(404).json({ error: 'Entry not found.' });
+        return;
+      }
+      res.json({ entry: updated });
+    }
+  );
+
+  // Admin: delete permanently.
+  app.delete(
+    '/api/guestbook/admin/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^gb_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid entry id.' });
+        return;
+      }
+      getStore().deleteGuestbookEntry(id);
       res.json({ ok: true });
     }
   );

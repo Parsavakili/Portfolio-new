@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEFAULT_SHIPPING_PRICING,
   PAYMENT_STATUS_META,
   buildOrderEmailUrl,
   buildOrderShareMessage,
@@ -17,6 +18,7 @@ import {
   getUnitPrices,
   normalizeDigitsForPhone,
   resolveInvoiceNumber,
+  resolveShippingPricing,
   validateCheckoutForm,
 } from './shopLogic';
 import { DEFAULT_SHOP_PRODUCTS } from '../data/shopDefaults';
@@ -321,4 +323,69 @@ test('resolveInvoiceNumber and formatInvoiceDate format official invoice metadat
   const faDate = formatInvoiceDate('2026-12-08T10:15:00.000Z', 'fa');
   assert.ok(faDate.length > 5);
   assert.equal(formatInvoiceDate('invalid-date', 'en'), 'invalid-date');
+});
+
+test('calculateCartTotals honours admin-configured shipping fees and thresholds', () => {
+  const pricing = {
+    post: { toman: 150_000, usd: 7 },
+    express: { toman: 400_000, usd: 18 },
+    freeThresholdToman: 3_000_000,
+    freeThresholdUsd: 80,
+  };
+
+  // Below the admin threshold -> admin post fee is used (not the hardcoded 95k).
+  const small = calculateCartTotals(
+    [{ productId: 'miniccs-usb-can', variantId: 'std', quantity: 1 }],
+    SAMPLE_PRODUCTS,
+    'post',
+    pricing
+  );
+  assert.equal(small.shippingToman, 150_000);
+  assert.equal(small.shippingUsd, 7);
+  assert.equal(small.totalToman, 2_150_000);
+  assert.equal(small.freeShippingQualified, false);
+
+  // Above the admin threshold (5 x 2,000,000 > 3,000,000) -> free post shipping.
+  const bulk = calculateCartTotals(
+    [{ productId: 'miniccs-usb-can', variantId: 'std', quantity: 5 }],
+    SAMPLE_PRODUCTS,
+    'post',
+    pricing
+  );
+  assert.equal(bulk.freeShippingQualified, true);
+  assert.equal(bulk.shippingToman, 0);
+
+  // Express keeps the configured express fee and is never auto-freed.
+  const express = calculateCartTotals(
+    [{ productId: 'miniccs-usb-can', variantId: 'std', quantity: 1 }],
+    SAMPLE_PRODUCTS,
+    'express',
+    pricing
+  );
+  assert.equal(express.shippingToman, 400_000);
+  assert.equal(express.totalToman, 2_400_000);
+
+  // Pickup stays free regardless of the configured numbers.
+  const pickup = calculateCartTotals(
+    [{ productId: 'miniccs-usb-can', variantId: 'std', quantity: 1 }],
+    SAMPLE_PRODUCTS,
+    'pickup',
+    pricing
+  );
+  assert.equal(pickup.shippingToman, 0);
+});
+
+test('resolveShippingPricing falls back for missing or invalid values', () => {
+  const fallback = resolveShippingPricing({});
+  assert.equal(fallback.post.toman, DEFAULT_SHIPPING_PRICING.post.toman);
+  assert.equal(fallback.freeThresholdUsd, DEFAULT_SHIPPING_PRICING.freeThresholdUsd);
+
+  const sanitized = resolveShippingPricing({
+    shippingPostToman: Number.NaN,
+    shippingExpressUsd: -5,
+    freeShippingThresholdToman: 250_000,
+  });
+  assert.equal(sanitized.post.toman, DEFAULT_SHIPPING_PRICING.post.toman);
+  assert.equal(sanitized.express.usd, DEFAULT_SHIPPING_PRICING.express.usd);
+  assert.equal(sanitized.freeThresholdToman, 250_000);
 });

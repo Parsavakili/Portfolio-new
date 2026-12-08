@@ -32,6 +32,7 @@ import {
   buildOrderTelegramUrl,
   buildOrderWhatsappUrl,
   calculateCartTotals,
+  resolveShippingPricing,
   formatBankCardNumber,
   formatShopPrice,
   resolveInvoiceNumber,
@@ -132,7 +133,13 @@ export const CartCheckoutDrawer: React.FC = () => {
 
   if (!drawerOpen) return null;
 
-  const totals = calculateCartTotals(cart, products, form.shippingMethod);
+  const shippingPricing = resolveShippingPricing(siteSettings);
+  const totals = calculateCartTotals(
+    cart,
+    products,
+    form.shippingMethod,
+    shippingPricing
+  );
 
   const handleCheckoutSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -439,9 +446,13 @@ export const CartCheckoutDrawer: React.FC = () => {
 
               {!hasConfiguredPaymentMethod && (
                 <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
-                  {isFa
-                    ? 'سفارش شما با موفقیت ثبت شده است. برای دریافت شماره کارت/درگاه و هماهنگی واریز، از دکمه‌های ارتباط مستقیم یا گفتگوی زیر پیام ارسال کنید.'
-                    : 'Your order is reserved. Use the direct contact buttons or order chat below to receive transfer/gateway details.'}
+                  {(isFa
+                    ? siteSettings.shopPaymentInstructionsFa
+                    : siteSettings.shopPaymentInstructionsEn
+                  ).trim() ||
+                    (isFa
+                      ? 'سفارش شما با موفقیت ثبت شده است. برای دریافت شماره کارت/درگاه و هماهنگی واریز، از دکمه‌های ارتباط مستقیم یا گفتگوی زیر پیام ارسال کنید.'
+                      : 'Your order is reserved. Use the direct contact buttons or order chat below to receive transfer/gateway details.')}
                 </p>
               )}
 
@@ -848,7 +859,10 @@ export const CartCheckoutDrawer: React.FC = () => {
                     </p>
                     <div className="space-y-1.5">
                       {(['post', 'express', 'pickup'] as ShippingMethod[]).map((m) => {
-                        const rate = SHIPPING_RATES[m];
+                        const rate =
+                          m === 'pickup'
+                            ? { ...SHIPPING_RATES.pickup, toman: 0, usd: 0 }
+                            : { ...SHIPPING_RATES[m], ...shippingPricing[m] };
                         const isFreePost = m === 'post' && totals.freeShippingQualified;
                         const active = shippingMethod === m;
                         return (

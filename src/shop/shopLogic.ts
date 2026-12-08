@@ -257,10 +257,70 @@ export function clampQuantityForStock(qty: number, stockCount: number): number {
   return Math.min(Math.floor(qty), Math.floor(stockCount));
 }
 
+/**
+ * Admin-configurable shipping economics. The defaults match the historical
+ * hardcoded values so existing deployments behave identically until an admin
+ * saves different numbers. The server uses the exact same rule set, so the
+ * checkout total always matches the order total.
+ */
+export interface ShippingPricing {
+  post: { toman: number; usd: number };
+  express: { toman: number; usd: number };
+  freeThresholdToman: number;
+  freeThresholdUsd: number;
+}
+
+export const DEFAULT_SHIPPING_PRICING: ShippingPricing = {
+  post: { toman: SHIPPING_RATES.post.toman, usd: SHIPPING_RATES.post.usd },
+  express: {
+    toman: SHIPPING_RATES.express.toman,
+    usd: SHIPPING_RATES.express.usd,
+  },
+  freeThresholdToman: FREE_SHIPPING_THRESHOLD_TOMAN,
+  freeThresholdUsd: FREE_SHIPPING_THRESHOLD_USD,
+};
+
+/** Derives the active pricing from the saved site settings (admin panel). */
+export function resolveShippingPricing(
+  settings: Partial<{
+    shippingPostToman: number;
+    shippingExpressToman: number;
+    shippingPostUsd: number;
+    shippingExpressUsd: number;
+    freeShippingThresholdToman: number;
+    freeShippingThresholdUsd: number;
+  }>
+): ShippingPricing {
+  const num = (val: unknown, fallback: number) =>
+    typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : fallback;
+  return {
+    post: {
+      toman: num(settings.shippingPostToman, DEFAULT_SHIPPING_PRICING.post.toman),
+      usd: num(settings.shippingPostUsd, DEFAULT_SHIPPING_PRICING.post.usd),
+    },
+    express: {
+      toman: num(
+        settings.shippingExpressToman,
+        DEFAULT_SHIPPING_PRICING.express.toman
+      ),
+      usd: num(settings.shippingExpressUsd, DEFAULT_SHIPPING_PRICING.express.usd),
+    },
+    freeThresholdToman: num(
+      settings.freeShippingThresholdToman,
+      DEFAULT_SHIPPING_PRICING.freeThresholdToman
+    ),
+    freeThresholdUsd: num(
+      settings.freeShippingThresholdUsd,
+      DEFAULT_SHIPPING_PRICING.freeThresholdUsd
+    ),
+  };
+}
+
 export function calculateCartTotals(
   cart: CartItem[],
   products: ShopProduct[],
-  shippingMethod: ShippingMethod
+  shippingMethod: ShippingMethod,
+  pricing: ShippingPricing = DEFAULT_SHIPPING_PRICING
 ): CartTotalsResult {
   const productMap = new Map(products.map((p) => [p.id, p]));
   const resolvedItems: ResolvedCartLine[] = [];
@@ -305,17 +365,22 @@ export function calculateCartTotals(
       shippingUsd: 0,
       totalUsd: 0,
       freeShippingQualified: false,
-      amountToFreeShippingToman: FREE_SHIPPING_THRESHOLD_TOMAN,
-      amountToFreeShippingUsd: FREE_SHIPPING_THRESHOLD_USD,
+      amountToFreeShippingToman: pricing.freeThresholdToman,
+      amountToFreeShippingUsd: pricing.freeThresholdUsd,
     };
   }
 
   const freeShippingQualified =
     shippingMethod === 'pickup' ||
-    subtotalToman >= FREE_SHIPPING_THRESHOLD_TOMAN ||
-    subtotalUsd >= FREE_SHIPPING_THRESHOLD_USD;
+    subtotalToman >= pricing.freeThresholdToman ||
+    subtotalUsd >= pricing.freeThresholdUsd;
 
-  const rate = SHIPPING_RATES[shippingMethod] ?? SHIPPING_RATES.post;
+  const rate =
+    shippingMethod === 'express'
+      ? pricing.express
+      : shippingMethod === 'pickup'
+        ? { toman: 0, usd: 0 }
+        : pricing.post;
   const shippingToman =
     shippingMethod === 'post' && freeShippingQualified ? 0 : rate.toman;
   const shippingUsd =
@@ -331,10 +396,10 @@ export function calculateCartTotals(
     shippingUsd,
     totalUsd: Math.round((subtotalUsd + shippingUsd) * 100) / 100,
     freeShippingQualified,
-    amountToFreeShippingToman: Math.max(0, FREE_SHIPPING_THRESHOLD_TOMAN - subtotalToman),
+    amountToFreeShippingToman: Math.max(0, pricing.freeThresholdToman - subtotalToman),
     amountToFreeShippingUsd: Math.max(
       0,
-      Math.round((FREE_SHIPPING_THRESHOLD_USD - subtotalUsd) * 100) / 100
+      Math.round((pricing.freeThresholdUsd - subtotalUsd) * 100) / 100
     ),
   };
 }

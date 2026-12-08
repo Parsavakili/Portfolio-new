@@ -9,6 +9,7 @@ import { WorkshopsSection } from './WorkshopsSection';
 import { EducationSkillsSection } from './EducationSkillsSection';
 import { CertificationsSection } from './CertificationsSection';
 import { TestimonialSection } from './TestimonialSection';
+import { GuestbookSection } from './GuestbookSection';
 import { ContactSection } from './ContactSection';
 import { CustomSectionsView } from './CustomSectionsView';
 import { Footer } from './Footer';
@@ -71,7 +72,20 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
     siteSettings.showTestimonials,
     siteSettings.showContact,
     siteSettings.showCustomSections,
+    siteSettings.sectionOrder,
   ]);
+
+  // Maps a section id to whether the admin currently shows it.
+  const sectionVisibility: Record<string, boolean> = {
+    projects: siteSettings.showProjects,
+    experience: siteSettings.showExperience,
+    workshops: siteSettings.showWorkshops,
+    skillsEdu: siteSettings.showSkillsEdu,
+    certifications: siteSettings.showCertifications,
+    testimonials: siteSettings.showTestimonials,
+    customSections: siteSettings.showCustomSections,
+    contact: siteSettings.showContact,
+  };
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#F8FAFC] pcb-grid-bg text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
@@ -104,66 +118,59 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
         <main>
           <Hero onOpenLightbox={onOpenLightbox} effects3D={effects3D} />
 
-          {siteSettings.showProjects && (
-            <div className="reveal-section">
-              <ProjectsSection
-                onSelectProject={onSelectProject}
-                onOpenLightbox={onOpenLightbox}
-                effects3D={effects3D}
-              />
-            </div>
-          )}
-
-          {siteSettings.showExperience && (
-            <div className="reveal-section">
-              <ExperienceSection />
-            </div>
-          )}
-
-          {siteSettings.showWorkshops && (
-            <div className="reveal-section">
-              <WorkshopsSection
-                onOpenLightbox={onOpenLightbox}
-                effects3D={effects3D}
-              />
-            </div>
-          )}
-
-          {siteSettings.showSkillsEdu && (
-            <div className="reveal-section">
-              <EducationSkillsSection />
-            </div>
-          )}
-
-          {siteSettings.showCertifications && (
-            <div className="reveal-section">
-              <CertificationsSection
-                onOpenLightbox={onOpenLightbox}
-                effects3D={effects3D}
-              />
-            </div>
-          )}
-
-          {siteSettings.showTestimonials && (
-            <div className="reveal-section">
-              <TestimonialSection
-                onOpenLightbox={onOpenLightbox}
-                effects3D={effects3D}
-              />
-            </div>
-          )}
-
-          {siteSettings.showCustomSections && (
-            <div className="reveal-section">
-              <CustomSectionsView onOpenLightbox={onOpenLightbox} />
-            </div>
-          )}
-
-          {siteSettings.showContact && (
-            <div className="reveal-section">
-              <ContactSection />
-            </div>
-          )}
+          {/* Section visibility AND ordering are both admin-controlled. */}
+          {siteSettings.sectionOrder.map((sectionId) => {
+            // The guestbook lives in the recommendations slot but can be shown
+            // on its own, so that slot stays open if either one is enabled.
+            const isTestimonialsSlot = sectionId === 'testimonials';
+            if (
+              isTestimonialsSlot
+                ? !siteSettings.showTestimonials && !siteSettings.showGuestbook
+                : !sectionVisibility[sectionId]
+            ) {
+              return null;
+            }
+            return (
+              <div key={sectionId} className="reveal-section">
+                {sectionId === 'projects' && (
+                  <ProjectsSection
+                    onSelectProject={onSelectProject}
+                    onOpenLightbox={onOpenLightbox}
+                    effects3D={effects3D}
+                  />
+                )}
+                {sectionId === 'experience' && <ExperienceSection />}
+                {sectionId === 'workshops' && (
+                  <WorkshopsSection
+                    onOpenLightbox={onOpenLightbox}
+                    effects3D={effects3D}
+                  />
+                )}
+                {sectionId === 'skillsEdu' && <EducationSkillsSection />}
+                {sectionId === 'certifications' && (
+                  <CertificationsSection
+                    onOpenLightbox={onOpenLightbox}
+                    effects3D={effects3D}
+                  />
+                )}
+                {sectionId === 'testimonials' && (
+                  <>
+                    {siteSettings.showTestimonials && (
+                      <TestimonialSection
+                        onOpenLightbox={onOpenLightbox}
+                        effects3D={effects3D}
+                      />
+                    )}
+                    {siteSettings.showGuestbook && <GuestbookSection />}
+                  </>
+                )}
+                {sectionId === 'customSections' && (
+                  <CustomSectionsView onOpenLightbox={onOpenLightbox} />
+                )}
+                {sectionId === 'contact' && <ContactSection />}
+              </div>
+            );
+          })}
         </main>
 
         <Footer />

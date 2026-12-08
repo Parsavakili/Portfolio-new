@@ -471,7 +471,8 @@ export function materializePortfolioBundle(
   lang: 'en' | 'fa',
   baseLocalized: BasePortfolioBundle,
   mergedPublicItems: CmsItemRecord[],
-  hiddenProjectIds: string[] = []
+  hiddenProjectIds: string[] = [],
+  allowedCategories?: string[]
 ): MaterializedPortfolioContent {
   const hiddenSet = new Set(hiddenProjectIds);
   const byKind = (kind: CmsItemRecord['kind']) =>
@@ -493,11 +494,21 @@ export function materializePortfolioBundle(
         : item.id;
       const base = baseProjectBySlug.get(slug);
       const title = pickLocalized(lang, item.titleEn, item.titleFa);
-      const category: Exclude<ProjectCategory, 'All'> = isValidProjectCategory(
-        item.badge
-      )
-        ? item.badge
-        : base?.category ?? 'Hardware & Automotive';
+      // Any category the admin defined is accepted; otherwise fall back to the
+      // project's built-in category (or the first known one).
+      const badge = item.badge.trim();
+      const fallbackCategory =
+        base?.category ?? allowedCategories?.[0] ?? 'Hardware & Automotive';
+      let category: Exclude<ProjectCategory, 'All'>;
+      if (allowedCategories && allowedCategories.length > 0) {
+        category = (
+          allowedCategories.includes(badge) ? badge : fallbackCategory
+        ) as Exclude<ProjectCategory, 'All'>;
+      } else {
+        category = isValidProjectCategory(badge)
+          ? badge
+          : (fallbackCategory as Exclude<ProjectCategory, 'All'>);
+      }
 
       let images: ImageAsset[];
       if (base && (!item.imageUrl || item.imageUrl === base.images[0]?.src)) {

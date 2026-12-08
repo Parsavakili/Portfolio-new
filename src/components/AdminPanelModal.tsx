@@ -10,9 +10,11 @@ import {
   Eye,
   EyeOff,
   FolderKanban,
+  Globe,
   GraduationCap,
   KeyRound,
   Layers,
+  MessagesSquare,
   Link2,
   LogOut,
   Package,
@@ -30,8 +32,12 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
 import {
   DEFAULT_SITE_SETTINGS,
+  SECTION_ORDER_IDS,
+  describeSettingsChanges,
   SITE_SETTINGS_LIMITS,
   useSiteSettingsStore,
+  type ProjectCategorySetting,
+  type SectionOrderId,
   type SiteSettings,
 } from '../store/useSiteSettingsStore';
 import { getActiveSpaceEngine } from '../three/engine/engineBridge';
@@ -45,12 +51,15 @@ import { OrdersAdminManager } from './OrdersAdminManager';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ShopAdminManager } from './ShopAdminManager';
 import { StoreAlertsPaymentManager } from './StoreAlertsPaymentManager';
+import { GuestbookAdminManager } from './GuestbookAdminManager';
+import { useGuestbookStore } from '../store/useGuestbookStore';
 
 type AdminTab =
   | 'profile'
   | 'contact'
   | 'appearance'
   | 'sections'
+  | 'seo'
   | 'security'
   | 'backup'
   | 'cms_projects'
@@ -59,6 +68,7 @@ type AdminTab =
   | 'cms_skills_edu'
   | 'cms_kpis_reviews'
   | 'cms_custom'
+  | 'guestbook'
   | 'shop_products'
   | 'shop_orders'
   | 'shop_alerts';
@@ -76,7 +86,7 @@ const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 export const AdminPanelModal: React.FC = () => {
-  const { language, isRtl } = usePortfolioI18n();
+  const { language, isRtl, data } = usePortfolioI18n();
   const isFa = language === 'fa';
 
   const settings = useSiteSettingsStore((s) => s.settings);
@@ -85,6 +95,7 @@ export const AdminPanelModal: React.FC = () => {
   const lastSavedAt = useSiteSettingsStore((s) => s.lastSavedAt);
   const authReady = useSiteSettingsStore((s) => s.authReady);
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
+  const sessionToken = useSiteSettingsStore((s) => s.sessionToken);
   const authMethod = useSiteSettingsStore((s) => s.authMethod);
   const adminIdentity = useSiteSettingsStore((s) => s.adminIdentity);
   const adminUsername = useSiteSettingsStore((s) => s.adminUsername);
@@ -105,6 +116,7 @@ export const AdminPanelModal: React.FC = () => {
   );
   const signOutAdmin = useSiteSettingsStore((s) => s.signOutAdmin);
   const saveSettings = useSiteSettingsStore((s) => s.saveSettings);
+  const lastAdjustments = useSiteSettingsStore((s) => s.lastAdjustments);
   const resetSettingsToDefaults = useSiteSettingsStore(
     (s) => s.resetSettingsToDefaults
   );
@@ -135,11 +147,19 @@ export const AdminPanelModal: React.FC = () => {
     (o) => o.status === 'pending' || o.paymentStatus === 'submitted'
   ).length;
 
+  // Guestbook moderation badge
+  const guestbookAdminEntries = useGuestbookStore((s) => s.adminEntries);
+  const loadGuestbookAdmin = useGuestbookStore((s) => s.loadAdminEntries);
+  const pendingGuestbookCount = guestbookAdminEntries.filter(
+    (e) => e.status === 'pending'
+  ).length;
+
   useEffect(() => {
     if (isAdmin) {
       void loadShopOrders();
+      void loadGuestbookAdmin(sessionToken);
     }
-  }, [isAdmin, loadShopOrders]);
+  }, [isAdmin, loadShopOrders, loadGuestbookAdmin, sessionToken]);
 
   useEffect(() => {
     setSecUsername(adminUsername ?? '');
@@ -216,6 +236,11 @@ export const AdminPanelModal: React.FC = () => {
     }
   };
 
+  // Latest values needed by the close guard / beforeunload handler below.
+  const hasUnsavedRef = useRef(false);
+  const draftRef = useRef<SiteSettings>(settings);
+  const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
+
   const prevSettingsRef = useRef<SiteSettings>(settings);
   useEffect(() => {
     const prevSaved = prevSettingsRef.current;
@@ -245,22 +270,52 @@ export const AdminPanelModal: React.FC = () => {
 
   // Restore saved 3D uniforms & accent preview if user closes modal without saving
   const handleCloseRef = useRef<() => void>(() => undefined);
+  const requestCloseRef = useRef<() => void>(() => undefined);
   const handleClose = () => {
     const engine = getActiveSpaceEngine();
     if (engine) {
       engine.setPcbBackgroundIntensity(settings.pcbBackgroundIntensity);
       engine.setStarfieldOpacity(settings.starfieldOpacity);
       engine.setAutoOrbitSpeed(settings.autoOrbitSpeed);
+      engine.setGlowIntensity(settings.glowIntensity);
     }
     applyAccentToRoot(settings.accentColor);
     closeAdminModal();
   };
   handleCloseRef.current = handleClose;
 
+  // Closing the panel with an unsaved draft used to throw the edits away
+  // silently. Ask first, and offer to save straight away.
+  const requestClose = () => {
+    if (!hasUnsavedRef.current) {
+      handleClose();
+      return;
+    }
+    const saveNow = window.confirm(
+      isFa
+        ? 'تغییرات ذخیره‌نشده دارید. ذخیره شود؟\n«تأیید» = ذخیره، «لغو» = بستن بدون ذخیره'
+        : 'You have unsaved changes. Save them now?\nOK = save, Cancel = close without saving'
+    );
+    if (saveNow) {
+      void saveRef.current().then((ok) => {
+        if (ok) handleClose();
+      });
+      return;
+    }
+    const discard = window.confirm(
+      isFa
+        ? 'بدون ذخیره بسته شود؟ تغییرات از دست می‌روند.'
+        : 'Close without saving? Your edits will be lost.'
+    );
+    if (discard) handleClose();
+  };
+  requestCloseRef.current = requestClose;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        handleCloseRef.current();
+        e.stopPropagation();
+        requestCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -271,10 +326,14 @@ export const AdminPanelModal: React.FC = () => {
     tab === 'profile' ||
     tab === 'contact' ||
     tab === 'appearance' ||
-    tab === 'sections';
+    tab === 'sections' ||
+    tab === 'seo';
 
   const hasUnsavedChanges =
     JSON.stringify(draft) !== JSON.stringify(settings);
+
+  hasUnsavedRef.current = hasUnsavedChanges;
+  draftRef.current = draft;
 
   const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
     'showProjects',
@@ -284,6 +343,7 @@ export const AdminPanelModal: React.FC = () => {
     'showSkillsEdu',
     'showCertifications',
     'showTestimonials',
+    'showGuestbook',
     'showContact',
     'showCustomSections',
     'showOnboardingGuide',
@@ -292,6 +352,13 @@ export const AdminPanelModal: React.FC = () => {
     'defaultViewMode',
     'defaultTheme',
   ]);
+
+  // Live preflight: show exactly which fields will be changed by validation
+  // *before* the admin presses save.
+  const draftChanges = describeSettingsChanges(
+    draft as unknown as Record<string, unknown>,
+    settings as unknown as Record<string, unknown>
+  ).filter((c) => c.field !== 'sectionOrder' || true);
 
   const updateField = <K extends keyof SiteSettings>(
     key: K,
@@ -311,6 +378,9 @@ export const AdminPanelModal: React.FC = () => {
     }
     if (key === 'autoOrbitSpeed' && typeof value === 'number') {
       getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+    }
+    if (key === 'glowIntensity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setGlowIntensity(value);
     }
     if (IMMEDIATE_PERSIST_KEYS.has(key)) {
       void saveSettings(nextDraft).then((ok) => {
@@ -334,7 +404,21 @@ export const AdminPanelModal: React.FC = () => {
       );
       window.setTimeout(() => setSavedNotice(null), 3000);
     }
+    return ok;
   };
+  saveRef.current = handleSaveSettings;
+
+  // A browser reload / tab close with an unsaved draft is the other way edits
+  // used to disappear without a trace.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!hasUnsavedRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
 
   const handleExportBackup = () => {
     const payload = {
@@ -408,6 +492,11 @@ export const AdminPanelModal: React.FC = () => {
       icon: <Eye className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      id: 'seo',
+      label: isFa ? 'سئو، عنوان و رزومه' : 'SEO, Title & CV',
+      icon: <Globe className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       id: 'security',
       label: isFa ? 'امنیت و ورود' : 'Account Security',
       icon: <KeyRound className="h-3.5 w-3.5 shrink-0" />,
@@ -423,6 +512,7 @@ export const AdminPanelModal: React.FC = () => {
     id: AdminTab;
     label: string;
     icon: React.ReactNode;
+    badge?: number;
   }> = [
     {
       id: 'cms_projects',
@@ -454,6 +544,12 @@ export const AdminPanelModal: React.FC = () => {
       label: isFa ? 'بخش‌های سفارشی' : 'Custom Sections',
       icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
     },
+    {
+      id: 'guestbook',
+      label: isFa ? 'دفتر مهمان‌ها' : 'Guestbook',
+      icon: <MessagesSquare className="h-3.5 w-3.5 shrink-0" />,
+      badge: pendingGuestbookCount > 0 ? pendingGuestbookCount : undefined,
+    },
   ];
 
   const storeTabs: Array<{
@@ -480,6 +576,67 @@ export const AdminPanelModal: React.FC = () => {
     },
   ];
 
+  const sectionOrderMeta: Record<
+    SectionOrderId,
+    { en: string; fa: string }
+  > = {
+    projects: { en: 'Projects Showcase', fa: 'پروژه‌ها' },
+    experience: { en: 'Work Experience & TA', fa: 'سوابق کاری و تدریس' },
+    workshops: { en: 'Workshops & Teaching', fa: 'کارگاه‌های آموزشی' },
+    skillsEdu: { en: 'Skills, Education & Languages', fa: 'مهارت، تحصیل و زبان' },
+    certifications: { en: 'Certifications & Honors', fa: 'مدارک و گواهینامه‌ها' },
+    testimonials: { en: 'Recommendations / Reviews', fa: 'توصیه‌نامه‌ها' },
+    customSections: { en: 'Custom Sections', fa: 'بخش‌های سفارشی' },
+    contact: { en: 'Contact Channels', fa: 'تماس با من' },
+  };
+
+  /** Moves a section one step up/down in the saved display order. */
+  const moveSection = (id: string, direction: -1 | 1) => {
+    const order = [...draft.sectionOrder];
+    const idx = order.indexOf(id);
+    if (idx < 0) return;
+    const target = idx + direction;
+    if (target < 0 || target >= order.length) return;
+    [order[idx], order[target]] = [order[target], order[idx]];
+    updateField(
+      'sectionOrder',
+      order.filter((x) => (SECTION_ORDER_IDS as readonly string[]).includes(x))
+    );
+  };
+
+  /** Patches one row of the editable project-category list. */
+  const updateProjectCategory = (
+    index: number,
+    patch: Partial<ProjectCategorySetting>
+  ) => {
+    updateField(
+      'projectCategories',
+      draft.projectCategories.map((cat, i) =>
+        i === index ? { ...cat, ...patch } : cat
+      )
+    );
+  };
+
+  /** Adds/removes a project id from the visitor-hidden list (max 20, as enforced server-side). */
+  const toggleProjectHidden = (projectId: string, hidden: boolean) => {
+    const current = draft.hiddenProjectIds.filter((x) => x !== projectId);
+    const next = hidden
+      ? [...current, projectId].slice(0, SITE_SETTINGS_LIMITS.hiddenProjectIdsMax)
+      : current;
+    updateField('hiddenProjectIds', next);
+  };
+
+  // Projects the admin can toggle between visible and visitor-hidden.
+  const projectHideCandidates: Array<{
+    id: string;
+    titleEn: string;
+    titleFa: string;
+  }> = data.projects.map((p) => ({
+    id: p.id,
+    titleEn: p.title,
+    titleFa: p.title,
+  }));
+
   const sectionToggleRows: Array<{
     key: keyof SiteSettings;
     en: string;
@@ -492,6 +649,7 @@ export const AdminPanelModal: React.FC = () => {
     { key: 'showSkillsEdu', en: 'Skills, Education & Languages', fa: 'مهارت‌ها، تحصیلات و زبان‌ها' },
     { key: 'showCertifications', en: 'Certifications & Honors', fa: 'مدارک و گواهینامه‌ها' },
     { key: 'showTestimonials', en: 'Recommendations / Reviews', fa: 'توصیه‌نامه‌ها' },
+    { key: 'showGuestbook', en: 'Guestbook / Anonymous Messages', fa: 'دفتر مهمان‌ها / پیام‌های ناشناس' },
     { key: 'showCustomSections', en: 'Custom Sections', fa: 'بخش‌های سفارشی ادمین' },
     { key: 'showContact', en: 'Contact Channels', fa: 'بخش تماس با من' },
   ];
@@ -590,7 +748,7 @@ export const AdminPanelModal: React.FC = () => {
 
             <button
               type="button"
-              onClick={handleClose}
+              onClick={requestClose}
               aria-label={isFa ? 'بستن' : 'Close'}
               className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
             >
@@ -709,6 +867,40 @@ export const AdminPanelModal: React.FC = () => {
                   <div className="mb-4 flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
                     <Check className="h-4 w-4 shrink-0" />
                     <span>{savedNotice}</span>
+                  </div>
+                )}
+
+                {draftChanges.length > 0 && (
+                  <div className="mb-4 border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                    <p className="mb-1 font-semibold">
+                      {isFa
+                        ? 'این مقادیر هنگام ذخیره اصلاح می‌شوند:'
+                        : 'These values will be adjusted when you save:'}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {draftChanges.slice(0, 6).map((adj) => (
+                        <li key={adj.field} className="font-mono text-[11px]">
+                          {adj.field}: {adj.note}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {lastAdjustments.length > 0 && (
+                  <div className="mb-4 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    <p className="mb-1 font-semibold">
+                      {isFa
+                        ? 'این مقادیر برای معتبر ماندن تنظیمات اصلاح شدند:'
+                        : 'These values were adjusted so the settings stay valid:'}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {lastAdjustments.map((adj) => (
+                        <li key={adj.field} className="font-mono text-[11px]">
+                          {adj.field}: {adj.note}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
@@ -1356,6 +1548,38 @@ export const AdminPanelModal: React.FC = () => {
                         />
                       </div>
 
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="text-slate-300">
+                            {isFa
+                              ? 'شدت درخشش و هاله نورها (گوشی و کامپیوتر یکسان)'
+                              : 'Glow & Halo Intensity (same on phone and desktop)'}
+                          </span>
+                          <span dir="ltr" className="font-mono text-fuchsia-400">
+                            {Math.round(draft.glowIntensity * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={SITE_SETTINGS_LIMITS.glowIntensity.min}
+                          max={SITE_SETTINGS_LIMITS.glowIntensity.max}
+                          step={0.05}
+                          value={draft.glowIntensity}
+                          onChange={(e) =>
+                            updateField(
+                              'glowIntensity',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-fuchsia-500"
+                        />
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                          {isFa
+                            ? '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ.'
+                            : '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays.'}
+                        </p>
+                      </div>
+
                       <label className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-2.5 text-xs">
                         <span className="text-slate-200">
                           {isFa
@@ -1405,6 +1629,243 @@ export const AdminPanelModal: React.FC = () => {
                           />
                         </label>
                       ))}
+                    </div>
+
+                    {/* ---------- Section display order ---------- */}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'ترتیب نمایش بخش‌ها' : 'Section Display Order'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'با دکمه‌های بالا/پایین ترتیب بخش‌ها را در نمای دو‌بعدی و منوها تغییر دهید؛ همین ترتیب برای سفر سه‌بعدی هم اعمال می‌شود.'
+                          : 'Move sections up or down. The order applies to the 2D view and the 3D journey.'}
+                      </p>
+                      <div className="mt-2 divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
+                        {draft.sectionOrder.map((id, idx) => {
+                          const meta = sectionOrderMeta[id as SectionOrderId];
+                          if (!meta) return null;
+                          return (
+                            <div
+                              key={id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                            >
+                              <span className="font-medium text-slate-200">
+                                {isFa ? meta.fa : meta.en}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  aria-label="move up"
+                                  disabled={idx === 0}
+                                  onClick={() => moveSection(id, -1)}
+                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="move down"
+                                  disabled={idx === draft.sectionOrder.length - 1}
+                                  onClick={() => moveSection(id, 1)}
+                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* ---------- Hide individual projects ---------- */}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'پنهان‌کردن پروژه‌های خاص' : 'Hide Specific Projects'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'پروژه در پنل ادمین و CMS باقی می‌ماند ولی برای بازدیدکننده‌ها نمایش داده نمی‌شود (برخلاف حذف).'
+                          : 'The project stays in the admin/CMS but is hidden from visitors (unlike deleting it).'}
+                      </p>
+                      <div className="mt-2 max-h-56 divide-y divide-slate-800/80 overflow-y-auto border border-slate-800 bg-[#050914]">
+                        {projectHideCandidates.map((proj) => {
+                          const hidden = draft.hiddenProjectIds.includes(proj.id);
+                          return (
+                            <label
+                              key={proj.id}
+                              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[#081022]"
+                            >
+                              <span className="truncate text-slate-200">
+                                {isFa ? proj.titleFa || proj.titleEn : proj.titleEn}
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={hidden}
+                                onChange={(e) => toggleProjectHidden(proj.id, e.target.checked)}
+                                className="h-4 w-4 accent-rose-500"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ============ TAB: SEO, DOCUMENT TITLE, CV & PAYMENT COPY ============ */}
+                {tab === 'seo' && (
+                  <div className="space-y-5">
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'عنوان و توضیحات سئو' : 'SEO Title & Description'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'این مقادیر در تب مرورگر و پیش‌نمایش گوگل/شبکه‌های اجتماعی استفاده می‌شوند.'
+                          : 'Used for the browser tab title and search/social previews.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'عنوان (انگلیسی)' : 'Title (English)'}
+                          </label>
+                          <input
+                            type="text"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaTitleEn.max}
+                            value={draft.metaTitleEn}
+                            onChange={(e) => updateField('metaTitleEn', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'عنوان (فارسی)' : 'Title (Persian)'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaTitleFa.max}
+                            value={draft.metaTitleFa}
+                            onChange={(e) => updateField('metaTitleFa', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'توضیحات متا (انگلیسی)' : 'Meta description (English)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaDescriptionEn.max}
+                            value={draft.metaDescriptionEn}
+                            onChange={(e) =>
+                              updateField('metaDescriptionEn', e.target.value)
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'توضیحات متا (فارسی)' : 'Meta description (Persian)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.metaDescriptionFa.max}
+                            value={draft.metaDescriptionFa}
+                            onChange={(e) =>
+                              updateField('metaDescriptionFa', e.target.value)
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa ? 'فایل رزومه (CV)' : 'CV Download'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'آدرس فایل و نامی که هنگام دانلود پیشنهاد می‌شود.'
+                          : 'File URL and the filename suggested on download.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'آدرس فایل رزومه' : 'CV file URL'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            placeholder="/Parsa_Vakili_Resume.pdf"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.cvUrl.max}
+                            value={draft.cvUrl}
+                            onChange={(e) => updateField('cvUrl', e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'نام فایل هنگام دانلود' : 'Download filename'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            className={INPUT_CLASS}
+                            maxLength={SITE_SETTINGS_LIMITS.cvFilename.max}
+                            value={draft.cvFilename}
+                            onChange={(e) => updateField('cvFilename', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <p className="text-xs font-semibold text-white">
+                        {isFa
+                          ? 'متن راهنمای پرداخت در صفحه سفارش'
+                          : 'Payment instructions shown to customers'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {isFa
+                          ? 'اگر خالی باشد، متن پیش‌فرض نمایش داده می‌شود.'
+                          : 'Leave empty to keep the built-in default text.'}
+                      </p>
+                      <div className="mt-3 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'متن (انگلیسی)' : 'Instructions (English)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            className={INPUT_CLASS}
+                            maxLength={800}
+                            value={draft.shopPaymentInstructionsEn}
+                            onChange={(e) =>
+                              updateField('shopPaymentInstructionsEn', e.target.value)
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                            {isFa ? 'متن (فارسی)' : 'Instructions (Persian)'}
+                          </label>
+                          <textarea
+                            rows={3}
+                            dir="rtl"
+                            className={INPUT_CLASS}
+                            maxLength={800}
+                            value={draft.shopPaymentInstructionsFa}
+                            onChange={(e) =>
+                              updateField('shopPaymentInstructionsFa', e.target.value)
+                            }
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1767,7 +2228,106 @@ export const AdminPanelModal: React.FC = () => {
 
                 {/* ============ CMS TABS (FULL ADD / EDIT / DELETE / REORDER) ============ */}
                 {tab === 'cms_projects' && (
-                  <CmsCollectionManager kind="project" isFa={isFa} />
+                  <div className="space-y-5">
+                    {/* ---------- Editable project categories ---------- */}
+                    <div className="border border-slate-800 bg-[#050914] p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-white">
+                            {isFa ? 'دسته‌بندی پروژه‌ها' : 'Project Categories'}
+                          </p>
+                          <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-slate-400">
+                            {isFa
+                              ? 'نام دسته در فیلترها و روی کارت پروژه‌ها نمایش داده می‌شود. توجه: «کلید» همان مقداری است که پروژه‌ها با آن دسته‌بندی می‌شوند؛ اگر کلید را عوض کنی، پروژه‌های قبلی دیگر در آن دسته دیده نمی‌شوند.'
+                              : 'The labels are shown in the filter and on project cards. The "key" is the stored value projects are grouped by — renaming a key moves existing projects out of that category.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateField('projectCategories', [
+                              ...draft.projectCategories,
+                              {
+                                name: isFa ? 'دسته جدید' : 'New Category',
+                                labelEn: 'New Category',
+                                labelFa: 'دسته جدید',
+                              },
+                            ])
+                          }
+                          disabled={draft.projectCategories.length >= 12}
+                          className="inline-flex h-7 items-center gap-1 border border-slate-700 px-2.5 text-[11px] text-slate-200 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-40"
+                        >
+                          <span aria-hidden="true">+</span>{' '}
+                          {isFa ? 'افزودن دسته' : 'Add category'}
+                        </button>
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        {draft.projectCategories.map((cat, idx) => (
+                          <div
+                            key={`${cat.name}-${idx}`}
+                            className="grid gap-2 border border-slate-800 bg-[#03070f] p-2.5 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                          >
+                            <input
+                              type="text"
+                              dir="ltr"
+                              aria-label="category key"
+                              className={`${INPUT_CLASS} font-mono text-[11px]`}
+                              value={cat.name}
+                              maxLength={48}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { name: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              aria-label="English label"
+                              className={INPUT_CLASS}
+                              value={cat.labelEn}
+                              maxLength={60}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { labelEn: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              dir="rtl"
+                              aria-label="Persian label"
+                              className={INPUT_CLASS}
+                              value={cat.labelFa}
+                              maxLength={60}
+                              onChange={(e) =>
+                                updateProjectCategory(idx, { labelFa: e.target.value })
+                              }
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateField(
+                                  'projectCategories',
+                                  draft.projectCategories.filter((_, i) => i !== idx)
+                                )
+                              }
+                              className="inline-flex h-9 items-center justify-center border border-slate-700 px-2 text-[11px] text-rose-300 hover:border-rose-500 hover:text-rose-200"
+                              aria-label="remove category"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                        {draft.projectCategories.length === 0 && (
+                          <p className="text-[11px] text-amber-300">
+                            {isFa
+                              ? 'بدون دسته، سه دسته‌ی پیش‌فرض استفاده می‌شود.'
+                              : 'With no categories saved, the three built-in ones are used.'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <CmsCollectionManager kind="project" isFa={isFa} />
+                  </div>
                 )}
 
                 {tab === 'cms_experience' && (
@@ -1858,6 +2418,17 @@ export const AdminPanelModal: React.FC = () => {
 
                 {tab === 'cms_custom' && (
                   <CmsCollectionManager kind="customSection" isFa={isFa} />
+                )}
+
+                {tab === 'guestbook' && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-slate-400">
+                      {isFa
+                        ? 'پیام‌های ناشناس که منتظر تأیید هستند. فقط پیام‌های تأییدشده در سایت دیده می‌شوند و می‌توانی به هرکدام پاسخ عمومی بدهی.'
+                        : 'Anonymous messages awaiting review. Only approved messages are visible on the site, and you can attach a public reply to any of them.'}
+                    </p>
+                    <GuestbookAdminManager isFa={isFa} />
+                  </div>
                 )}
 
                 {tab === 'shop_products' && <ShopAdminManager isFa={isFa} />}
