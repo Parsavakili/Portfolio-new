@@ -9,6 +9,7 @@ import { WorkshopsSection } from './WorkshopsSection';
 import { EducationSkillsSection } from './EducationSkillsSection';
 import { CertificationsSection } from './CertificationsSection';
 import { TestimonialSection } from './TestimonialSection';
+import { GuestbookSection } from './GuestbookSection';
 import { ContactSection } from './ContactSection';
 import { CustomSectionsView } from './CustomSectionsView';
 import { Footer } from './Footer';
@@ -119,7 +120,16 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
 
           {/* Section visibility AND ordering are both admin-controlled. */}
           {siteSettings.sectionOrder.map((sectionId) => {
-            if (!sectionVisibility[sectionId]) return null;
+            // The guestbook lives in the recommendations slot but can be shown
+            // on its own, so that slot stays open if either one is enabled.
+            const isTestimonialsSlot = sectionId === 'testimonials';
+            if (
+              isTestimonialsSlot
+                ? !siteSettings.showTestimonials && !siteSettings.showGuestbook
+                : !sectionVisibility[sectionId]
+            ) {
+              return null;
+            }
             return (
               <div key={sectionId} className="reveal-section">
                 {sectionId === 'projects' && (
@@ -144,10 +154,15 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                   />
                 )}
                 {sectionId === 'testimonials' && (
-                  <TestimonialSection
-                    onOpenLightbox={onOpenLightbox}
-                    effects3D={effects3D}
-                  />
+                  <>
+                    {siteSettings.showTestimonials && (
+                      <TestimonialSection
+                        onOpenLightbox={onOpenLightbox}
+                        effects3D={effects3D}
+                      />
+                    )}
+                    {siteSettings.showGuestbook && <GuestbookSection />}
+                  </>
                 )}
                 {sectionId === 'customSections' && (
                   <CustomSectionsView onOpenLightbox={onOpenLightbox} />

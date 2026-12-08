@@ -10,6 +10,18 @@ import express, {
 } from 'express';
 import nodemailer from 'nodemailer';
 
+// Guestbook: anonymous public messages, admin-moderated before they are shown.
+import {
+  GUESTBOOK_LIMITS,
+  cleanText,
+  normalizeGuestbookContact,
+  scoreGuestbookSubmission,
+  validateGuestbookSubmission,
+  type GuestbookStatus,
+  type GuestbookStoredRecord,
+  type PublicGuestbookEntry,
+} from '../src/guestbook/guestbookTypes';
+
 // ============================================================================
 // CONSTANTS & TYPES (Self-contained so Vercel Serverless needs zero .ts imports)
 // ============================================================================
@@ -278,6 +290,7 @@ interface ShopOrderRow {
 // Storefront starts empty by default so only products/projects explicitly added via Admin are listed.
 const DEFAULT_SEED_PRODUCTS: ShopProductRecord[] = [];
 
+
 // Signing secret resolution order:
 //   1. SESSION_SECRET (explicit, recommended for production)
 //   2. Derived from ADMIN_USERNAME + ADMIN_PASSWORD (Vercel / serverless cold starts)
@@ -409,6 +422,21 @@ interface StorageAdapter {
   deleteShopOrder(id: string): void;
   getAdminNotificationConfig(): AdminNotificationConfig | null;
   setAdminNotificationConfig(cfg: AdminNotificationConfig): void;
+
+  listGuestbookEntries(filter: {
+    status?: GuestbookStatus;
+  }): GuestbookStoredRecord[];
+  createGuestbookEntry(entry: GuestbookStoredRecord): void;
+  updateGuestbookEntry(
+    id: string,
+    patch: Partial<
+      Pick<
+        GuestbookStoredRecord,
+        'status' | 'adminReply' | 'repliedAt' | 'moderationNote' | 'updatedAt'
+      >
+    >
+  ): GuestbookStoredRecord | null;
+  deleteGuestbookEntry(id: string): void;
 }
 
 interface JsonStoreShape {
@@ -420,6 +448,7 @@ interface JsonStoreShape {
   shopProducts: Record<string, ShopProductRow>;
   shopOrders: Record<string, ShopOrderRow>;
   adminNotifyConfig?: AdminNotificationConfig | null;
+  guestbook: Record<string, GuestbookStoredRecord>;
 }
 
 function createJsonFileStore(filePath: string): StorageAdapter {
@@ -441,6 +470,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           shopProducts: parsed.shopProducts ?? {},
           shopOrders: parsed.shopOrders ?? {},
           adminNotifyConfig: parsed.adminNotifyConfig ?? null,
+          guestbook: parsed.guestbook ?? {},
         };
         return cache;
       }
@@ -456,6 +486,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       shopProducts: {},
       shopOrders: {},
       adminNotifyConfig: null,
+      guestbook: {},
     };
     return cache;
   }
@@ -827,6 +858,34 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       state.adminNotifyConfig = cfg;
       persist(state);
     },
+    listGuestbookEntries(filter) {
+      const all = Object.values(load().guestbook);
+      const scoped = filter.status
+        ? all.filter((entry) => entry.status === filter.status)
+        : all;
+      return scoped
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    createGuestbookEntry(entry) {
+      const state = load();
+      state.guestbook[entry.id] = entry;
+      persist(state);
+    },
+    updateGuestbookEntry(id, patch) {
+      const state = load();
+      const existing = state.guestbook[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      state.guestbook[id] = updated;
+      persist(state);
+      return updated;
+    },
+    deleteGuestbookEntry(id) {
+      const state = load();
+      delete state.guestbook[id];
+      persist(state);
+    },
   };
 }
 
@@ -920,6 +979,17 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       );
       CREATE INDEX IF NOT EXISTS idx_shop_orders_created
         ON shop_orders (created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS guestbook_entries (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        origin_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_guestbook_status_created
+        ON guestbook_entries (status, created_at DESC);
     `);
 
     function ensureSeededShopProducts(): void {
@@ -1376,6 +1446,68 @@ function tryCreateSqliteStore(): StorageAdapter | null {
           `INSERT INTO session_meta (key, value) VALUES ('admin_notify_cfg', ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value`
         ).run(JSON.stringify(cfg));
+      },
+      listGuestbookEntries(filter) {
+        const rows = (
+          filter.status
+            ? db
+                .prepare(
+                  `SELECT payload_json FROM guestbook_entries
+                   WHERE status = ? ORDER BY created_at DESC LIMIT 500`
+                )
+                .all(filter.status)
+            : db
+                .prepare(
+                  `SELECT payload_json FROM guestbook_entries
+                   ORDER BY created_at DESC LIMIT 500`
+                )
+                .all()
+        ) as Array<{ payload_json: string }>;
+        const entries: GuestbookStoredRecord[] = [];
+        for (const row of rows) {
+          try {
+            entries.push(JSON.parse(row.payload_json) as GuestbookStoredRecord);
+          } catch {
+            // Skip a corrupt row instead of failing the whole list
+          }
+        }
+        return entries;
+      },
+      createGuestbookEntry(entry) {
+        db.prepare(
+          `INSERT INTO guestbook_entries
+             (id, status, origin_hash, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          entry.id,
+          entry.status,
+          entry.originHash,
+          JSON.stringify(entry),
+          entry.createdAt,
+          entry.updatedAt
+        );
+      },
+      updateGuestbookEntry(id, patch) {
+        const row = db
+          .prepare('SELECT payload_json FROM guestbook_entries WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        let existing: GuestbookStoredRecord;
+        try {
+          existing = JSON.parse(row.payload_json) as GuestbookStoredRecord;
+        } catch {
+          return null;
+        }
+        const updated = { ...existing, ...patch };
+        db.prepare(
+          `UPDATE guestbook_entries
+             SET status = ?, payload_json = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(updated.status, JSON.stringify(updated), updated.updatedAt, id);
+        return updated;
+      },
+      deleteGuestbookEntry(id) {
+        db.prepare('DELETE FROM guestbook_entries WHERE id = ?').run(id);
       },
     };
   } catch {
@@ -1968,6 +2100,7 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     showSkillsEdu: clampBool(raw.showSkillsEdu, true),
     showCertifications: clampBool(raw.showCertifications, true),
     showTestimonials: clampBool(raw.showTestimonials, true),
+    showGuestbook: clampBool(raw.showGuestbook, true),
     showContact: clampBool(raw.showContact, true),
     showCustomSections: clampBool(raw.showCustomSections, true),
     hiddenProjectIds,
@@ -3223,6 +3356,232 @@ export function createApiApp(): Express {
     requireAdmin,
     (_req: AuthenticatedRequest, res: Response) => {
       getStore().deleteSiteSettings();
+      res.json({ ok: true });
+    }
+  );
+
+  // ==========================================================================
+  // GUESTBOOK (anonymous messages, admin-moderated)
+  //
+  // Security model:
+  //  - The public route accepts ONLY { name, message, contact }; everything else
+  //    (status, adminReply, ids) is server-assigned, so a visitor can never
+  //    publish directly or overwrite an existing entry.
+  //  - New entries are always 'pending'. Nothing reaches the public list until
+  //    an authenticated admin approves it.
+  //  - Only approved entries are exposed publicly, and only whitelisted fields:
+  //    the origin hash, moderation notes and status never leave the server.
+  //  - Rate limited per IP (burst + hourly), with a honeypot and a minimum fill
+  //    time to stop trivial bots; all limits are enforced server-side.
+  //  - ids are server-generated and validated on every admin mutation.
+  // ==========================================================================
+  const guestbookWindow = new Map<string, number[]>();
+  function isGuestbookRateLimited(
+    bucket: string,
+    limit: number,
+    windowMs: number
+  ): boolean {
+    const now = Date.now();
+    const list = (guestbookWindow.get(bucket) ?? []).filter(
+      (t) => now - t < windowMs
+    );
+    if (list.length >= limit) {
+      guestbookWindow.set(bucket, list);
+      return true;
+    }
+    list.push(now);
+    guestbookWindow.set(bucket, list);
+    // Keep the map from growing without bound under a distributed flood.
+    if (guestbookWindow.size > 5000) {
+      for (const [key, stamps] of guestbookWindow) {
+        if (stamps.every((t) => now - t >= windowMs)) guestbookWindow.delete(key);
+      }
+    }
+    return false;
+  }
+
+  // Anonymous, non-reversible tag for moderation triage (never the raw IP).
+  function guestbookOriginHash(ip: string): string {
+    return crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`guestbook:${ip}`)
+      .digest('hex')
+      .slice(0, 16);
+  }
+
+  function toPublicGuestbookEntry(
+    entry: GuestbookStoredRecord
+  ): PublicGuestbookEntry {
+    return {
+      id: entry.id,
+      name: entry.name,
+      message: entry.message,
+      contact: entry.contact,
+      adminReply: entry.adminReply,
+      repliedAt: entry.repliedAt,
+      createdAt: entry.createdAt,
+    };
+  }
+
+  // Public: only approved entries, only safe fields.
+  app.get('/api/guestbook', (_req: Request, res: Response) => {
+    const approved = getStore().listGuestbookEntries({ status: 'approved' });
+    res.json({
+      entries: approved
+        .slice(0, GUESTBOOK_LIMITS.itemsPerFetch)
+        .map(toPublicGuestbookEntry),
+    });
+  });
+
+  // Public: submit a message. Always lands as 'pending'.
+  app.post('/api/guestbook', (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+
+    if (
+      isGuestbookRateLimited(
+        `gb:burst:${clientIp}`,
+        GUESTBOOK_LIMITS.submitLimit,
+        GUESTBOOK_LIMITS.submitWindowMs
+      ) ||
+      isGuestbookRateLimited(`gb:hour:${clientIp}`, GUESTBOOK_LIMITS.submitHourlyLimit, 60 * 60 * 1000)
+    ) {
+      res.status(429).json({
+        error: 'Too many messages from this address. Please try again later.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+
+    // Honeypot: a hidden field real users never fill. Answer 202 so bots think
+    // they succeeded, but store nothing.
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    // Minimum fill time: anything submitted under ~1.5s is a script. Clients
+    // send the ms they took; a missing/absurd value is treated as suspicious
+    // only when combined with other signals, so it never blocks real users.
+    const elapsedMs = Number(body.elapsedMs);
+    const tooFast = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 1200;
+
+    const validation = validateGuestbookSubmission(body);
+    if (!validation.ok) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const { name, message, contact } = validation.value;
+    if (tooFast) {
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    const spam = scoreGuestbookSubmission({ name, message, contact });
+    if (spam.score >= 5) {
+      // Silently drop clear spam but keep the response identical to success so
+      // a bot cannot probe which of its signals tripped the filter.
+      res.status(202).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const entry: GuestbookStoredRecord = {
+      id: `gb_${crypto.randomBytes(9).toString('hex')}`,
+      status: 'pending',
+      name,
+      message,
+      contact,
+      adminReply: '',
+      repliedAt: null,
+      moderationNote:
+        spam.score > 0 ? `auto:${spam.reasons.join('+')} (score ${spam.score})` : '',
+      originHash: guestbookOriginHash(clientIp),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    getStore().createGuestbookEntry(entry);
+
+    res.status(201).json({
+      ok: true,
+      status: 'pending',
+      id: entry.id,
+      message:
+        'Your message was received. It will appear after review by the site owner.',
+    });
+  });
+
+  // Admin: full moderation list (pending first, then the rest by date).
+  app.get(
+    '/api/guestbook/admin',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const all = getStore().listGuestbookEntries({});
+      res.json({ entries: all });
+    }
+  );
+
+  // Admin: approve / reject / reply / edit note.
+  app.put(
+    '/api/guestbook/admin/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^gb_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid entry id.' });
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const patch: Partial<
+        Pick<
+          GuestbookStoredRecord,
+          'status' | 'adminReply' | 'repliedAt' | 'moderationNote' | 'updatedAt'
+        >
+      > = {};
+
+      if (body.status !== undefined) {
+        const next = String(body.status) as GuestbookStatus;
+        if (next !== 'pending' && next !== 'approved' && next !== 'rejected') {
+          res.status(400).json({ error: 'Invalid status value.' });
+          return;
+        }
+        patch.status = next;
+      }
+      if (body.adminReply !== undefined) {
+        const reply = cleanText(body.adminReply, GUESTBOOK_LIMITS.replyMax);
+        patch.adminReply = reply;
+        patch.repliedAt = reply ? new Date().toISOString() : null;
+      }
+      if (body.moderationNote !== undefined) {
+        patch.moderationNote = cleanText(body.moderationNote, 240);
+      }
+      if (Object.keys(patch).length === 0) {
+        res.status(400).json({ error: 'Nothing to update.' });
+        return;
+      }
+      patch.updatedAt = new Date().toISOString();
+
+      const updated = getStore().updateGuestbookEntry(id, patch);
+      if (!updated) {
+        res.status(404).json({ error: 'Entry not found.' });
+        return;
+      }
+      res.json({ entry: updated });
+    }
+  );
+
+  // Admin: delete permanently.
+  app.delete(
+    '/api/guestbook/admin/:id',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^gb_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid entry id.' });
+        return;
+      }
+      getStore().deleteGuestbookEntry(id);
       res.json({ ok: true });
     }
   );

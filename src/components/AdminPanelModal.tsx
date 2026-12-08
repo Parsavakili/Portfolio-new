@@ -14,6 +14,7 @@ import {
   GraduationCap,
   KeyRound,
   Layers,
+  MessagesSquare,
   Link2,
   LogOut,
   Package,
@@ -50,6 +51,8 @@ import { OrdersAdminManager } from './OrdersAdminManager';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ShopAdminManager } from './ShopAdminManager';
 import { StoreAlertsPaymentManager } from './StoreAlertsPaymentManager';
+import { GuestbookAdminManager } from './GuestbookAdminManager';
+import { useGuestbookStore } from '../store/useGuestbookStore';
 
 type AdminTab =
   | 'profile'
@@ -65,6 +68,7 @@ type AdminTab =
   | 'cms_skills_edu'
   | 'cms_kpis_reviews'
   | 'cms_custom'
+  | 'guestbook'
   | 'shop_products'
   | 'shop_orders'
   | 'shop_alerts';
@@ -91,6 +95,7 @@ export const AdminPanelModal: React.FC = () => {
   const lastSavedAt = useSiteSettingsStore((s) => s.lastSavedAt);
   const authReady = useSiteSettingsStore((s) => s.authReady);
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
+  const sessionToken = useSiteSettingsStore((s) => s.sessionToken);
   const authMethod = useSiteSettingsStore((s) => s.authMethod);
   const adminIdentity = useSiteSettingsStore((s) => s.adminIdentity);
   const adminUsername = useSiteSettingsStore((s) => s.adminUsername);
@@ -142,11 +147,19 @@ export const AdminPanelModal: React.FC = () => {
     (o) => o.status === 'pending' || o.paymentStatus === 'submitted'
   ).length;
 
+  // Guestbook moderation badge
+  const guestbookAdminEntries = useGuestbookStore((s) => s.adminEntries);
+  const loadGuestbookAdmin = useGuestbookStore((s) => s.loadAdminEntries);
+  const pendingGuestbookCount = guestbookAdminEntries.filter(
+    (e) => e.status === 'pending'
+  ).length;
+
   useEffect(() => {
     if (isAdmin) {
       void loadShopOrders();
+      void loadGuestbookAdmin(sessionToken);
     }
-  }, [isAdmin, loadShopOrders]);
+  }, [isAdmin, loadShopOrders, loadGuestbookAdmin, sessionToken]);
 
   useEffect(() => {
     setSecUsername(adminUsername ?? '');
@@ -330,6 +343,7 @@ export const AdminPanelModal: React.FC = () => {
     'showSkillsEdu',
     'showCertifications',
     'showTestimonials',
+    'showGuestbook',
     'showContact',
     'showCustomSections',
     'showOnboardingGuide',
@@ -498,6 +512,7 @@ export const AdminPanelModal: React.FC = () => {
     id: AdminTab;
     label: string;
     icon: React.ReactNode;
+    badge?: number;
   }> = [
     {
       id: 'cms_projects',
@@ -528,6 +543,12 @@ export const AdminPanelModal: React.FC = () => {
       id: 'cms_custom',
       label: isFa ? 'بخش‌های سفارشی' : 'Custom Sections',
       icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'guestbook',
+      label: isFa ? 'دفتر مهمان‌ها' : 'Guestbook',
+      icon: <MessagesSquare className="h-3.5 w-3.5 shrink-0" />,
+      badge: pendingGuestbookCount > 0 ? pendingGuestbookCount : undefined,
     },
   ];
 
@@ -628,6 +649,7 @@ export const AdminPanelModal: React.FC = () => {
     { key: 'showSkillsEdu', en: 'Skills, Education & Languages', fa: 'مهارت‌ها، تحصیلات و زبان‌ها' },
     { key: 'showCertifications', en: 'Certifications & Honors', fa: 'مدارک و گواهینامه‌ها' },
     { key: 'showTestimonials', en: 'Recommendations / Reviews', fa: 'توصیه‌نامه‌ها' },
+    { key: 'showGuestbook', en: 'Guestbook / Anonymous Messages', fa: 'دفتر مهمان‌ها / پیام‌های ناشناس' },
     { key: 'showCustomSections', en: 'Custom Sections', fa: 'بخش‌های سفارشی ادمین' },
     { key: 'showContact', en: 'Contact Channels', fa: 'بخش تماس با من' },
   ];
@@ -2396,6 +2418,17 @@ export const AdminPanelModal: React.FC = () => {
 
                 {tab === 'cms_custom' && (
                   <CmsCollectionManager kind="customSection" isFa={isFa} />
+                )}
+
+                {tab === 'guestbook' && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-slate-400">
+                      {isFa
+                        ? 'پیام‌های ناشناس که منتظر تأیید هستند. فقط پیام‌های تأییدشده در سایت دیده می‌شوند و می‌توانی به هرکدام پاسخ عمومی بدهی.'
+                        : 'Anonymous messages awaiting review. Only approved messages are visible on the site, and you can attach a public reply to any of them.'}
+                    </p>
+                    <GuestbookAdminManager isFa={isFa} />
+                  </div>
                 )}
 
                 {tab === 'shop_products' && <ShopAdminManager isFa={isFa} />}

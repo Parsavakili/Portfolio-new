@@ -255,6 +255,7 @@ export interface SiteSettings {
   showSkillsEdu: boolean;
   showCertifications: boolean;
   showTestimonials: boolean;
+  showGuestbook: boolean;
   showContact: boolean;
   showCustomSections: boolean;
   hiddenProjectIds: string[];
@@ -337,6 +338,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   showSkillsEdu: true,
   showCertifications: true,
   showTestimonials: true,
+  showGuestbook: true,
   showContact: true,
   showCustomSections: true,
   hiddenProjectIds: [],
@@ -667,6 +669,7 @@ export function sanitizeSiteSettings(
     showSkillsEdu: clampBool(raw.showSkillsEdu, d.showSkillsEdu),
     showCertifications: clampBool(raw.showCertifications, d.showCertifications),
     showTestimonials: clampBool(raw.showTestimonials, d.showTestimonials),
+    showGuestbook: clampBool(raw.showGuestbook, d.showGuestbook),
     showContact: clampBool(raw.showContact, d.showContact),
     showCustomSections: clampBool(raw.showCustomSections, d.showCustomSections),
     hiddenProjectIds,

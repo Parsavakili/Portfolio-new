@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
+  MessageSquarePlus,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -44,6 +45,7 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore, type SectorIndex } from '../store/useSpaceStore';
+import { GuestbookModal } from './GuestbookModal';
 import {
   getActiveSpaceEngine,
   getVisibleSectorIds,
@@ -118,6 +120,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     ] as const
   ).filter((t): t is 'certs' | 'workshops' | 'testimonial' => t !== null);
 
+  const [guestbookOpen, setGuestbookOpen] = useState(false);
   const [projectCategory, setProjectCategory] = useState<ProjectCategory>('All');
   const [archiveTab, setArchiveTab] = useState<'certs' | 'workshops' | 'testimonial'>(
     'certs'
@@ -1298,6 +1301,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                           {t.hud.reviewTab}
                         </button>
                       )}
+                      {siteSettings.showGuestbook && (
+                        <button
+                          type="button"
+                          onClick={() => setGuestbookOpen(true)}
+                          className="inline-flex items-center justify-center gap-1 border border-slate-800 bg-[#081022] py-1.5 text-[11px] font-medium text-slate-400 hover:text-white"
+                        >
+                          <MessageSquarePlus className="h-3.5 w-3.5" />
+                          {isRtl ? 'دفتر مهمان‌ها' : 'Guestbook'}
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1569,6 +1582,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </LiquidGlassSurface>
         </footer>
       </div>
+
+      {guestbookOpen && (
+        <GuestbookModal isFa={isRtl} onClose={() => setGuestbookOpen(false)} />
+      )}
     </div>
   );
 };
