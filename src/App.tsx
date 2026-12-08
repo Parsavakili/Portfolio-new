@@ -1,417 +1,51 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
-import type { ImageAsset, ProjectItem } from './data/portfolio';
-import { usePortfolioI18n } from './i18n/translations';
-import { useSpaceStore } from './store/useSpaceStore';
-import {
-  initSiteSettingsSync,
-  useSiteSettingsStore,
-} from './store/useSiteSettingsStore';
-import { initShopSync, useShopStore } from './store/useShopStore';
-import { SpaceHud } from './components/SpaceHud';
-import { TargetingReticle } from './components/TargetingReticle';
-import { TelemetryPreloader } from './components/TelemetryPreloader';
+import { Suspense, useEffect, useState } from 'react';
+import { SilkHero } from './components/SilkHero';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
-// Resilient lazy imports with automatic retries so transient network hiccups never crash the app
-const LazySpaceViewport = lazyWithRetry(() =>
-  import('./components/SpaceViewport').then((m) => ({ default: m.SpaceViewport }))
-);
-const LazyPortfolio2DView = lazyWithRetry(() =>
-  import('./components/Portfolio2DView').then((m) => ({
-    default: m.Portfolio2DView,
-  }))
-);
-const LazyProjectDetailModal = lazyWithRetry(() =>
-  import('./components/ProjectDetailModal').then((m) => ({
-    default: m.ProjectDetailModal,
-  }))
-);
-const LazyLightboxModal = lazyWithRetry(() =>
-  import('./components/LightboxModal').then((m) => ({
-    default: m.LightboxModal,
-  }))
-);
-const LazyAdminPanelModal = lazyWithRetry(() =>
-  import('./components/AdminPanelModal').then((m) => ({
-    default: m.AdminPanelModal,
-  }))
-);
-const LazyProductDetailModal = lazyWithRetry(() =>
-  import('./components/ProductDetailModal').then((m) => ({
-    default: m.ProductDetailModal,
-  }))
-);
-const LazyCartCheckoutDrawer = lazyWithRetry(() =>
-  import('./components/CartCheckoutDrawer').then((m) => ({
-    default: m.CartCheckoutDrawer,
-  }))
-);
-const LazyStandaloneStoreView = lazyWithRetry(() =>
-  import('./components/StandaloneStoreView').then((m) => ({
-    default: m.StandaloneStoreView,
-  }))
-);
-const LazyCardPaymentPortalModal = lazyWithRetry(() =>
-  import('./components/CardPaymentPortalModal').then((m) => ({
-    default: m.CardPaymentPortalModal,
-  }))
-);
-const LazyOfficialInvoiceModal = lazyWithRetry(() =>
-  import('./components/OfficialInvoiceModal').then((m) => ({
-    default: m.OfficialInvoiceModal,
-  }))
+const LazyPortfolioApp = lazyWithRetry(() =>
+  import('./PortfolioApp').then((m) => ({ default: m.PortfolioApp }))
 );
 
-class SpaceViewportBoundary extends React.Component<
-  { children: React.ReactNode; onFallbackTo2D: () => void },
-  { failed: boolean }
-> {
-  constructor(props: { children: React.ReactNode; onFallbackTo2D: () => void }) {
-    super(props);
-    this.state = { failed: false };
-  }
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-
-  componentDidCatch(): void {
-    const store = useSpaceStore.getState();
-    store.setBootProgress(100);
-    store.setBootComplete(true);
-    this.props.onFallbackTo2D();
-  }
-
-  render() {
-    if (this.state.failed) return null;
-    return this.props.children;
-  }
-}
-
-interface LightboxState {
-  images: ImageAsset[];
-  index: number;
-}
-
-function hexToRgbChannels(hex: string): string {
-  const clean = /^#[0-9a-fA-F]{6}$/.test(hex.trim())
-    ? hex.trim().slice(1)
-    : '00E5FF';
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return `${r} ${g} ${b}`;
+function isLegacyPortfolioRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get('view') === 'portfolio' ||
+    window.location.pathname === '/portfolio'
+  );
 }
 
 export function App() {
-  const viewMode = useSpaceStore((s) => s.viewMode);
-  const setViewMode = useSpaceStore((s) => s.setViewMode);
-  const exitStoreView = useSpaceStore((s) => s.exitStoreView);
-  const setLanguage = useSpaceStore((s) => s.setLanguage);
-  const webglSupported = useSpaceStore((s) => s.webglSupported);
-  const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
-  const adminModalOpen = useSiteSettingsStore((s) => s.adminModalOpen);
-  const settingsLoaded = useSiteSettingsStore((s) => s.settingsLoaded);
-  const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
-  const siteSettings = useSiteSettingsStore((s) => s.settings);
-  const selectedShopProductId = useShopStore((s) => s.selectedProductId);
-  const drawerOpen = useShopStore((s) => s.drawerOpen);
-  const paymentPortalOpen = useShopStore((s) => s.paymentPortalOpen);
-  const invoiceModalOpen = useShopStore((s) => s.invoiceModalOpen);
-  const { language, isRtl, t, data } = usePortfolioI18n();
-
-  const appliedDefaultsRef = useRef(false);
-  const prevDefaultsRef = useRef({
-    defaultLanguage: siteSettings.defaultLanguage,
-    defaultTheme: siteSettings.defaultTheme,
-    defaultViewMode: siteSettings.defaultViewMode,
-  });
-
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    if (typeof window === 'undefined') return 'dark';
-    try {
-      const saved = localStorage.getItem('pv-theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-      const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
-      if (rawSettings) {
-        const parsed = JSON.parse(rawSettings) as { defaultTheme?: string };
-        if (parsed.defaultTheme === 'light' || parsed.defaultTheme === 'dark') {
-          return parsed.defaultTheme;
-        }
-      }
-      return siteSettings.defaultTheme || 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
-
-  const handleToggleTheme = () => {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem('pv-theme', next);
-      } catch {
-        // Ignore storage write errors in restricted iframes
-      }
-      return next;
-    });
-  };
-
-  // In Simple View (2D), keep background WebGL off on small mobile screens for instant speed
-  const [effects3D, setEffects3D] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+  const [showLegacyPortfolio, setShowLegacyPortfolio] = useState<boolean>(
+    isLegacyPortfolioRoute
   );
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
 
-  const selectedProject = selectedProjectId
-    ? (data.projects.find((p) => p.id === selectedProjectId) ?? null)
-    : null;
-
-  // Boot auth listener, site settings, and hardware store catalog once
   useEffect(() => {
-    initSiteSettingsSync();
-    initShopSync();
+    const onPopState = () => {
+      setShowLegacyPortfolio(isLegacyPortfolioRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Apply admin-configured defaults for visitors without explicit local overrides,
-  // and live-apply whenever an admin updates defaultLanguage / defaultTheme / defaultViewMode!
   useEffect(() => {
-    if (!settingsLoaded) {
-      return;
-    }
-
-    const prev = prevDefaultsRef.current;
-    const isFirstSync = !appliedDefaultsRef.current;
-    appliedDefaultsRef.current = true;
-    prevDefaultsRef.current = {
-      defaultLanguage: siteSettings.defaultLanguage,
-      defaultTheme: siteSettings.defaultTheme,
-      defaultViewMode: siteSettings.defaultViewMode,
-    };
-
-    try {
-      if (isFirstSync) {
-        if (hasRemoteOverrides) {
-          if (!localStorage.getItem('pv-lang')) {
-            setLanguage(siteSettings.defaultLanguage, false);
-          }
-          if (!localStorage.getItem('pv-theme')) {
-            setTheme(siteSettings.defaultTheme);
-          }
-          if (!localStorage.getItem('pv-view')) {
-            const curView = useSpaceStore.getState().viewMode;
-            if (curView !== 'STORE') {
-              const targetMode =
-                siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
-              if (targetMode === '3D' && !webglSupported) {
-                setViewMode('2D', false);
-              } else if (curView !== targetMode) {
-                setViewMode(targetMode, false);
-              }
-            }
-          }
-        }
-        return;
-      }
-
-      // Live update when admin saves or resets default settings during the session
-      if (prev.defaultLanguage !== siteSettings.defaultLanguage) {
-        localStorage.removeItem('pv-lang');
-        setLanguage(siteSettings.defaultLanguage, false);
-      }
-      if (prev.defaultTheme !== siteSettings.defaultTheme) {
-        localStorage.removeItem('pv-theme');
-        setTheme(siteSettings.defaultTheme);
-      }
-      if (prev.defaultViewMode !== siteSettings.defaultViewMode) {
-        localStorage.removeItem('pv-view');
-        const curView = useSpaceStore.getState().viewMode;
-        if (curView !== 'STORE') {
-          const targetMode =
-            siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
-          if (targetMode === '3D' && !webglSupported) {
-            setViewMode('2D', false);
-          } else {
-            setViewMode(targetMode, false);
-          }
-        }
-      }
-    } catch {
-      // Ignore storage read/write issues in restricted iframes
-    }
-  }, [
-    settingsLoaded,
-    hasRemoteOverrides,
-    siteSettings.defaultLanguage,
-    siteSettings.defaultTheme,
-    siteSettings.defaultViewMode,
-    webglSupported,
-    setLanguage,
-    setViewMode,
-  ]);
-
-  // Guard Standalone Storefront view if admin disables showShop
-  useEffect(() => {
-    if (settingsLoaded && !siteSettings.showShop && viewMode === 'STORE') {
-      exitStoreView();
-    }
-  }, [settingsLoaded, siteSettings.showShop, viewMode, exitStoreView]);
-
-  useEffect(() => {
+    if (showLegacyPortfolio) return;
     const root = document.documentElement;
-    root.lang = language;
-    root.dir = isRtl ? 'rtl' : 'ltr';
-    document.title = t.documentTitle;
-    const accentHex = siteSettings.accentColor || '#00E5FF';
-    root.style.setProperty('--accent-primary', accentHex);
-    root.style.setProperty('--accent-rgb', hexToRgbChannels(accentHex));
-  }, [language, isRtl, t.documentTitle, siteSettings.accentColor]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (viewMode === '3D' || theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }, [theme, viewMode]);
-
-  useEffect(() => {
-    if (viewMode === '3D') {
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = '';
-      };
-    }
+    root.lang = 'en';
+    root.dir = 'ltr';
+    root.classList.add('dark');
+    document.title = 'Nocturne — Direct the light, not the pixels';
     document.body.style.overflow = '';
-    return undefined;
-  }, [viewMode]);
+  }, [showLegacyPortfolio]);
 
-  const handleSelectProject = (project: ProjectItem) => {
-    setSelectedProjectId(project.id);
-  };
-
-  const openLightbox = (images: ImageAsset[], index = 0) => {
-    setLightbox({ images, index });
-  };
-
-  const handleCloseProjectModal = () => {
-    setSelectedProjectId(null);
-    if (useSpaceStore.getState().inspectionTarget?.kind === 'project') {
-      setInspectionTarget(null);
-    }
-  };
+  if (!showLegacyPortfolio) {
+    return <SilkHero />;
+  }
 
   return (
-    <>
-      {viewMode === '3D' ? (
-        <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
-          <TelemetryPreloader />
-          <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
-            <Suspense
-              fallback={
-                <div
-                  aria-hidden="true"
-                  className="fixed inset-0 z-0 bg-gradient-to-b from-[#02040a] via-[#070e21] to-[#02040a]"
-                />
-              }
-            >
-              <LazySpaceViewport />
-            </Suspense>
-          </SpaceViewportBoundary>
-          <TargetingReticle />
-          <SpaceHud
-            onSelectProject={handleSelectProject}
-            onOpenLightbox={openLightbox}
-          />
-        </div>
-      ) : viewMode === 'STORE' ? (
-        <Suspense
-          fallback={
-            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-emerald-300">
-              {t.shop.loadingStoreTitle}
-            </div>
-          }
-        >
-          <LazyStandaloneStoreView
-            theme={theme}
-            onToggleTheme={handleToggleTheme}
-            onOpenLightbox={openLightbox}
-          />
-        </Suspense>
-      ) : (
-        <Suspense
-          fallback={
-            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-cyan-300">
-              {t.loadingSimpleView}
-            </div>
-          }
-        >
-          <LazyPortfolio2DView
-            theme={theme}
-            onToggleTheme={handleToggleTheme}
-            effects3D={effects3D}
-            onToggle3D={() => setEffects3D((prev) => !prev)}
-            onLaunchSpace3D={
-              webglSupported ? () => setViewMode('3D') : undefined
-            }
-            onSelectProject={handleSelectProject}
-            onOpenLightbox={openLightbox}
-          />
-        </Suspense>
-      )}
-
-      {selectedProject && (
-        <Suspense fallback={null}>
-          <LazyProjectDetailModal
-            project={selectedProject}
-            onClose={handleCloseProjectModal}
-            onOpenLightbox={openLightbox}
-          />
-        </Suspense>
-      )}
-
-      {lightbox && (
-        <Suspense fallback={null}>
-          <LazyLightboxModal
-            images={lightbox.images}
-            initialIndex={lightbox.index}
-            onClose={() => setLightbox(null)}
-          />
-        </Suspense>
-      )}
-
-      {adminModalOpen && (
-        <Suspense fallback={null}>
-          <LazyAdminPanelModal />
-        </Suspense>
-      )}
-
-      {selectedShopProductId && (
-        <Suspense fallback={null}>
-          <LazyProductDetailModal onOpenLightbox={openLightbox} />
-        </Suspense>
-      )}
-
-      {drawerOpen && (
-        <Suspense fallback={null}>
-          <LazyCartCheckoutDrawer />
-        </Suspense>
-      )}
-
-      {paymentPortalOpen && (
-        <Suspense fallback={null}>
-          <LazyCardPaymentPortalModal />
-        </Suspense>
-      )}
-
-      {invoiceModalOpen && (
-        <Suspense fallback={null}>
-          <LazyOfficialInvoiceModal />
-        </Suspense>
-      )}
-    </>
+    <Suspense fallback={null}>
+      <LazyPortfolioApp />
+    </Suspense>
   );
 }
 
