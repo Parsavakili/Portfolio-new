@@ -278,9 +278,15 @@ interface ShopOrderRow {
 // Storefront starts empty by default so only products/projects explicitly added via Admin are listed.
 const DEFAULT_SEED_PRODUCTS: ShopProductRecord[] = [];
 
-// Signing secret: prefers SESSION_SECRET, then derives a stable HMAC key from
-// ADMIN_USERNAME + ADMIN_PASSWORD (so Vercel serverless containers share the same
-// key across cold starts), falling back to ephemeral random bytes.
+// Signing secret resolution order:
+//   1. SESSION_SECRET (explicit, recommended for production)
+//   2. Derived from ADMIN_USERNAME + ADMIN_PASSWORD (Vercel / serverless cold starts)
+//   3. Persisted in the storage adapter (session_meta) so it survives restarts
+//   4. Ephemeral random bytes (serverless without env credentials)
+//
+// Step 3 matters for local / self-hosted deployments: the secret used to be
+// regenerated on every process start, which silently invalidated the admin
+// session (and any unsaved admin-panel draft) after a server reload.
 function resolveSessionSecret(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
@@ -292,10 +298,28 @@ function resolveSessionSecret(): string {
       .update(`${envUser.toLowerCase()}:${envPass}`)
       .digest('hex');
   }
-  return crypto.randomBytes(32).toString('hex');
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return crypto.randomBytes(32).toString('hex');
+  }
+  try {
+    const store = getStore();
+    const stored = store.getSessionSecret();
+    if (stored && stored.length >= 32) return stored;
+    const generated = crypto.randomBytes(32).toString('hex');
+    store.setSessionSecret(generated);
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
 
-const SESSION_SECRET = resolveSessionSecret();
+// Resolved lazily and memoised: the storage adapter is initialised further down
+// this module, so touching it during top-level evaluation would hit a TDZ error.
+let cachedSessionSecret: string | null = null;
+function getSessionSecret(): string {
+  if (!cachedSessionSecret) cachedSessionSecret = resolveSessionSecret();
+  return cachedSessionSecret;
+}
 
 // ============================================================================
 // STORAGE ADAPTER
@@ -323,6 +347,8 @@ interface StorageAdapter {
 
   getSessionVersion(key: string): number;
   bumpSessionVersion(key: string): number;
+  getSessionSecret(): string | null;
+  setSessionSecret(secret: string): void;
 
   getLoginAttempt(bucket: string): LoginAttemptRow | undefined;
   upsertLoginAttempt(row: LoginAttemptRow): void;
@@ -387,7 +413,7 @@ interface StorageAdapter {
 
 interface JsonStoreShape {
   adminCredential: AdminCredentialRow | null;
-  sessionMeta: Record<string, number>;
+  sessionMeta: Record<string, number | string>;
   loginAttempts: Record<string, LoginAttemptRow>;
   siteSettings: SiteSettingsRow | null;
   cmsItems: Record<string, CmsItemRow>;
@@ -489,9 +515,19 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       const val = load().sessionMeta[key];
       return typeof val === 'number' && val > 0 ? val : 1;
     },
+    getSessionSecret() {
+      const val = load().sessionMeta['signing_secret'];
+      return typeof val === 'string' && val.length >= 32 ? val : null;
+    },
+    setSessionSecret(secret) {
+      const state = load();
+      state.sessionMeta['signing_secret'] = secret;
+      persist(state);
+    },
     bumpSessionVersion(key) {
       const state = load();
-      const next = (state.sessionMeta[key] ?? 1) + 1;
+      const current = state.sessionMeta[key];
+      const next = (typeof current === 'number' ? current : 1) + 1;
       state.sessionMeta[key] = next;
       persist(state);
       return next;
@@ -972,6 +1008,20 @@ function tryCreateSqliteStore(): StorageAdapter | null {
         ).run(key, String(next));
         return next;
       },
+      getSessionSecret() {
+        const row = db
+          .prepare("SELECT value FROM session_meta WHERE key = 'signing_secret'")
+          .get() as { value: string } | undefined;
+        return row && typeof row.value === 'string' && row.value.length >= 32
+          ? row.value
+          : null;
+      },
+      setSessionSecret(secret) {
+        db.prepare(
+          `INSERT INTO session_meta (key, value) VALUES ('signing_secret', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+        ).run(secret);
+      },
       getLoginAttempt(bucket) {
         return db
           .prepare('SELECT * FROM login_attempts WHERE bucket = ?')
@@ -1436,7 +1486,7 @@ function issueSessionToken(sub: string, method: AuthMethod): string {
     'base64url'
   );
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encodedPayload)
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
@@ -1451,7 +1501,7 @@ function verifyBearerToken(authHeader: string | undefined): SessionPayload | nul
   const encodedPayload = token.slice(0, dotIdx);
   const providedSig = token.slice(dotIdx + 1);
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encodedPayload)
     .digest('base64url');
 

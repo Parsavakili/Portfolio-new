@@ -41,6 +41,35 @@ function writeCachedSettings(settings: SiteSettings | null): void {
   }
 }
 
+// Session token is kept in sessionStorage (survives F5 / same-tab reload, is
+// dropped when the tab closes) instead of dying with the JS heap on every
+// reload. Without this, a page reload silently signed the admin out and any
+// unsaved admin-panel draft was lost.
+const SESSION_TOKEN_KEY = 'pv-admin-session-token-v1';
+
+function readSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage?.getItem(SESSION_TOKEN_KEY);
+    return raw && raw.length > 16 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.sessionStorage?.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      window.sessionStorage?.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage quota / iframe restrictions
+  }
+}
+
 function readCachedCmsItems(): Record<string, CmsItemRecord> {
   if (typeof window === 'undefined') return {};
   try {
@@ -835,6 +864,7 @@ let initialized = false;
 
 const initialCachedSettings = readCachedSettings();
 const initialCachedCms = readCachedCmsItems();
+const initialSessionToken = readSessionToken();
 
 function authHeaders(token: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -865,7 +895,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   cmsBusy: false,
 
   adminModalOpen: false,
-  sessionToken: null,
+  sessionToken: initialSessionToken,
   authReady: false,
   apiUnavailable: false,
   needsSetup: false,
@@ -1019,6 +1049,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -1102,6 +1133,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -1155,6 +1187,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         return false;
       }
 
+      writeSessionToken(data.token);
       set({
         sessionToken: data.token,
         isAdmin: true,
@@ -1237,6 +1270,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       }
 
       const nextUser = data.username ?? newUsername.trim();
+      if (data.token) writeSessionToken(data.token);
       set((state) => ({
         sessionToken: data.token!,
         adminUsername: nextUser,
@@ -1270,6 +1304,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         }).catch(() => undefined);
       }
       await signOutGoogleIfInitialized();
+      writeSessionToken(null);
       set({
         sessionToken: null,
         isAdmin: false,
@@ -1305,6 +1340,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
 
       if (!res.ok) {
         if (res.status === 401) {
+          writeSessionToken(null);
           set({ sessionToken: null, isAdmin: false, authMethod: null });
         }
         set({

@@ -221,6 +221,11 @@ export const AdminPanelModal: React.FC = () => {
     }
   };
 
+  // Latest values needed by the close guard / beforeunload handler below.
+  const hasUnsavedRef = useRef(false);
+  const draftRef = useRef<SiteSettings>(settings);
+  const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
+
   const prevSettingsRef = useRef<SiteSettings>(settings);
   useEffect(() => {
     const prevSaved = prevSettingsRef.current;
@@ -250,6 +255,7 @@ export const AdminPanelModal: React.FC = () => {
 
   // Restore saved 3D uniforms & accent preview if user closes modal without saving
   const handleCloseRef = useRef<() => void>(() => undefined);
+  const requestCloseRef = useRef<() => void>(() => undefined);
   const handleClose = () => {
     const engine = getActiveSpaceEngine();
     if (engine) {
@@ -263,10 +269,38 @@ export const AdminPanelModal: React.FC = () => {
   };
   handleCloseRef.current = handleClose;
 
+  // Closing the panel with an unsaved draft used to throw the edits away
+  // silently. Ask first, and offer to save straight away.
+  const requestClose = () => {
+    if (!hasUnsavedRef.current) {
+      handleClose();
+      return;
+    }
+    const saveNow = window.confirm(
+      isFa
+        ? 'تغییرات ذخیره‌نشده دارید. ذخیره شود؟\n«تأیید» = ذخیره، «لغو» = بستن بدون ذخیره'
+        : 'You have unsaved changes. Save them now?\nOK = save, Cancel = close without saving'
+    );
+    if (saveNow) {
+      void saveRef.current().then((ok) => {
+        if (ok) handleClose();
+      });
+      return;
+    }
+    const discard = window.confirm(
+      isFa
+        ? 'بدون ذخیره بسته شود؟ تغییرات از دست می‌روند.'
+        : 'Close without saving? Your edits will be lost.'
+    );
+    if (discard) handleClose();
+  };
+  requestCloseRef.current = requestClose;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        handleCloseRef.current();
+        e.stopPropagation();
+        requestCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -282,6 +316,9 @@ export const AdminPanelModal: React.FC = () => {
 
   const hasUnsavedChanges =
     JSON.stringify(draft) !== JSON.stringify(settings);
+
+  hasUnsavedRef.current = hasUnsavedChanges;
+  draftRef.current = draft;
 
   const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
     'showProjects',
@@ -344,7 +381,21 @@ export const AdminPanelModal: React.FC = () => {
       );
       window.setTimeout(() => setSavedNotice(null), 3000);
     }
+    return ok;
   };
+  saveRef.current = handleSaveSettings;
+
+  // A browser reload / tab close with an unsaved draft is the other way edits
+  // used to disappear without a trace.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!hasUnsavedRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
 
   const handleExportBackup = () => {
     const payload = {
@@ -666,7 +717,7 @@ export const AdminPanelModal: React.FC = () => {
 
             <button
               type="button"
-              onClick={handleClose}
+              onClick={requestClose}
               aria-label={isFa ? 'بستن' : 'Close'}
               className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
             >
