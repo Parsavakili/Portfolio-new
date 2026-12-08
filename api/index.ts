@@ -1679,18 +1679,42 @@ function tryCreateSqliteStore(): StorageAdapter | null {
 }
 
 let storageInstance: StorageAdapter | null = null;
+let storageMode: 'sqlite' | 'json-tmp' | null = null;
+
+/**
+ * True when the process is expected to have a read-write filesystem, i.e. a
+ * normal server. Serverless hosts hand out a throwaway /tmp, so the JSON
+ * fallback must NOT be treated as persistent credentials there — see
+ * `storageIsEphemeral`.
+ */
+function isServerlessHost(): boolean {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
 
 function getStore(): StorageAdapter {
   if (storageInstance) return storageInstance;
   const sqlite = tryCreateSqliteStore();
   if (sqlite) {
     storageInstance = sqlite;
+    storageMode = 'sqlite';
     return sqlite;
   }
   storageInstance = createJsonFileStore(
     path.resolve('/tmp', 'portfolio-data', 'store.json')
   );
+  storageMode = 'json-tmp';
   return storageInstance;
+}
+
+/**
+ * The JSON fallback lives in /tmp. On a server that is a real directory; on a
+ * serverless host it is per-instance and wiped between cold starts, so any
+ * admin account created there disappears — which looks like "the login stops
+ * working". Exposed so the UI can say so instead of failing mysteriously.
+ */
+function storageIsEphemeral(): boolean {
+  getStore();
+  return storageMode === 'json-tmp' && isServerlessHost();
 }
 
 // ============================================================================
@@ -1833,15 +1857,23 @@ function getAuthStatus(session: SessionPayload | null) {
   const dbCred = getStore().getAdminCredential();
   const envOverrideActive = Boolean(envCreds);
   const needsSetup = !envOverrideActive && !dbCred;
+  // On a serverless host with no env credentials the admin account lives in a
+  // throwaway /tmp store, so it vanishes on the next cold start. Reporting this
+  // is the difference between a mystery and a five-second fix.
+  const storageEphemeral = !envOverrideActive && storageIsEphemeral();
 
   if (!session) {
     return {
       needsSetup,
-      envOverrideActive: false,
+      // Report the real value even for anonymous callers: the UI uses it to
+      // explain that the username/password come from environment variables
+      // (and therefore cannot be changed from the panel).
+      envOverrideActive,
       authenticated: false,
       method: null,
       identity: null,
       username: null,
+      storageEphemeral,
     };
   }
 
@@ -1852,6 +1884,7 @@ function getAuthStatus(session: SessionPayload | null) {
     method: session.method,
     identity: session.sub,
     username: envCreds?.username ?? dbCred?.username ?? null,
+    storageEphemeral,
   };
 }
 

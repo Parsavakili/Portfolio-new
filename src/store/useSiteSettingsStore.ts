@@ -872,6 +872,8 @@ interface AuthStatusResponse {
   method: AdminAuthMethod | null;
   identity: string | null;
   username: string | null;
+  /** True when the admin account is stored on a throwaway serverless /tmp. */
+  storageEphemeral?: boolean;
 }
 
 interface SiteSettingsState {
@@ -893,6 +895,7 @@ interface SiteSettingsState {
   apiUnavailable: boolean;
   needsSetup: boolean;
   envOverrideActive: boolean;
+  storageEphemeral: boolean;
   isAdmin: boolean;
   authMethod: AdminAuthMethod | null;
   adminIdentity: string | null;
@@ -987,6 +990,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   apiUnavailable: false,
   needsSetup: false,
   envOverrideActive: false,
+  storageEphemeral: false,
   isAdmin: false,
   authMethod: null,
   adminIdentity: null,
@@ -1031,6 +1035,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         apiUnavailable: false,
         needsSetup: Boolean(data.needsSetup),
         envOverrideActive: Boolean(data.envOverrideActive),
+        storageEphemeral: Boolean(data.storageEphemeral),
         isAdmin: Boolean(data.authenticated),
         authMethod: data.authenticated ? data.method : null,
         adminIdentity: data.authenticated ? data.identity : null,

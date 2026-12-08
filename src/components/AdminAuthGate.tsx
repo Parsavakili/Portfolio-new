@@ -32,6 +32,8 @@ function formatCountdown(totalSeconds: number): string {
 
 export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const needsSetup = useSiteSettingsStore((s) => s.needsSetup);
+  const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
+  const storageEphemeral = useSiteSettingsStore((s) => s.storageEphemeral);
   const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
@@ -124,6 +126,24 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   return (
     <div className="p-6 sm:p-7">
       <div className="w-full">
+        {/* Credentials come from env vars: the panel must not imply otherwise. */}
+        {envOverrideActive && (
+          <p className="mb-4 border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
+            {isFa
+              ? 'نام کاربری و رمز از متغیرهای محیطی سرور (ADMIN_USERNAME / ADMIN_PASSWORD) خوانده می‌شود؛ نه از پنل.'
+              : 'Username and password come from the server environment variables (ADMIN_USERNAME / ADMIN_PASSWORD), not from this panel.'}
+          </p>
+        )}
+
+        {/* Credentials on a throwaway store: this is why logins "stop working". */}
+        {storageEphemeral && (
+          <p className="mb-4 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+            {isFa
+              ? 'هشدار: حساب مدیر روی حافظه‌ی موقت سرور ذخیره می‌شود و با هر ری‌استارت از بین می‌رود. برای پایداری، ADMIN_USERNAME و ADMIN_PASSWORD را در محیط تعریف کن.'
+              : 'Warning: the admin account is stored in the host\'s temporary filesystem and is erased on every restart. Set ADMIN_USERNAME and ADMIN_PASSWORD to make sign-in durable.'}
+          </p>
+        )}
+
         {/* Header */}
         <div className="mb-5 flex items-center gap-3.5 pe-8">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-500/35 bg-cyan-500/10 text-cyan-500">
