@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_SITE_SETTINGS,
+  describeSettingsChanges,
   sanitizeSiteSettings,
 } from './useSiteSettingsStore';
 import {
@@ -179,4 +180,68 @@ test('project categories are editable, deduped and never left empty', () => {
   });
   assert.equal(noLabel.projectCategories[0].labelEn, 'Firmware');
   assert.equal(noLabel.projectCategories[0].labelFa, 'Firmware');
+});
+
+test('optional contact fields accept empty strings instead of snapping to defaults', () => {
+  const cleared = sanitizeSiteSettings({
+    email: '',
+    phone: '',
+    phoneDisplay: '',
+    locationEn: '',
+    locationFa: '',
+  });
+  assert.equal(cleared.email, '');
+  assert.equal(cleared.phone, '');
+  assert.equal(cleared.phoneDisplay, '');
+  assert.equal(cleared.locationEn, '');
+  assert.equal(cleared.locationFa, '');
+});
+
+test('social links are normalised to profile URLs instead of being blanked', () => {
+  const socials = sanitizeSiteSettings({
+    telegram: '@parsa',
+    instagram: 'parsa',
+    linkedin: 'in/parsa',
+    github: 'https://github.com/parsa',
+  });
+  assert.equal(socials.telegram, 'https://t.me/parsa');
+  assert.equal(socials.instagram, 'https://instagram.com/parsa');
+  assert.equal(socials.linkedin, 'https://linkedin.com/in/parsa');
+  assert.equal(socials.github, 'https://github.com/parsa');
+
+  // Unusable input is kept verbatim (rendered as text), never silently dropped.
+  const odd = sanitizeSiteSettings({ telegram: 'not a url at all' });
+  assert.equal(odd.telegram, 'not a url at all');
+});
+
+test('defaultViewMode accepts the UI vocabulary (2D/3D) as well as the stored one', () => {
+  assert.equal(sanitizeSiteSettings({ defaultViewMode: '2D' }).defaultViewMode, 'classic');
+  assert.equal(sanitizeSiteSettings({ defaultViewMode: '3D' }).defaultViewMode, 'space');
+  assert.equal(
+    sanitizeSiteSettings({ defaultViewMode: 'classic' }).defaultViewMode,
+    'classic'
+  );
+  assert.equal(
+    sanitizeSiteSettings({ defaultViewMode: 'nonsense' }).defaultViewMode,
+    DEFAULT_SITE_SETTINGS.defaultViewMode
+  );
+});
+
+test('describeSettingsChanges explains every value validation would alter', () => {
+  const draft = {
+    nameEn: 'New Name',
+    telegram: '@parsa',
+    defaultViewMode: '2D',
+  };
+  const changes = describeSettingsChanges(draft, sanitizeSiteSettings(draft));
+  const fields = changes.map((c) => c.field);
+  assert.ok(fields.includes('telegram'), 'social normalisation must be reported');
+  assert.ok(fields.includes('defaultViewMode'), 'view mode coercion must be reported');
+
+  // An unchanged value must not be reported.
+  const stable = describeSettingsChanges(
+    { nameEn: 'Same' },
+    sanitizeSiteSettings({ nameEn: 'Same' })
+  );
+  assert.equal(stable.length, 0);
 });

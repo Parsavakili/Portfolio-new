@@ -34,7 +34,7 @@ export const CMS_ITEM_LIMITS = {
   bulletLenMax: 400,
   tagsMax: 25,
   tagLenMax: 80,
-  urlMax: 500,
+  urlMax: 200000, // data: URLs from pasted/uploaded images
   badgeMax: 120,
   sortOrderMin: 0,
   sortOrderMax: 10000,

@@ -32,6 +32,7 @@ import { useShopStore } from '../store/useShopStore';
 import {
   DEFAULT_SITE_SETTINGS,
   SECTION_ORDER_IDS,
+  describeSettingsChanges,
   SITE_SETTINGS_LIMITS,
   useSiteSettingsStore,
   type ProjectCategorySetting,
@@ -110,6 +111,7 @@ export const AdminPanelModal: React.FC = () => {
   );
   const signOutAdmin = useSiteSettingsStore((s) => s.signOutAdmin);
   const saveSettings = useSiteSettingsStore((s) => s.saveSettings);
+  const lastAdjustments = useSiteSettingsStore((s) => s.lastAdjustments);
   const resetSettingsToDefaults = useSiteSettingsStore(
     (s) => s.resetSettingsToDefaults
   );
@@ -336,6 +338,13 @@ export const AdminPanelModal: React.FC = () => {
     'defaultViewMode',
     'defaultTheme',
   ]);
+
+  // Live preflight: show exactly which fields will be changed by validation
+  // *before* the admin presses save.
+  const draftChanges = describeSettingsChanges(
+    draft as unknown as Record<string, unknown>,
+    settings as unknown as Record<string, unknown>
+  ).filter((c) => c.field !== 'sectionOrder' || true);
 
   const updateField = <K extends keyof SiteSettings>(
     key: K,
@@ -836,6 +845,40 @@ export const AdminPanelModal: React.FC = () => {
                   <div className="mb-4 flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
                     <Check className="h-4 w-4 shrink-0" />
                     <span>{savedNotice}</span>
+                  </div>
+                )}
+
+                {draftChanges.length > 0 && (
+                  <div className="mb-4 border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                    <p className="mb-1 font-semibold">
+                      {isFa
+                        ? 'این مقادیر هنگام ذخیره اصلاح می‌شوند:'
+                        : 'These values will be adjusted when you save:'}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {draftChanges.slice(0, 6).map((adj) => (
+                        <li key={adj.field} className="font-mono text-[11px]">
+                          {adj.field}: {adj.note}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {lastAdjustments.length > 0 && (
+                  <div className="mb-4 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    <p className="mb-1 font-semibold">
+                      {isFa
+                        ? 'این مقادیر برای معتبر ماندن تنظیمات اصلاح شدند:'
+                        : 'These values were adjusted so the settings stay valid:'}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {lastAdjustments.map((adj) => (
+                        <li key={adj.field} className="font-mono text-[11px]">
+                          {adj.field}: {adj.note}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 

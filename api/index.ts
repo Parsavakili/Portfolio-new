@@ -1799,6 +1799,39 @@ function clampString(
   return sliced.length < minLen ? fallback.slice(0, maxLen) : sliced;
 }
 
+const SOCIAL_LINK_HOSTS: Record<string, string> = {
+  telegram: 't.me',
+  instagram: 'instagram.com',
+  linkedin: 'linkedin.com',
+  github: 'github.com',
+};
+
+// Social fields are shared as bare handles ("@parsa", "parsa", "in/parsa") far
+// more often than as full URLs. Blanking those silently deleted the admin's
+// input, so they are promoted to a full profile URL instead. Input that is not
+// a usable handle and not a URL is kept verbatim (it is rendered as plain text,
+// never as href) so nothing typed into the panel can vanish.
+function normalizeSocialLink(val: unknown, kind: string, maxLen: number): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim().slice(0, maxLen);
+  if (!trimmed) return '';
+  const cleanHost = SOCIAL_LINK_HOSTS[kind];
+  if (isSafeUrlValue(trimmed)) {
+    const bareHandle = /^@[A-Za-z0-9._-]+$/.test(trimmed);
+    return bareHandle ? `https://${cleanHost}/${trimmed.slice(1)}` : trimmed;
+  }
+  if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed.slice(1)}`;
+  }
+  if (/^[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed}`;
+  }
+  if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) {
+    return `https://${cleanHost}/${trimmed}`;
+  }
+  return trimmed;
+}
+
 function clampSafeUrl(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
   const trimmed = val.trim().slice(0, maxLen);
@@ -1821,6 +1854,42 @@ function clampList(val: unknown, maxItems: number, maxItemLen: number): string[]
     .map((s) => s.trim().slice(0, maxItemLen))
     .filter((s) => s.length > 0)
     .slice(0, maxItems);
+}
+
+/** Human-readable notes for every field the sanitizer had to change. */
+function diffSanitizedSettings(
+  raw: Record<string, unknown>,
+  sanitized: Record<string, unknown>
+): Array<{ field: string; note: string }> {
+  const notes: Array<{ field: string; note: string }> = [];
+  for (const key of Object.keys(sanitized)) {
+    if (!(key in raw)) continue;
+    const before = raw[key];
+    const after = sanitized[key];
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    if (key === 'sectionOrder') {
+      notes.push({
+        field: key,
+        note: 'Missing sections were appended so the order stays complete.',
+      });
+    } else if (key === 'defaultViewMode') {
+      notes.push({
+        field: key,
+        note: 'Allowed values are "space" (3D) or "classic" (2D).',
+      });
+    } else if (typeof before === 'string' && typeof after === 'string' && before !== after) {
+      notes.push({
+        field: key,
+        note: `Stored as "${after.slice(0, 60)}".`,
+      });
+    } else {
+      notes.push({
+        field: key,
+        note: `Value was adjusted to the allowed range/format (${JSON.stringify(after).slice(0, 60)}).`,
+      });
+    }
+  }
+  return notes.slice(0, 20);
 }
 
 function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, unknown> {
@@ -1848,34 +1917,40 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     headlineFa: clampString(raw.headlineFa, 'توسعه‌دهنده سیستم‌های نهفته و سخت‌افزار', 1, 240),
     summaryEn: clampString(raw.summaryEn, '', 0, 1600),
     summaryFa: clampString(raw.summaryFa, '', 0, 1600),
-    locationEn: clampString(raw.locationEn, 'Tehran, Iran', 1, 120),
-    locationFa: clampString(raw.locationFa, 'تهران، ایران', 1, 120),
-    profileImageUrl: clampSafeUrl(raw.profileImageUrl, 500),
+    locationEn: clampString(raw.locationEn, 'Tehran, Iran', 0, 120),
+    locationFa: clampString(raw.locationFa, 'تهران، ایران', 0, 120),
+    // data: URLs (small pasted images) are allowed; 200k covers a compressed avatar.
+    profileImageUrl: clampSafeUrl(raw.profileImageUrl, 200000),
     announcementEn: clampString(raw.announcementEn, '', 0, 240),
     announcementFa: clampString(raw.announcementFa, '', 0, 240),
     showAnnouncement: clampBool(raw.showAnnouncement, false),
     footerCopyrightEn: clampString(raw.footerCopyrightEn, '', 0, 200),
     footerCopyrightFa: clampString(raw.footerCopyrightFa, '', 0, 200),
-    email: clampString(raw.email, 'parsa.vakili84@gmail.com', 3, 160),
-    phone: clampString(raw.phone, '+989144020676', 5, 40),
-    phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 5, 40),
-    telegram: clampSafeUrl(raw.telegram, 240),
+    email: clampString(raw.email, 'parsa.vakili84@gmail.com', 0, 160),
+    phone: clampString(raw.phone, '+989144020676', 0, 40),
+    phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 0, 40),
+    telegram: normalizeSocialLink(raw.telegram, 'telegram', 240),
     telegramDisplay: clampString(raw.telegramDisplay, '', 0, 80),
-    instagram: clampSafeUrl(raw.instagram, 240),
+    instagram: normalizeSocialLink(raw.instagram, 'instagram', 240),
     instagramDisplay: clampString(raw.instagramDisplay, '', 0, 80),
-    linkedin: clampSafeUrl(raw.linkedin, 240),
-    github: clampSafeUrl(raw.github, 240),
+    linkedin: normalizeSocialLink(raw.linkedin, 'linkedin', 240),
+    github: normalizeSocialLink(raw.github, 'github', 240),
     githubDisplay: clampString(raw.githubDisplay, '', 0, 120),
     website: clampSafeUrl(raw.website, 240),
-    cvUrl: clampSafeUrl(raw.cvUrl, 300),
+    cvUrl: clampSafeUrl(raw.cvUrl, 2000),
     defaultLanguage:
       raw.defaultLanguage === 'en' || raw.defaultLanguage === 'fa'
         ? raw.defaultLanguage
         : 'en',
+    // Accept both the stored vocabulary (space/classic) and the UI vocabulary
+    // (3D/2D) so a value coming from the view toggle is never downgraded.
     defaultViewMode:
-      raw.defaultViewMode === 'space' || raw.defaultViewMode === 'classic'
-        ? raw.defaultViewMode
-        : 'space',
+      raw.defaultViewMode === 'space' ||
+      raw.defaultViewMode === '3D'
+        ? 'space'
+        : raw.defaultViewMode === 'classic' || raw.defaultViewMode === '2D'
+          ? 'classic'
+          : 'space',
     defaultTheme:
       raw.defaultTheme === 'dark' || raw.defaultTheme === 'light'
         ? raw.defaultTheme
@@ -3136,7 +3211,10 @@ export function createApiApp(): Express {
         updatedAt,
         req.adminSession!.sub
       );
-      res.json({ settings: sanitized, updatedAt });
+      // Tell the panel which fields the server had to normalise, so a value is
+      // never silently altered (this is what used to look like "not saving").
+      const adjusted = diffSanitizedSettings(raw, sanitized);
+      res.json({ settings: sanitized, updatedAt, adjusted });
     }
   );
 

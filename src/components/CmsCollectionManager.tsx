@@ -20,6 +20,33 @@ import {
   type CmsItemKind,
   type CmsItemRecord,
 } from '../cms/cmsTypes';
+
+/** Field-by-field report of values that sanitizeCmsItemPayload would clip. */
+function describeClippedFields(record: CmsItemRecord): string[] {
+  const notes: string[] = [];
+  const checkText = (label: string, value: string, max: number) => {
+    if (value.length > max) notes.push(`${label} (${value.length}/${max})`);
+  };
+  checkText('titleEn', record.titleEn, CMS_ITEM_LIMITS.titleMax);
+  checkText('titleFa', record.titleFa, CMS_ITEM_LIMITS.titleMax);
+  checkText('subtitleEn', record.subtitleEn, CMS_ITEM_LIMITS.subtitleMax);
+  checkText('subtitleFa', record.subtitleFa, CMS_ITEM_LIMITS.subtitleMax);
+  checkText('bodyEn', record.bodyEn, CMS_ITEM_LIMITS.bodyMax);
+  checkText('bodyFa', record.bodyFa, CMS_ITEM_LIMITS.bodyMax);
+  checkText('metaEn', record.metaEn, CMS_ITEM_LIMITS.metaMax);
+  checkText('metaFa', record.metaFa, CMS_ITEM_LIMITS.metaMax);
+  checkText('extraEn', record.extraEn, CMS_ITEM_LIMITS.extraMax);
+  checkText('extraFa', record.extraFa, CMS_ITEM_LIMITS.extraMax);
+  checkText('imageUrl', record.imageUrl, CMS_ITEM_LIMITS.urlMax);
+  checkText('linkUrl', record.linkUrl, CMS_ITEM_LIMITS.urlMax);
+  if (record.bulletsEn.length > CMS_ITEM_LIMITS.bulletsMax)
+    notes.push(`bulletsEn (${record.bulletsEn.length}/${CMS_ITEM_LIMITS.bulletsMax})`);
+  if (record.bulletsFa.length > CMS_ITEM_LIMITS.bulletsMax)
+    notes.push(`bulletsFa (${record.bulletsFa.length}/${CMS_ITEM_LIMITS.bulletsMax})`);
+  if (record.tags.length > CMS_ITEM_LIMITS.tagsMax)
+    notes.push(`tags (${record.tags.length}/${CMS_ITEM_LIMITS.tagsMax})`);
+  return notes;
+}
 import { getDefaultCmsItems } from '../i18n/translations';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
@@ -257,6 +284,17 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
       bulletsFa: linesToArray(bulletsFaText),
       tags: csvToArray(tagsText),
     };
+    // Tell the admin up-front when a field will be clipped instead of silently
+    // storing a shortened value.
+    const clipped = describeClippedFields(nextRecord);
+    if (clipped.length > 0) {
+      const proceed = window.confirm(
+        isFa
+          ? `این فیلدها بیش از حد مجاز هستند و کوتاه می‌شوند:\n${clipped.join('\n')}\n\nادامه می‌دهید؟`
+          : `These fields exceed the stored limits and will be shortened:\n${clipped.join('\n')}\n\nContinue?`
+      );
+      if (!proceed) return;
+    }
     const ok = await saveCmsItem(nextRecord);
     if (ok) {
       setEditing(null);

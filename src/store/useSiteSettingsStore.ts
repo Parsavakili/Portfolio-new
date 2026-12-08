@@ -91,6 +91,46 @@ function writeCachedCmsItems(map: Record<string, CmsItemRecord>): void {
   }
 }
 
+/**
+ * Compares the draft the admin submitted with what will actually be stored and
+ * explains every difference, so a clamped/renamed value is never silent.
+ */
+export function describeSettingsChanges(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): Array<{ field: string; note: string }> {
+  const notes: Array<{ field: string; note: string }> = [];
+  for (const key of Object.keys(after)) {
+    if (!(key in before)) continue;
+    const was = before[key];
+    const now = after[key];
+    if (JSON.stringify(was) === JSON.stringify(now)) continue;
+    if (key === 'sectionOrder') {
+      notes.push({
+        field: key,
+        note: 'Missing sections were appended so the order stays complete.',
+      });
+    } else if (key === 'defaultViewMode') {
+      notes.push({
+        field: key,
+        note: 'Allowed values are "space" (3D) or "classic" (2D).',
+      });
+    } else if (typeof was === 'string' && typeof now === 'string') {
+      const note =
+        was.trim() === '' || now.trim() === ''
+          ? `Stored as "${now.slice(0, 60)}".`
+          : `Stored as "${now.slice(0, 60)}" (was "${was.slice(0, 40)}").`;
+      notes.push({ field: key, note });
+    } else {
+      notes.push({
+        field: key,
+        note: `Adjusted to fit the allowed range/format: ${JSON.stringify(now).slice(0, 60)}.`,
+      });
+    }
+  }
+  return notes.slice(0, 20);
+}
+
 export const SITE_SETTINGS_LIMITS = {
   nameEn: { min: 1, max: 120 },
   nameFa: { min: 1, max: 120 },
@@ -99,16 +139,16 @@ export const SITE_SETTINGS_LIMITS = {
   headlineFa: { min: 1, max: 240 },
   summaryEn: { min: 1, max: 1600 },
   summaryFa: { min: 1, max: 1600 },
-  locationEn: { min: 1, max: 120 },
-  locationFa: { min: 1, max: 120 },
-  profileImageUrl: { min: 0, max: 500 },
+  locationEn: { min: 0, max: 120 },
+  locationFa: { min: 0, max: 120 },
+  profileImageUrl: { min: 0, max: 200000 },
   announcementEn: { min: 0, max: 240 },
   announcementFa: { min: 0, max: 240 },
   footerCopyrightEn: { min: 0, max: 200 },
   footerCopyrightFa: { min: 0, max: 200 },
-  email: { min: 3, max: 160 },
-  phone: { min: 5, max: 40 },
-  phoneDisplay: { min: 5, max: 40 },
+  email: { min: 0, max: 160 },
+  phone: { min: 0, max: 40 },
+  phoneDisplay: { min: 0, max: 40 },
   telegram: { min: 0, max: 240 },
   telegramDisplay: { min: 0, max: 80 },
   instagram: { min: 0, max: 240 },
@@ -117,7 +157,7 @@ export const SITE_SETTINGS_LIMITS = {
   github: { min: 0, max: 240 },
   githubDisplay: { min: 0, max: 120 },
   website: { min: 0, max: 240 },
-  cvUrl: { min: 0, max: 300 },
+  cvUrl: { min: 0, max: 2000 },
   pcbBackgroundIntensity: { min: 0.1, max: 1.5 },
   starfieldOpacity: { min: 0.1, max: 1.5 },
   autoOrbitSpeed: { min: 0.0, max: 2.0 },
@@ -328,6 +368,29 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const VALID_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
+
+const SOCIAL_LINK_HOSTS: Record<string, string> = {
+  telegram: 't.me',
+  instagram: 'instagram.com',
+  linkedin: 'linkedin.com',
+  github: 'github.com',
+};
+
+/**
+ * Admins usually paste a handle ("@parsa", "parsa", "in/parsa") into the social
+ * fields, not a full URL. Promote those to a profile URL so the value is
+ * actually usable, and keep anything else verbatim so nothing typed is lost.
+ */
+function normalizeSocialLink(value: string, kind: string, max: number): string {
+  const trimmed = value.trim().slice(0, max);
+  if (!trimmed) return '';
+  const host = SOCIAL_LINK_HOSTS[kind];
+  if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed.slice(1)}`;
+  if (/^[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  return trimmed;
+}
+
 function clampString(
   val: unknown,
   fallback: string,
@@ -484,10 +547,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.phoneDisplay.min,
       SITE_SETTINGS_LIMITS.phoneDisplay.max
     ),
-    telegram: clampString(
-      raw.telegram,
-      d.telegram,
-      SITE_SETTINGS_LIMITS.telegram.min,
+    telegram: normalizeSocialLink(
+      clampString(
+        raw.telegram,
+        d.telegram,
+        SITE_SETTINGS_LIMITS.telegram.min,
+        SITE_SETTINGS_LIMITS.telegram.max
+      ),
+      'telegram',
       SITE_SETTINGS_LIMITS.telegram.max
     ),
     telegramDisplay: clampString(
@@ -496,10 +563,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.telegramDisplay.min,
       SITE_SETTINGS_LIMITS.telegramDisplay.max
     ),
-    instagram: clampString(
-      raw.instagram,
-      d.instagram,
-      SITE_SETTINGS_LIMITS.instagram.min,
+    instagram: normalizeSocialLink(
+      clampString(
+        raw.instagram,
+        d.instagram,
+        SITE_SETTINGS_LIMITS.instagram.min,
+        SITE_SETTINGS_LIMITS.instagram.max
+      ),
+      'instagram',
       SITE_SETTINGS_LIMITS.instagram.max
     ),
     instagramDisplay: clampString(
@@ -508,16 +579,24 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.instagramDisplay.min,
       SITE_SETTINGS_LIMITS.instagramDisplay.max
     ),
-    linkedin: clampString(
-      raw.linkedin,
-      d.linkedin,
-      SITE_SETTINGS_LIMITS.linkedin.min,
+    linkedin: normalizeSocialLink(
+      clampString(
+        raw.linkedin,
+        d.linkedin,
+        SITE_SETTINGS_LIMITS.linkedin.min,
+        SITE_SETTINGS_LIMITS.linkedin.max
+      ),
+      'linkedin',
       SITE_SETTINGS_LIMITS.linkedin.max
     ),
-    github: clampString(
-      raw.github,
-      d.github,
-      SITE_SETTINGS_LIMITS.github.min,
+    github: normalizeSocialLink(
+      clampString(
+        raw.github,
+        d.github,
+        SITE_SETTINGS_LIMITS.github.min,
+        SITE_SETTINGS_LIMITS.github.max
+      ),
+      'github',
       SITE_SETTINGS_LIMITS.github.max
     ),
     githubDisplay: clampString(
@@ -543,9 +622,11 @@ export function sanitizeSiteSettings(
         ? raw.defaultLanguage
         : d.defaultLanguage,
     defaultViewMode:
-      raw.defaultViewMode === 'space' || raw.defaultViewMode === 'classic'
-        ? raw.defaultViewMode
-        : d.defaultViewMode,
+      raw.defaultViewMode === 'space' || raw.defaultViewMode === '3D'
+        ? 'space'
+        : raw.defaultViewMode === 'classic' || raw.defaultViewMode === '2D'
+          ? 'classic'
+          : d.defaultViewMode,
     defaultTheme:
       raw.defaultTheme === 'dark' || raw.defaultTheme === 'light'
         ? raw.defaultTheme
@@ -795,6 +876,8 @@ interface SiteSettingsState {
   hasRemoteOverrides: boolean;
   settingsLoaded: boolean;
   lastSavedAt: string | null;
+  // Fields the server had to normalise during the last save (never silently).
+  lastAdjustments: Array<{ field: string; note: string }>;
 
   cmsItemsMap: Record<string, CmsItemRecord>;
   cmsLoaded: boolean;
@@ -889,6 +972,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   hasRemoteOverrides: Boolean(initialCachedSettings),
   settingsLoaded: false,
   lastSavedAt: null,
+  lastAdjustments: [],
 
   cmsItemsMap: initialCachedCms,
   cmsLoaded: false,
@@ -1326,6 +1410,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
     }
     set({ saveBusy: true, errorMessage: null });
     const sanitized = sanitizeSiteSettings(next);
+    const localAdjustments = describeSettingsChanges(
+      next as unknown as Record<string, unknown>,
+      sanitized as unknown as Record<string, unknown>
+    );
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
@@ -1336,6 +1424,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         settings?: Record<string, unknown>;
         updatedAt?: string;
         error?: string;
+        adjusted?: Array<{ field: string; note: string }>;
       }>(res);
 
       if (!res.ok) {
@@ -1358,6 +1447,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         settings: saved,
         hasRemoteOverrides: true,
         lastSavedAt: data?.updatedAt ?? new Date().toISOString(),
+        lastAdjustments: [
+          ...localAdjustments,
+          ...(Array.isArray(data?.adjusted) ? data.adjusted : []),
+        ],
         saveBusy: false,
       });
       return true;
