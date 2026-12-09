@@ -1578,6 +1578,11 @@ export const AdminPanelModal: React.FC = () => {
                             ? '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ.'
                             : '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays.'}
                         </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-amber-400/80">
+                          {isFa
+                            ? 'این تنظیم فقط روی نمای سه‌بعدی اثر دارد؛ نمای ساده (2D) هاله ندارد. برای دیدن تغییر، به نمای سه‌بعدی برگرد.'
+                            : 'This only affects the 3D view — the classic 2D layout has no bloom. Switch to the 3D view to see the change.'}
+                        </p>
                       </div>
 
                       <label className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-2.5 text-xs">
