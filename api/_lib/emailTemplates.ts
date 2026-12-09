@@ -1,0 +1,578 @@
+import { sanitizeEmailHeaderValue } from './securityHelpers.ts';
+
+/**
+ * Bilingual (Persian RTL + English LTR) transactional email templates for both
+ * customers and store admins. Inlined into api/index.ts by scripts/build-api.mjs
+ * and unit-tested directly in api/_lib/emailTemplates.test.ts.
+ */
+
+export interface EmailOrderItemView {
+  titleEn: string;
+  titleFa: string;
+  variantLabelEn?: string;
+  variantLabelFa?: string;
+  quantity: number;
+  unitPriceToman: number;
+  unitPriceUsd: number;
+}
+
+export interface EmailOrderView {
+  orderCode: string;
+  invoiceNumber?: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  city: string;
+  postalCode?: string;
+  address: string;
+  shippingMethod: 'post' | 'express' | 'pickup';
+  paymentMethod: 'card_to_card' | 'cod' | 'invoice';
+  paymentStatus?: 'unpaid' | 'submitted' | 'verified' | 'cod';
+  paymentRef?: string;
+  currency: 'TOMAN' | 'USD';
+  subtotalToman: number;
+  shippingToman: number;
+  totalToman: number;
+  subtotalUsd: number;
+  shippingUsd: number;
+  totalUsd: number;
+  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  notes?: string;
+  adminNote?: string;
+  items: EmailOrderItemView[];
+}
+
+export interface EmailPaymentInstructions {
+  bankName?: string;
+  cardHolder?: string;
+  cardNumber?: string;
+  iban?: string;
+  paymentLink?: string;
+}
+
+export interface RenderedEmailPayload {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+const ORDER_STATUS_LABELS: Record<
+  EmailOrderView['status'],
+  { fa: string; en: string; color: string; bg: string }
+> = {
+  pending: {
+    fa: 'ثبت شده — در انتظار بررسی',
+    en: 'Pending Review',
+    color: '#b45309',
+    bg: '#fef3c7',
+  },
+  confirmed: {
+    fa: 'تأیید شده',
+    en: 'Confirmed',
+    color: '#0369a1',
+    bg: '#e0f2fe',
+  },
+  processing: {
+    fa: 'در حال آماده‌سازی و بسته‌بندی',
+    en: 'Processing & Packing',
+    color: '#0369a1',
+    bg: '#e0f2fe',
+  },
+  shipped: {
+    fa: 'ارسال شده',
+    en: 'Shipped',
+    color: '#047857',
+    bg: '#d1fae5',
+  },
+  delivered: {
+    fa: 'تحویل داده شده',
+    en: 'Delivered',
+    color: '#047857',
+    bg: '#d1fae5',
+  },
+  cancelled: {
+    fa: 'لغو شده',
+    en: 'Cancelled',
+    color: '#be123c',
+    bg: '#ffe4e6',
+  },
+};
+
+const SHIPPING_LABELS: Record<EmailOrderView['shippingMethod'], { fa: string; en: string }> = {
+  post: { fa: 'پست پیشتاز', en: 'Standard Post' },
+  express: { fa: 'ارسال سریع / تیپاکس', en: 'Express Courier' },
+  pickup: { fa: 'تحویل حضوری', en: 'Local Pickup' },
+};
+
+const PAYMENT_METHOD_LABELS_EMAIL: Record<
+  EmailOrderView['paymentMethod'],
+  { fa: string; en: string }
+> = {
+  card_to_card: { fa: 'کارت‌به‌کارت / واریز بانکی', en: 'Bank Card Transfer' },
+  cod: { fa: 'پرداخت در محل', en: 'Cash on Delivery' },
+  invoice: { fa: 'صدور پیش‌فاکتور رسمی', en: 'Official Proforma Invoice' },
+};
+
+function escapeEmailHtml(text: string): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatEmailAmount(
+  toman: number,
+  usd: number,
+  currency: 'TOMAN' | 'USD',
+  lang: 'fa' | 'en'
+): string {
+  if (currency === 'USD') {
+    return `$${new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: usd % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(usd)}`;
+  }
+  const formatted = new Intl.NumberFormat('en-US').format(Math.round(toman));
+  return lang === 'fa' ? `${formatted} تومان` : `${formatted} Toman`;
+}
+
+function buildItemsTableHtml(order: EmailOrderView): string {
+  const rows = order.items
+    .map((item) => {
+      const titleFa = escapeEmailHtml(item.titleFa || item.titleEn);
+      const titleEn = escapeEmailHtml(item.titleEn || item.titleFa);
+      const variant = item.variantLabelFa || item.variantLabelEn;
+      const variantHtml = variant
+        ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeEmailHtml(variant)}</div>`
+        : '';
+      const lineTotalFa = formatEmailAmount(
+        item.unitPriceToman * item.quantity,
+        item.unitPriceUsd * item.quantity,
+        order.currency,
+        'fa'
+      );
+      return `<tr>
+        <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">
+          <div style="font-weight:600;color:#0f172a;">${titleFa}</div>
+          <div style="font-size:11px;color:#475569;direction:ltr;text-align:right;">${titleEn}</div>
+          ${variantHtml}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:#0f172a;">${item.quantity}</td>
+        <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left;direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-weight:600;color:#0f172a;white-space:nowrap;">${escapeEmailHtml(lineTotalFa)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const subtotalStr = formatEmailAmount(
+    order.subtotalToman,
+    order.subtotalUsd,
+    order.currency,
+    'fa'
+  );
+  const shippingStr =
+    (order.currency === 'USD' ? order.shippingUsd : order.shippingToman) === 0
+      ? 'رایگان / Free'
+      : formatEmailAmount(order.shippingToman, order.shippingUsd, order.currency, 'fa');
+  const totalStr = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
+
+  return `<table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0;border:1px solid #e2e8f0;">
+    <thead>
+      <tr style="background:#f8fafc;">
+        <th style="padding:10px 12px;text-align:right;border-bottom:1px solid #cbd5e1;color:#334155;font-size:12px;">محصول / Item</th>
+        <th style="padding:10px 12px;text-align:center;border-bottom:1px solid #cbd5e1;color:#334155;font-size:12px;">تعداد / Qty</th>
+        <th style="padding:10px 12px;text-align:left;border-bottom:1px solid #cbd5e1;color:#334155;font-size:12px;">مبلغ / Total</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+    <tfoot>
+      <tr style="background:#f8fafc;">
+        <td colspan="2" style="padding:8px 12px;text-align:right;color:#475569;font-size:12px;">جمع اقلام / Subtotal</td>
+        <td style="padding:8px 12px;text-align:left;direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:#334155;">${escapeEmailHtml(subtotalStr)}</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td colspan="2" style="padding:8px 12px;text-align:right;color:#475569;font-size:12px;">هزینه ارسال / Shipping</td>
+        <td style="padding:8px 12px;text-align:left;direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:#334155;">${escapeEmailHtml(shippingStr)}</td>
+      </tr>
+      <tr style="background:#0f172a;color:#ffffff;">
+        <td colspan="2" style="padding:11px 12px;text-align:right;font-weight:700;font-size:13px;">مبلغ کل قابل پرداخت / Grand Total</td>
+        <td style="padding:11px 12px;text-align:left;direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;color:#34d399;white-space:nowrap;">${escapeEmailHtml(totalStr)}</td>
+      </tr>
+    </tfoot>
+  </table>`;
+}
+
+function wrapBilingualShell(opts: {
+  badgeFa: string;
+  badgeEn: string;
+  titleFa: string;
+  titleEn: string;
+  codeLabel?: string;
+  bodyHtml: string;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:20px 12px;background:#f1f5f9;font-family:Tahoma,'Segoe UI',Arial,sans-serif;color:#0f172a;">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;">
+    <div style="background:#0a1326;color:#f8fafc;padding:20px 24px;border-bottom:2px solid #06b6d4;">
+      <div style="font-size:11px;color:#67e8f9;letter-spacing:0.04em;margin-bottom:6px;">
+        ${escapeEmailHtml(opts.badgeFa)} &nbsp;·&nbsp; <span style="direction:ltr;display:inline-block;">${escapeEmailHtml(opts.badgeEn)}</span>
+      </div>
+      <h1 style="margin:0;font-size:18px;line-height:1.45;color:#ffffff;">${escapeEmailHtml(opts.titleFa)}</h1>
+      <p style="margin:4px 0 0;font-size:13px;color:#cbd5e1;direction:ltr;text-align:left;">${escapeEmailHtml(opts.titleEn)}</p>
+      ${
+        opts.codeLabel
+          ? `<div style="margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#34d399;direction:ltr;text-align:left;">${escapeEmailHtml(opts.codeLabel)}</div>`
+          : ''
+      }
+    </div>
+    <div style="padding:22px 24px;font-size:13px;line-height:1.8;color:#1e293b;">
+      ${opts.bodyHtml}
+    </div>
+    <div style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;">
+      <div>فروشگاه سخت‌افزار و پروژه‌های پارسا وکیلی</div>
+      <div style="direction:ltr;text-align:left;">Parsa Vakili Hardware Store</div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/** 1. Customer email on new order placement. */
+export function buildCustomerOrderPlacedEmail(
+  order: EmailOrderView,
+  payment?: EmailPaymentInstructions
+): RenderedEmailPayload {
+  const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
+  const shipLabel = SHIPPING_LABELS[order.shippingMethod];
+  const payLabel = PAYMENT_METHOD_LABELS_EMAIL[order.paymentMethod];
+  const totalFa = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
+  const totalEn = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'en');
+
+  const paymentLinesFa: string[] = [];
+  const paymentLinesEn: string[] = [];
+  if (order.paymentMethod === 'card_to_card' && payment) {
+    if (payment.cardNumber) {
+      paymentLinesFa.push(`شماره کارت: ${payment.cardNumber}${payment.bankName ? ` (${payment.bankName})` : ''}`);
+      paymentLinesEn.push(`Card Number: ${payment.cardNumber}${payment.bankName ? ` (${payment.bankName})` : ''}`);
+    }
+    if (payment.cardHolder) {
+      paymentLinesFa.push(`به نام: ${payment.cardHolder}`);
+      paymentLinesEn.push(`Account Holder: ${payment.cardHolder}`);
+    }
+    if (payment.iban) {
+      paymentLinesFa.push(`شماره شبا: ${payment.iban}`);
+      paymentLinesEn.push(`IBAN: ${payment.iban}`);
+    }
+    if (payment.paymentLink && /^https?:\/\//i.test(payment.paymentLink)) {
+      paymentLinesFa.push(`لینک پرداخت آنلاین: ${payment.paymentLink}`);
+      paymentLinesEn.push(`Online Payment Link: ${payment.paymentLink}`);
+    }
+  }
+
+  const paymentBoxHtml =
+    paymentLinesFa.length > 0
+      ? `<div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;">
+          <div style="font-weight:700;color:#0f172a;margin-bottom:6px;">اطلاعات پرداخت / Payment Details</div>
+          ${paymentLinesFa
+            .map((l) => `<div style="font-size:12px;color:#334155;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeEmailHtml(l)}</div>`)
+            .join('')}
+          <div style="margin-top:8px;font-size:12px;color:#475569;">
+            پس از واریز، کد پیگیری بانکی یا تصویر رسید را در بخش «پیگیری سفارش» فروشگاه ثبت کنید.
+          </div>
+          <div style="margin-top:4px;font-size:12px;color:#475569;direction:ltr;text-align:left;">
+            After payment, submit your bank reference or receipt image in the store Order Tracking drawer.
+          </div>
+        </div>`
+      : '';
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">
+      با سلام <strong>${escapeEmailHtml(order.customerName)}</strong> عزیز،<br/>
+      سفارش شما با موفقیت ثبت شد. کد پیگیری سفارش شما <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> و شماره پیش‌فاکتور <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong> است.
+    </p>
+    <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+      Hello <strong>${escapeEmailHtml(order.customerName)}</strong>,<br/>
+      Your order has been received. Your tracking code is <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> (Invoice: <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong>).
+    </p>
+    <div style="font-size:12px;color:#475569;margin-bottom:8px;">
+      <strong>روش ارسال / Shipping:</strong> ${escapeEmailHtml(shipLabel.fa)} (${escapeEmailHtml(shipLabel.en)})<br/>
+      <strong>روش پرداخت / Payment:</strong> ${escapeEmailHtml(payLabel.fa)} (${escapeEmailHtml(payLabel.en)})<br/>
+      <strong>مقصد / Destination:</strong> ${escapeEmailHtml(order.city ? `${order.city} — ${order.address}` : order.address || 'تحویل حضوری / Pickup')}
+    </div>
+    ${buildItemsTableHtml(order)}
+    ${paymentBoxHtml}
+  `;
+
+  const subject = sanitizeEmailHeaderValue(
+    `تأیید ثبت سفارش ${order.orderCode} | Order Confirmed ${order.orderCode}`
+  );
+  const text = [
+    `با سلام ${order.customerName} عزیز،`,
+    `سفارش شما با کد پیگیری ${order.orderCode} و شماره فاکتور ${invoiceNo} ثبت شد.`,
+    `مبلغ کل: ${totalFa}`,
+    `روش ارسال: ${shipLabel.fa} | روش پرداخت: ${payLabel.fa}`,
+    ...paymentLinesFa,
+    '',
+    '---',
+    `Hello ${order.customerName},`,
+    `Your order ${order.orderCode} (Invoice ${invoiceNo}) has been placed.`,
+    `Grand Total: ${totalEn}`,
+    `Shipping: ${shipLabel.en} | Payment: ${payLabel.en}`,
+    ...paymentLinesEn,
+  ].join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: 'تأیید ثبت سفارش',
+      badgeEn: 'ORDER CONFIRMATION',
+      titleFa: `سفارش ${order.orderCode} با موفقیت ثبت شد`,
+      titleEn: `Order ${order.orderCode} Confirmed`,
+      codeLabel: `Order: ${order.orderCode}  |  Invoice: ${invoiceNo}`,
+      bodyHtml,
+    }),
+  };
+}
+
+/** 2. Customer email when payment proof / receipt is submitted. */
+export function buildCustomerPaymentProofEmail(order: EmailOrderView): RenderedEmailPayload {
+  const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
+  const totalFa = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
+  const totalEn = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'en');
+  const refDisplay = order.paymentRef || 'تصویر رسید ضمیمه شده / Receipt Image';
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">
+      با سلام <strong>${escapeEmailHtml(order.customerName)}</strong> عزیز،<br/>
+      رسید / کد پیگیری پرداخت شما برای سفارش <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> ثبت شد و هم‌اکنون در صف بررسی فروشنده قرار دارد. پس از تأیید، فاکتور رسمی خرید برای شما ایمیل خواهد شد.
+    </p>
+    <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+      Hello <strong>${escapeEmailHtml(order.customerName)}</strong>,<br/>
+      We received your payment receipt / reference for order <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong>. Once verified by the seller, your official invoice will be emailed to you.
+    </p>
+    <div style="padding:12px 14px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12px;">
+      <div><strong>کد پیگیری پرداخت / Payment Ref:</strong> <span style="font-family:ui-monospace,monospace;">${escapeEmailHtml(refDisplay)}</span></div>
+      <div><strong>مبلغ سفارش / Amount:</strong> <span style="font-family:ui-monospace,monospace;">${escapeEmailHtml(totalFa)} (${escapeEmailHtml(totalEn)})</span></div>
+      <div><strong>وضعیت فعلی / Status:</strong> در انتظار تأیید فروشنده · Pending Verification</div>
+    </div>
+  `;
+
+  const subject = sanitizeEmailHeaderValue(
+    `رسید پرداخت سفارش ${order.orderCode} دریافت شد | Payment Receipt Received`
+  );
+  const text = [
+    `با سلام ${order.customerName} عزیز،`,
+    `رسید پرداخت شما برای سفارش ${order.orderCode} ثبت شد و در انتظار بررسی است.`,
+    `کد پیگیری پرداخت: ${refDisplay}`,
+    `مبلغ: ${totalFa}`,
+    '',
+    '---',
+    `Hello ${order.customerName},`,
+    `Your payment proof for order ${order.orderCode} has been received and is pending verification.`,
+    `Payment Ref: ${refDisplay}`,
+    `Amount: ${totalEn}`,
+  ].join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: 'دریافت رسید پرداخت',
+      badgeEn: 'RECEIPT RECEIVED',
+      titleFa: `رسید پرداخت سفارش ${order.orderCode} ثبت شد`,
+      titleEn: `Payment Proof Received for ${order.orderCode}`,
+      codeLabel: `Order: ${order.orderCode}  |  Invoice: ${invoiceNo}`,
+      bodyHtml,
+    }),
+  };
+}
+
+/** 3 & 4. Customer email on Payment Verified (Official Invoice) or Order Status Change. */
+export function buildCustomerOrderStatusEmail(
+  order: EmailOrderView,
+  opts: { isPaidOfficial: boolean }
+): RenderedEmailPayload {
+  const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
+  const statusMeta = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.pending;
+  const totalFa = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
+  const totalEn = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'en');
+
+  const noteHtml = order.adminNote
+    ? `<div style="margin:14px 0;padding:12px 14px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12px;">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">یادداشت فروشنده / Seller Note &amp; Tracking Info</div>
+        <div style="white-space:pre-wrap;color:#334155;">${escapeEmailHtml(order.adminNote)}</div>
+      </div>`
+    : '';
+
+  const introFa = opts.isPaidOfficial
+    ? `پرداخت شما برای سفارش <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> با موفقیت تأیید شد و فاکتور رسمی خرید به شماره <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong> صادر گردید.`
+    : `وضعیت سفارش <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> به‌روزرسانی شد.`;
+
+  const introEn = opts.isPaidOfficial
+    ? `Your payment for order <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> has been verified and your official invoice <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong> is issued below.`
+    : `The status of your order <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> has been updated.`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">
+      با سلام <strong>${escapeEmailHtml(order.customerName)}</strong> عزیز،<br/>
+      ${introFa}
+    </p>
+    <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+      Hello <strong>${escapeEmailHtml(order.customerName)}</strong>,<br/>
+      ${introEn}
+    </p>
+    <div style="padding:10px 14px;background:${statusMeta.bg};color:${statusMeta.color};font-weight:700;font-size:13px;border:1px solid #cbd5e1;">
+      وضعیت سفارش: ${escapeEmailHtml(statusMeta.fa)} &nbsp;·&nbsp; <span style="direction:ltr;display:inline-block;">Status: ${escapeEmailHtml(statusMeta.en)}</span>
+    </div>
+    ${noteHtml}
+    ${buildItemsTableHtml(order)}
+  `;
+
+  const subject = sanitizeEmailHeaderValue(
+    opts.isPaidOfficial
+      ? `فاکتور رسمی خرید ${invoiceNo} | Official Invoice ${invoiceNo}`
+      : `به‌روزرسانی سفارش ${order.orderCode}: ${statusMeta.fa} | Order ${statusMeta.en}`
+  );
+
+  const text = [
+    `با سلام ${order.customerName} عزیز،`,
+    opts.isPaidOfficial
+      ? `پرداخت شما برای سفارش ${order.orderCode} تأیید شد و فاکتور رسمی ${invoiceNo} صادر گردید.`
+      : `وضعیت سفارش ${order.orderCode} به «${statusMeta.fa}» تغییر یافت.`,
+    `مبلغ کل: ${totalFa}`,
+    order.adminNote ? `توضیحات فروشنده: ${order.adminNote}` : '',
+    '',
+    '---',
+    `Hello ${order.customerName},`,
+    opts.isPaidOfficial
+      ? `Your payment for order ${order.orderCode} is verified. Official invoice: ${invoiceNo}.`
+      : `Your order ${order.orderCode} status is now: ${statusMeta.en}.`,
+    `Grand Total: ${totalEn}`,
+    order.adminNote ? `Seller Note: ${order.adminNote}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: opts.isPaidOfficial ? 'فاکتور رسمی پرداخت‌شده' : 'به‌روزرسانی وضعیت سفارش',
+      badgeEn: opts.isPaidOfficial ? 'OFFICIAL PAID INVOICE' : 'ORDER STATUS UPDATE',
+      titleFa: opts.isPaidOfficial
+        ? `فاکتور رسمی ${invoiceNo}`
+        : `وضعیت سفارش ${order.orderCode}: ${statusMeta.fa}`,
+      titleEn: opts.isPaidOfficial
+        ? `Official Paid Invoice ${invoiceNo}`
+        : `Order ${order.orderCode} — ${statusMeta.en}`,
+      codeLabel: `Order: ${order.orderCode}  |  Invoice: ${invoiceNo}`,
+      bodyHtml,
+    }),
+  };
+}
+
+/** 5. Customer email when admin sends a reply message on the order. */
+export function buildCustomerAdminReplyEmail(
+  order: EmailOrderView,
+  replyBody: string,
+  senderName: string
+): RenderedEmailPayload {
+  const safeSender = sanitizeEmailHeaderValue(senderName || 'Store Support', 80);
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">
+      با سلام <strong>${escapeEmailHtml(order.customerName)}</strong> عزیز،<br/>
+      پاسخ جدیدی از طرف فروشنده برای سفارش <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> ثبت شد:
+    </p>
+    <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+      Hello <strong>${escapeEmailHtml(order.customerName)}</strong>,<br/>
+      The store admin sent a new reply regarding your order <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong>:
+    </p>
+    <div style="margin:14px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;">
+      <div style="font-size:11px;color:#64748b;margin-bottom:6px;">فرستنده / From: <strong>${escapeEmailHtml(safeSender)}</strong></div>
+      <div style="white-space:pre-wrap;font-size:13px;color:#0f172a;">${escapeEmailHtml(replyBody)}</div>
+    </div>
+    <p style="margin:10px 0 0;font-size:12px;color:#475569;">
+      برای مشاهده سابقه گفتگو و ارسال پاسخ، وارد بخش «پیگیری سفارش» در فروشگاه شوید.
+    </p>
+  `;
+
+  const subject = sanitizeEmailHeaderValue(
+    `پاسخ جدید برای سفارش ${order.orderCode} | New Reply on Order ${order.orderCode}`
+  );
+  const text = [
+    `با سلام ${order.customerName} عزیز،`,
+    `پاسخ جدید فروشنده (${safeSender}) برای سفارش ${order.orderCode}:`,
+    '',
+    replyBody,
+    '',
+    '---',
+    `Hello ${order.customerName},`,
+    `New reply from ${safeSender} regarding order ${order.orderCode}:`,
+    '',
+    replyBody,
+  ].join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: 'پاسخ پشتیبانی سفارش',
+      badgeEn: 'ORDER SUPPORT REPLY',
+      titleFa: `پاسخ جدید روی سفارش ${order.orderCode}`,
+      titleEn: `New Message on Order ${order.orderCode}`,
+      codeLabel: `Order: ${order.orderCode}`,
+      bodyHtml,
+    }),
+  };
+}
+
+/** 6. Admin alert email (new order, payment receipt, customer message, or SMTP test). */
+export function buildAdminNotificationEmail(opts: {
+  eventType: 'new_order' | 'payment_proof' | 'customer_message' | 'test';
+  titleFa: string;
+  titleEn: string;
+  lines: string[];
+  order?: EmailOrderView;
+}): RenderedEmailPayload {
+  const badges: Record<typeof opts.eventType, { fa: string; en: string }> = {
+    new_order: { fa: 'هشدار سفارش جدید ادمین', en: 'ADMIN NEW ORDER ALERT' },
+    payment_proof: { fa: 'هشدار ثبت رسید پرداخت', en: 'ADMIN PAYMENT PROOF ALERT' },
+    customer_message: { fa: 'پیام جدید خریدار', en: 'ADMIN CUSTOMER MESSAGE' },
+    test: { fa: 'تست اتصال SMTP و اطلاع‌رسانی', en: 'SMTP & ALERT TEST' },
+  };
+  const badge = badges[opts.eventType];
+
+  const linesHtml = opts.lines
+    .map(
+      (line) =>
+        `<div style="padding:4px 0;border-bottom:1px solid #f1f5f9;font-size:13px;color:#1e293b;">${escapeEmailHtml(line)}</div>`
+    )
+    .join('');
+
+  const bodyHtml = `
+    <div style="margin-bottom:14px;">${linesHtml}</div>
+    ${opts.order ? buildItemsTableHtml(opts.order) : ''}
+  `;
+
+  const subject = sanitizeEmailHeaderValue(`${opts.titleFa} | ${opts.titleEn}`);
+  const text = [opts.titleFa, opts.titleEn, '', ...opts.lines].join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: badge.fa,
+      badgeEn: badge.en,
+      titleFa: opts.titleFa,
+      titleEn: opts.titleEn,
+      codeLabel: opts.order
+        ? `Order: ${opts.order.orderCode}${opts.order.invoiceNumber ? `  |  Invoice: ${opts.order.invoiceNumber}` : ''}`
+        : undefined,
+      bodyHtml,
+    }),
+  };
+}

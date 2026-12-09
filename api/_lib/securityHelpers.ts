@@ -278,6 +278,142 @@ export async function resolveAndValidateWebhookUrl(
 }
 
 // ---------------------------------------------------------------------------
+// Custom SMTP Host Validation & Email Header Sanitization
+// ---------------------------------------------------------------------------
+
+export type SmtpSecureMode = 'auto' | 'ssl' | 'starttls';
+
+export function normalizeSmtpPort(raw: unknown, fallback = 587): number {
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim()
+        ? Number.parseInt(raw.trim(), 10)
+        : Number.NaN;
+  if (!Number.isInteger(num) || num < 1 || num > 65535) {
+    return fallback;
+  }
+  return num;
+}
+
+export function normalizeSmtpSecure(raw: unknown): SmtpSecureMode {
+  if (raw === true) return 'ssl';
+  if (raw === false) return 'starttls';
+  if (typeof raw !== 'string') return 'auto';
+  const v = raw.trim().toLowerCase();
+  if (v === 'ssl' || v === 'tls' || v === 'smtps' || v === 'true' || v === '1') {
+    return 'ssl';
+  }
+  if (v === 'starttls' || v === 'false' || v === '0') {
+    return 'starttls';
+  }
+  return 'auto';
+}
+
+export function resolveSmtpTlsOptions(
+  port: number,
+  mode: SmtpSecureMode
+): { secure: boolean; requireTLS: boolean } {
+  if (mode === 'ssl') return { secure: true, requireTLS: false };
+  if (mode === 'starttls') return { secure: false, requireTLS: true };
+  if (port === 465) return { secure: true, requireTLS: false };
+  return { secure: false, requireTLS: port === 587 };
+}
+
+/**
+ * Strips CR, LF, NUL, and control characters from email header values
+ * (Subject, From display name, etc.) to block SMTP header injection.
+ */
+export function sanitizeEmailHeaderValue(raw: unknown, maxLen = 180): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\r\n\0\u0001-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Synchronous validation for custom SMTP hostnames: blocks local, private,
+ * link-local, cloud-metadata, numeric-alias, and malformed host strings.
+ */
+export function isAllowedPublicSmtpHost(rawHost: string): boolean {
+  const clean = rawHost.trim().toLowerCase();
+  if (!clean || clean.length > 253) return false;
+  if (/[\s/:@?#\\]/.test(clean)) return false;
+
+  const unbracketed = clean.replace(/^\[|\]$/g, '');
+  if (!unbracketed) return false;
+
+  if (
+    unbracketed === 'localhost' ||
+    unbracketed.endsWith('.localhost') ||
+    unbracketed.endsWith('.local') ||
+    unbracketed.endsWith('.internal') ||
+    unbracketed.endsWith('.localdomain') ||
+    unbracketed === 'metadata' ||
+    unbracketed === 'metadata.google.internal'
+  ) {
+    return false;
+  }
+
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(unbracketed)) {
+    return false;
+  }
+
+  if (net.isIP(unbracketed) !== 0 || clean.startsWith('[') || unbracketed.includes(':')) {
+    return !isPrivateOrReservedIp(unbracketed);
+  }
+
+  if (!unbracketed.includes('.')) return false;
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(unbracketed)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Full SSRF & DNS-rebinding check for outbound SMTP hosts before connecting:
+ * validates the hostname statically, resolves DNS records, and verifies every
+ * resolved IP address is public.
+ */
+export async function resolveAndValidateSmtpHost(
+  rawHost: string,
+  lookupFn: DnsLookupAllFn = defaultDnsLookupAll
+): Promise<{ ok: true; host: string } | { ok: false; reason: string }> {
+  const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!isAllowedPublicSmtpHost(host)) {
+    return {
+      ok: false,
+      reason: 'SMTP host must be a valid public domain or public IP address.',
+    };
+  }
+  if (net.isIP(host) !== 0) {
+    if (isPrivateOrReservedIp(host)) {
+      return { ok: false, reason: 'SMTP IP address is private or reserved.' };
+    }
+    return { ok: true, host };
+  }
+  try {
+    const records = await lookupFn(host);
+    if (!records || records.length === 0) {
+      return { ok: false, reason: 'SMTP hostname could not be resolved.' };
+    }
+    for (const rec of records) {
+      if (isPrivateOrReservedIp(rec.address)) {
+        return {
+          ok: false,
+          reason: 'SMTP hostname resolves to a private or reserved IP address.',
+        };
+      }
+    }
+    return { ok: true, host };
+  } catch {
+    return { ok: false, reason: 'SMTP hostname DNS lookup failed.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Secret Encryption At Rest (AES-256-GCM)
 // ---------------------------------------------------------------------------
 

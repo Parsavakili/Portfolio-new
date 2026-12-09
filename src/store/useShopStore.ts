@@ -127,6 +127,7 @@ interface ShopState {
   ordersBusy: boolean;
   adminError: string | null;
   lastInvoiceEmailSent: boolean;
+  lastCustomerEmailSent: boolean;
 
   setCurrency: (currency: ShopCurrency) => void;
   setShippingMethod: (method: ShippingMethod) => void;
@@ -216,6 +217,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
   ordersBusy: false,
   adminError: null,
   lastInvoiceEmailSent: false,
+  lastCustomerEmailSent: false,
 
   setCurrency: (currency) => {
     writeStoredCurrency(currency);
@@ -691,6 +693,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       const data = await parseJsonSafe<{
         order?: ShopOrder;
         customerInvoiceEmailSent?: boolean;
+        customerEmailSent?: boolean;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
@@ -704,6 +707,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
         orders: state.orders.map((o) => (o.id === id ? data.order! : o)),
         ordersBusy: false,
         lastInvoiceEmailSent: Boolean(data.customerInvoiceEmailSent),
+        lastCustomerEmailSent: Boolean(
+          data.customerEmailSent || data.customerInvoiceEmailSent
+        ),
         lastOrder:
           state.lastOrder?.orderCode === data.order!.orderCode
             ? data.order!
@@ -727,7 +733,11 @@ export const useShopStore = create<ShopState>((set, get) => ({
         headers: authHeaders(token),
         body: JSON.stringify({ message: message.trim() }),
       });
-      const data = await parseJsonSafe<{ order?: ShopOrder; error?: string }>(res);
+      const data = await parseJsonSafe<{
+        order?: ShopOrder;
+        customerEmailSent?: boolean;
+        error?: string;
+      }>(res);
       if (!res.ok || !data?.order) {
         set({
           ordersBusy: false,
@@ -738,6 +748,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       set((state) => ({
         orders: state.orders.map((o) => (o.id === orderId ? data.order! : o)),
         ordersBusy: false,
+        lastCustomerEmailSent: Boolean(data.customerEmailSent),
       }));
       return true;
     } catch {

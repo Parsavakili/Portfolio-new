@@ -229,7 +229,7 @@ test('validateCheckoutForm accepts valid Persian/English input and rejects inval
   const validPickup: CheckoutFormInput = {
     customerName: 'Sara',
     phone: '+98 912 111 2233',
-    email: '',
+    email: 'sara@example.com',
     city: '',
     postalCode: '',
     address: '',
@@ -238,6 +238,10 @@ test('validateCheckoutForm accepts valid Persian/English input and rejects inval
     notes: 'Will pick up tomorrow',
   };
   assert.equal(validateCheckoutForm(validPickup, 'en').valid, true);
+
+  const missingEmail = validateCheckoutForm({ ...validPickup, email: '' }, 'fa');
+  assert.equal(missingEmail.valid, false);
+  assert.ok(missingEmail.errors.email);
 
   const invalid = validateCheckoutForm(
     {

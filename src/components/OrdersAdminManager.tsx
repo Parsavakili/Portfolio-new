@@ -51,6 +51,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const ordersBusy = useShopStore((s) => s.ordersBusy);
   const adminError = useShopStore((s) => s.adminError);
   const lastInvoiceEmailSent = useShopStore((s) => s.lastInvoiceEmailSent);
+  const lastCustomerEmailSent = useShopStore((s) => s.lastCustomerEmailSent);
   const loadOrders = useShopStore((s) => s.loadOrders);
   const updateOrderStatus = useShopStore((s) => s.updateOrderStatus);
   const sendAdminOrderMessage = useShopStore((s) => s.sendAdminOrderMessage);
@@ -66,6 +67,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [verifiedBannerCode, setVerifiedBannerCode] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [receiptZoomUrl, setReceiptZoomUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,13 +87,21 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       (order.paymentMethod === 'cod' ? 'cod' : 'unpaid');
     const nextNote =
       draftNotes[order.id] !== undefined ? draftNotes[order.id] : order.adminNote;
-    await updateOrderStatus(
+    const ok = await updateOrderStatus(
       order.id,
       nextStatus,
       nextNote,
       true,
       nextPaymentStatus
     );
+    if (ok) {
+      const mailed = useShopStore.getState().lastCustomerEmailSent;
+      setActionNotice(
+        isFa
+          ? `تغییرات سفارش ${order.orderCode} ذخیره شد.${mailed ? ' (ایمیل اطلاع‌رسانی برای خریدار ارسال شد)' : ''}`
+          : `Order ${order.orderCode} updated.${mailed ? ' (Notification email sent to customer)' : ''}`
+      );
+    }
   };
 
   const handleConfirmPaid = async (order: ShopOrder) => {
@@ -197,16 +207,36 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           <span>
             {isFa
               ? `پرداخت سفارش ${verifiedBannerCode} تأیید و فاکتور رسمی صادر شد.${
-                  lastInvoiceEmailSent ? ' (ایمیل فاکتور برای مشتری ارسال گردید)' : ''
+                  lastInvoiceEmailSent || lastCustomerEmailSent
+                    ? ' (ایمیل فاکتور برای مشتری ارسال گردید)'
+                    : ''
                 }`
               : `Payment verified & official invoice issued for ${verifiedBannerCode}.${
-                  lastInvoiceEmailSent ? ' (Customer invoice email sent)' : ''
+                  lastInvoiceEmailSent || lastCustomerEmailSent
+                    ? ' (Customer invoice email sent)'
+                    : ''
                 }`}
           </span>
           <button
             type="button"
             onClick={() => setVerifiedBannerCode(null)}
             className="text-emerald-300 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div
+          data-testid="admin-order-action-notice"
+          className="flex items-center justify-between gap-2 border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200"
+        >
+          <span>{actionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-cyan-300 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -501,6 +531,12 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                             ...prev,
                             [order.id]: '',
                           }));
+                          const mailed = useShopStore.getState().lastCustomerEmailSent;
+                          setActionNotice(
+                            isFa
+                              ? `پاسخ برای سفارش ${order.orderCode} ثبت شد.${mailed ? ' (ایمیل پاسخ برای خریدار ارسال شد)' : ''}`
+                              : `Reply saved on order ${order.orderCode}.${mailed ? ' (Reply emailed to customer)' : ''}`
+                          );
                         }
                       }}
                       className="inline-flex h-8 items-center gap-1 border border-cyan-500/50 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-500 hover:bg-cyan-500/25 disabled:opacity-45"

@@ -478,7 +478,11 @@ export function validateCheckoutForm(
   }
 
   const emailTrimmed = input.email.trim();
-  if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+  if (!emailTrimmed) {
+    errors.email = isFa
+      ? 'وارد کردن ایمیل برای ارسال تأیید سفارش، فاکتور و پیگیری الزامی است.'
+      : 'Email is required for order confirmation, invoices, and updates.';
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
     errors.email = isFa
       ? 'فرمت ایمیل معتبر نیست.'
       : 'Please enter a valid email address.';

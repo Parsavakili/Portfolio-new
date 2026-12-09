@@ -4,10 +4,16 @@ import {
   buildSecurityHeaders,
   decryptSecretValue,
   encryptSecretValue,
+  isAllowedPublicSmtpHost,
   isAllowedPublicWebhookUrl,
   isPrivateOrReservedIp,
+  normalizeSmtpPort,
+  normalizeSmtpSecure,
+  resolveAndValidateSmtpHost,
   resolveAndValidateWebhookUrl,
+  resolveSmtpTlsOptions,
   resolveTrustedClientIp,
+  sanitizeEmailHeaderValue,
 } from './securityHelpers';
 
 test('resolveTrustedClientIp uses Express req.ip and ignores spoofed headers', () => {
@@ -126,3 +132,68 @@ test('buildSecurityHeaders emits CSP, Permissions-Policy, nosniff, and condition
   const httpsHeaders = buildSecurityHeaders(true);
   assert.ok(httpsHeaders['Strict-Transport-Security']?.includes('max-age=31536000'));
 });
+
+test('normalizeSmtpPort, normalizeSmtpSecure, and resolveSmtpTlsOptions handle standard and edge inputs', () => {
+  assert.equal(normalizeSmtpPort(465), 465);
+  assert.equal(normalizeSmtpPort('587'), 587);
+  assert.equal(normalizeSmtpPort('0', 587), 587);
+  assert.equal(normalizeSmtpPort(70000, 587), 587);
+  assert.equal(normalizeSmtpPort('invalid', 465), 465);
+
+  assert.equal(normalizeSmtpSecure('ssl'), 'ssl');
+  assert.equal(normalizeSmtpSecure('true'), 'ssl');
+  assert.equal(normalizeSmtpSecure('starttls'), 'starttls');
+  assert.equal(normalizeSmtpSecure('false'), 'starttls');
+  assert.equal(normalizeSmtpSecure('auto'), 'auto');
+  assert.equal(normalizeSmtpSecure(undefined), 'auto');
+
+  assert.deepEqual(resolveSmtpTlsOptions(465, 'auto'), { secure: true, requireTLS: false });
+  assert.deepEqual(resolveSmtpTlsOptions(587, 'auto'), { secure: false, requireTLS: true });
+  assert.deepEqual(resolveSmtpTlsOptions(2525, 'ssl'), { secure: true, requireTLS: false });
+  assert.deepEqual(resolveSmtpTlsOptions(465, 'starttls'), { secure: false, requireTLS: true });
+});
+
+test('sanitizeEmailHeaderValue strips CR/LF and control chars to prevent header injection', () => {
+  assert.equal(
+    sanitizeEmailHeaderValue('Parsa\r\nBcc: attacker@evil.com\nX-Test: 1'),
+    'Parsa Bcc: attacker@evil.com X-Test: 1'
+  );
+  assert.equal(sanitizeEmailHeaderValue('  Clean Name \t ', 20), 'Clean Name');
+});
+
+test('isAllowedPublicSmtpHost and resolveAndValidateSmtpHost block private/loopback/metadata hosts and DNS rebinding', async () => {
+  const blocked = [
+    '',
+    'localhost',
+    'mail.localhost',
+    '127.0.0.1',
+    '10.0.0.5',
+    '169.254.169.254',
+    '[::1]',
+    'fc00::1',
+    'smtp.internal',
+    'metadata.google.internal',
+    'intranet',
+    'smtp.example.com:587',
+    'https://smtp.example.com',
+  ];
+  for (const host of blocked) {
+    assert.equal(isAllowedPublicSmtpHost(host), false, `Expected SMTP host ${host} to be rejected`);
+  }
+
+  assert.equal(isAllowedPublicSmtpHost('smtp.mailgun.org'), true);
+  assert.equal(isAllowedPublicSmtpHost('smtp.gmail.com'), true);
+  assert.equal(isAllowedPublicSmtpHost('mail.parsavakili.com'), true);
+
+  const rebind = await resolveAndValidateSmtpHost('smtp.evil.example', async () => [
+    { address: '127.0.0.1', family: 4 },
+  ]);
+  assert.equal(rebind.ok, false);
+
+  const safe = await resolveAndValidateSmtpHost('smtp.mailgun.org', async () => [
+    { address: '34.160.13.42', family: 4 },
+  ]);
+  assert.equal(safe.ok, true);
+  assert.equal(safe.host, 'smtp.mailgun.org');
+});
+

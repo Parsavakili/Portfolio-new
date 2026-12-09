@@ -969,20 +969,33 @@ export const CartCheckoutDrawer: React.FC = () => {
                   htmlFor="checkout-email"
                   className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  {t.shop.email}
+                  {t.shop.email} *
                 </label>
                 <input
                   id="checkout-email"
+                  data-testid="checkout-email-input"
                   type="email"
                   dir="ltr"
+                  required
+                  placeholder="name@example.com"
                   value={form.email}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, email: e.target.value }))
                   }
                   className={INPUT_CLASS}
                 />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {isFa
+                    ? 'تأیید ثبت سفارش، فاکتور رسمی، وضعیت ارسال و پاسخ پشتیبانی به این ایمیل ارسال می‌شود.'
+                    : 'Order confirmation, official invoices, shipping updates, and admin replies are sent here.'}
+                </p>
                 {fieldErrors.email && (
-                  <p className="mt-1 text-[11px] text-rose-500">{fieldErrors.email}</p>
+                  <p
+                    data-testid="checkout-email-error"
+                    className="mt-1 text-[11px] text-rose-500"
+                  >
+                    {fieldErrors.email}
+                  </p>
                 )}
               </div>
 
