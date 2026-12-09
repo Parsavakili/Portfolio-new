@@ -876,7 +876,15 @@ interface AuthStatusResponse {
   storageEphemeral?: boolean;
   /** Which backend is really persisting data right now. */
   storageBackend?: StorageBackend;
+  /** Why the durable backend is not active, so the fix is obvious. */
+  storageIssue?: StorageIssue | null;
 }
+
+export type StorageIssue =
+  | 'no-credentials'
+  | 'sdk-missing'
+  | 'unreachable'
+  | 'invalid-key';
 
 export type StorageBackend =
   | 'firestore'
@@ -905,6 +913,7 @@ interface SiteSettingsState {
   envOverrideActive: boolean;
   storageEphemeral: boolean;
   storageBackend: StorageBackend;
+  storageIssue: StorageIssue | null;
   isAdmin: boolean;
   authMethod: AdminAuthMethod | null;
   adminIdentity: string | null;
@@ -1001,6 +1010,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   envOverrideActive: false,
   storageEphemeral: false,
   storageBackend: 'json-tmp',
+  storageIssue: null,
   isAdmin: false,
   authMethod: null,
   adminIdentity: null,
@@ -1053,6 +1063,13 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
           data.storageBackend === 'json-tmp'
             ? data.storageBackend
             : 'json-tmp',
+        storageIssue:
+          data.storageIssue === 'no-credentials' ||
+          data.storageIssue === 'sdk-missing' ||
+          data.storageIssue === 'unreachable' ||
+          data.storageIssue === 'invalid-key'
+            ? data.storageIssue
+            : null,
         isAdmin: Boolean(data.authenticated),
         authMethod: data.authenticated ? data.method : null,
         adminIdentity: data.authenticated ? data.identity : null,

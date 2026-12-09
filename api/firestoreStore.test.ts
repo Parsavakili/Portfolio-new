@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLLECTIONS,
+  readServiceAccount,
   WriteQueue,
   bucketDocId,
   emptyCollections,
@@ -177,4 +178,106 @@ test('the empty snapshot is not shared between instances', () => {
   a.cmsItems['x'] = {} as never;
   assert.deepEqual(b.cmsItems, {});
   assert.deepEqual(a.guestbook, {});
+});
+
+// ---------------------------------------------------------------------------
+// Service-account parsing. Getting this wrong is the difference between a
+// working deployment and a silently ephemeral one, so every realistic encoding
+// a dashboard can produce is covered.
+// ---------------------------------------------------------------------------
+
+const FAKE_KEY = {
+  type: 'service_account',
+  project_id: 'demo-project',
+  private_key: '-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----\n',
+  client_email: 'sa@demo-project.iam.gserviceaccount.com',
+};
+
+function withEnv(
+  vars: Record<string, string | undefined>,
+  fn: () => void
+): void {
+  const saved: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(vars)) {
+    saved[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    fn();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test('a one-line service-account JSON is accepted', () => {
+  withEnv(
+    {
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify(FAKE_KEY),
+      FIREBASE_SERVICE_ACCOUNT_JSON_BASE64: undefined,
+    },
+    () => {
+      assert.equal(readServiceAccount()?.project_id, 'demo-project');
+    }
+  );
+});
+
+test('a base64 service-account JSON is accepted, newlines and all', () => {
+  const pretty = JSON.stringify(FAKE_KEY, null, 2);
+  withEnv(
+    {
+      FIREBASE_SERVICE_ACCOUNT_JSON: undefined,
+      FIREBASE_SERVICE_ACCOUNT_JSON_BASE64: Buffer.from(pretty).toString(
+        'base64'
+      ),
+    },
+    () => {
+      assert.equal(readServiceAccount()?.project_id, 'demo-project');
+    }
+  );
+});
+
+test('a private key whose newlines were escaped is repaired', () => {
+  const escaped = {
+    ...FAKE_KEY,
+    private_key: FAKE_KEY.private_key.replace(/\n/g, '\\n'),
+  };
+  withEnv(
+    { FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify(escaped) },
+    () => {
+      const key = String(readServiceAccount()?.private_key ?? '');
+      assert.ok(key.includes('\n'), 'escaped newlines must become real ones');
+      assert.ok(!key.includes('\\n'));
+    }
+  );
+});
+
+test('garbage and non-service-account credentials are rejected, not thrown', () => {
+  withEnv(
+    { FIREBASE_SERVICE_ACCOUNT_JSON: '{not json' },
+    () => {
+      assert.equal(readServiceAccount(), null);
+    }
+  );
+  withEnv(
+    { FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ type: 'authorized_user' }) },
+    () => {
+      assert.equal(readServiceAccount(), null);
+    }
+  );
+});
+
+test('no credentials at all is reported as null, never a crash', () => {
+  withEnv(
+    {
+      FIREBASE_SERVICE_ACCOUNT_JSON: undefined,
+      FIREBASE_SERVICE_ACCOUNT_JSON_BASE64: undefined,
+    },
+    () => {
+      assert.equal(readServiceAccount(), null);
+    }
+  );
 });

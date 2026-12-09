@@ -11,8 +11,9 @@ import express, {
 import nodemailer from 'nodemailer';
 import { createFirestoreAdapter } from './firestoreAdapter.ts';
 import {
-  createFirestoreDocStore,
+  createFirestoreDocStoreDetailed,
   withinDocLimit,
+  type FirestoreUnavailableReason,
 } from './firestoreStore.ts';
 
 // ============================================================================
@@ -1695,10 +1696,15 @@ let storageMode: 'sqlite' | 'json-tmp' | 'firestore' | null = null;
 let firestoreAdapter: ReturnType<typeof createFirestoreAdapterWithDeps> | null =
   null;
 let firestoreInitAttempted = false;
+/** Why Firestore is not in use, surfaced in the admin panel. */
+let firestoreUnavailableReason: FirestoreUnavailableReason | null = null;
 
 function createFirestoreAdapterWithDeps() {
-  const docStore = createFirestoreDocStore();
-  if (!docStore) return null;
+  const { store: docStore, reason } = createFirestoreDocStoreDetailed();
+  if (!docStore) {
+    firestoreUnavailableReason = reason ?? 'no-credentials';
+    return null;
+  }
   return createFirestoreAdapter({
     docStore,
     seedProducts: DEFAULT_SEED_PRODUCTS,
@@ -1722,12 +1728,17 @@ async function initFirestoreStorage(): Promise<boolean> {
     // database, and every later save would fail. Fail here instead, where the
     // caller can still fall back to the local stores.
     const reachable = await adapter.probe();
-    if (!reachable) throw new Error('Firestore is not reachable');
+    if (!reachable) {
+      firestoreUnavailableReason = 'unreachable';
+      throw new Error('Firestore is not reachable');
+    }
   } catch {
     firestoreAdapter = null;
     firestoreInitAttempted = true;
+    if (!firestoreUnavailableReason) firestoreUnavailableReason = 'unreachable';
     return false;
   }
+  firestoreUnavailableReason = null;
   firestoreAdapter = adapter;
   storageInstance = adapter as unknown as StorageAdapter;
   storageMode = 'firestore';
@@ -1961,6 +1972,7 @@ function getAuthStatus(session: SessionPayload | null) {
       username: null,
       storageEphemeral,
       storageBackend: storageBackendLabel(),
+      storageIssue: firestoreUnavailableReason,
     };
   }
 
@@ -1973,6 +1985,7 @@ function getAuthStatus(session: SessionPayload | null) {
     username: envCreds?.username ?? dbCred?.username ?? null,
     storageEphemeral,
     storageBackend: storageBackendLabel(),
+    storageIssue: firestoreUnavailableReason,
   };
 }
 

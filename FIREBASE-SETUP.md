@@ -20,9 +20,13 @@
 
 ### ۲. افزودن آن به Vercel
 
+> **آسان‌ترین راه:** مقدار آمادهٔ یک‌خطی از قبل ساخته شده است. در سندباکس باز کن:
+> `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64.txt` (یا `FIREBASE_SERVICE_ACCOUNT_JSON.txt`)
+> و کل محتوای فایل را کپی کن. برنامه هر دو شکل را می‌پذیرد.
+
 1. **Project Settings** → **Environment Variables**.
 2. یک متغیر بساز:
-   - **Name:** `FIREBASE_SERVICE_ACCOUNT_JSON`
+   - **Name:** `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` (یا `FIREBASE_SERVICE_ACCOUNT_JSON`)
    - **Value:** کل محتوای فایل JSON، به‌صورت **یک خط**.
    - **Environments:** هر دو `Production` و `Preview`.
 3. با این دستور محتوا را به یک خط تبدیل کن:

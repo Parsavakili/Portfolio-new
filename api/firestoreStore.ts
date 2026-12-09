@@ -159,22 +159,51 @@ export const COLLECTIONS = {
   guestbook: 'pv_guestbook',
 } as const;
 
-function readServiceAccount(): Record<string, unknown> | null {
+/**
+ * Reads the service account from the environment.
+ *
+ * Two accepted forms, because pasting a multi-line JSON into a dashboard is the
+ * single most common way this fails:
+ *   1. FIREBASE_SERVICE_ACCOUNT_JSON        -- the JSON, ideally on one line
+ *   2. FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 -- the same JSON base64-encoded,
+ *      which cannot be broken by newline handling at all.
+ * A private key whose newlines arrived escaped (\\n) is repaired here.
+ */
+export function readServiceAccount(): Record<string, unknown> | null {
+  const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim();
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-  if (raw) {
+  const candidates: string[] = [];
+  if (b64) {
     try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      // Some dashboards store the private key with escaped newlines.
+      candidates.push(Buffer.from(b64, 'base64').toString('utf8'));
+    } catch {
+      // fall through to the plain variable
+    }
+  }
+  if (raw) candidates.push(raw);
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
       if (typeof parsed.private_key === 'string') {
         parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
       }
-      return parsed;
+      if (parsed.type === 'service_account' && parsed.private_key) {
+        return parsed;
+      }
     } catch {
-      return null;
+      // try the next form
     }
   }
   return null;
 }
+
+/** Why Firestore could not be used, for the admin panel (never a stack trace). */
+export type FirestoreUnavailableReason =
+  | 'no-credentials'
+  | 'sdk-missing'
+  | 'unreachable'
+  | 'invalid-key';
 
 export function firestoreDatabaseId(): string {
   if (process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim()) {
@@ -202,7 +231,15 @@ export function firestoreDatabaseId(): string {
  * Builds the Firestore-backed document store, or returns null when the
  * firebase-admin SDK / credentials are unavailable so the caller can fall back.
  */
-export function createFirestoreDocStore(): RemoteDocStore | null {
+export interface FirestoreFactoryResult {
+  store: RemoteDocStore | null;
+  reason: FirestoreUnavailableReason | null;
+}
+
+export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
+  if (!readServiceAccount() && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    return { store: null, reason: 'no-credentials' };
+  }
   try {
     const require = createRequire(path.resolve(process.cwd(), 'package.json'));
     const adminModule = require('firebase-admin') as {
@@ -246,7 +283,7 @@ export function createFirestoreDocStore(): RemoteDocStore | null {
         ? getFirestore(app, databaseId)
         : getFirestore(app);
 
-    return {
+    const store: RemoteDocStore = {
       kind: 'firestore',
       async hydrate() {
         const state = await hydrateFromFirestore(db);
@@ -272,9 +309,21 @@ export function createFirestoreDocStore(): RemoteDocStore | null {
         }
       },
     };
-  } catch {
-    return null;
+    return { store, reason: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    return {
+      store: null,
+      reason: /Cannot find module|MODULE_NOT_FOUND/.test(message)
+        ? 'sdk-missing'
+        : 'invalid-key',
+    };
   }
+}
+
+/** Backwards-compatible single-value accessor. */
+export function createFirestoreDocStore(): RemoteDocStore | null {
+  return createFirestoreDocStoreDetailed().store;
 }
 
 interface FirestoreDoc {
