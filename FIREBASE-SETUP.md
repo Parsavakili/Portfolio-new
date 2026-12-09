@@ -64,6 +64,31 @@ curl -s https://<your-domain>/api/auth/status | jq '{storageBackend, storageEphe
 
 ---
 
+## چرا `api/index.ts` یک فایل غول‌آسا است؟
+
+عمداً. Vercel فایل `api/index.ts` را به `api/index.js` کامپایل می‌کند و **فقط
+همان یک فایل** را آپلود می‌کند؛ ماژول‌های کمکی هرگز به باندل نمی‌رسند. نتیجه:
+
+```
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/var/task/api/firestoreAdapter.ts'
+```
+
+و چون این خطا در **بارگذاری ماژول** رخ می‌دهد، هیچ هندلری اجرا نمی‌شود و مرورگر
+فقط `500 FUNCTION_INVOCATION_FAILED` بدون بدنه می‌بیند.
+
+برای همین helpers داخل خودِ `api/index.ts` inline می‌شوند. کد اصلی در
+`api/firestoreStore.ts` و `api/firestoreAdapter.ts` می‌ماند (قابل تست و خواندن)،
+و با این دستور داخل فایل اصلی تزریق می‌شود:
+
+```bash
+npm run api:build          # بازسازی api/index.ts
+npm run build              # بررسی می‌کند که عقب نمانده باشد
+```
+
+بلوک بین `// <<< generated:inlined-helpers >>>` و پایانش **دستکاری نکن**؛
+با بازسازی بعدی بازنویسی می‌شود. `scripts/build-api.mjs` اگر فایل اصلی
+`import './...'` نسبی داشته باشد، با خطا متوقف می‌شود.
+
 ## عیب‌یابی: `500 FUNCTION_INVOCATION_FAILED`
 
 این خطا **بدنهٔ JSON ندارد** و یعنی تابع پیش از اجرای هر روتی کرش کرده یا
