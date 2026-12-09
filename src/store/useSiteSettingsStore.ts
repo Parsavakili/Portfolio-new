@@ -1225,12 +1225,30 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         token?: string;
         identity?: string;
         error?: string;
+        hint?: string;
         locked?: boolean;
         retryAfterSeconds?: number;
         status?: AuthStatusResponse;
       }>(res);
 
       if (!res.ok || !data?.token) {
+        // A 500 with a JSON body is the function running and throwing: report
+        // the server's own hint instead of blaming deployment. A non-JSON body
+        // (or 404/405) really is a routing/deployment problem.
+        if (res.status >= 500 && data) {
+          const hint = typeof data.hint === 'string' ? data.hint : '';
+          set({
+            apiUnavailable: true,
+            errorMessage: isFa
+              ? `خطای سرور در ورود (HTTP ${res.status}).${
+                  hint ? ` جزئیات: ${hint}` : ''
+                }`
+              : `The server failed during sign-in (HTTP ${res.status}).${
+                  hint ? ` Detail: ${hint}` : ''
+                }`,
+          });
+          return false;
+        }
         if (res.status === 404 || res.status === 405 || !data) {
           // A 404/405 here almost always means the API function is not deployed
           // (or wrongly routed), not a temporary outage — say so, and name the

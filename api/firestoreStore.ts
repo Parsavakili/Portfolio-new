@@ -237,42 +237,51 @@ export interface FirestoreFactoryResult {
 }
 
 export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
-  if (!readServiceAccount() && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  const serviceAccount = readServiceAccount();
+  if (!serviceAccount && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
     return { store: null, reason: 'no-credentials' };
   }
   try {
     const require = createRequire(path.resolve(process.cwd(), 'package.json'));
+    // firebase-admin v10+ surfaces `cert` / `applicationDefault` at the TOP
+    // level; the old `admin.credential.cert(...)` namespace is gone. Reading
+    // `.credential` yields undefined and throws, which used to take down the
+    // whole API (HTTP 500 on every auth call) instead of degrading gracefully.
     const adminModule = require('firebase-admin') as {
-      apps: unknown[];
       initializeApp: (opts: Record<string, unknown>, name?: string) => unknown;
-      credential: {
-        cert: (sa: Record<string, unknown>) => unknown;
-        applicationDefault: () => unknown;
-      };
-      firestore: ((app: unknown) => unknown) & {
-        Firestore?: unknown;
-      };
+      getApps: () => Array<{ name?: string }>;
+      cert?: (sa: Record<string, unknown>) => unknown;
+      applicationDefault?: () => unknown;
     };
     const { getFirestore } = require('firebase-admin/firestore') as {
       getFirestore: (app?: unknown, databaseId?: string) => FirestoreLike;
     };
 
-    const serviceAccount = readServiceAccount();
+    const makeCredential = (): unknown => {
+      if (serviceAccount && typeof adminModule.cert === 'function') {
+        return adminModule.cert(serviceAccount);
+      }
+      if (typeof adminModule.applicationDefault === 'function') {
+        return adminModule.applicationDefault();
+      }
+      // No credential API at all: let the SDK pick up ADC/env itself rather
+      // than crashing the module.
+      return undefined;
+    };
+
     const appName = 'pv-api';
     let app: unknown;
-    const apps = adminModule.apps as Array<{ name?: string }>;
+    const apps =
+      typeof adminModule.getApps === 'function' ? adminModule.getApps() : [];
     const existing = apps.find((a) => a?.name === appName);
     if (existing) {
       app = existing;
     } else {
-      app = adminModule.initializeApp(
-        {
-          credential: serviceAccount
-            ? adminModule.credential.cert(serviceAccount)
-            : adminModule.credential.applicationDefault(),
-        },
-        appName
-      );
+      const credential = makeCredential();
+      const options: Record<string, unknown> = {};
+      if (credential !== undefined) options.credential = credential;
+      if (serviceAccount?.project_id) options.projectId = serviceAccount.project_id;
+      app = adminModule.initializeApp(options, appName);
     }
 
     // A named database must be selected at construction time; calling
