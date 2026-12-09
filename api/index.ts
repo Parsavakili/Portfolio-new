@@ -4751,6 +4751,20 @@ export function createApiApp(): Express {
         issue: firestoreUnavailableReason,
       },
       firestore: {
+        // Distinguishing "the variable is not set" from "it is set but we
+        // could not parse it" matters: the first is a dashboard step, the
+        // second is a broken paste, and they need different fixes.
+        rawEnvPresent: {
+          FIREBASE_SERVICE_ACCOUNT_JSON: Boolean(
+            process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()
+          ),
+          FIREBASE_SERVICE_ACCOUNT_JSON_BASE64: Boolean(
+            process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim()
+          ),
+          GOOGLE_APPLICATION_CREDENTIALS: Boolean(
+            process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim()
+          ),
+        },
         hasServiceAccountEnv: Boolean(serviceAccount),
         hasAdcPath: Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS),
         serviceAccountProject:
