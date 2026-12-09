@@ -95,7 +95,8 @@ export class SpaceEngine implements SpaceEngineBridge {
   private readonly nebula: NebulaDomeBundle;
   private readonly pcbFloor: PcbFloorBundle;
   private readonly starfield: StarfieldBundle;
-  private readonly envRenderTarget: THREE.WebGLRenderTarget;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private envInitTimerId: number | null = null;
   private readonly ionCyanRim: THREE.DirectionalLight;
 
   private readonly sectors = new Map<SectorIndex, CosmicSectorModule>();
@@ -190,18 +191,26 @@ export class SpaceEngine implements SpaceEngineBridge {
 
     container.appendChild(this.renderer.domElement);
 
-    // 2. Scene, Fog & IBL RoomEnvironment (deep emerald-obsidian PCB horizon)
+    // 2. Scene, Fog & Deferred IBL RoomEnvironment (avoids synchronous cubemap bake blocking Frame 1)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#03110e');
     this.scene.fog = new THREE.FogExp2(0x03110e, BASE_FOG_DENSITY);
-
-    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    const roomEnvironment = new RoomEnvironment();
-    this.envRenderTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
-    roomEnvironment.dispose();
-    pmremGenerator.dispose();
-    this.scene.environment = this.envRenderTarget.texture;
     this.scene.environmentIntensity = this.isMobile ? 0.85 : 0.72;
+
+    this.envInitTimerId = window.setTimeout(() => {
+      this.envInitTimerId = null;
+      if (this.disposed || this.contextLost) return;
+      try {
+        const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+        const roomEnvironment = new RoomEnvironment();
+        this.envRenderTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+        roomEnvironment.dispose();
+        pmremGenerator.dispose();
+        this.scene.environment = this.envRenderTarget.texture;
+      } catch {
+        // Keep 3-point lighting rig active if IBL generation is interrupted
+      }
+    }, 60);
 
     // 3. Balanced cosmic 3-point lighting rig
     const hemiLight = new THREE.HemisphereLight(0x88d8ff, 0x090f24, 0.75);
@@ -257,7 +266,10 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.nebula = createNebulaSkyDome(this.isMobile || this.isSoftwareGl);
     this.scene.add(this.nebula.mesh);
 
-    this.pcbFloor = createPcbMotherboardFloor(this.renderer);
+    this.pcbFloor = createPcbMotherboardFloor(
+      this.renderer,
+      this.isMobile || this.isSoftwareGl
+    );
     this.scene.add(this.pcbFloor.mesh);
 
     const initialStars = this.isSoftwareGl
@@ -1122,6 +1134,10 @@ export class SpaceEngine implements SpaceEngineBridge {
       window.clearTimeout(this.softwareTimerId);
       this.softwareTimerId = null;
     }
+    if (this.envInitTimerId !== null) {
+      window.clearTimeout(this.envInitTimerId);
+      this.envInitTimerId = null;
+    }
     if (this.contextLostFallbackTimer !== null) {
       window.clearTimeout(this.contextLostFallbackTimer);
       this.contextLostFallbackTimer = null;
@@ -1171,7 +1187,8 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.nebula.dispose();
     this.pcbFloor.dispose();
     this.starfield.dispose();
-    this.envRenderTarget.dispose();
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = null;
     this.renderer.dispose();
 
     if (this.renderer.domElement.parentElement === this.container) {

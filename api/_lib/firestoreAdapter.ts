@@ -8,6 +8,7 @@ import {
   type AdminCredentialRow,
   type AdminNotificationConfig,
   type CmsItemRow,
+  type ContactMessageStoredRecord,
   type GuestbookStoredRecord,
   type LoginAttemptRow,
   type RemoteDocStore,
@@ -846,6 +847,58 @@ export function createFirestoreAdapter<
     deleteGuestbookEntry(id: string): void {
       delete state.guestbook[id];
       persistDoc(COLLECTIONS.guestbook, id, null);
+    },
+
+    // -- contact messages ---------------------------------------------------
+
+    listContactMessages(filter?: {
+      status?: ContactMessageStoredRecord['status'];
+    }): ContactMessageStoredRecord[] {
+      const all = Object.values(state.contactMessages ?? {});
+      const scoped = filter?.status
+        ? all.filter((entry) => entry.status === filter.status)
+        : all;
+      return scoped
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+
+    getContactMessage(id: string): ContactMessageStoredRecord | null {
+      return state.contactMessages?.[id] ?? null;
+    },
+
+    createContactMessage(entry: ContactMessageStoredRecord): void {
+      if (!state.contactMessages) state.contactMessages = {};
+      state.contactMessages[entry.id] = entry;
+      persistDoc(COLLECTIONS.contactMessages, entry.id, { ...entry });
+    },
+
+    updateContactMessage(
+      id: string,
+      patch: Partial<
+        Pick<
+          ContactMessageStoredRecord,
+          | 'status'
+          | 'replies'
+          | 'adminEmailSent'
+          | 'autoReplyEmailSent'
+          | 'updatedAt'
+        >
+      >
+    ): ContactMessageStoredRecord | null {
+      const existing = state.contactMessages?.[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      state.contactMessages[id] = updated;
+      persistDoc(COLLECTIONS.contactMessages, id, { ...updated });
+      return updated;
+    },
+
+    deleteContactMessage(id: string): void {
+      if (state.contactMessages) {
+        delete state.contactMessages[id];
+      }
+      persistDoc(COLLECTIONS.contactMessages, id, null);
     },
   };
 

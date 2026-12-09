@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   ArrowDown,
   MessageSquarePlus,
@@ -45,15 +45,21 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore, type SectorIndex } from '../store/useSpaceStore';
-import { GuestbookModal } from './GuestbookModal';
 import {
   getActiveSpaceEngine,
   getVisibleSectorIds,
   isSectorEnabled,
 } from '../three/engine/engineBridge';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { PortfolioImage } from './PortfolioImage';
-import { SubspaceUplinkForm } from './SubspaceUplinkForm';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+
+const LazyGuestbookModal = lazyWithRetry(() =>
+  import('./GuestbookModal').then((m) => ({ default: m.GuestbookModal }))
+);
+const LazySubspaceUplinkForm = lazyWithRetry(() =>
+  import('./SubspaceUplinkForm').then((m) => ({ default: m.SubspaceUplinkForm }))
+);
 
 interface SpaceHudProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -341,8 +347,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             scale={26}
             className="pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
           >
-            {visibleSectorIds.map((sectorId) => {
+            {visibleSectorIds.map((sectorId, idx) => {
               const meta = sectionMeta[sectorId];
+              const seqNumber = formatTwoDigits(idx + 1);
               const isActive = displaySector === sectorId;
               return (
                 <button
@@ -354,7 +361,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   }`}
                 >
                   <span className="me-1 hidden font-mono text-[9px] opacity-65 2xl:inline">
-                    {meta.number}
+                    {seqNumber}
                   </span>
                   {meta.label}
                 </button>
@@ -525,8 +532,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           scale={22}
           className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
         >
-          {visibleSectorIds.map((sectorId) => {
+          {visibleSectorIds.map((sectorId, idx) => {
             const meta = sectionMeta[sectorId];
+            const seqNumber = formatTwoDigits(idx + 1);
             const isActive = displaySector === sectorId;
             return (
               <button
@@ -538,7 +546,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 }`}
               >
                 <span className="font-mono text-[9px] opacity-65">
-                  {meta.number}
+                  {seqNumber}
                 </span>
                 <span>{meta.label}</span>
               </button>
@@ -559,15 +567,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           scale={18}
           className="pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
         >
-          {visibleSectorIds.map((sectorId) => {
+          {visibleSectorIds.map((sectorId, idx) => {
             const meta = sectionMeta[sectorId];
+            const seqNumber = formatTwoDigits(idx + 1);
             const isActive = displaySector === sectorId;
             return (
               <button
                 key={sectorId}
                 type="button"
                 onClick={() => goToSector(sectorId)}
-                title={`${meta.number} · ${meta.label}`}
+                title={`${seqNumber} · ${meta.label}`}
                 className="group relative flex items-center justify-center p-0.5 focus:outline-none"
               >
                 <span
@@ -581,7 +590,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   dir={isRtl ? 'rtl' : 'ltr'}
                   className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-full border border-white/18 bg-slate-950/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
                 >
-                  {meta.number} · {meta.label}
+                  {seqNumber} · {meta.label}
                 </span>
               </button>
             );
@@ -796,6 +805,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         asset={profile.profileImage}
                         aspectClass="aspect-[4/5]"
                         compact
+                        priority
                         showSlotHint={false}
                         onOpenLightbox={() => onOpenLightbox([profile.profileImage], 0)}
                       />
@@ -1443,7 +1453,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               )}
 
               {/* -------- SECTION 06: CONTACT -------- */}
-              {displaySector === 5 && <SubspaceUplinkForm />}
+              {displaySector === 5 && (
+                <Suspense fallback={null}>
+                  <LazySubspaceUplinkForm />
+                </Suspense>
+              )}
 
               {/* Natural Flow Button at Bottom of Every Section */}
               {nextSector !== null && (
@@ -1454,7 +1468,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                     className="flex w-full items-center justify-between border border-slate-700 bg-[#081022] px-3.5 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
                   >
                     <span>
-                      {t.hud.nextSection} {sectionMeta[nextSector].number}{' '}
+                      {t.hud.nextSection} {formatTwoDigits(resolvedVisibleIdx + 2)}{' '}
                       {sectionMeta[nextSector].label}
                     </span>
                     <ArrowDown className="h-3.5 w-3.5" />
@@ -1489,7 +1503,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               {activeMeta.label}
             </span>
             <div className="hidden shrink-0 items-center gap-1 md:flex">
-              {visibleSectorIds.map((sectorId) => (
+              {visibleSectorIds.map((sectorId, idx) => (
                 <button
                   key={sectorId}
                   type="button"
@@ -1498,7 +1512,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   className={`h-1 rounded-full transition-all ${
                     displaySector === sectorId
                       ? 'w-5 bg-cyan-300 shadow-[0_0_8px_rgb(var(--accent-rgb)/0.65)]'
-                      : sectorId < displaySector
+                      : idx < resolvedVisibleIdx
                         ? 'w-3 bg-cyan-400/50 hover:bg-cyan-300'
                         : 'w-3 bg-white/22 hover:bg-white/40'
                   }`}
@@ -1587,7 +1601,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       </div>
 
       {guestbookOpen && (
-        <GuestbookModal isFa={isRtl} onClose={() => setGuestbookOpen(false)} />
+        <Suspense fallback={null}>
+          <LazyGuestbookModal isFa={isRtl} onClose={() => setGuestbookOpen(false)} />
+        </Suspense>
       )}
     </div>
   );

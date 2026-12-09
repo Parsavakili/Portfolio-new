@@ -14,8 +14,20 @@ async function startServer() {
     (process.env.VITE_DEV_SERVER !== '1' && fs.existsSync(distIndex));
 
   if (useProdStatic) {
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        maxAge: '1h',
+      })
+    );
     app.get(/^\/(?!api(?:\/|$)).*/, (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(distIndex);
     });
   } else {

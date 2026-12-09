@@ -29,10 +29,14 @@ import nodemailer from 'nodemailer';
 // the deployed function self-contained (see the script for why).
 const {
   buildAdminNotificationEmail,
+  buildContactAdminAlertEmail,
+  buildContactAdminReplyEmail,
+  buildContactVisitorAutoReplyEmail,
   buildCustomerAdminReplyEmail,
   buildCustomerOrderPlacedEmail,
   buildCustomerOrderStatusEmail,
   buildCustomerPaymentProofEmail,
+  buildGuestbookAdminAlertEmail,
   buildSecurityHeaders,
   createFirestoreAdapter,
   createFirestoreDocStoreDetailed,
@@ -772,7 +776,11 @@ const {
     titleEn: string;
     codeLabel?: string;
     bodyHtml: string;
+    footerFa?: string;
+    footerEn?: string;
   }): string {
+    const footerFa = opts.footerFa ?? 'فروشگاه سخت‌افزار و پروژه‌های پارسا وکیلی';
+    const footerEn = opts.footerEn ?? 'Parsa Vakili Hardware Store';
     return `<!DOCTYPE html>
   <html lang="fa" dir="rtl">
   <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
@@ -794,8 +802,8 @@ const {
         ${opts.bodyHtml}
       </div>
       <div style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;">
-        <div>فروشگاه سخت‌افزار و پروژه‌های پارسا وکیلی</div>
-        <div style="direction:ltr;text-align:left;">Parsa Vakili Hardware Store</div>
+        <div>${escapeEmailHtml(footerFa)}</div>
+        <div style="direction:ltr;text-align:left;">${escapeEmailHtml(footerEn)}</div>
       </div>
     </div>
   </body>
@@ -1139,6 +1147,308 @@ const {
     };
   }
 
+  interface EmailContactInquiryView {
+    referenceCode: string;
+    inquiryType: 'project' | 'collaboration' | 'consultation' | 'support' | 'general';
+    name: string;
+    email: string;
+    phoneOrTelegram?: string;
+    subject: string;
+    message: string;
+    budget?: string;
+    timeline?: string;
+    source?: '2d' | '3d';
+  }
+
+  const CONTACT_INQUIRY_LABELS: Record<
+    EmailContactInquiryView['inquiryType'],
+    { fa: string; en: string }
+  > = {
+    project: { fa: 'سفارش پروژه', en: 'Project Request' },
+    collaboration: { fa: 'همکاری و تیم', en: 'Collaboration' },
+    consultation: { fa: 'مشاوره فنی', en: 'Technical Consultation' },
+    support: { fa: 'پشتیبانی سخت‌افزار', en: 'Hardware Support' },
+    general: { fa: 'پیام عمومی', en: 'General Inquiry' },
+  };
+
+  /** 7. Admin alert email on new Contact / Project Inquiry submission. */
+  function buildContactAdminAlertEmail(
+    inquiry: EmailContactInquiryView
+  ): RenderedEmailPayload {
+    const typeLabel =
+      CONTACT_INQUIRY_LABELS[inquiry.inquiryType] ?? CONTACT_INQUIRY_LABELS.general;
+    const safeSubject = sanitizeEmailHeaderValue(inquiry.subject, 120);
+    const safeName = sanitizeEmailHeaderValue(inquiry.name, 80);
+
+    const metaRows: Array<{ label: string; value: string; ltr?: boolean }> = [
+      { label: 'نوع درخواست / Type', value: `${typeLabel.fa} · ${typeLabel.en}` },
+      { label: 'فرستنده / Sender', value: inquiry.name },
+      { label: 'ایمیل / Email', value: inquiry.email, ltr: true },
+    ];
+    if (inquiry.phoneOrTelegram) {
+      metaRows.push({
+        label: 'تلفن یا تلگرام / Phone or Telegram',
+        value: inquiry.phoneOrTelegram,
+        ltr: true,
+      });
+    }
+    if (inquiry.budget) {
+      metaRows.push({ label: 'بودجه تخمینی / Budget', value: inquiry.budget });
+    }
+    if (inquiry.timeline) {
+      metaRows.push({ label: 'زمان‌بندی / Timeline', value: inquiry.timeline });
+    }
+
+    const metaHtml = metaRows
+      .map(
+        (r) =>
+          `<tr>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:12px;width:42%;">${escapeEmailHtml(r.label)}</td>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:12px;font-weight:600;${r.ltr ? 'direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;' : ''}">${escapeEmailHtml(r.value)}</td>
+          </tr>`
+      )
+      .join('');
+
+    const bodyHtml = `
+      <p style="margin:0 0 12px;">
+        پیام جدیدی از طریق فرم تماس سایت ثبت شد. می‌توانید مستقیم به همین ایمیل Reply بزنید یا از داخل <strong>پنل ادمین ← صندوق پیام‌ها</strong> پاسخ دهید.
+      </p>
+      <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#475569;font-size:12px;">
+        A new inquiry arrived from your portfolio contact form. You can reply directly to this email or respond from Admin Panel → Messages Inbox.
+      </p>
+      <table role="presentation" style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;background:#f8fafc;margin-bottom:16px;">
+        <tbody>${metaHtml}</tbody>
+      </table>
+      <div style="padding:14px 16px;background:#ffffff;border:1px solid #cbd5e1;">
+        <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px;">موضوع / Subject: ${escapeEmailHtml(inquiry.subject)}</div>
+        <div style="white-space:pre-wrap;font-size:13px;color:#1e293b;">${escapeEmailHtml(inquiry.message)}</div>
+      </div>
+    `;
+
+    const subject = sanitizeEmailHeaderValue(
+      `پیام جدید [${inquiry.referenceCode}] ${typeLabel.fa}: ${safeSubject} | From ${safeName}`
+    );
+    const text = [
+      `پیام جدید از فرم تماس سایت (${inquiry.referenceCode})`,
+      `نوع درخواست: ${typeLabel.fa} (${typeLabel.en})`,
+      `فرستنده: ${inquiry.name}`,
+      `ایمیل: ${inquiry.email}`,
+      inquiry.phoneOrTelegram ? `تلفن/تلگرام: ${inquiry.phoneOrTelegram}` : '',
+      inquiry.budget ? `بودجه: ${inquiry.budget}` : '',
+      inquiry.timeline ? `زمان‌بندی: ${inquiry.timeline}` : '',
+      `موضوع: ${inquiry.subject}`,
+      '',
+      inquiry.message,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return {
+      subject,
+      text,
+      html: wrapBilingualShell({
+        badgeFa: 'پیام جدید فرم تماس و پروژه',
+        badgeEn: 'NEW PORTFOLIO INQUIRY',
+        titleFa: `${typeLabel.fa}: ${inquiry.subject}`,
+        titleEn: `${typeLabel.en} from ${inquiry.name}`,
+        codeLabel: `Ref: ${inquiry.referenceCode}  |  Source: ${(inquiry.source || '2d').toUpperCase()}`,
+        bodyHtml,
+        footerFa: 'پورتفولیو و پروژه‌های پارسا وکیلی',
+        footerEn: 'Parsa Vakili Portfolio & Studio',
+      }),
+    };
+  }
+
+  /** 8. Automatic bilingual confirmation email to the visitor after submitting a contact inquiry. */
+  function buildContactVisitorAutoReplyEmail(
+    inquiry: EmailContactInquiryView,
+    ownerInfo?: { ownerNameFa?: string; ownerNameEn?: string; website?: string }
+  ): RenderedEmailPayload {
+    const typeLabel =
+      CONTACT_INQUIRY_LABELS[inquiry.inquiryType] ?? CONTACT_INQUIRY_LABELS.general;
+    const ownerFa = ownerInfo?.ownerNameFa || 'پارسا وکیلی';
+    const ownerEn = ownerInfo?.ownerNameEn || 'Parsa Vakili';
+
+    const bodyHtml = `
+      <p style="margin:0 0 10px;">
+        با سلام <strong>${escapeEmailHtml(inquiry.name)}</strong> عزیز،<br/>
+        پیام شما با موضوع «<strong>${escapeEmailHtml(inquiry.subject)}</strong>» با موفقیت دریافت و در سیستم ثبت شد. در کوتاه‌ترین زمان ممکن آن را بررسی کرده و به همین آدرس ایمیل پاسخ خواهم داد.
+      </p>
+      <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+        Hello <strong>${escapeEmailHtml(inquiry.name)}</strong>,<br/>
+        Thank you for reaching out. Your ${escapeEmailHtml(typeLabel.en.toLowerCase())} regarding <strong>${escapeEmailHtml(inquiry.subject)}</strong> has been received and logged. ${escapeEmailHtml(ownerEn)} will review it and reply to this email shortly.
+      </p>
+      <div style="margin:14px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12px;">
+        <div style="margin-bottom:4px;"><strong>کد پیگیری / Reference Code:</strong> <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#0369a1;font-weight:700;">${escapeEmailHtml(inquiry.referenceCode)}</span></div>
+        <div style="margin-bottom:4px;"><strong>نوع درخواست / Inquiry Type:</strong> ${escapeEmailHtml(typeLabel.fa)} · ${escapeEmailHtml(typeLabel.en)}</div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;white-space:pre-wrap;color:#334155;">${escapeEmailHtml(inquiry.message)}</div>
+      </div>
+      <p style="margin:0;font-size:12px;color:#475569;">
+        با احترام، ${escapeEmailHtml(ownerFa)}
+      </p>
+    `;
+
+    const subject = sanitizeEmailHeaderValue(
+      `دریافت پیام شما [${inquiry.referenceCode}] | Message Received (${inquiry.referenceCode})`
+    );
+    const text = [
+      `با سلام ${inquiry.name} عزیز،`,
+      `پیام شما با موضوع «${inquiry.subject}» و کد پیگیری ${inquiry.referenceCode} دریافت شد.`,
+      `در اسرع وقت پاسخ شما ارسال خواهد شد.`,
+      '',
+      '---',
+      `Hello ${inquiry.name},`,
+      `We received your message "${inquiry.subject}" (Ref: ${inquiry.referenceCode}).`,
+      `${ownerEn} will review it and reply shortly.`,
+    ].join('\n');
+
+    return {
+      subject,
+      text,
+      html: wrapBilingualShell({
+        badgeFa: 'تأیید دریافت پیام',
+        badgeEn: 'INQUIRY RECEIVED',
+        titleFa: `پیام شما با کد ${inquiry.referenceCode} ثبت شد`,
+        titleEn: `Your message (${inquiry.referenceCode}) has been received`,
+        codeLabel: `Ref: ${inquiry.referenceCode}`,
+        bodyHtml,
+        footerFa: 'پورتفولیو و پروژه‌های پارسا وکیلی',
+        footerEn: 'Parsa Vakili Portfolio & Studio',
+      }),
+    };
+  }
+
+  /** 9. Direct bilingual admin reply email sent from Admin Messages Inbox to the visitor. */
+  function buildContactAdminReplyEmail(opts: {
+    referenceCode: string;
+    visitorName: string;
+    originalSubject: string;
+    originalMessage: string;
+    replyBody: string;
+    senderName: string;
+  }): RenderedEmailPayload {
+    const safeSender = sanitizeEmailHeaderValue(opts.senderName || 'Parsa Vakili', 80);
+    const safeSubject = sanitizeEmailHeaderValue(opts.originalSubject, 120);
+
+    const bodyHtml = `
+      <p style="margin:0 0 10px;">
+        با سلام <strong>${escapeEmailHtml(opts.visitorName)}</strong> عزیز،<br/>
+        پاسخ پیام شما با کد پیگیری <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(opts.referenceCode)}</strong> ارسال شد:
+      </p>
+      <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
+        Hello <strong>${escapeEmailHtml(opts.visitorName)}</strong>,<br/>
+        Here is a reply to your inquiry (<strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(opts.referenceCode)}</strong>):
+      </p>
+      <div style="margin:14px 0;padding:16px;background:#f8fafc;border:1px solid #cbd5e1;">
+        <div style="font-size:11px;color:#64748b;margin-bottom:8px;">پاسخ از / Reply from: <strong>${escapeEmailHtml(safeSender)}</strong></div>
+        <div style="white-space:pre-wrap;font-size:13px;color:#0f172a;line-height:1.8;">${escapeEmailHtml(opts.replyBody)}</div>
+      </div>
+      <div style="margin-top:16px;padding:12px 14px;background:#ffffff;border:1px solid #e2e8f0;font-size:12px;color:#64748b;">
+        <div style="font-weight:600;color:#475569;margin-bottom:4px;">پیام اصلی شما / Your Original Message (${escapeEmailHtml(opts.originalSubject)}):</div>
+        <div style="white-space:pre-wrap;">${escapeEmailHtml(opts.originalMessage)}</div>
+      </div>
+    `;
+
+    const subject = sanitizeEmailHeaderValue(
+      `پاسخ: ${safeSubject} [${opts.referenceCode}] | Re: ${safeSubject}`
+    );
+    const text = [
+      `با سلام ${opts.visitorName} عزیز،`,
+      `پاسخ ${safeSender} به پیام شما (${opts.referenceCode} - ${opts.originalSubject}):`,
+      '',
+      opts.replyBody,
+      '',
+      '---',
+      `Hello ${opts.visitorName},`,
+      `Reply from ${safeSender} regarding "${opts.originalSubject}" (${opts.referenceCode}):`,
+      '',
+      opts.replyBody,
+    ].join('\n');
+
+    return {
+      subject,
+      text,
+      html: wrapBilingualShell({
+        badgeFa: 'پاسخ مستقیم به پیام شما',
+        badgeEn: 'DIRECT REPLY',
+        titleFa: `پاسخ به: ${opts.originalSubject}`,
+        titleEn: `Re: ${opts.originalSubject}`,
+        codeLabel: `Ref: ${opts.referenceCode}`,
+        bodyHtml,
+        footerFa: 'پورتفولیو و پروژه‌های پارسا وکیلی',
+        footerEn: 'Parsa Vakili Portfolio & Studio',
+      }),
+    };
+  }
+
+  /** 10. Admin alert email when a visitor posts a new Guestbook entry awaiting moderation. */
+  function buildGuestbookAdminAlertEmail(entry: {
+    id: string;
+    name: string;
+    message: string;
+    contact?: string;
+    status: 'pending' | 'approved' | 'rejected';
+  }): RenderedEmailPayload {
+    const safeName = sanitizeEmailHeaderValue(entry.name, 80);
+    const statusFa =
+      entry.status === 'pending'
+        ? 'در انتظار تأیید ادمین'
+        : entry.status === 'approved'
+          ? 'تأییدشده'
+          : 'ردشده';
+    const statusEn =
+      entry.status === 'pending'
+        ? 'Pending Admin Approval'
+        : entry.status === 'approved'
+          ? 'Approved'
+          : 'Rejected';
+
+    const bodyHtml = `
+      <p style="margin:0 0 10px;">
+        یک نظر جدید توسط <strong>${escapeEmailHtml(entry.name)}</strong> در <strong>دفتر مهمان سایت</strong> ثبت شد. برای تأیید، پاسخ یا مدیریت آن وارد پنل ادمین ← دفتر مهمان‌ها شوید.
+      </p>
+      <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#475569;font-size:12px;">
+        A new guestbook entry was submitted by <strong>${escapeEmailHtml(entry.name)}</strong>. Open Admin Panel → Guestbook to approve, reply, or moderate it.
+      </p>
+      <div style="padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;font-size:13px;">
+        <div style="font-size:12px;color:#475569;margin-bottom:6px;">
+          <strong>وضعیت / Status:</strong> ${escapeEmailHtml(statusFa)} · ${escapeEmailHtml(statusEn)}
+          ${entry.contact ? `<br/><strong>وب‌سایت / Link:</strong> <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(entry.contact)}</span>` : ''}
+        </div>
+        <div style="white-space:pre-wrap;color:#0f172a;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">${escapeEmailHtml(entry.message)}</div>
+      </div>
+    `;
+
+    const subject = sanitizeEmailHeaderValue(
+      `نظر جدید در دفتر مهمان از ${safeName} | New Guestbook Entry from ${safeName}`
+    );
+    const text = [
+      `نظر جدید در دفتر مهمان سایت`,
+      `نویسنده: ${entry.name}`,
+      `وضعیت: ${statusFa} (${statusEn})`,
+      entry.contact ? `لینک: ${entry.contact}` : '',
+      '',
+      entry.message,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return {
+      subject,
+      text,
+      html: wrapBilingualShell({
+        badgeFa: 'اعلان دفتر مهمان',
+        badgeEn: 'GUESTBOOK ALERT',
+        titleFa: `پیام جدید در دفتر مهمان از ${entry.name}`,
+        titleEn: `New Guestbook Note from ${entry.name}`,
+        codeLabel: `Guestbook ID: ${entry.id.slice(0, 12)}`,
+        bodyHtml,
+        footerFa: 'پورتفولیو و پروژه‌های پارسا وکیلی',
+        footerEn: 'Parsa Vakili Portfolio & Studio',
+      }),
+    };
+  }
+
   // ---- inlined from api/_lib/firestoreStore.ts --------------------------------------
   /**
    * Durable, zero-native-dependency persistence for serverless hosting.
@@ -1243,6 +1553,36 @@ const {
     [key: string]: unknown;
   }
 
+  interface ContactMessageStoredRecord {
+    id: string;
+    referenceCode: string;
+    inquiryType: 'project' | 'collaboration' | 'consultation' | 'support' | 'general';
+    name: string;
+    email: string;
+    phoneOrTelegram: string;
+    subject: string;
+    message: string;
+    budget: string;
+    timeline: string;
+    language: 'fa' | 'en';
+    source: '2d' | '3d';
+    status: 'unread' | 'read' | 'replied' | 'archived';
+    adminEmailSent: boolean;
+    autoReplyEmailSent: boolean;
+    replies: Array<{
+      id: string;
+      body: string;
+      senderName: string;
+      emailSent: boolean;
+      emailProvider?: string;
+      createdAt: string;
+    }>;
+    originHash: string;
+    createdAt: string;
+    updatedAt: string;
+    [key: string]: unknown;
+  }
+
   interface AdminNotificationConfig {
     [key: string]: unknown;
   }
@@ -1258,6 +1598,7 @@ const {
     shopOrders: Record<string, ShopOrderRow>;
     adminNotifyConfig: AdminNotificationConfig | null;
     guestbook: Record<string, GuestbookStoredRecord>;
+    contactMessages: Record<string, ContactMessageStoredRecord>;
   }
 
   interface RemoteDocStore {
@@ -1305,6 +1646,7 @@ const {
     shopOrders: 'pv_shop_orders',
     adminNotifyConfig: 'pv_admin_notify_config',
     guestbook: 'pv_guestbook',
+    contactMessages: 'pv_contact_messages',
   } as const;
 
   /**
@@ -1615,6 +1957,7 @@ const {
     shopOrders: {},
     adminNotifyConfig: null,
     guestbook: {},
+    contactMessages: {},
   };
 
   function emptyCollections(): StoreCollections {
@@ -1626,6 +1969,7 @@ const {
       shopProducts: {},
       shopOrders: {},
       guestbook: {},
+      contactMessages: {},
     };
   }
 
@@ -1644,15 +1988,23 @@ const {
     if (settings) state.siteSettings = settings as unknown as SiteSettingsRow;
     if (notify) state.adminNotifyConfig = notify as AdminNotificationConfig;
 
-    const [sessionDocs, attemptDocs, cmsDocs, productDocs, orderDocs, guestDocs] =
-      await Promise.all([
-        readCollection(db, COLLECTIONS.sessionMeta),
-        readCollection(db, COLLECTIONS.loginAttempts),
-        readCollection(db, COLLECTIONS.cmsItems),
-        readCollection(db, COLLECTIONS.shopProducts),
-        readCollection(db, COLLECTIONS.shopOrders),
-        readCollection(db, COLLECTIONS.guestbook),
-      ]);
+    const [
+      sessionDocs,
+      attemptDocs,
+      cmsDocs,
+      productDocs,
+      orderDocs,
+      guestDocs,
+      contactDocs,
+    ] = await Promise.all([
+      readCollection(db, COLLECTIONS.sessionMeta),
+      readCollection(db, COLLECTIONS.loginAttempts),
+      readCollection(db, COLLECTIONS.cmsItems),
+      readCollection(db, COLLECTIONS.shopProducts),
+      readCollection(db, COLLECTIONS.shopOrders),
+      readCollection(db, COLLECTIONS.guestbook),
+      readCollection(db, COLLECTIONS.contactMessages),
+    ]);
 
     for (const doc of sessionDocs) {
       const data = doc.data();
@@ -1680,6 +2032,12 @@ const {
       const data = doc.data();
       if (data) {
         state.guestbook[doc.id] = data as unknown as GuestbookStoredRecord;
+      }
+    }
+    for (const doc of contactDocs) {
+      const data = doc.data();
+      if (data) {
+        state.contactMessages[doc.id] = data as unknown as ContactMessageStoredRecord;
       }
     }
 
@@ -2588,6 +2946,58 @@ const {
         delete state.guestbook[id];
         persistDoc(COLLECTIONS.guestbook, id, null);
       },
+
+      // -- contact messages ---------------------------------------------------
+
+      listContactMessages(filter?: {
+        status?: ContactMessageStoredRecord['status'];
+      }): ContactMessageStoredRecord[] {
+        const all = Object.values(state.contactMessages ?? {});
+        const scoped = filter?.status
+          ? all.filter((entry) => entry.status === filter.status)
+          : all;
+        return scoped
+          .slice()
+          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      },
+
+      getContactMessage(id: string): ContactMessageStoredRecord | null {
+        return state.contactMessages?.[id] ?? null;
+      },
+
+      createContactMessage(entry: ContactMessageStoredRecord): void {
+        if (!state.contactMessages) state.contactMessages = {};
+        state.contactMessages[entry.id] = entry;
+        persistDoc(COLLECTIONS.contactMessages, entry.id, { ...entry });
+      },
+
+      updateContactMessage(
+        id: string,
+        patch: Partial<
+          Pick<
+            ContactMessageStoredRecord,
+            | 'status'
+            | 'replies'
+            | 'adminEmailSent'
+            | 'autoReplyEmailSent'
+            | 'updatedAt'
+          >
+        >
+      ): ContactMessageStoredRecord | null {
+        const existing = state.contactMessages?.[id];
+        if (!existing) return null;
+        const updated = { ...existing, ...patch };
+        state.contactMessages[id] = updated;
+        persistDoc(COLLECTIONS.contactMessages, id, { ...updated });
+        return updated;
+      },
+
+      deleteContactMessage(id: string): void {
+        if (state.contactMessages) {
+          delete state.contactMessages[id];
+        }
+        persistDoc(COLLECTIONS.contactMessages, id, null);
+      },
     };
 
     return adapter;
@@ -2595,10 +3005,14 @@ const {
 
   return {
     buildAdminNotificationEmail,
+    buildContactAdminAlertEmail,
+    buildContactAdminReplyEmail,
+    buildContactVisitorAutoReplyEmail,
     buildCustomerAdminReplyEmail,
     buildCustomerOrderPlacedEmail,
     buildCustomerOrderStatusEmail,
     buildCustomerPaymentProofEmail,
+    buildGuestbookAdminAlertEmail,
     buildSecurityHeaders,
     createFirestoreAdapter,
     createFirestoreDocStoreDetailed,
@@ -2681,6 +3095,45 @@ interface GuestbookStoredRecord {
   adminReply: string;
   repliedAt: string | null;
   moderationNote: string;
+  originHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+type ContactInquiryType =
+  | 'project'
+  | 'collaboration'
+  | 'consultation'
+  | 'support'
+  | 'general';
+type ContactMessageStatus = 'unread' | 'read' | 'replied' | 'archived';
+
+interface ContactReplyRecord {
+  id: string;
+  body: string;
+  senderName: string;
+  emailSent: boolean;
+  emailProvider?: string;
+  createdAt: string;
+}
+
+interface ContactMessageStoredRecord {
+  id: string;
+  referenceCode: string;
+  inquiryType: ContactInquiryType;
+  name: string;
+  email: string;
+  phoneOrTelegram: string;
+  subject: string;
+  message: string;
+  budget: string;
+  timeline: string;
+  language: 'fa' | 'en';
+  source: '2d' | '3d';
+  status: ContactMessageStatus;
+  adminEmailSent: boolean;
+  autoReplyEmailSent: boolean;
+  replies: ContactReplyRecord[];
   originHash: string;
   createdAt: string;
   updatedAt: string;
@@ -3221,6 +3674,22 @@ interface StorageAdapter {
     >
   ): GuestbookStoredRecord | null;
   deleteGuestbookEntry(id: string): void;
+
+  listContactMessages(filter?: {
+    status?: ContactMessageStatus;
+  }): ContactMessageStoredRecord[];
+  getContactMessage(id: string): ContactMessageStoredRecord | null;
+  createContactMessage(entry: ContactMessageStoredRecord): void;
+  updateContactMessage(
+    id: string,
+    patch: Partial<
+      Pick<
+        ContactMessageStoredRecord,
+        'status' | 'replies' | 'adminEmailSent' | 'autoReplyEmailSent' | 'updatedAt'
+      >
+    >
+  ): ContactMessageStoredRecord | null;
+  deleteContactMessage(id: string): void;
 }
 
 interface JsonStoreShape {
@@ -3233,6 +3702,7 @@ interface JsonStoreShape {
   shopOrders: Record<string, ShopOrderRow>;
   adminNotifyConfig?: AdminNotificationConfig | null;
   guestbook: Record<string, GuestbookStoredRecord>;
+  contactMessages?: Record<string, ContactMessageStoredRecord>;
 }
 
 function createJsonFileStore(filePath: string): StorageAdapter {
@@ -3255,6 +3725,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           shopOrders: parsed.shopOrders ?? {},
           adminNotifyConfig: parsed.adminNotifyConfig ?? null,
           guestbook: parsed.guestbook ?? {},
+          contactMessages: parsed.contactMessages ?? {},
         };
         return cache;
       }
@@ -3271,6 +3742,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       shopOrders: {},
       adminNotifyConfig: null,
       guestbook: {},
+      contactMessages: {},
     };
     return cache;
   }
@@ -3678,6 +4150,41 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       delete state.guestbook[id];
       persist(state);
     },
+    listContactMessages(filter) {
+      const all = Object.values(load().contactMessages ?? {});
+      const scoped = filter?.status
+        ? all.filter((entry) => entry.status === filter.status)
+        : all;
+      return scoped
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    getContactMessage(id) {
+      return load().contactMessages?.[id] ?? null;
+    },
+    createContactMessage(entry) {
+      const state = load();
+      if (!state.contactMessages) state.contactMessages = {};
+      state.contactMessages[entry.id] = entry;
+      persist(state);
+    },
+    updateContactMessage(id, patch) {
+      const state = load();
+      const existing = state.contactMessages?.[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      if (!state.contactMessages) state.contactMessages = {};
+      state.contactMessages[id] = updated;
+      persist(state);
+      return updated;
+    },
+    deleteContactMessage(id) {
+      const state = load();
+      if (state.contactMessages) {
+        delete state.contactMessages[id];
+      }
+      persist(state);
+    },
   };
 }
 
@@ -3782,6 +4289,17 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       );
       CREATE INDEX IF NOT EXISTS idx_guestbook_status_created
         ON guestbook_entries (status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS contact_messages (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        origin_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_contact_messages_status_created
+        ON contact_messages (status, created_at DESC);
     `);
 
     function ensureSeededShopProducts(): void {
@@ -4309,6 +4827,79 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       },
       deleteGuestbookEntry(id) {
         db.prepare('DELETE FROM guestbook_entries WHERE id = ?').run(id);
+      },
+      listContactMessages(filter) {
+        const rows = (
+          filter?.status
+            ? db
+                .prepare(
+                  `SELECT payload_json FROM contact_messages
+                   WHERE status = ? ORDER BY created_at DESC LIMIT 500`
+                )
+                .all(filter.status)
+            : db
+                .prepare(
+                  `SELECT payload_json FROM contact_messages
+                   ORDER BY created_at DESC LIMIT 500`
+                )
+                .all()
+        ) as Array<{ payload_json: string }>;
+        const entries: ContactMessageStoredRecord[] = [];
+        for (const row of rows) {
+          try {
+            entries.push(JSON.parse(row.payload_json) as ContactMessageStoredRecord);
+          } catch {
+            // Skip corrupt row
+          }
+        }
+        return entries;
+      },
+      getContactMessage(id) {
+        const row = db
+          .prepare('SELECT payload_json FROM contact_messages WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as ContactMessageStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      createContactMessage(entry) {
+        db.prepare(
+          `INSERT INTO contact_messages
+             (id, status, origin_hash, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          entry.id,
+          entry.status,
+          entry.originHash,
+          JSON.stringify(entry),
+          entry.createdAt,
+          entry.updatedAt
+        );
+      },
+      updateContactMessage(id, patch) {
+        const row = db
+          .prepare('SELECT payload_json FROM contact_messages WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        let existing: ContactMessageStoredRecord;
+        try {
+          existing = JSON.parse(row.payload_json) as ContactMessageStoredRecord;
+        } catch {
+          return null;
+        }
+        const updated = { ...existing, ...patch };
+        db.prepare(
+          `UPDATE contact_messages
+             SET status = ?, payload_json = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(updated.status, JSON.stringify(updated), updated.updatedAt, id);
+        return updated;
+      },
+      deleteContactMessage(id) {
+        db.prepare('DELETE FROM contact_messages WHERE id = ?').run(id);
       },
     };
   } catch {
@@ -5832,12 +6423,18 @@ async function sendEmailViaProviders(opts: {
   subject: string;
   text: string;
   html?: string;
+  replyTo?: string;
   receiptDataUrl?: string;
 }): Promise<{ deliveredChannel: string | null; errors: string[] }> {
   const cfg = resolveEffectiveNotificationConfig();
   const errors: string[] = [];
   const safeTo = sanitizeEmailHeaderValue(opts.to, 180);
   const safeSubject = sanitizeEmailHeaderValue(opts.subject, 240);
+  const rawReplyTo = opts.replyTo ? sanitizeEmailHeaderValue(opts.replyTo, 180) : '';
+  const safeReplyTo =
+    rawReplyTo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawReplyTo)
+      ? rawReplyTo
+      : undefined;
   if (!safeTo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeTo)) {
     return { deliveredChannel: null, errors: ['email:invalid_recipient'] };
   }
@@ -5884,6 +6481,7 @@ async function sendEmailViaProviders(opts: {
         await transporter.sendMail({
           from: fromHeader,
           to: safeTo,
+          ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
           subject: safeSubject,
           text: opts.text,
           html: opts.html,
@@ -5917,6 +6515,7 @@ async function sendEmailViaProviders(opts: {
       await transporter.sendMail({
         from: `"Parsa Vakili Store" <${sanitizeEmailHeaderValue(cfg.gmailUser, 180)}>`,
         to: safeTo,
+        ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
         subject: safeSubject,
         text: opts.text,
         html: opts.html,
@@ -5942,6 +6541,7 @@ async function sendEmailViaProviders(opts: {
         body: JSON.stringify({
           from: 'Store Alerts <onboarding@resend.dev>',
           to: [safeTo],
+          ...(safeReplyTo ? { reply_to: safeReplyTo } : {}),
           subject: safeSubject,
           text: opts.text,
           ...(opts.html ? { html: opts.html } : {}),
@@ -6623,8 +7223,77 @@ export function createApiApp(): Express {
     }
   );
 
+  // Unified single-request public bootstrap payload (settings + cms + shop products)
+  // Eliminates 3-4 parallel cold-start API calls on initial page load.
+  app.get('/api/bootstrap', (req: Request, res: Response) => {
+    const hasAuth = Boolean(req.headers.authorization);
+    const session = hasAuth ? verifyBearerToken(req.headers.authorization) : null;
+    if (hasAuth) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
+      );
+    }
+
+    const store = getStore();
+    const settingsRow = store.getSiteSettings();
+    let settingsPayload: {
+      exists: boolean;
+      settings: ReturnType<typeof sanitizeIncomingSettings> | null;
+      updatedAt: string | null;
+    } = { exists: false, settings: null, updatedAt: null };
+    if (settingsRow) {
+      try {
+        const parsed = JSON.parse(settingsRow.payload_json) as Record<string, unknown>;
+        settingsPayload = {
+          exists: true,
+          settings: sanitizeIncomingSettings(parsed),
+          updatedAt: settingsRow.updated_at,
+        };
+      } catch {
+        settingsPayload = { exists: false, settings: null, updatedAt: null };
+      }
+    }
+
+    const cmsRows = store.listCmsItems(Boolean(session));
+    const cmsItems: Record<string, CmsItemRecord> = {};
+    for (const row of cmsRows) {
+      try {
+        cmsItems[row.id] = rowToCmsRecord(row);
+      } catch {
+        // Skip malformed row
+      }
+    }
+
+    const productRows = store.listShopProducts(Boolean(session));
+    const products: ShopProductRecord[] = [];
+    for (const row of productRows) {
+      try {
+        products.push(rowToShopProduct(row));
+      } catch {
+        // Skip malformed row
+      }
+    }
+
+    res.json({
+      settings: settingsPayload,
+      cmsItems,
+      products,
+    });
+  });
+
   // Site settings
-  app.get('/api/settings', (_req: Request, res: Response) => {
+  app.get('/api/settings', (req: Request, res: Response) => {
+    if (req.headers.authorization) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
+      );
+    }
     const row = getStore().getSiteSettings();
     if (!row) {
       res.json({ exists: false, settings: null, updatedAt: null });
@@ -6754,6 +7423,10 @@ export function createApiApp(): Express {
 
   // Public: only approved entries, only safe fields.
   app.get('/api/guestbook', (_req: Request, res: Response) => {
+    res.setHeader(
+      'Cache-Control',
+      'public, max-age=15, s-maxage=45, stale-while-revalidate=180'
+    );
     const approved = getStore().listGuestbookEntries({ status: 'approved' });
     res.json({
       entries: approved
@@ -6844,6 +7517,24 @@ export function createApiApp(): Express {
       return;
     }
 
+    // Notify admin via active SMTP/email service about the new guestbook submission.
+    const notifyCfg = resolveEffectiveNotificationConfig();
+    if (notifyCfg.notifyEmail) {
+      const gbMail = buildGuestbookAdminAlertEmail({
+        id: entry.id,
+        name: entry.name,
+        message: entry.message,
+        contact: entry.contact,
+        status: entry.status,
+      });
+      await sendEmailViaProviders({
+        to: notifyCfg.notifyEmail,
+        subject: gbMail.subject,
+        text: gbMail.text,
+        html: gbMail.html,
+      }).catch(() => undefined);
+    }
+
     res.status(201).json({
       ok: true,
       status: 'pending',
@@ -6927,9 +7618,322 @@ export function createApiApp(): Express {
     }
   );
 
+  // =========================================================================
+  // Contact & Project Inquiry Form + Admin Messages Inbox
+  // =========================================================================
+  const ALLOWED_INQUIRY_TYPES: readonly ContactInquiryType[] = [
+    'project',
+    'collaboration',
+    'consultation',
+    'support',
+    'general',
+  ];
+  const ALLOWED_MESSAGE_STATUSES: readonly ContactMessageStatus[] = [
+    'unread',
+    'read',
+    'replied',
+    'archived',
+  ];
+
+  // Public: submit a contact or project inquiry (stored in Firestore + bilingual SMTP emails)
+  app.post('/api/contact/messages', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+
+    if (
+      isGuestbookRateLimited(`contact:burst:${clientIp}`, 5, 10 * 60 * 1000) ||
+      isGuestbookRateLimited(`contact:hour:${clientIp}`, 15, 60 * 60 * 1000)
+    ) {
+      res.status(429).json({
+        error:
+          'Too many messages sent from this address. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+
+    // Honeypot: silently accept bot submissions without persisting or emailing.
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      res.status(200).json({
+        ok: true,
+        referenceCode: 'MSG-000000',
+        adminEmailSent: false,
+        autoReplyEmailSent: false,
+      });
+      return;
+    }
+
+    const rawType = typeof body.inquiryType === 'string' ? body.inquiryType.trim() : '';
+    const inquiryType: ContactInquiryType = (
+      ALLOWED_INQUIRY_TYPES as readonly string[]
+    ).includes(rawType)
+      ? (rawType as ContactInquiryType)
+      : 'general';
+
+    const name = cleanText(body.name, 80);
+    const email = sanitizeEmailHeaderValue(
+      cleanText(body.email, 160).toLowerCase(),
+      160
+    );
+    const phoneOrTelegram = cleanText(body.phoneOrTelegram, 60);
+    const subject = cleanText(body.subject, 160);
+    const message = cleanText(body.message, 3000);
+    const budget = cleanText(body.budget, 100);
+    const timeline = cleanText(body.timeline, 100);
+    const language: 'fa' | 'en' = body.language === 'en' ? 'en' : 'fa';
+    const source: '2d' | '3d' = body.source === '3d' ? '3d' : '2d';
+
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (subject.length < 3) {
+      res.status(400).json({ error: 'Please enter a subject (at least 3 characters).' });
+      return;
+    }
+    if (message.length < 10) {
+      res.status(400).json({ error: 'Please write at least 10 characters in your message.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = `msg_${crypto.randomBytes(9).toString('hex')}`;
+    const referenceCode = `MSG-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+    const record: ContactMessageStoredRecord = {
+      id,
+      referenceCode,
+      inquiryType,
+      name,
+      email,
+      phoneOrTelegram,
+      subject,
+      message,
+      budget,
+      timeline,
+      language,
+      source,
+      status: 'unread',
+      adminEmailSent: false,
+      autoReplyEmailSent: false,
+      replies: [],
+      originHash: guestbookOriginHash(clientIp),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (!payloadFitsInOneDocument(JSON.stringify(record))) {
+      res.status(413).json({ error: 'Message payload exceeds maximum size.' });
+      return;
+    }
+
+    getStore().createContactMessage(record);
+    const initialFlush = await flushStorage();
+    if (!initialFlush.ok) {
+      res.status(502).json({
+        error: 'Could not save your message right now. Please try again.',
+      });
+      return;
+    }
+
+    const notifyCfg = resolveEffectiveNotificationConfig();
+    const inquiryEmailView = {
+      referenceCode,
+      inquiryType,
+      name,
+      email,
+      phoneOrTelegram,
+      subject,
+      message,
+      budget,
+      timeline,
+      source,
+    };
+
+    const adminAlertMail = buildContactAdminAlertEmail(inquiryEmailView);
+    const visitorAutoMail = buildContactVisitorAutoReplyEmail(inquiryEmailView);
+
+    const [adminDelivery, visitorDelivery] = await Promise.all([
+      notifyCfg.notifyEmail
+        ? sendEmailViaProviders({
+            to: notifyCfg.notifyEmail,
+            replyTo: email,
+            subject: adminAlertMail.subject,
+            text: adminAlertMail.text,
+            html: adminAlertMail.html,
+          }).catch(() => ({ deliveredChannel: null, errors: ['admin_alert_failed'] }))
+        : Promise.resolve({ deliveredChannel: null, errors: [] }),
+      sendEmailViaProviders({
+        to: email,
+        replyTo: notifyCfg.notifyEmail || undefined,
+        subject: visitorAutoMail.subject,
+        text: visitorAutoMail.text,
+        html: visitorAutoMail.html,
+      }).catch(() => ({ deliveredChannel: null, errors: ['auto_reply_failed'] })),
+    ]);
+
+    const adminEmailSent = Boolean(adminDelivery.deliveredChannel);
+    const autoReplyEmailSent = Boolean(visitorDelivery.deliveredChannel);
+
+    if (adminEmailSent || autoReplyEmailSent) {
+      getStore().updateContactMessage(id, {
+        adminEmailSent,
+        autoReplyEmailSent,
+        updatedAt: new Date().toISOString(),
+      });
+      await flushStorage();
+    }
+
+    res.status(201).json({
+      ok: true,
+      id,
+      referenceCode,
+      adminEmailSent,
+      autoReplyEmailSent,
+    });
+  });
+
+  // Admin: list contact/project inquiries + unread count
+  app.get(
+    '/api/admin/messages',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const messages = getStore().listContactMessages({});
+      const unreadCount = messages.filter((m) => m.status === 'unread').length;
+      res.json({ messages, unreadCount });
+    }
+  );
+
+  // Admin: update inquiry status (unread / read / replied / archived)
+  app.patch(
+    '/api/admin/messages/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^msg_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid message id.' });
+        return;
+      }
+      const rawStatus = String((req.body ?? {}).status ?? '').trim();
+      if (!(ALLOWED_MESSAGE_STATUSES as readonly string[]).includes(rawStatus)) {
+        res.status(400).json({ error: 'Invalid status value.' });
+        return;
+      }
+      const updated = getStore().updateContactMessage(id, {
+        status: rawStatus as ContactMessageStatus,
+        updatedAt: new Date().toISOString(),
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'Message not found.' });
+        return;
+      }
+      await flushStorage();
+      res.json({ message: updated });
+    }
+  );
+
+  // Admin: send a direct bilingual email reply via SMTP & log it on the message
+  app.post(
+    '/api/admin/messages/:id/reply',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^msg_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid message id.' });
+        return;
+      }
+      const existing = getStore().getContactMessage(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Message not found.' });
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const replyBody = cleanText(body.body, 3000);
+      if (replyBody.length < 2) {
+        res.status(400).json({ error: 'Reply text is required.' });
+        return;
+      }
+      const senderName =
+        cleanText(body.senderName, 80) || req.adminUsername || 'Parsa Vakili';
+
+      const replyMail = buildContactAdminReplyEmail({
+        referenceCode: existing.referenceCode,
+        visitorName: existing.name,
+        originalSubject: existing.subject,
+        originalMessage: existing.message,
+        replyBody,
+        senderName,
+      });
+
+      const notifyCfg = resolveEffectiveNotificationConfig();
+      const delivery = await sendEmailViaProviders({
+        to: existing.email,
+        replyTo: notifyCfg.notifyEmail || undefined,
+        subject: replyMail.subject,
+        text: replyMail.text,
+        html: replyMail.html,
+      });
+
+      const nowIso = new Date().toISOString();
+      const replyRecord: ContactReplyRecord = {
+        id: `rep_${crypto.randomBytes(6).toString('hex')}`,
+        body: replyBody,
+        senderName,
+        emailSent: Boolean(delivery.deliveredChannel),
+        emailProvider: delivery.deliveredChannel ?? undefined,
+        createdAt: nowIso,
+      };
+
+      const nextReplies = [...(existing.replies ?? []), replyRecord].slice(-40);
+      const updated = getStore().updateContactMessage(id, {
+        status: 'replied',
+        replies: nextReplies,
+        updatedAt: nowIso,
+      });
+      await flushStorage();
+
+      res.json({
+        message: updated,
+        reply: replyRecord,
+        emailSent: replyRecord.emailSent,
+        emailProvider: delivery.deliveredChannel,
+        emailErrors: delivery.errors,
+      });
+    }
+  );
+
+  // Admin: delete a message permanently
+  app.delete(
+    '/api/admin/messages/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!/^msg_[a-f0-9]{18}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid message id.' });
+        return;
+      }
+      getStore().deleteContactMessage(id);
+      await flushStorage();
+      res.json({ ok: true });
+    }
+  );
+
   // CMS items
   app.get('/api/cms', (req: Request, res: Response) => {
-    const session = verifyBearerToken(req.headers.authorization);
+    const hasAuth = Boolean(req.headers.authorization);
+    const session = hasAuth ? verifyBearerToken(req.headers.authorization) : null;
+    if (hasAuth) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
+      );
+    }
     const rows = getStore().listCmsItems(Boolean(session));
     const items: Record<string, CmsItemRecord> = {};
     for (const row of rows) {
@@ -7074,7 +8078,16 @@ export function createApiApp(): Express {
   // ============================================================================
 
   app.get('/api/shop/products', (req: Request, res: Response) => {
-    const session = verifyBearerToken(req.headers.authorization);
+    const hasAuth = Boolean(req.headers.authorization);
+    const session = hasAuth ? verifyBearerToken(req.headers.authorization) : null;
+    if (hasAuth) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
+      );
+    }
     const rows = getStore().listShopProducts(Boolean(session));
     const products: ShopProductRecord[] = [];
     for (const row of rows) {

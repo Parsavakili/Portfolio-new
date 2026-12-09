@@ -35,15 +35,12 @@ interface FloatingActor {
   baseRot: THREE.Euler;
 }
 
-function detectSoftwareWebGL(): boolean {
+function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
   try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2');
-    if (!gl) return true;
+    const gl = renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return true;
@@ -70,12 +67,10 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const isSoftwareGl = detectSoftwareWebGL();
-
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -83,6 +78,8 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       setWebglFailed(true);
       return;
     }
+
+    const isSoftwareGl = detectSoftwareWebGL(renderer);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -116,11 +113,25 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     );
     camera.position.set(0, 0, 14.5);
 
-    // Mandatory studio environment map for PBR metals (copper, gold, tinned pins)
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+    // Collect all disposables for clean unmount
+    const disposables: Array<{ dispose: () => void }> = [];
+
+    // Defer studio environment map generation until after Frame 1 paints
+    let envInitTimer: number | null = window.setTimeout(() => {
+      envInitTimer = null;
+      if (disposed) return;
+      try {
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+        roomEnv.dispose();
+        pmremGenerator.dispose();
+        scene.environment = envTarget.texture;
+        disposables.push(envTarget);
+      } catch {
+        // Keep 3-point studio lighting active
+      }
+    }, 60);
 
     // Balanced 3-Point Warm/Cool Studio Lighting Rig
     const hemiLight = new THREE.HemisphereLight(0xa5f3fc, 0x0f172a, 0.9);
@@ -138,8 +149,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     fillEmeraldLight.position.set(10, -14, 4);
     scene.add(fillEmeraldLight);
 
-    // Collect all disposables for clean unmount
-    const disposables: Array<{ dispose: () => void }> = [envTarget];
+    // Disposables array declared above so deferred IBL can register cleanly
 
     // ------------------------------------------------------------------------
     // 3D Vertical PCB Trace Corridor (Glides downward as you scroll)
@@ -460,10 +470,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       phase: 4.5,
     });
 
-    // Pre-warm shaders on GPU
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    // Shaders compile lazily on first draw so mount stays non-blocking
 
     // ------------------------------------------------------------------------
     // Scroll, Pointer & Resize Listeners (Zero GC inside render loop)
@@ -514,7 +521,8 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     // ------------------------------------------------------------------------
     // Render Loop with Software-WebGL `afterDraw` Pacing
     // ------------------------------------------------------------------------
-    const clock = new THREE.Clock();
+    const startTimeMs = performance.now();
+    let lastFrameMs = startTimeMs;
     const packetDummy = new THREE.Object3D();
     let frameId = 0;
     let disposed = false;
@@ -553,8 +561,10 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     const tick = () => {
       if (disposed || pageHidden) return;
 
-      const delta = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
+      const nowMs = performance.now();
+      const delta = Math.min((nowMs - lastFrameMs) / 1000, 0.05);
+      const elapsed = (nowMs - startTimeMs) / 1000;
+      lastFrameMs = nowMs;
 
       // Adapt lighting/fog & trace colors/intensity smoothly to Dark/Light theme and live SiteSettings
       const isDark = themeRef.current === 'dark';
@@ -659,7 +669,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       if (pageHidden) {
         cancelScheduled();
       } else if (!disposed) {
-        clock.getDelta();
+        lastFrameMs = performance.now();
         tick();
       }
     };
@@ -671,6 +681,10 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
 
     return () => {
       disposed = true;
+      if (envInitTimer !== null) {
+        window.clearTimeout(envInitTimer);
+        envInitTimer = null;
+      }
       cancelScheduled();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('scroll', updateScrollTarget);

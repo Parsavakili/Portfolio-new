@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
@@ -65,6 +65,34 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   onOpenLightbox,
 }) => {
   const siteSettings = useSiteSettingsStore((s) => s.settings);
+  // Defer decorative 3D PCB background until after initial 2D Hero paint so
+  // Classic view opens immediately without waiting for the Three.js vendor chunk.
+  const [sceneReady, setSceneReady] = useState(false);
+
+  useEffect(() => {
+    if (!effects3D) return;
+    if (sceneReady) return;
+    let cancelled = false;
+    const enable = () => {
+      if (!cancelled) setSceneReady(true);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(enable, { timeout: 700 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(id);
+      };
+    }
+    const timer = window.setTimeout(enable, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [effects3D, sceneReady]);
 
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
@@ -123,7 +151,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
         <div className="absolute bottom-[12%] start-[22%] h-[24rem] w-[24rem] rounded-full bg-sky-500/10 blur-3xl dark:bg-cyan-400/8" />
       </div>
 
-      {effects3D && (
+      {effects3D && sceneReady && (
         <Background3DBoundary>
           <Suspense fallback={null}>
             <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
@@ -157,7 +185,14 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
               return null;
             }
             return (
-              <div key={sectionId} className="reveal-section">
+              <div
+                key={sectionId}
+                className={`reveal-section ${
+                  sectionId === 'projects'
+                    ? ''
+                    : '[content-visibility:auto] [contain-intrinsic-size:auto_620px]'
+                }`}
+              >
                 {sectionId === 'projects' && (
                   <ProjectsSection
                     onSelectProject={onSelectProject}

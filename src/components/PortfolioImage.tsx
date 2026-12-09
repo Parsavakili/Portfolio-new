@@ -11,6 +11,7 @@ interface PortfolioImageProps {
   onOpenLightbox?: () => void;
   showSlotHint?: boolean;
   compact?: boolean;
+  priority?: boolean;
 }
 
 function BlueprintSvg({ kind }: { kind: BlueprintKind }) {
@@ -321,6 +322,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
   onOpenLightbox,
   showSlotHint = true,
   compact = false,
+  priority = false,
 }) => {
   const { t } = usePortfolioI18n();
   const [hasError, setHasError] = useState(false);
@@ -385,7 +387,8 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
         <img
           src={asset.src}
           alt={asset.alt}
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : 'auto'}
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setHasError(true)}

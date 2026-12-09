@@ -296,8 +296,8 @@ function paintPcbPattern(
 }
 
 function createPcbAtmosphereSkyTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+  const w = 512;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -317,11 +317,11 @@ function createPcbAtmosphereSkyTexture(): THREE.CanvasTexture {
 
     // Very soft emerald-cyan ambient glow along the horizon band
     const pools: Array<[number, number, number, string]> = [
-      [180, 252, 210, 'rgba(16, 185, 129, 0.055)'],
-      [460, 260, 250, 'rgba(34, 211, 238, 0.045)'],
-      [760, 248, 220, 'rgba(16, 185, 129, 0.05)'],
-      [920, 264, 180, 'rgba(245, 158, 11, 0.03)'],
-      [310, 266, 175, 'rgba(245, 158, 11, 0.025)'],
+      [90, 126, 105, 'rgba(16, 185, 129, 0.055)'],
+      [230, 130, 125, 'rgba(34, 211, 238, 0.045)'],
+      [380, 124, 110, 'rgba(16, 185, 129, 0.05)'],
+      [460, 132, 90, 'rgba(245, 158, 11, 0.03)'],
+      [155, 133, 88, 'rgba(245, 158, 11, 0.025)'],
     ];
     pools.forEach(([cx, cy, r, color]) => {
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -510,20 +510,26 @@ const PCB_FLOOR_FRAGMENT_SHADER = /* glsl */ `
  * Vast 3D Printed Circuit Board motherboard plane seated cleanly beneath the
  * entire orbital portfolio (y = -7.2) with smooth radial horizon fade.
  */
-export function createPcbMotherboardFloor(renderer: THREE.WebGLRenderer): PcbFloorBundle {
-  const size = 1024;
+export function createPcbMotherboardFloor(
+  renderer: THREE.WebGLRenderer,
+  isLightweight = false
+): PcbFloorBundle {
+  const size = isLightweight ? 512 : 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    paintPcbPattern(ctx, size, size, {
+    if (size !== 1024) {
+      ctx.scale(size / 1024, size / 1024);
+    }
+    paintPcbPattern(ctx, 1024, 1024, {
       seed: 9109,
       isSkyDome: false,
-      busCount: 44,
-      icCount: 7,
-      smdCount: 42,
+      busCount: isLightweight ? 30 : 44,
+      icCount: isLightweight ? 5 : 7,
+      smdCount: isLightweight ? 28 : 42,
     });
   }
 
@@ -531,7 +537,10 @@ export function createPcbMotherboardFloor(renderer: THREE.WebGLRenderer): PcbFlo
   boardTex.colorSpace = THREE.SRGBColorSpace;
   boardTex.wrapS = THREE.RepeatWrapping;
   boardTex.wrapT = THREE.RepeatWrapping;
-  boardTex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+  boardTex.anisotropy = Math.min(
+    renderer.capabilities.getMaxAnisotropy(),
+    isLightweight ? 4 : 8
+  );
   boardTex.needsUpdate = true;
 
   const geometry = new THREE.PlaneGeometry(360, 360, 1, 1);

@@ -186,6 +186,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   asset={profile.profileImage}
                   aspectClass="aspect-[4/5]"
                   className="rounded-xl"
+                  priority
                   onOpenLightbox={() =>
                     onOpenLightbox([profile.profileImage], 0)
                   }

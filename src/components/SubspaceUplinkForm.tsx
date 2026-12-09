@@ -14,10 +14,13 @@ import {
   Send,
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
+import { ContactInquiryForm } from './ContactInquiryForm';
 
 export const SubspaceUplinkForm: React.FC = () => {
-  const { t, data } = usePortfolioI18n();
+  const { language, t, data } = usePortfolioI18n();
+  const isFa = language === 'fa';
   const profile = data.profile;
+  const [mode, setMode] = useState<'form' | 'channels'>('form');
   const [copied, setCopied] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
 
@@ -61,19 +64,57 @@ export const SubspaceUplinkForm: React.FC = () => {
 
   return (
     <div className="space-y-3.5">
-      <p className="text-xs leading-relaxed text-slate-300">{t.contact.hudIntro}</p>
+      {/* Mode Switcher: Quick Message Form vs Direct Channels */}
+      <div
+        role="tablist"
+        aria-label={isFa ? 'بخش‌های تماس' : 'Contact Tabs'}
+        className="grid grid-cols-2 gap-1 border border-slate-800 bg-[#050a17] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'form'}
+          onClick={() => setMode('form')}
+          className={`px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+            mode === 'form'
+              ? 'bg-cyan-500/20 text-cyan-200'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {isFa ? 'ارسال پیام سریع' : 'Send Message'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'channels'}
+          onClick={() => setMode('channels')}
+          className={`px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+            mode === 'channels'
+              ? 'bg-cyan-500/20 text-cyan-200'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {isFa ? 'کانال‌های مستقیم' : 'Direct Channels'}
+        </button>
+      </div>
 
-      {/* Direct Signal Channels */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 border border-slate-800 bg-[#070d1d] px-3 py-2.5">
-          <a
-            href={`mailto:${profile.email}`}
-            dir="ltr"
-            className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-cyan-300 hover:text-white"
-          >
-            <Mail className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
-            <span className="truncate">{profile.email}</span>
-          </a>
+      {mode === 'form' ? (
+        <ContactInquiryForm variant="3d" />
+      ) : (
+        <>
+          <p className="text-xs leading-relaxed text-slate-300">{t.contact.hudIntro}</p>
+
+          {/* Direct Signal Channels */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 border border-slate-800 bg-[#070d1d] px-3 py-2.5">
+              <a
+                href={`mailto:${profile.email}`}
+                dir="ltr"
+                className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-cyan-300 hover:text-white"
+              >
+                <Mail className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
+                <span className="truncate">{profile.email}</span>
+              </a>
           <button
             type="button"
             onClick={handleCopyEmail}
@@ -227,6 +268,8 @@ export const SubspaceUplinkForm: React.FC = () => {
         <Download className="h-3.5 w-3.5" />
         {t.contact.downloadResumePdf}
       </a>
+        </>
+      )}
     </div>
   );
 };

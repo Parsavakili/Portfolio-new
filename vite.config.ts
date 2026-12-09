@@ -2,8 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
+  define:
+    command === 'build'
+      ? { 'process.env.NODE_ENV': JSON.stringify('production') }
+      : undefined,
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
@@ -16,8 +20,6 @@ export default defineConfig({
       'react/jsx-dev-runtime',
       'lucide-react',
       'zustand',
-      'firebase/app',
-      'firebase/auth',
       'three',
       'three/addons/environments/RoomEnvironment.js',
       'three/addons/postprocessing/EffectComposer.js',
@@ -42,10 +44,14 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    cssCodeSplit: true,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/three')) return 'three-vendor';
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+            return 'firebase-vendor';
+          }
           if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
             return 'react-vendor';
           }
@@ -57,4 +63,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

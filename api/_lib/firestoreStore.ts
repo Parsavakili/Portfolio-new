@@ -112,6 +112,36 @@ export interface GuestbookStoredRecord {
   [key: string]: unknown;
 }
 
+export interface ContactMessageStoredRecord {
+  id: string;
+  referenceCode: string;
+  inquiryType: 'project' | 'collaboration' | 'consultation' | 'support' | 'general';
+  name: string;
+  email: string;
+  phoneOrTelegram: string;
+  subject: string;
+  message: string;
+  budget: string;
+  timeline: string;
+  language: 'fa' | 'en';
+  source: '2d' | '3d';
+  status: 'unread' | 'read' | 'replied' | 'archived';
+  adminEmailSent: boolean;
+  autoReplyEmailSent: boolean;
+  replies: Array<{
+    id: string;
+    body: string;
+    senderName: string;
+    emailSent: boolean;
+    emailProvider?: string;
+    createdAt: string;
+  }>;
+  originHash: string;
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
 export interface AdminNotificationConfig {
   [key: string]: unknown;
 }
@@ -127,6 +157,7 @@ export interface StoreCollections {
   shopOrders: Record<string, ShopOrderRow>;
   adminNotifyConfig: AdminNotificationConfig | null;
   guestbook: Record<string, GuestbookStoredRecord>;
+  contactMessages: Record<string, ContactMessageStoredRecord>;
 }
 
 export interface RemoteDocStore {
@@ -174,6 +205,7 @@ export const COLLECTIONS = {
   shopOrders: 'pv_shop_orders',
   adminNotifyConfig: 'pv_admin_notify_config',
   guestbook: 'pv_guestbook',
+  contactMessages: 'pv_contact_messages',
 } as const;
 
 /**
@@ -484,6 +516,7 @@ const EMPTY_COLLECTIONS: StoreCollections = {
   shopOrders: {},
   adminNotifyConfig: null,
   guestbook: {},
+  contactMessages: {},
 };
 
 export function emptyCollections(): StoreCollections {
@@ -495,6 +528,7 @@ export function emptyCollections(): StoreCollections {
     shopProducts: {},
     shopOrders: {},
     guestbook: {},
+    contactMessages: {},
   };
 }
 
@@ -513,15 +547,23 @@ async function hydrateFromFirestore(
   if (settings) state.siteSettings = settings as unknown as SiteSettingsRow;
   if (notify) state.adminNotifyConfig = notify as AdminNotificationConfig;
 
-  const [sessionDocs, attemptDocs, cmsDocs, productDocs, orderDocs, guestDocs] =
-    await Promise.all([
-      readCollection(db, COLLECTIONS.sessionMeta),
-      readCollection(db, COLLECTIONS.loginAttempts),
-      readCollection(db, COLLECTIONS.cmsItems),
-      readCollection(db, COLLECTIONS.shopProducts),
-      readCollection(db, COLLECTIONS.shopOrders),
-      readCollection(db, COLLECTIONS.guestbook),
-    ]);
+  const [
+    sessionDocs,
+    attemptDocs,
+    cmsDocs,
+    productDocs,
+    orderDocs,
+    guestDocs,
+    contactDocs,
+  ] = await Promise.all([
+    readCollection(db, COLLECTIONS.sessionMeta),
+    readCollection(db, COLLECTIONS.loginAttempts),
+    readCollection(db, COLLECTIONS.cmsItems),
+    readCollection(db, COLLECTIONS.shopProducts),
+    readCollection(db, COLLECTIONS.shopOrders),
+    readCollection(db, COLLECTIONS.guestbook),
+    readCollection(db, COLLECTIONS.contactMessages),
+  ]);
 
   for (const doc of sessionDocs) {
     const data = doc.data();
@@ -549,6 +591,12 @@ async function hydrateFromFirestore(
     const data = doc.data();
     if (data) {
       state.guestbook[doc.id] = data as unknown as GuestbookStoredRecord;
+    }
+  }
+  for (const doc of contactDocs) {
+    const data = doc.data();
+    if (data) {
+      state.contactMessages[doc.id] = data as unknown as ContactMessageStoredRecord;
     }
   }
 

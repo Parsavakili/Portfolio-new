@@ -12,6 +12,7 @@ import {
   FolderKanban,
   Globe,
   GraduationCap,
+  Inbox,
   KeyRound,
   Layers,
   MessagesSquare,
@@ -52,7 +53,9 @@ import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ShopAdminManager } from './ShopAdminManager';
 import { StoreAlertsPaymentManager } from './StoreAlertsPaymentManager';
 import { GuestbookAdminManager } from './GuestbookAdminManager';
+import { ContactMessagesAdminManager } from './ContactMessagesAdminManager';
 import { useGuestbookStore } from '../store/useGuestbookStore';
+import { useContactMessagesStore } from '../store/useContactMessagesStore';
 
 type AdminTab =
   | 'profile'
@@ -68,6 +71,7 @@ type AdminTab =
   | 'cms_skills_edu'
   | 'cms_kpis_reviews'
   | 'cms_custom'
+  | 'messages'
   | 'guestbook'
   | 'shop_products'
   | 'shop_orders'
@@ -154,12 +158,23 @@ export const AdminPanelModal: React.FC = () => {
     (e) => e.status === 'pending'
   ).length;
 
+  // Contact / Project Inquiry inbox badge
+  const unreadMessagesCount = useContactMessagesStore((s) => s.unreadCount);
+  const loadContactMessages = useContactMessagesStore((s) => s.loadMessages);
+
   useEffect(() => {
     if (isAdmin) {
       void loadShopOrders();
       void loadGuestbookAdmin(sessionToken);
+      void loadContactMessages(sessionToken);
     }
-  }, [isAdmin, loadShopOrders, loadGuestbookAdmin, sessionToken]);
+  }, [
+    isAdmin,
+    loadShopOrders,
+    loadGuestbookAdmin,
+    loadContactMessages,
+    sessionToken,
+  ]);
 
   useEffect(() => {
     setSecUsername(adminUsername ?? '');
@@ -560,6 +575,12 @@ export const AdminPanelModal: React.FC = () => {
       id: 'cms_custom',
       label: isFa ? 'بخش‌های سفارشی' : 'Custom Sections',
       icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'messages',
+      label: isFa ? 'صندوق پیام‌ها' : 'Messages Inbox',
+      icon: <Inbox className="h-3.5 w-3.5 shrink-0" />,
+      badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined,
     },
     {
       id: 'guestbook',
@@ -2452,6 +2473,10 @@ export const AdminPanelModal: React.FC = () => {
 
                 {tab === 'cms_custom' && (
                   <CmsCollectionManager kind="customSection" isFa={isFa} />
+                )}
+
+                {tab === 'messages' && (
+                  <ContactMessagesAdminManager isFa={isFa} />
                 )}
 
                 {tab === 'guestbook' && (

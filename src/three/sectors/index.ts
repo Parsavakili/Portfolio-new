@@ -1,29 +1,55 @@
 import type { SectorIndex } from '../../store/useSpaceStore';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 import { createSector00CommandOrbit } from './Sector00CommandOrbit';
-import { createSector01MissionChronicle } from './Sector01MissionChronicle';
-import { createSector02ProjectConstellation } from './Sector02ProjectConstellation';
-import { createSector03TelemetryMatrix } from './Sector03TelemetryMatrix';
-import { createSector04ArchiveMonoliths } from './Sector04ArchiveMonoliths';
-import { createSector05SubspaceComms } from './Sector05SubspaceComms';
 
-const SECTOR_FACTORIES: Array<{
+type SectorLoader = {
   id: SectorIndex;
-  build: (engine: SpaceEngine) => CosmicSectorModule;
-}> = [
-  { id: 0, build: createSector00CommandOrbit },
-  { id: 1, build: createSector01MissionChronicle },
-  { id: 2, build: createSector02ProjectConstellation },
-  { id: 3, build: createSector03TelemetryMatrix },
-  { id: 4, build: createSector04ArchiveMonoliths },
-  { id: 5, build: createSector05SubspaceComms },
+  load: () => Promise<(engine: SpaceEngine) => CosmicSectorModule>;
+};
+
+const LAZY_SECTOR_LOADERS: SectorLoader[] = [
+  {
+    id: 1,
+    load: () =>
+      import('./Sector01MissionChronicle').then(
+        (m) => m.createSector01MissionChronicle
+      ),
+  },
+  {
+    id: 2,
+    load: () =>
+      import('./Sector02ProjectConstellation').then(
+        (m) => m.createSector02ProjectConstellation
+      ),
+  },
+  {
+    id: 3,
+    load: () =>
+      import('./Sector03TelemetryMatrix').then(
+        (m) => m.createSector03TelemetryMatrix
+      ),
+  },
+  {
+    id: 4,
+    load: () =>
+      import('./Sector04ArchiveMonoliths').then(
+        (m) => m.createSector04ArchiveMonoliths
+      ),
+  },
+  {
+    id: 5,
+    load: () =>
+      import('./Sector05SubspaceComms').then(
+        (m) => m.createSector05SubspaceComms
+      ),
+  },
 ];
 
 /**
  * Progressively mounts all 6 cosmic sectors without blocking the main thread:
  * - Sector 00 mounts immediately so Frame 1 renders the hero 3D core with zero lag.
- * - Sectors 01..05 hydrate one-per-tick in staggered idle frames (~45ms apart),
- *   preventing mobile Safari/Android startup freezes and memory spikes.
+ * - Sectors 01..05 code-split and hydrate one-per-tick in staggered idle frames,
+ *   keeping the initial 3D bundle small and preventing startup freezes.
  */
 export function mountCosmicSectors(engine: SpaceEngine): () => void {
   let cancelled = false;
@@ -31,24 +57,34 @@ export function mountCosmicSectors(engine: SpaceEngine): () => void {
   const timerIds: number[] = [];
 
   // 1. Mount Sector 00 immediately for instant first frame
-  unregisters.push(engine.registerSector(SECTOR_FACTORIES[0].build(engine)));
+  unregisters.push(engine.registerSector(createSector00CommandOrbit(engine)));
 
-  // 2. Hydrate Sectors 01..05 progressively across subsequent frames
+  // 2. Code-split & hydrate Sectors 01..05 progressively across subsequent frames
   const scheduleRest = (index: number) => {
-    if (cancelled || index >= SECTOR_FACTORIES.length) return;
+    if (cancelled || index >= LAZY_SECTOR_LOADERS.length) return;
     const timer = window.setTimeout(() => {
       if (cancelled) return;
-      try {
-        unregisters.push(engine.registerSector(SECTOR_FACTORIES[index].build(engine)));
-      } catch {
-        // Ignore if engine was disposed mid-hydration
-      }
-      scheduleRest(index + 1);
-    }, 45);
+      const entry = LAZY_SECTOR_LOADERS[index];
+      void entry
+        .load()
+        .then((build) => {
+          if (cancelled) return;
+          try {
+            unregisters.push(engine.registerSector(build(engine)));
+          } catch {
+            // Ignore if engine was disposed mid-hydration
+          }
+          scheduleRest(index + 1);
+        })
+        .catch(() => {
+          // Continue hydrating remaining sectors if one chunk failed transiently
+          scheduleRest(index + 1);
+        });
+    }, 35);
     timerIds.push(timer);
   };
 
-  scheduleRest(1);
+  scheduleRest(0);
 
   return () => {
     cancelled = true;

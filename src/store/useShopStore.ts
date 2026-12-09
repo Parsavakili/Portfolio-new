@@ -12,10 +12,38 @@ import type {
   ShopProduct,
   TrackedOrderSummary,
 } from '../shop/shopTypes';
-import { useSiteSettingsStore } from './useSiteSettingsStore';
+import {
+  getBootstrapPromise,
+  registerBootstrapShopConsumer,
+  useSiteSettingsStore,
+} from './useSiteSettingsStore';
 
 const CART_STORAGE_KEY = 'pv-shop-cart-v1';
 const CURRENCY_STORAGE_KEY = 'pv-shop-currency-v1';
+const PRODUCTS_CACHE_KEY = 'pv-shop-products-cache-v1';
+
+function readCachedProducts(): ShopProduct[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PRODUCTS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.length > 0
+      ? (parsed as ShopProduct[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProducts(products: ShopProduct[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(products));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
 
 export type ShopDrawerMode = 'cart' | 'checkout' | 'receipt' | 'track';
 
@@ -180,9 +208,10 @@ interface ShopState {
 }
 
 let shopInitialized = false;
+const initialCachedProducts = readCachedProducts();
 
 export const useShopStore = create<ShopState>((set, get) => ({
-  products: DEFAULT_SHOP_PRODUCTS,
+  products: initialCachedProducts ?? DEFAULT_SHOP_PRODUCTS,
   productsLoaded: false,
   productsBusy: false,
 
@@ -323,6 +352,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
       });
       const data = await parseJsonSafe<{ products?: ShopProduct[] }>(res);
       if (res.ok && Array.isArray(data?.products)) {
+        if (!asAdmin) {
+          writeCachedProducts(data.products);
+        }
         set({ products: data.products, productsLoaded: true });
       } else {
         set({ productsLoaded: true });
@@ -782,8 +814,23 @@ export const useShopStore = create<ShopState>((set, get) => ({
   },
 }));
 
+registerBootstrapShopConsumer((products) => {
+  const typed = products as ShopProduct[];
+  writeCachedProducts(typed);
+  useShopStore.setState({ products: typed, productsLoaded: true });
+});
+
 export function initShopSync(): void {
   if (shopInitialized || typeof window === 'undefined') return;
   shopInitialized = true;
+  const pendingBootstrap = getBootstrapPromise();
+  if (pendingBootstrap) {
+    void pendingBootstrap.then((ok) => {
+      if (!ok && !useShopStore.getState().productsLoaded) {
+        void useShopStore.getState().loadProducts(useSiteSettingsStore.getState().isAdmin);
+      }
+    });
+    return;
+  }
   void useShopStore.getState().loadProducts(useSiteSettingsStore.getState().isAdmin);
 }

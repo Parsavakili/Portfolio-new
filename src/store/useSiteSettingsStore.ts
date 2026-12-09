@@ -6,11 +6,7 @@ import {
   type CmsItemRecord,
 } from '../cms/cmsTypes';
 import { PROFILE } from '../data/portfolio';
-import {
-  isTransientNetworkError,
-  signInWithGooglePopupForIdToken,
-  signOutGoogleIfInitialized,
-} from '../firebase';
+import { isTransientNetworkError } from '../utils/networkErrors';
 
 const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v3';
 const CMS_CACHE_KEY = 'pv-cms-items-cache-v3';
@@ -1309,6 +1305,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   signInWithGoogle: async (isFa = false) => {
     set({ authBusy: true, errorMessage: null, authNotice: null });
     try {
+      const {
+        signInWithGooglePopupForIdToken,
+        signOutGoogleIfInitialized,
+      } = await import('../firebase');
       const { idToken } = await signInWithGooglePopupForIdToken();
       const res = await fetch('/api/auth/google', {
         method: 'POST',
@@ -1450,7 +1450,10 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
           headers: authHeaders(token),
         }).catch(() => undefined);
       }
-      await signOutGoogleIfInitialized();
+      if (get().authMethod === 'google') {
+        const { signOutGoogleIfInitialized } = await import('../firebase');
+        await signOutGoogleIfInitialized();
+      }
       writeSessionToken(null);
       set({
         sessionToken: null,
@@ -1890,23 +1893,116 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   },
 }));
 
+type BootstrapConsumer = (products: unknown[]) => void;
+let bootstrapShopConsumer: BootstrapConsumer | null = null;
+let bootstrapPromise: Promise<boolean> | null = null;
+
+export function registerBootstrapShopConsumer(fn: BootstrapConsumer): void {
+  bootstrapShopConsumer = fn;
+}
+
+async function fetchPublicBootstrap(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/bootstrap');
+    if (!res.ok) return false;
+    const data = await parseJsonSafe<{
+      settings?: {
+        exists: boolean;
+        settings: Record<string, unknown> | null;
+        updatedAt: string | null;
+      };
+      cmsItems?: Record<string, Record<string, unknown>>;
+      products?: unknown[];
+    }>(res);
+    if (!data) return false;
+
+    if (data.settings) {
+      if (data.settings.exists && data.settings.settings) {
+        const sanitized = sanitizeSiteSettings(data.settings.settings);
+        writeCachedSettings(sanitized);
+        useSiteSettingsStore.setState({
+          settings: sanitized,
+          hasRemoteOverrides: true,
+          settingsLoaded: true,
+          lastSavedAt: data.settings.updatedAt,
+        });
+      } else {
+        writeCachedSettings(null);
+        useSiteSettingsStore.setState({
+          settings: DEFAULT_SITE_SETTINGS,
+          hasRemoteOverrides: false,
+          settingsLoaded: true,
+          lastSavedAt: null,
+        });
+      }
+    } else {
+      useSiteSettingsStore.setState({ settingsLoaded: true });
+    }
+
+    if (data.cmsItems && typeof data.cmsItems === 'object') {
+      const nextMap: Record<string, CmsItemRecord> = {};
+      for (const [id, raw] of Object.entries(data.cmsItems)) {
+        nextMap[id] = normalizeCmsRecord(id, raw);
+      }
+      writeCachedCmsItems(nextMap);
+      useSiteSettingsStore.setState({ cmsItemsMap: nextMap, cmsLoaded: true });
+    } else {
+      useSiteSettingsStore.setState({ cmsLoaded: true });
+    }
+
+    if (Array.isArray(data.products) && bootstrapShopConsumer) {
+      bootstrapShopConsumer(data.products);
+    }
+
+    return true;
+  } catch (error) {
+    if (!isTransientNetworkError(error)) {
+      console.warn('Could not load bootstrap data:', error);
+    }
+    return false;
+  }
+}
+
+export function getBootstrapPromise(): Promise<boolean> | null {
+  return bootstrapPromise;
+}
+
 export function initSiteSettingsSync(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
 
+  const state = useSiteSettingsStore.getState();
   const params = new URLSearchParams(window.location.search);
-  if (params.get('admin') === '1' || window.location.hash === '#admin') {
-    useSiteSettingsStore.getState().openAdminModal();
+  const wantsAdmin = params.get('admin') === '1' || window.location.hash === '#admin';
+  if (wantsAdmin) {
+    state.openAdminModal();
   }
 
-  void useSiteSettingsStore.getState().loadSettings();
-  void useSiteSettingsStore.getState().loadCmsItems(false);
-  void useSiteSettingsStore.getState().fetchAuthStatus();
+  // Single combined request for settings + CMS + shop catalog
+  bootstrapPromise = fetchPublicBootstrap().then((ok) => {
+    if (!ok) {
+      void useSiteSettingsStore.getState().loadSettings();
+      void useSiteSettingsStore.getState().loadCmsItems(false);
+    }
+    return ok;
+  });
+
+  // Skip /api/auth/status on initial boot for regular visitors (no stored session);
+  // openAdminModal() checks auth status automatically whenever the admin opens the panel.
+  if (state.sessionToken && !wantsAdmin) {
+    void state.fetchAuthStatus();
+  }
 
   window.addEventListener('online', () => {
-    const state = useSiteSettingsStore.getState();
-    void state.loadSettings();
-    void state.loadCmsItems(state.isAdmin);
-    void state.fetchAuthStatus();
+    const current = useSiteSettingsStore.getState();
+    void fetchPublicBootstrap().then((ok) => {
+      if (!ok) {
+        void current.loadSettings();
+        void current.loadCmsItems(current.isAdmin);
+      }
+    });
+    if (current.sessionToken || current.adminModalOpen) {
+      void current.fetchAuthStatus();
+    }
   });
 }

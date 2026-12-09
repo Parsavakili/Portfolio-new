@@ -19,10 +19,19 @@ function getDisplacementMapUrl(
   radius: number,
   bezel: number
 ): string {
-  const w = Math.max(8, Math.round(width));
-  const h = Math.max(8, Math.round(height));
-  const r = Math.min(Math.round(radius), Math.floor(Math.min(w, h) / 2));
-  const b = Math.max(2, Math.min(Math.round(bezel), Math.floor(Math.min(w, h) / 2)));
+  // Compute the displacement map at half resolution capped to 192x96:
+  // SVG <feImage preserveAspectRatio="none"> upscales smoothly, cutting CPU SDF work by 4x-16x.
+  const scaleFactor = Math.min(0.5, 192 / Math.max(1, width), 96 / Math.max(1, height));
+  const w = Math.max(8, Math.round(width * scaleFactor));
+  const h = Math.max(8, Math.round(height * scaleFactor));
+  const r = Math.min(
+    Math.round(radius * scaleFactor),
+    Math.floor(Math.min(w, h) / 2)
+  );
+  const b = Math.max(
+    2,
+    Math.min(Math.round(bezel * scaleFactor), Math.floor(Math.min(w, h) / 2))
+  );
   const key = `${w}x${h}:r${r}:b${b}`;
 
   const cached = displacementCache.get(key);
@@ -138,7 +147,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       '(prefers-reduced-transparency: reduce), (prefers-contrast: more)'
     );
 
-    let rafId = 0;
+    let idleHandle: number | undefined;
+    let initTimer: number | undefined;
     let debounceTimer: number | undefined;
 
     const updateLens = () => {
@@ -170,11 +180,19 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       el.classList.add('lg-is-refracting');
     };
 
-    rafId = window.requestAnimationFrame(updateLens);
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      idleHandle = w.requestIdleCallback(updateLens, { timeout: 250 });
+    } else {
+      initTimer = window.setTimeout(updateLens, 60);
+    }
 
     const observer = new ResizeObserver(() => {
       window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(updateLens, 90);
+      debounceTimer = window.setTimeout(updateLens, 120);
     });
     observer.observe(el);
 
@@ -182,7 +200,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     solidQuery.addEventListener('change', handlePrefChange);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (idleHandle !== undefined) w.cancelIdleCallback?.(idleHandle);
+      window.clearTimeout(initTimer);
       window.clearTimeout(debounceTimer);
       observer.disconnect();
       solidQuery.removeEventListener('change', handlePrefChange);

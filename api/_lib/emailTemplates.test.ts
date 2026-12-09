@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildAdminNotificationEmail,
+  buildContactAdminAlertEmail,
+  buildContactAdminReplyEmail,
+  buildContactVisitorAutoReplyEmail,
   buildCustomerAdminReplyEmail,
   buildCustomerOrderPlacedEmail,
   buildCustomerOrderStatusEmail,
   buildCustomerPaymentProofEmail,
+  buildGuestbookAdminAlertEmail,
   type EmailOrderView,
 } from './emailTemplates.ts';
 
@@ -89,4 +93,59 @@ test('admin notification email renders bilingual test and order alerts safely', 
   });
   assert.ok(testMail.subject.includes('SMTP Test Successful'));
   assert.ok(testMail.html.includes('SMTP &amp; ALERT TEST'));
+});
+
+test('contact inquiry admin alert, visitor auto-reply, and admin reply emails escape HTML and stay bilingual', () => {
+  const sampleInquiry = {
+    referenceCode: 'MSG-77AA88',
+    inquiryType: 'project' as const,
+    name: 'مریم <img src=x onerror=alert(1)>',
+    email: 'maryam@example.com',
+    phoneOrTelegram: '@maryam_eng',
+    subject: 'طراحی برد کنترل موتور\r\nBcc:evil@test.com',
+    message: 'نیاز به طراحی برد ۴ لایه STM32 با رابط CAN داریم.',
+    budget: '۳۰ میلیون تومان',
+    timeline: '۳ هفته',
+    source: '2d' as const,
+  };
+
+  const adminAlert = buildContactAdminAlertEmail(sampleInquiry);
+  assert.ok(adminAlert.subject.includes('MSG-77AA88'));
+  assert.ok(!adminAlert.subject.includes('\n'));
+  assert.ok(adminAlert.html.includes('سفارش پروژه'));
+  assert.ok(adminAlert.html.includes('@maryam_eng'));
+  assert.ok(adminAlert.html.includes('۳۰ میلیون تومان'));
+  assert.ok(!adminAlert.html.includes('<img src=x'));
+  assert.ok(adminAlert.html.includes('&lt;img'));
+
+  const visitorAutoReply = buildContactVisitorAutoReplyEmail(sampleInquiry);
+  assert.ok(visitorAutoReply.subject.includes('MSG-77AA88'));
+  assert.ok(visitorAutoReply.html.includes('تأیید دریافت پیام'));
+  assert.ok(visitorAutoReply.html.includes('INQUIRY RECEIVED'));
+
+  const adminReply = buildContactAdminReplyEmail({
+    referenceCode: 'MSG-77AA88',
+    visitorName: 'مریم',
+    originalSubject: 'طراحی برد کنترل موتور',
+    originalMessage: sampleInquiry.message,
+    replyBody: 'سلام مریم عزیز، لطفا دیتاشیت موتور را ارسال کنید.',
+    senderName: 'پارسا وکیلی',
+  });
+  assert.ok(adminReply.subject.includes('MSG-77AA88'));
+  assert.ok(adminReply.html.includes('لطفا دیتاشیت موتور را ارسال کنید'));
+  assert.ok(adminReply.html.includes('DIRECT REPLY'));
+});
+
+test('guestbook admin alert email includes author, moderation status, and escapes HTML', () => {
+  const gbMail = buildGuestbookAdminAlertEmail({
+    id: 'gb-1234567890abcdef',
+    name: 'Amir <b>Bold</b>',
+    message: 'Great robotics projects!',
+    contact: 'https://amir.dev',
+    status: 'pending',
+  });
+  assert.ok(gbMail.subject.includes('New Guestbook Entry'));
+  assert.ok(gbMail.html.includes('در انتظار تأیید ادمین'));
+  assert.ok(gbMail.html.includes('https://amir.dev'));
+  assert.ok(!gbMail.html.includes('<b>Bold</b>'));
 });

@@ -7,8 +7,6 @@ import {
   useSiteSettingsStore,
 } from './store/useSiteSettingsStore';
 import { initShopSync, useShopStore } from './store/useShopStore';
-import { SpaceHud } from './components/SpaceHud';
-import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { resolveInitialTheme } from './utils/bootPreferences';
@@ -21,6 +19,14 @@ import {
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
   import('./components/SpaceViewport').then((m) => ({ default: m.SpaceViewport }))
+);
+const LazySpaceHud = lazyWithRetry(() =>
+  import('./components/SpaceHud').then((m) => ({ default: m.SpaceHud }))
+);
+const LazyTargetingReticle = lazyWithRetry(() =>
+  import('./components/TargetingReticle').then((m) => ({
+    default: m.TargetingReticle,
+  }))
 );
 const LazyPortfolio2DView = lazyWithRetry(() =>
   import('./components/Portfolio2DView').then((m) => ({
@@ -522,11 +528,13 @@ export function App() {
               <LazySpaceViewport />
             </Suspense>
           </SpaceViewportBoundary>
-          <TargetingReticle />
-          <SpaceHud
-            onSelectProject={handleSelectProject}
-            onOpenLightbox={openLightbox}
-          />
+          <Suspense fallback={null}>
+            <LazyTargetingReticle />
+            <LazySpaceHud
+              onSelectProject={handleSelectProject}
+              onOpenLightbox={openLightbox}
+            />
+          </Suspense>
         </div>
       ) : viewMode === 'STORE' ? (
         <Suspense
