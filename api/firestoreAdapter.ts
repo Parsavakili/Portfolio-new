@@ -4,6 +4,7 @@ import {
   WriteQueue,
   bucketDocId,
   emptyCollections,
+  withinDocLimit,
   type AdminCredentialRow,
   type AdminNotificationConfig,
   type CmsItemRow,
@@ -22,12 +23,14 @@ import {
  * method for method, so the API layer does not need to know which one is live.
  *
  * Reads are synchronous (served from `state`), writes update `state` first and
- * then queue a durable Firestore write. That ordering is deliberate: the admin
- * must see their change applied even if the network hiccups, and the queued
- * write retries nothing but never loses the newest value.
+ * then queue a durable Firestore write. On serverless hosts, `refreshIfStale`
+ * re-hydrates periodically and before writes so multiple instances stay in sync,
+ * and `placeShopOrderTransactional` uses a Firestore transaction to prevent
+ * overselling across concurrent instances.
  */
 export interface FirestoreBackedAdapter {
   hydrate(): Promise<void>;
+  refreshIfStale(maxAgeMs?: number): Promise<void>;
   probe(): Promise<boolean>;
   flush(): Promise<{ ok: boolean; failures: string[] }>;
   pendingWrites(): number;
@@ -109,6 +112,8 @@ export function createFirestoreAdapter<
   const { docStore, seedProducts, rowToShopProduct } = deps;
   let state: StoreCollections = emptyCollections();
   const queue = new WriteQueue(docStore);
+  let lastHydratedAt = 0;
+  let inflightRefresh: Promise<void> | null = null;
 
   // ---- internal helpers ---------------------------------------------------
 
@@ -154,6 +159,33 @@ export function createFirestoreAdapter<
   const adapter = {
     async hydrate(): Promise<void> {
       state = await docStore.hydrate();
+      lastHydratedAt = Date.now();
+    },
+
+    /**
+     * Re-reads Firestore when the in-memory snapshot is older than `maxAgeMs`,
+     * flushing any pending local writes first so local mutations are never
+     * overwritten by stale reads. Concurrent callers share one refresh flight.
+     */
+    async refreshIfStale(maxAgeMs = 5_000): Promise<void> {
+      if (Date.now() - lastHydratedAt < maxAgeMs) return;
+      if (inflightRefresh) {
+        await inflightRefresh;
+        return;
+      }
+      inflightRefresh = (async () => {
+        try {
+          if (queue.pendingWrites > 0) {
+            await queue.flush();
+          }
+          const fresh = await docStore.hydrate();
+          state = fresh;
+          lastHydratedAt = Date.now();
+        } finally {
+          inflightRefresh = null;
+        }
+      })();
+      await inflightRefresh;
     },
 
     /** Proves the remote credentials work before we commit to this backend. */
@@ -411,6 +443,25 @@ export function createFirestoreAdapter<
       }
 
       const nowIso = built.order.createdAt;
+      const orderRow: ShopOrderRow = {
+        id: built.order.id,
+        order_code: built.order.orderCode,
+        status: built.order.status,
+        phone_digits: String(input.phoneDigits ?? ''),
+        payload_json: JSON.stringify(built.order),
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      // Validate Firestore document size BEFORE mutating stock or order state.
+      if (!withinDocLimit(orderRow)) {
+        return {
+          ok: false,
+          status: 413,
+          error: 'Order payload exceeds storage size limit.',
+        };
+      }
+
       for (const qtyChange of built.stockDeductions) {
         const row = state.shopProducts[qtyChange.productId];
         if (!row) continue;
@@ -428,20 +479,111 @@ export function createFirestoreAdapter<
         });
       }
 
-      state.shopOrders[built.order.id] = {
-        id: built.order.id,
-        order_code: built.order.orderCode,
-        status: built.order.status,
-        phone_digits: String(input.phoneDigits ?? ''),
-        payload_json: JSON.stringify(built.order),
-        created_at: nowIso,
-        updated_at: nowIso,
-      };
+      state.shopOrders[built.order.id] = orderRow;
       persistDoc(COLLECTIONS.shopOrders, built.order.id, {
         ...state.shopOrders[built.order.id],
       });
 
       return { ok: true, order: built.order };
+    },
+
+    /**
+     * Atomic multi-instance order placement using a Firestore transaction so
+     * concurrent orders across serverless instances can never oversell stock.
+     */
+    async placeShopOrderTransactional(
+      input: PlaceShopOrderInput
+    ): Promise<OrderResult> {
+      seedShopProductsIfNeeded();
+      if (!docStore.runTransaction) {
+        return adapter.placeShopOrder(input);
+      }
+
+      if (queue.pendingWrites > 0) {
+        await queue.flush();
+      }
+
+      const uniqueProductIds = Array.from(
+        new Set(
+          (Array.isArray(input.items) ? input.items : [])
+            .map((it) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+            .filter(Boolean)
+        )
+      );
+
+      let committedProducts: Record<string, ShopProductRow> = {};
+      let committedOrderRow: ShopOrderRow | null = null;
+
+      const result = await docStore.runTransaction<OrderResult>(async (tx) => {
+        const freshRows: Record<string, ShopProductRow> = {};
+        for (const pid of uniqueProductIds) {
+          const doc = await tx.getDoc(COLLECTIONS.shopProducts, pid);
+          if (doc) {
+            freshRows[pid] = doc as unknown as ShopProductRow;
+          }
+        }
+
+        const built = deps.buildAndVerifyServerOrder(
+          input as never,
+          (id) => {
+            const row = freshRows[id];
+            return row ? rowToShopProduct(row) : null;
+          }
+        );
+        if (!built.ok) {
+          return { ok: false, status: built.status, error: built.error };
+        }
+
+        const nowIso = built.order.createdAt;
+        const orderRow: ShopOrderRow = {
+          id: built.order.id,
+          order_code: built.order.orderCode,
+          status: built.order.status,
+          phone_digits: String(input.phoneDigits ?? ''),
+          payload_json: JSON.stringify(built.order),
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        if (!withinDocLimit(orderRow)) {
+          return {
+            ok: false,
+            status: 413,
+            error: 'Order payload exceeds storage size limit.',
+          };
+        }
+
+        const nextProducts: Record<string, ShopProductRow> = {};
+        for (const qtyChange of built.stockDeductions) {
+          const row = freshRows[qtyChange.productId];
+          if (!row) continue;
+          const parsed = rowToShopProduct(row);
+          parsed.stockCount = Math.max(0, parsed.stockCount - qtyChange.qty);
+          parsed.updatedAt = nowIso;
+          const updatedRow: ShopProductRow = {
+            ...row,
+            stock_count: parsed.stockCount,
+            payload_json: JSON.stringify(parsed),
+            updated_at: nowIso,
+          };
+          nextProducts[row.id] = updatedRow;
+          tx.setDoc(COLLECTIONS.shopProducts, row.id, { ...updatedRow });
+        }
+
+        tx.setDoc(COLLECTIONS.shopOrders, built.order.id, { ...orderRow });
+        committedProducts = nextProducts;
+        committedOrderRow = orderRow;
+        return { ok: true, order: built.order };
+      });
+
+      if (result.ok && committedOrderRow) {
+        for (const [pid, prow] of Object.entries(committedProducts)) {
+          state.shopProducts[pid] = prow;
+        }
+        state.shopOrders[result.order.id] = committedOrderRow;
+      }
+
+      return result;
     },
 
     listShopOrders(): ShopOrderRow[] {
@@ -565,22 +707,34 @@ export function createFirestoreAdapter<
           updatedAt: string;
         };
         const nowIso = new Date().toISOString();
-        if (paymentRef) order.paymentRef = paymentRef;
-        if (receiptImageDataUrl) order.receiptImageDataUrl = receiptImageDataUrl;
-        order.paymentSubmittedAt = nowIso;
-        order.paymentStatus =
-          order.paymentStatus === 'verified' ? 'verified' : 'submitted';
-        if (!order.invoiceNumber) {
-          order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
-        }
-        order.updatedAt = nowIso;
-        state.shopOrders[id] = {
+        const nextOrder = {
+          ...order,
+          ...(paymentRef ? { paymentRef } : {}),
+          ...(receiptImageDataUrl ? { receiptImageDataUrl } : {}),
+          paymentSubmittedAt: nowIso,
+          paymentStatus:
+            order.paymentStatus === 'verified' ? 'verified' : 'submitted',
+          invoiceNumber:
+            order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-'),
+          updatedAt: nowIso,
+        };
+        const nextRow: ShopOrderRow = {
           ...row,
-          payload_json: JSON.stringify(order),
+          payload_json: JSON.stringify(nextOrder),
           updated_at: nowIso,
         };
-        persistDoc(COLLECTIONS.shopOrders, id, { ...state.shopOrders[id] });
-        return { ok: true, order };
+        // Check Firestore single-document limit BEFORE mutating state or persisting.
+        if (!withinDocLimit(nextRow)) {
+          return {
+            ok: false,
+            status: 413,
+            error:
+              'The attached receipt image makes this order too large to store. Please upload a smaller image.',
+          };
+        }
+        state.shopOrders[id] = nextRow;
+        persistDoc(COLLECTIONS.shopOrders, id, { ...nextRow });
+        return { ok: true, order: nextOrder };
       }
       return { ok: false, status: 404, error: 'No matching order was found.' };
     },

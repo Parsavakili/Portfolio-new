@@ -108,6 +108,8 @@ export class SpaceEngine implements SpaceEngineBridge {
   private disposed = false;
   private contextLost = false;
   private pageHidden = false;
+  private prefersReducedMotion = false;
+  private reducedMotionQuery: MediaQueryList | null = null;
   private startTime = 0;
   private lastFrameTime = 0;
 
@@ -325,6 +327,11 @@ export class SpaceEngine implements SpaceEngineBridge {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.prefersReducedMotion = this.reducedMotionQuery.matches;
+      this.reducedMotionQuery.addEventListener?.('change', this.handleReducedMotionChange);
+    }
 
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
@@ -612,7 +619,8 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.dragMode !== 'none' ||
       this.touchStartX !== null ||
       this.pinchStartDist !== null ||
-      isTypingInForm;
+      isTypingInForm ||
+      this.prefersReducedMotion;
     this.cameraRig.setIdleOrbitSuppressed(isActivelyInteracting);
 
     const telemetry = this.cameraRig.update(dt);
@@ -622,23 +630,28 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.scene.fog.density = computeFogDensityForZoom(telemetry.zoomScale);
     }
 
+    // Freeze ambient continuous motion when user enables prefers-reduced-motion
+    const ambientDt = this.prefersReducedMotion ? 0 : dt;
+    const ambientElapsed = this.prefersReducedMotion ? 0 : elapsed;
+    const ambientWarp = this.prefersReducedMotion ? 0 : telemetry.warpVelocity;
+
     // 2. Keep PCB sky-dome centered on camera & animate PCB motherboard trace pulses
     this.nebula.mesh.position.copy(telemetry.position);
-    this.nebula.update(elapsed, telemetry.warpVelocity);
-    this.pcbFloor.update(elapsed, telemetry.warpVelocity);
+    this.nebula.update(ambientElapsed, ambientWarp);
+    this.pcbFloor.update(ambientElapsed, ambientWarp);
 
     // 3. Update Electronic Component Constellation Starfield
-    this.starfield.update(elapsed, telemetry.warpVelocity, telemetry.position.z);
+    this.starfield.update(ambientElapsed, ambientWarp, telemetry.position.z);
 
     // 4. Update all mounted 3D cosmic sectors
     this.sectors.forEach((sector) => {
       if (sector.group.visible) {
-        sector.update(dt, elapsed, telemetry.warpVelocity);
+        sector.update(ambientDt, ambientElapsed, ambientWarp);
       }
     });
 
     // 5. Render scene (direct high-DPR render on mobile/software GL, bloom composer on desktop)
-    this.postPipeline.render(elapsed, telemetry.warpVelocity);
+    this.postPipeline.render(ambientElapsed, ambientWarp);
 
     // 6. Keep HUD Targeting Reticle projected tightly onto any hovered 3D artifact
     this.raycaster.syncHoveredProjection(
@@ -1039,8 +1052,15 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.starfield.setOpacity(opacity);
   }
 
+  private handleReducedMotionChange = (event: MediaQueryListEvent): void => {
+    this.prefersReducedMotion = event.matches;
+    if (this.prefersReducedMotion) {
+      this.cameraRig.setIdleOrbitSuppressed(true);
+    }
+  };
+
   public setAutoOrbitSpeed(speed: number): void {
-    this.cameraRig.setIdleOrbitSpeed(speed);
+    this.cameraRig.setIdleOrbitSpeed(this.prefersReducedMotion ? 0 : speed);
   }
 
   /**
@@ -1120,6 +1140,10 @@ export class SpaceEngine implements SpaceEngineBridge {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.reducedMotionQuery?.removeEventListener?.(
+      'change',
+      this.handleReducedMotionChange
+    );
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);

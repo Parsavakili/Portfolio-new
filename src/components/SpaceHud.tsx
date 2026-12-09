@@ -300,6 +300,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       dir="ltr"
       className="pointer-events-none fixed inset-0 z-20 flex h-dvh w-full max-w-full flex-col justify-between overflow-hidden"
     >
+      <h1 className="sr-only">
+        {profile.name} — {profile.headline}
+      </h1>
       {/* =====================================================================
           TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
       ===================================================================== */}

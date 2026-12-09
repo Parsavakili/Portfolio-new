@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import path from 'node:path';
 import express, {
   type Express,
@@ -19,11 +21,387 @@ import nodemailer from 'nodemailer';
 // block, then re-run the script. Keeping the helpers inlined is what makes
 // the deployed function self-contained (see the script for why).
 const {
+  buildSecurityHeaders,
   createFirestoreAdapter,
   createFirestoreDocStoreDetailed,
+  decryptSecretValue,
+  encryptSecretValue,
+  isAllowedPublicWebhookUrl,
   readServiceAccount,
+  resolveAndValidateWebhookUrl,
+  resolveTrustedClientIp,
   withinDocLimit,
 } = (() => {
+  // ---- inlined from api/securityHelpers.ts -------------------------------------------
+  /**
+   * Security utilities for the API layer (inlined into api/index.ts by
+   * scripts/build-api.mjs and unit-tested directly in api/securityHelpers.test.ts).
+   */
+
+  /**
+   * Resolves the client IP using Express's `trust proxy` calculation (`req.ip`)
+   * instead of blindly trusting the first entry in `X-Forwarded-For`, which any
+   * caller can spoof to bypass rate limiting.
+   */
+  function resolveTrustedClientIp(req: {
+    ip?: string | null;
+    socket?: { remoteAddress?: string | null } | null;
+  }): string {
+    const raw =
+      (typeof req.ip === 'string' && req.ip.trim()) ||
+      (typeof req.socket?.remoteAddress === 'string' &&
+        req.socket.remoteAddress.trim()) ||
+      'unknown';
+    // Normalize IPv4-mapped IPv6 addresses (e.g. ::ffff:203.0.113.5 -> 203.0.113.5)
+    const stripped = raw.replace(/^::ffff:/i, '');
+    return stripped.slice(0, 96) || 'unknown';
+  }
+
+  function parseIpv4Octets(ip: string): [number, number, number, number] | null {
+    const parts = ip.split('.');
+    if (parts.length !== 4) return null;
+    const nums: number[] = [];
+    for (const part of parts) {
+      if (!/^\d{1,3}$/.test(part)) return null;
+      const n = Number(part);
+      if (n < 0 || n > 255) return null;
+      nums.push(n);
+    }
+    return [nums[0], nums[1], nums[2], nums[3]];
+  }
+
+  function isPrivateIpv4Octets(octets: [number, number, number, number]): boolean {
+    const [a, b, c] = octets;
+    if (a === 0) return true; // 0.0.0.0/8 ("this network")
+    if (a === 10) return true; // 10.0.0.0/8 (RFC1918)
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
+    if (a === 127) return true; // 127.0.0.0/8 (loopback)
+    if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / cloud metadata)
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC1918)
+    if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 (IETF protocol)
+    if (a === 192 && b === 0 && c === 2) return true; // 192.0.2.0/24 (TEST-NET-1)
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC1918)
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 (benchmarking)
+    if (a === 198 && b === 51 && c === 100) return true; // 198.51.100.0/24 (TEST-NET-2)
+    if (a === 203 && b === 0 && c === 113) return true; // 203.0.113.0/24 (TEST-NET-3)
+    if (a >= 224) return true; // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved + broadcast
+    return false;
+  }
+
+  function expandIpv6Groups(raw: string): number[] | null {
+    let addr = raw.toLowerCase().trim();
+    const zoneIdx = addr.indexOf('%');
+    if (zoneIdx !== -1) addr = addr.slice(0, zoneIdx);
+
+    // Convert embedded dotted-quad IPv4 tail (e.g. ::ffff:127.0.0.1) into two 16-bit groups
+    const lastColon = addr.lastIndexOf(':');
+    if (lastColon !== -1 && addr.slice(lastColon + 1).includes('.')) {
+      const v4 = parseIpv4Octets(addr.slice(lastColon + 1));
+      if (!v4) return null;
+      const hi = ((v4[0] << 8) | v4[1]).toString(16);
+      const lo = ((v4[2] << 8) | v4[3]).toString(16);
+      addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+    }
+
+    const halves = addr.split('::');
+    if (halves.length > 2) return null;
+
+    const parseSide = (side: string): number[] | null => {
+      if (!side) return [];
+      const parts = side.split(':');
+      const out: number[] = [];
+      for (const p of parts) {
+        if (!/^[0-9a-f]{1,4}$/.test(p)) return null;
+        out.push(Number.parseInt(p, 16));
+      }
+      return out;
+    };
+
+    const left = parseSide(halves[0]);
+    if (!left) return null;
+
+    if (halves.length === 1) {
+      return left.length === 8 ? left : null;
+    }
+
+    const right = parseSide(halves[1]);
+    if (!right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    return [...left, ...new Array<number>(missing).fill(0), ...right];
+  }
+
+  /**
+   * Returns true if the given IPv4 or IPv6 literal (with or without URL brackets)
+   * belongs to loopback, link-local, private/ULA, multicast, CGNAT, or reserved
+   * space and must never be targeted by server-side outbound webhook requests.
+   */
+  function isPrivateOrReservedIp(rawIp: string): boolean {
+    const clean = rawIp.trim().replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+    if (!clean) return true;
+
+    const v4 = parseIpv4Octets(clean);
+    if (v4) {
+      return isPrivateIpv4Octets(v4);
+    }
+
+    const groups = expandIpv6Groups(clean);
+    if (!groups) return true; // Malformed IP literal -> fail closed
+
+    const allZero = groups.every((g) => g === 0);
+    if (allZero) return true; // :: unspecified
+
+    const isLoopback =
+      groups[0] === 0 &&
+      groups[1] === 0 &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0 &&
+      groups[6] === 0 &&
+      groups[7] === 1;
+    if (isLoopback) return true; // ::1
+
+    // IPv4-mapped (::ffff:0:0/96) or IPv4-compatible (::/96)
+    const isV4Mapped =
+      groups[0] === 0 &&
+      groups[1] === 0 &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      (groups[5] === 0xffff || groups[5] === 0);
+    if (isV4Mapped) {
+      const mappedV4: [number, number, number, number] = [
+        (groups[6] >> 8) & 0xff,
+        groups[6] & 0xff,
+        (groups[7] >> 8) & 0xff,
+        groups[7] & 0xff,
+      ];
+      return isPrivateIpv4Octets(mappedV4);
+    }
+
+    // NAT64 well-known prefix 64:ff9b::/96
+    if (
+      groups[0] === 0x0064 &&
+      groups[1] === 0xff9b &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0
+    ) {
+      const natV4: [number, number, number, number] = [
+        (groups[6] >> 8) & 0xff,
+        groups[6] & 0xff,
+        (groups[7] >> 8) & 0xff,
+        groups[7] & 0xff,
+      ];
+      return isPrivateIpv4Octets(natV4);
+    }
+
+    // Unique Local Addresses: fc00::/7 (fc00..fdff)
+    if ((groups[0] & 0xfe00) === 0xfc00) return true;
+    // Link-Local Unicast: fe80::/10 (fe80..febf)
+    if ((groups[0] & 0xffc0) === 0xfe80) return true;
+    // Deprecated Site-Local: fec0::/10
+    if ((groups[0] & 0xffc0) === 0xfec0) return true;
+    // Multicast: ff00::/8
+    if ((groups[0] & 0xff00) === 0xff00) return true;
+    // Documentation: 2001:db8::/32
+    if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true;
+
+    return false;
+  }
+
+  /**
+   * Synchronous static validation for webhook URLs (HTTPS only, public host,
+   * strips IPv6 brackets, rejects loopback/private/metadata/local hosts).
+   */
+  function isAllowedPublicWebhookUrl(rawUrl: string): boolean {
+    const clean = rawUrl.trim();
+    if (!clean || clean.length > 500) return false;
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol !== 'https:') return false;
+      if (parsed.username || parsed.password) return false;
+
+      const rawHost = parsed.hostname.toLowerCase();
+      const unbracketed = rawHost.replace(/^\[|\]$/g, '');
+      if (!unbracketed) return false;
+
+      if (
+        unbracketed === 'localhost' ||
+        unbracketed.endsWith('.localhost') ||
+        unbracketed.endsWith('.local') ||
+        unbracketed.endsWith('.internal') ||
+        unbracketed.endsWith('.localdomain') ||
+        unbracketed === 'metadata' ||
+        unbracketed === 'metadata.google.internal'
+      ) {
+        return false;
+      }
+
+      // Block numeric-only / integer / octal / hex IPv4 aliases (e.g. 2130706433, 0x7f000001)
+      if (/^(0x[0-9a-f]+|\d+)$/i.test(unbracketed)) {
+        return false;
+      }
+
+      // If host is an IP literal (IPv4 or IPv6), check private/reserved ranges directly
+      if (net.isIP(unbracketed) !== 0 || rawHost.startsWith('[') || unbracketed.includes(':')) {
+        return !isPrivateOrReservedIp(unbracketed);
+      }
+
+      // Must contain at least one dot for a public FQDN
+      if (!unbracketed.includes('.')) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  type DnsLookupAllFn = (
+    hostname: string
+  ) => Promise<Array<{ address: string; family: number }>>;
+
+  const defaultDnsLookupAll: DnsLookupAllFn = async (hostname: string) => {
+    const records = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    return records.map((r) => ({ address: r.address, family: r.family }));
+  };
+
+  /**
+   * Full SSRF & DNS-rebinding check executed right before outbound webhook fetch:
+   * validates the URL statically, resolves DNS A/AAAA records, and confirms EVERY
+   * resolved address is public before allowing the outbound request.
+   */
+  async function resolveAndValidateWebhookUrl(
+    rawUrl: string,
+    lookupFn: DnsLookupAllFn = defaultDnsLookupAll
+  ): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
+    if (!isAllowedPublicWebhookUrl(rawUrl)) {
+      return { ok: false, reason: 'Webhook URL must be a valid public HTTPS endpoint.' };
+    }
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+    if (net.isIP(host) !== 0) {
+      if (isPrivateOrReservedIp(host)) {
+        return { ok: false, reason: 'Webhook IP address is private or reserved.' };
+      }
+      return { ok: true, url: parsed };
+    }
+
+    try {
+      const records = await lookupFn(host);
+      if (!records || records.length === 0) {
+        return { ok: false, reason: 'Webhook hostname could not be resolved.' };
+      }
+      for (const rec of records) {
+        if (isPrivateOrReservedIp(rec.address)) {
+          return {
+            ok: false,
+            reason: 'Webhook hostname resolves to a private or reserved IP address.',
+          };
+        }
+      }
+      return { ok: true, url: parsed };
+    } catch {
+      return { ok: false, reason: 'Webhook DNS lookup failed.' };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Secret Encryption At Rest (AES-256-GCM)
+  // ---------------------------------------------------------------------------
+
+  const ENC_PREFIX = 'enc:v1:';
+
+  function deriveEncryptionKey(masterSecret: string): Buffer {
+    return crypto
+      .createHmac('sha256', 'pv-notification-secret-key-v1')
+      .update(masterSecret, 'utf8')
+      .digest();
+  }
+
+  /**
+   * Encrypts sensitive integration credentials (Telegram token, Resend API key,
+   * Gmail App Password) before persisting to SQLite or Firestore.
+   */
+  function encryptSecretValue(plaintext: string, masterSecret: string): string {
+    const trimmed = plaintext.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith(ENC_PREFIX)) return trimmed;
+
+    const key = deriveEncryptionKey(masterSecret);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(trimmed, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${ENC_PREFIX}${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`;
+  }
+
+  /**
+   * Decrypts a value produced by `encryptSecretValue`. Transparently returns
+   * legacy unencrypted values unchanged so pre-existing configs keep working
+   * until the admin next saves.
+   */
+  function decryptSecretValue(stored: string | undefined | null, masterSecret: string): string {
+    if (!stored || typeof stored !== 'string') return '';
+    const trimmed = stored.trim();
+    if (!trimmed) return '';
+    if (!trimmed.startsWith(ENC_PREFIX)) return trimmed;
+
+    const rest = trimmed.slice(ENC_PREFIX.length);
+    const parts = rest.split(':');
+    if (parts.length !== 3) return '';
+    try {
+      const [ivB64, tagB64, cipherB64] = parts;
+      const key = deriveEncryptionKey(masterSecret);
+      const iv = Buffer.from(ivB64, 'base64url');
+      const tag = Buffer.from(tagB64, 'base64url');
+      const ciphertext = Buffer.from(cipherB64, 'base64url');
+      if (iv.length !== 12 || tag.length !== 16) return '';
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      return plain.toString('utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Security HTTP Headers
+  // ---------------------------------------------------------------------------
+
+  function buildSecurityHeaders(isSecureRequest: boolean): Record<string, string> {
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' data: blob: https:",
+      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
+      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.run.app",
+    ].join('; ');
+
+    const headers: Record<string, string> = {
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'Content-Security-Policy': csp,
+    };
+
+    if (isSecureRequest) {
+      headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    }
+
+    return headers;
+  }
+
   // ---- inlined from api/firestoreStore.ts -------------------------------------------
   /**
    * Durable, zero-native-dependency persistence for serverless hosting.
@@ -148,7 +526,7 @@ const {
   interface RemoteDocStore {
     /** Firestore instance (or any compatible double used in tests). */
     readonly kind: 'firestore';
-    /** Loads every collection into `collections`. Called once per instance. */
+    /** Loads every collection into `collections`. Called once per instance and on cache refresh. */
     hydrate(): Promise<StoreCollections>;
     /** Round-trips one document to prove credentials work. Optional. */
     probe?(): Promise<boolean>;
@@ -158,6 +536,16 @@ const {
       id: string,
       value: Record<string, unknown> | null
     ): Promise<void>;
+    /**
+     * Executes an atomic Firestore transaction for concurrent multi-instance
+     * operations such as stock verification + deduction + order creation.
+     */
+    runTransaction?<T>(
+      fn: (tx: {
+        getDoc(collection: string, id: string): Promise<Record<string, unknown> | null>;
+        setDoc(collection: string, id: string, value: Record<string, unknown>): void;
+      }) => Promise<T>
+    ): Promise<T>;
   }
 
   // ---------------------------------------------------------------------------
@@ -393,6 +781,35 @@ const {
             await ref.set(value);
           }
         },
+        async runTransaction<T>(
+          fn: (tx: {
+            getDoc(collection: string, id: string): Promise<Record<string, unknown> | null>;
+            setDoc(collection: string, id: string, value: Record<string, unknown>): void;
+          }) => Promise<T>
+        ): Promise<T> {
+          if (typeof db.runTransaction !== 'function') {
+            return fn({
+              async getDoc(col, id) {
+                return readDoc(db, col, id);
+              },
+              setDoc(col, id, value) {
+                void db.collection(col).doc(id).set(value);
+              },
+            });
+          }
+          return db.runTransaction(async (fsTx) =>
+            fn({
+              async getDoc(col, id) {
+                const snap = await fsTx.get(db.collection(col).doc(id));
+                if (!snap.exists) return null;
+                return snap.data() ?? null;
+              },
+              setDoc(col, id, value) {
+                fsTx.set(db.collection(col).doc(id), value);
+              },
+            })
+          );
+        },
       };
       return { store, reason: null };
     } catch (error) {
@@ -420,18 +837,26 @@ const {
     get(): Promise<{ docs: FirestoreDoc[] }>;
   }
 
+  interface FirestoreDocRef {
+    get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
+    set(value: Record<string, unknown>): Promise<unknown>;
+    delete(): Promise<unknown>;
+  }
+
   interface FirestoreCollection {
-    doc(id: string): {
-      get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
-      set(value: Record<string, unknown>): Promise<unknown>;
-      delete(): Promise<unknown>;
-    };
+    doc(id: string): FirestoreDocRef;
     get(): Promise<{ docs: FirestoreDoc[] }>;
     where(field: string, op: string, value: unknown): FirestoreQuery;
   }
 
+  interface FirestoreTransactionLike {
+    get(ref: FirestoreDocRef): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
+    set(ref: FirestoreDocRef, value: Record<string, unknown>): unknown;
+  }
+
   interface FirestoreLike {
     collection(name: string): FirestoreCollection;
+    runTransaction?: <T>(fn: (tx: FirestoreTransactionLike) => Promise<T>) => Promise<T>;
     settings?: (opts: Record<string, unknown>) => void;
   }
 
@@ -554,11 +979,14 @@ const {
    * network blip cannot break the request that triggered it.
    */
   class WriteQueue {
+    private readonly sink: RemoteDocStore;
     private tail: Promise<void> = Promise.resolve();
     private failures: string[] = [];
     private pending = 0;
 
-    constructor(private readonly sink: RemoteDocStore) {}
+    constructor(sink: RemoteDocStore) {
+      this.sink = sink;
+    }
 
     push(collection: string, id: string, value: Record<string, unknown> | null): void {
       this.pending += 1;
@@ -619,12 +1047,14 @@ const {
    * method for method, so the API layer does not need to know which one is live.
    *
    * Reads are synchronous (served from `state`), writes update `state` first and
-   * then queue a durable Firestore write. That ordering is deliberate: the admin
-   * must see their change applied even if the network hiccups, and the queued
-   * write retries nothing but never loses the newest value.
+   * then queue a durable Firestore write. On serverless hosts, `refreshIfStale`
+   * re-hydrates periodically and before writes so multiple instances stay in sync,
+   * and `placeShopOrderTransactional` uses a Firestore transaction to prevent
+   * overselling across concurrent instances.
    */
   interface FirestoreBackedAdapter {
     hydrate(): Promise<void>;
+    refreshIfStale(maxAgeMs?: number): Promise<void>;
     probe(): Promise<boolean>;
     flush(): Promise<{ ok: boolean; failures: string[] }>;
     pendingWrites(): number;
@@ -706,6 +1136,8 @@ const {
     const { docStore, seedProducts, rowToShopProduct } = deps;
     let state: StoreCollections = emptyCollections();
     const queue = new WriteQueue(docStore);
+    let lastHydratedAt = 0;
+    let inflightRefresh: Promise<void> | null = null;
 
     // ---- internal helpers ---------------------------------------------------
 
@@ -751,6 +1183,33 @@ const {
     const adapter = {
       async hydrate(): Promise<void> {
         state = await docStore.hydrate();
+        lastHydratedAt = Date.now();
+      },
+
+      /**
+       * Re-reads Firestore when the in-memory snapshot is older than `maxAgeMs`,
+       * flushing any pending local writes first so local mutations are never
+       * overwritten by stale reads. Concurrent callers share one refresh flight.
+       */
+      async refreshIfStale(maxAgeMs = 5_000): Promise<void> {
+        if (Date.now() - lastHydratedAt < maxAgeMs) return;
+        if (inflightRefresh) {
+          await inflightRefresh;
+          return;
+        }
+        inflightRefresh = (async () => {
+          try {
+            if (queue.pendingWrites > 0) {
+              await queue.flush();
+            }
+            const fresh = await docStore.hydrate();
+            state = fresh;
+            lastHydratedAt = Date.now();
+          } finally {
+            inflightRefresh = null;
+          }
+        })();
+        await inflightRefresh;
       },
 
       /** Proves the remote credentials work before we commit to this backend. */
@@ -1008,6 +1467,25 @@ const {
         }
 
         const nowIso = built.order.createdAt;
+        const orderRow: ShopOrderRow = {
+          id: built.order.id,
+          order_code: built.order.orderCode,
+          status: built.order.status,
+          phone_digits: String(input.phoneDigits ?? ''),
+          payload_json: JSON.stringify(built.order),
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        // Validate Firestore document size BEFORE mutating stock or order state.
+        if (!withinDocLimit(orderRow)) {
+          return {
+            ok: false,
+            status: 413,
+            error: 'Order payload exceeds storage size limit.',
+          };
+        }
+
         for (const qtyChange of built.stockDeductions) {
           const row = state.shopProducts[qtyChange.productId];
           if (!row) continue;
@@ -1025,20 +1503,111 @@ const {
           });
         }
 
-        state.shopOrders[built.order.id] = {
-          id: built.order.id,
-          order_code: built.order.orderCode,
-          status: built.order.status,
-          phone_digits: String(input.phoneDigits ?? ''),
-          payload_json: JSON.stringify(built.order),
-          created_at: nowIso,
-          updated_at: nowIso,
-        };
+        state.shopOrders[built.order.id] = orderRow;
         persistDoc(COLLECTIONS.shopOrders, built.order.id, {
           ...state.shopOrders[built.order.id],
         });
 
         return { ok: true, order: built.order };
+      },
+
+      /**
+       * Atomic multi-instance order placement using a Firestore transaction so
+       * concurrent orders across serverless instances can never oversell stock.
+       */
+      async placeShopOrderTransactional(
+        input: PlaceShopOrderInput
+      ): Promise<OrderResult> {
+        seedShopProductsIfNeeded();
+        if (!docStore.runTransaction) {
+          return adapter.placeShopOrder(input);
+        }
+
+        if (queue.pendingWrites > 0) {
+          await queue.flush();
+        }
+
+        const uniqueProductIds = Array.from(
+          new Set(
+            (Array.isArray(input.items) ? input.items : [])
+              .map((it) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+              .filter(Boolean)
+          )
+        );
+
+        let committedProducts: Record<string, ShopProductRow> = {};
+        let committedOrderRow: ShopOrderRow | null = null;
+
+        const result = await docStore.runTransaction<OrderResult>(async (tx) => {
+          const freshRows: Record<string, ShopProductRow> = {};
+          for (const pid of uniqueProductIds) {
+            const doc = await tx.getDoc(COLLECTIONS.shopProducts, pid);
+            if (doc) {
+              freshRows[pid] = doc as unknown as ShopProductRow;
+            }
+          }
+
+          const built = deps.buildAndVerifyServerOrder(
+            input as never,
+            (id) => {
+              const row = freshRows[id];
+              return row ? rowToShopProduct(row) : null;
+            }
+          );
+          if (!built.ok) {
+            return { ok: false, status: built.status, error: built.error };
+          }
+
+          const nowIso = built.order.createdAt;
+          const orderRow: ShopOrderRow = {
+            id: built.order.id,
+            order_code: built.order.orderCode,
+            status: built.order.status,
+            phone_digits: String(input.phoneDigits ?? ''),
+            payload_json: JSON.stringify(built.order),
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+
+          if (!withinDocLimit(orderRow)) {
+            return {
+              ok: false,
+              status: 413,
+              error: 'Order payload exceeds storage size limit.',
+            };
+          }
+
+          const nextProducts: Record<string, ShopProductRow> = {};
+          for (const qtyChange of built.stockDeductions) {
+            const row = freshRows[qtyChange.productId];
+            if (!row) continue;
+            const parsed = rowToShopProduct(row);
+            parsed.stockCount = Math.max(0, parsed.stockCount - qtyChange.qty);
+            parsed.updatedAt = nowIso;
+            const updatedRow: ShopProductRow = {
+              ...row,
+              stock_count: parsed.stockCount,
+              payload_json: JSON.stringify(parsed),
+              updated_at: nowIso,
+            };
+            nextProducts[row.id] = updatedRow;
+            tx.setDoc(COLLECTIONS.shopProducts, row.id, { ...updatedRow });
+          }
+
+          tx.setDoc(COLLECTIONS.shopOrders, built.order.id, { ...orderRow });
+          committedProducts = nextProducts;
+          committedOrderRow = orderRow;
+          return { ok: true, order: built.order };
+        });
+
+        if (result.ok && committedOrderRow) {
+          for (const [pid, prow] of Object.entries(committedProducts)) {
+            state.shopProducts[pid] = prow;
+          }
+          state.shopOrders[result.order.id] = committedOrderRow;
+        }
+
+        return result;
       },
 
       listShopOrders(): ShopOrderRow[] {
@@ -1162,22 +1731,34 @@ const {
             updatedAt: string;
           };
           const nowIso = new Date().toISOString();
-          if (paymentRef) order.paymentRef = paymentRef;
-          if (receiptImageDataUrl) order.receiptImageDataUrl = receiptImageDataUrl;
-          order.paymentSubmittedAt = nowIso;
-          order.paymentStatus =
-            order.paymentStatus === 'verified' ? 'verified' : 'submitted';
-          if (!order.invoiceNumber) {
-            order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
-          }
-          order.updatedAt = nowIso;
-          state.shopOrders[id] = {
+          const nextOrder = {
+            ...order,
+            ...(paymentRef ? { paymentRef } : {}),
+            ...(receiptImageDataUrl ? { receiptImageDataUrl } : {}),
+            paymentSubmittedAt: nowIso,
+            paymentStatus:
+              order.paymentStatus === 'verified' ? 'verified' : 'submitted',
+            invoiceNumber:
+              order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-'),
+            updatedAt: nowIso,
+          };
+          const nextRow: ShopOrderRow = {
             ...row,
-            payload_json: JSON.stringify(order),
+            payload_json: JSON.stringify(nextOrder),
             updated_at: nowIso,
           };
-          persistDoc(COLLECTIONS.shopOrders, id, { ...state.shopOrders[id] });
-          return { ok: true, order };
+          // Check Firestore single-document limit BEFORE mutating state or persisting.
+          if (!withinDocLimit(nextRow)) {
+            return {
+              ok: false,
+              status: 413,
+              error:
+                'The attached receipt image makes this order too large to store. Please upload a smaller image.',
+            };
+          }
+          state.shopOrders[id] = nextRow;
+          persistDoc(COLLECTIONS.shopOrders, id, { ...nextRow });
+          return { ok: true, order: nextOrder };
         }
         return { ok: false, status: 404, error: 'No matching order was found.' };
       },
@@ -1296,9 +1877,15 @@ const {
   }
 
   return {
+    buildSecurityHeaders,
     createFirestoreAdapter,
     createFirestoreDocStoreDetailed,
+    decryptSecretValue,
+    encryptSecretValue,
+    isAllowedPublicWebhookUrl,
     readServiceAccount,
+    resolveAndValidateWebhookUrl,
+    resolveTrustedClientIp,
     withinDocLimit,
   };
 })();
@@ -1761,13 +2348,10 @@ const DEFAULT_SEED_PRODUCTS: ShopProductRecord[] = [];
 
 // Signing secret resolution order:
 //   1. SESSION_SECRET (explicit, recommended for production)
-//   2. Derived from ADMIN_USERNAME + ADMIN_PASSWORD (Vercel / serverless cold starts)
-//   3. Persisted in the storage adapter (session_meta) so it survives restarts
-//   4. Ephemeral random bytes (serverless without env credentials)
-//
-// Step 3 matters for local / self-hosted deployments: the secret used to be
-// regenerated on every process start, which silently invalidated the admin
-// session (and any unsaved admin-panel draft) after a server reload.
+//   2. Derived from ADMIN_USERNAME + ADMIN_PASSWORD
+//   3. Persisted in the active storage adapter (Firestore / SQLite session_meta)
+//      so serverless cold starts share the same signing key without logging out admins
+//   4. Ephemeral random bytes (last-resort fallback if storage is unavailable)
 function resolveSessionSecret(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
@@ -1778,9 +2362,6 @@ function resolveSessionSecret(): string {
       .createHmac('sha256', 'pv-portfolio-session-key-v1')
       .update(`${envUser.toLowerCase()}:${envPass}`)
       .digest('hex');
-  }
-  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    return crypto.randomBytes(32).toString('hex');
   }
   try {
     const store = getStore();
@@ -2269,10 +2850,18 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           if (!order.invoiceNumber) {
             order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
           }
-          order.updatedAt = nowIso;
+          const nextPayload = JSON.stringify(order);
+          if (!payloadFitsInOneDocument(nextPayload)) {
+            return {
+              ok: false,
+              status: 413,
+              error:
+                'The attached receipt image makes this order too large to store. Please upload a smaller image.',
+            };
+          }
           state.shopOrders[id] = {
             ...row,
-            payload_json: JSON.stringify(order),
+            payload_json: nextPayload,
             updated_at: nowIso,
           };
           persist(state);
@@ -2858,9 +3447,18 @@ function tryCreateSqliteStore(): StorageAdapter | null {
             order.invoiceNumber = order.orderCode.replace(/^PV-/, 'INV-');
           }
           order.updatedAt = nowIso;
+          const nextPayload = JSON.stringify(order);
+          if (!payloadFitsInOneDocument(nextPayload)) {
+            return {
+              ok: false as const,
+              status: 413,
+              error:
+                'The attached receipt image makes this order too large to store. Please upload a smaller image.',
+            };
+          }
           db.prepare(
             `UPDATE shop_orders SET payload_json = ?, updated_at = ? WHERE id = ?`
-          ).run(JSON.stringify(order), nowIso, row.id);
+          ).run(nextPayload, nowIso, row.id);
           return { ok: true as const, order };
         })();
       },
@@ -3080,6 +3678,9 @@ async function initFirestoreStorage(): Promise<boolean> {
   storageInstance = adapter as unknown as StorageAdapter;
   storageMode = 'firestore';
   firestoreUnavailableReason = null;
+  // Reset memoised signing secret so it re-reads from Firestore's session_meta
+  // instead of holding any pre-hydration ephemeral value.
+  cachedSessionSecret = null;
   return true;
 }
 
@@ -3919,11 +4520,7 @@ function sanitizeIncomingCms(raw: Record<string, unknown>): Omit<CmsItemRecord, 
 }
 
 function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0]?.trim() || req.ip || 'unknown';
-  }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  return resolveTrustedClientIp(req);
 }
 
 function requireAdmin(
@@ -4318,33 +4915,6 @@ function sanitizeReceiptImageDataUrl(raw: unknown): {
   return { valid: true, value: clean };
 }
 
-function isAllowedPublicWebhookUrl(rawUrl: string): boolean {
-  const clean = rawUrl.trim();
-  if (!clean) return false;
-  try {
-    const parsed = new URL(clean);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '0.0.0.0' ||
-      host.startsWith('127.') ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')
-    ) {
-      return false;
-    }
-    return parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
 function resolveEffectiveNotificationConfig(): {
   telegramBotToken: string;
   telegramChatId: string;
@@ -4361,6 +4931,7 @@ function resolveEffectiveNotificationConfig(): {
   };
 } {
   const stored = getStore().getAdminNotificationConfig();
+  const masterKey = getSessionSecret();
   const envTgToken = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? '';
   const envTgChat = process.env.TELEGRAM_CHAT_ID?.trim() ?? '';
   const envWebhook = process.env.ORDER_WEBHOOK_URL?.trim() ?? '';
@@ -4369,14 +4940,18 @@ function resolveEffectiveNotificationConfig(): {
   const envGmailPass = process.env.GMAIL_APP_PASSWORD?.trim() ?? '';
   const envEmail = process.env.NOTIFY_EMAIL?.trim() ?? '';
 
+  const storedTgToken = decryptSecretValue(stored?.telegramBotToken, masterKey);
+  const storedResendKey = decryptSecretValue(stored?.resendApiKey, masterKey);
+  const storedGmailPass = decryptSecretValue(stored?.gmailAppPassword, masterKey);
+
   const gmailUser = envGmailUser || stored?.gmailUser || '';
-  const gmailAppPassword = envGmailPass || stored?.gmailAppPassword || '';
-  const resendApiKey = envResend || stored?.resendApiKey || '';
+  const gmailAppPassword = envGmailPass || storedGmailPass || '';
+  const resendApiKey = envResend || storedResendKey || '';
   const notifyEmail =
     envEmail || stored?.notifyEmail || gmailUser || AUTHORIZED_GOOGLE_ADMIN_EMAIL;
 
   return {
-    telegramBotToken: envTgToken || stored?.telegramBotToken || '',
+    telegramBotToken: envTgToken || storedTgToken || '',
     telegramChatId: envTgChat || stored?.telegramChatId || '',
     webhookUrl: envWebhook || stored?.webhookUrl || '',
     resendApiKey,
@@ -4592,8 +5167,16 @@ async function dispatchSellerNotification(opts: {
     tasks.push(
       (async () => {
         try {
-          const resp = await fetch(cfg.webhookUrl, {
+          // DNS rebinding guard: verify all resolved A/AAAA records are public
+          // right before initiating the outbound HTTPS request, and block redirects.
+          const resolved = await resolveAndValidateWebhookUrl(cfg.webhookUrl);
+          if (!resolved.ok) {
+            errors.push('webhook:blocked_host');
+            return;
+          }
+          const resp = await fetch(resolved.url.toString(), {
             method: 'POST',
+            redirect: 'error',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               event: opts.eventType,
@@ -4691,9 +5274,14 @@ export function createApiApp(): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use((req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    if (req.path.startsWith('/api/auth')) {
+    const isSecure =
+      req.secure ||
+      String(req.headers['x-forwarded-proto'] ?? '').toLowerCase() === 'https';
+    const secHeaders = buildSecurityHeaders(isSecure);
+    for (const [k, v] of Object.entries(secHeaders)) {
+      res.setHeader(k, v);
+    }
+    if (req.path.startsWith('/api/auth') || req.path.startsWith('/api/admin') || req.path.startsWith('/api/diagnostics')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('Pragma', 'no-cache');
     }
@@ -4702,23 +5290,19 @@ export function createApiApp(): Express {
   app.use(express.json({ limit: '2mb' }));
 
   // ---------------------------------------------------------------------------
-  // Durable storage bootstrap.
+  // Durable storage bootstrap + serverless multi-instance freshness sync.
   //
-  // Every handler below reads the store synchronously, so the remote store must
-  // be hydrated exactly once before the first of them runs. Doing it here (and
-  // memoising) means a cold start pays the cost once, and every later request on
-  // the same instance skips it. When Firestore is unavailable the previous local
-  // adapters still take over, so nothing hard-fails.
+  // Hydrates Firestore on cold start and re-syncs periodically (or before
+  // mutating requests) on serverless hosts so concurrent instances never serve
+  // stale settings or clobber another instance's writes.
   // ---------------------------------------------------------------------------
-  app.use((_req: Request, _res: Response, next: NextFunction) => {
-    if (firestoreInitAttempted) {
-      warnIfStorageIsEphemeral();
-      next();
-      return;
-    }
-    // `next()` must run exactly once, even if the warm-up itself rejects for a
-    // reason we did not anticipate. Without this a single unexpected failure
-    // turned into a hung request instead of a served one.
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const isMutating =
+      req.method === 'POST' ||
+      req.method === 'PUT' ||
+      req.method === 'PATCH' ||
+      req.method === 'DELETE';
+
     let released = false;
     const release = () => {
       if (released) return;
@@ -4730,8 +5314,23 @@ export function createApiApp(): Express {
       }
       next();
     };
-    void initFirestoreStorage()
-      .then(() => release(), () => release());
+
+    const syncFreshness = async () => {
+      if (!firestoreInitAttempted) {
+        await initFirestoreStorage();
+      }
+      if (storageMode === 'firestore' && firestoreAdapter) {
+        // On serverless hosts (Vercel/Lambda), refresh every 5s on reads and
+        // immediately before writes so multiple warm instances stay consistent.
+        const maxAge = isMutating ? 0 : isServerlessHost() ? 5_000 : 15_000;
+        await withDeadline(
+          firestoreAdapter.refreshIfStale(maxAge),
+          FIRESTORE_INIT_TIMEOUT_MS
+        );
+      }
+    };
+
+    void syncFreshness().then(() => release(), () => release());
   });
 
   // No "saved" response may be sent before the change is durable. Every
@@ -4756,12 +5355,12 @@ export function createApiApp(): Express {
       void (async () => {
         const flushed = await flushStorage();
         if (!flushed.ok) {
+          console.error('[api] Firestore flush failed:', flushed.failures.slice(0, 5));
           if (!res.headersSent) {
             res.status(502);
             originalJson({
               error:
                 'The database write did not complete, so this change was not saved. Please retry.',
-              detail: flushed.failures.slice(0, 3),
             });
           }
           return;
@@ -4774,13 +5373,9 @@ export function createApiApp(): Express {
   });
 
   // ---------------------------------------------------------------------------
-  // DIAGNOSTICS
-  //
-  // Public on purpose: it exposes only booleans and short labels (never a key,
-  // never a secret) and exists so a broken deployment can be explained without
-  // reading server logs. If sign-in returns 500, open this endpoint first.
+  // DIAGNOSTICS (Strictly Admin-Authenticated)
   // ---------------------------------------------------------------------------
-  app.get('/api/diagnostics', (_req: Request, res: Response) => {
+  app.get('/api/diagnostics', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
     const serviceAccount = readServiceAccount();
     let adminSdkInstalled = false;
     try {
@@ -4792,50 +5387,17 @@ export function createApiApp(): Express {
     }
     res.json({
       ok: true,
-      runtime: {
-        serverless: isServerlessHost(),
-        node: process.version,
-        // Distinguishes a crashed import from a runtime error.
-        moduleLoaded: true,
-      },
       storage: {
         backend: storageBackendLabel(),
         ephemeral: storageIsEphemeral(),
         issue: firestoreUnavailableReason,
       },
       firestore: {
-        // Distinguishing "the variable is not set" from "it is set but we
-        // could not parse it" matters: the first is a dashboard step, the
-        // second is a broken paste, and they need different fixes.
-        rawEnvPresent: {
-          FIREBASE_SERVICE_ACCOUNT_JSON: Boolean(
-            process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()
-          ),
-          FIREBASE_SERVICE_ACCOUNT_JSON_BASE64: Boolean(
-            process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim()
-          ),
-          GOOGLE_APPLICATION_CREDENTIALS: Boolean(
-            process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim()
-          ),
-        },
         hasServiceAccountEnv: Boolean(serviceAccount),
-        hasAdcPath: Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS),
-        serviceAccountProject:
-          typeof serviceAccount?.project_id === 'string'
-            ? serviceAccount.project_id
-            : null,
-        serviceAccountEmail:
-          typeof serviceAccount?.client_email === 'string'
-            ? serviceAccount.client_email
-            : null,
         adminSdkInstalled,
-        databaseId:
-          process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
-          'from firebase-applet-config.json',
       },
       auth: {
         envCredentialsConfigured: Boolean(getEnvOverrideCredentials()),
-        hasStoredAdminAccount: Boolean(getStore().getAdminCredential()),
       },
     });
   });
@@ -5697,7 +6259,7 @@ export function createApiApp(): Express {
         quantity: Number(it.quantity),
       }));
 
-    const result = getStore().placeShopOrder({
+    const orderInput = {
       items,
       currency,
       customerName,
@@ -5710,7 +6272,16 @@ export function createApiApp(): Express {
       shippingMethod,
       paymentMethod,
       notes,
-    });
+    };
+
+    // Use atomic Firestore transaction when available to prevent overselling across
+    // concurrent serverless instances; document size is checked BEFORE stock deduction.
+    const result =
+      storageMode === 'firestore' && firestoreAdapter
+        ? ((await firestoreAdapter.placeShopOrderTransactional(orderInput)) as ReturnType<
+            StorageAdapter['placeShopOrder']
+          >)
+        : getStore().placeShopOrder(orderInput);
 
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
@@ -5718,26 +6289,14 @@ export function createApiApp(): Express {
     }
 
     const ord = result.order;
-    // A receipt image is stored inside the order document, so an oversized one
-    // would be rejected by Firestore after the order looked successful.
-    if (
-      ord.receiptImageDataUrl &&
-      !payloadFitsInOneDocument(JSON.stringify(ord))
-    ) {
-      res.status(413).json({
-        error:
-          'This order cannot be stored because the attached receipt is too large. Please upload a smaller image.',
-      });
-      return;
-    }
     // Durability first: the buyer must not be told "order placed" for a write
     // that only exists in this instance's memory.
     const orderFlush = await flushStorage();
     if (!orderFlush.ok) {
+      console.error('[api] Order flush failed:', orderFlush.failures.slice(0, 5));
       res.status(502).json({
         error:
           'The order could not be written to the database. Please try again in a moment.',
-        detail: orderFlush.failures.slice(0, 3),
       });
       return;
     }
@@ -5831,6 +6390,14 @@ export function createApiApp(): Express {
       return;
     }
 
+    if (imgCheck.value && !payloadFitsInOneDocument(imgCheck.value)) {
+      res.status(413).json({
+        error:
+          'The attached receipt image is too large to store. Please upload a smaller image.',
+      });
+      return;
+    }
+
     const updated = getStore().submitOrderPaymentProof(
       orderCode,
       phoneDigits.slice(-4),
@@ -5855,8 +6422,8 @@ export function createApiApp(): Express {
       ].filter(Boolean),
     });
 
+    // Never expose full street address, postal code, email, or phone on public tracking endpoints
     res.json({
-      order: updated.order,
       summary: toTrackedOrderSummary(updated.order),
     });
   });
@@ -5924,8 +6491,8 @@ export function createApiApp(): Express {
       ],
     });
 
+    // Never expose full street address, postal code, email, or phone on public tracking endpoints
     res.json({
-      order: appended.order,
       summary: toTrackedOrderSummary(appended.order),
     });
   });
@@ -6094,7 +6661,7 @@ export function createApiApp(): Express {
   app.put(
     '/api/admin/notifications',
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
+    async (req: AuthenticatedRequest, res: Response) => {
       const body = (req.body ?? {}) as {
         telegramBotToken?: unknown;
         telegramChatId?: unknown;
@@ -6108,12 +6675,15 @@ export function createApiApp(): Express {
         notifyEmail?: unknown;
       };
       const prev = getStore().getAdminNotificationConfig();
+      const masterKey = getSessionSecret();
       const nextBotToken =
         body.clearTelegramToken === true
           ? ''
           : typeof body.telegramBotToken === 'string' && body.telegramBotToken.trim()
-            ? body.telegramBotToken.trim().slice(0, 200)
-            : prev?.telegramBotToken ?? '';
+            ? encryptSecretValue(body.telegramBotToken.trim().slice(0, 200), masterKey)
+            : prev?.telegramBotToken
+              ? encryptSecretValue(decryptSecretValue(prev.telegramBotToken, masterKey), masterKey)
+              : '';
       const nextChatId =
         typeof body.telegramChatId === 'string'
           ? body.telegramChatId.trim().slice(0, 64)
@@ -6122,18 +6692,23 @@ export function createApiApp(): Express {
         typeof body.webhookUrl === 'string'
           ? body.webhookUrl.trim().slice(0, 500)
           : prev?.webhookUrl ?? '';
-      if (rawWebhook && !isAllowedPublicWebhookUrl(rawWebhook)) {
-        res.status(400).json({
-          error: 'Webhook URL must be a valid public HTTPS endpoint.',
-        });
-        return;
+      if (rawWebhook) {
+        const checkedWebhook = await resolveAndValidateWebhookUrl(rawWebhook);
+        if (!checkedWebhook.ok) {
+          res.status(400).json({
+            error: checkedWebhook.reason,
+          });
+          return;
+        }
       }
       const nextResendKey =
         body.clearResendKey === true
           ? ''
           : typeof body.resendApiKey === 'string' && body.resendApiKey.trim()
-            ? body.resendApiKey.trim().slice(0, 200)
-            : prev?.resendApiKey ?? '';
+            ? encryptSecretValue(body.resendApiKey.trim().slice(0, 200), masterKey)
+            : prev?.resendApiKey
+              ? encryptSecretValue(decryptSecretValue(prev.resendApiKey, masterKey), masterKey)
+              : '';
       const nextGmailUser =
         typeof body.gmailUser === 'string'
           ? body.gmailUser.trim().slice(0, 160)
@@ -6146,8 +6721,13 @@ export function createApiApp(): Express {
         body.clearGmailPassword === true
           ? ''
           : typeof body.gmailAppPassword === 'string' && body.gmailAppPassword.trim()
-            ? body.gmailAppPassword.replace(/\s+/g, '').slice(0, 64)
-            : prev?.gmailAppPassword ?? '';
+            ? encryptSecretValue(
+                body.gmailAppPassword.replace(/\s+/g, '').slice(0, 64),
+                masterKey
+              )
+            : prev?.gmailAppPassword
+              ? encryptSecretValue(decryptSecretValue(prev.gmailAppPassword, masterKey), masterKey)
+              : '';
       const nextEmail =
         typeof body.notifyEmail === 'string'
           ? body.notifyEmail.trim().slice(0, 160)
@@ -6207,9 +6787,6 @@ export function createApiApp(): Express {
 
   app.use(
     (err: unknown, req: Request, res: Response, _next: NextFunction) => {
-      // Log the real cause. Without this a 500 on a serverless host is a dead
-      // end: the client only ever sees "Internal server error" and there is no
-      // way to tell a bad env var from a missing package.
       const isProdError =
         err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       console.error(
@@ -6220,8 +6797,6 @@ export function createApiApp(): Express {
       if (!res.headersSent) {
         res.status(500).json({
           error: 'Internal server error.',
-          // A short, non-sensitive hint so the admin UI can point somewhere.
-          hint: err instanceof Error ? err.message.slice(0, 200) : undefined,
         });
       }
     }
@@ -6230,16 +6805,6 @@ export function createApiApp(): Express {
   return app;
 }
 
-// ---------------------------------------------------------------------------
-// ENTRY POINT
-//
-// Building the Express app touches no I/O, so it is safe at module scope -- but
-// if it ever throws the platform answers with a bare
-// `500 FUNCTION_INVOCATION_FAILED` and NOTHING else: no JSON, no message, no
-// log line the browser can reach. That is exactly how the last outage looked.
-// Capture the failure and answer every request with a readable explanation
-// instead, so the next crash diagnoses itself.
-// ---------------------------------------------------------------------------
 let bootError: Error | null = null;
 let vercelApp: Express | null = null;
 try {
@@ -6257,11 +6822,7 @@ export default function handler(req: Request, res: Response): void {
   }
   if (!res.headersSent) {
     res.status(500).json({
-      error: 'The API failed to start.',
-      // Safe to expose: this is a configuration/import failure, not user data.
-      hint: bootError?.message.slice(0, 300) ?? 'Unknown initialisation error.',
-      endpoint: '/api/diagnostics',
-      docs: 'FIREBASE-SETUP.md',
+      error: 'Service temporarily unavailable.',
     });
   }
 }

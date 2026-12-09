@@ -518,6 +518,13 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     const packetDummy = new THREE.Object3D();
     let frameId = 0;
     let disposed = false;
+    let pageHidden =
+      typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+    const cancelScheduled = () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
+    };
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -528,7 +535,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
-        if (disposed) {
+        if (disposed || pageHidden) {
           if (sync) gl.deleteSync(sync);
           return;
         }
@@ -544,7 +551,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || pageHidden) return;
 
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
@@ -647,12 +654,25 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       }
     };
 
-    tick();
+    const handleVisibilityChange = () => {
+      pageHidden = document.visibilityState === 'hidden';
+      if (pageHidden) {
+        cancelScheduled();
+      } else if (!disposed) {
+        clock.getDelta();
+        tick();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if (!pageHidden) {
+      tick();
+    }
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
+      cancelScheduled();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('resize', updateViewportSizing);
       window.removeEventListener('pointermove', handlePointerMove);

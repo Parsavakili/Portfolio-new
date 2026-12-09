@@ -1,0 +1,124 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+3 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+4 0 obj
+<< /Length 6851 >>
+stream
+0.04 0.08 0.16 rg 0 715 612 77 re f
+BT /F2 20 Tf 1 1 1 rg 1 0 0 1 48 756 Tm (PARSA VAKILI) Tj ET
+BT /F1 9.5 Tf 0.58 0.90 0.98 rg 1 0 0 1 48 740 Tm (Embedded Systems & Hardware Developer | Automotive Electronics (CAN/STM32) | Altium PCB | Bare-Metal C/C++) Tj ET
+BT /F1 8.5 Tf 0.82 0.87 0.94 rg 1 0 0 1 48 725 Tm (Tehran, Iran  |  parsa.vakili84@gmail.com  |  +98 914 402 0676  |  parsavakili.ir  |  github.com/parsavakili) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 690 Tm (PROFILE SUMMARY) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 685 m 564 685 l S
+BT /F1 9.2 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 672 Tm (Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology) Tj ET
+BT /F1 9.2 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 659.5 Tm (\(IUST\) and former Infotainment R&D engineer at CROUSE PJS Co. Experienced in full-cycle hardware) Tj ET
+BT /F1 9.2 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 647 Tm (and embedded systems bring-upfrom schematics, DFM 2-layer/multi-layer Altium PCBs, and) Tj ET
+BT /F1 9.2 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 634.5 Tm (industrial transient protection circuits to bare-metal ARM/STM32 firmware, CAN bus diagnostics,) Tj ET
+BT /F1 9.2 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 622 Tm (Vector CANoe validation, and offline software/AI tools.) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 603.5 Tm (EXPERIENCE) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 598.5 m 564 598.5 l S
+BT /F2 9.5 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 585.5 Tm (CROUSE PJS Co.  Infotainment R&D \(Infotainment BU System Team\)) Tj ET
+BT /F1 8.5 Tf 0.35 0.42 0.52 rg 1 0 0 1 48 574 Tm (Jul 2026 - Oct 2026 | Tehran, Iran) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 562.5 Tm (- Designed electronic circuits and hardware architecture for automotive multimedia and) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 550.7 Tm (  infotainment systems.) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 538.9000000000001 Tm (- Developed and integrated ARM/STM32 microcontrollers and FPGA-based solutions for smart) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 527.1000000000001 Tm (  displays and vehicle control panels.) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 515.3000000000002 Tm (- Designed and validated MiniCCS USB-to-CAN diagnostic hardware and digital instrument) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 503.50000000000017 Tm (  cluster firmware using Altium Designer, Vector CANoe, TouchGFX, and Bare-Metal Embedded C.) Tj ET
+BT /F2 9.5 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 487.70000000000016 Tm (CROUSE PJS Co.  Technical & Maintenance Dept) Tj ET
+BT /F1 8.5 Tf 0.35 0.42 0.52 rg 1 0 0 1 48 476.20000000000016 Tm (Jun 2026 | Tehran, Iran) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 464.70000000000016 Tm (- Troubleshot, repaired, and maintained industrial electronic control boards down to) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 452.90000000000015 Tm (  component level \(FPGAs, micro-soldering, advanced ICs\).) Tj ET
+BT /F2 9.5 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 437.10000000000014 Tm (Metable  Electronic Engineer) Tj ET
+BT /F1 8.5 Tf 0.35 0.42 0.52 rg 1 0 0 1 48 425.60000000000014 Tm (Apr 2025 - Aug 2026 | Tehran, Iran) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 414.10000000000014 Tm (- Printed Circuit Board \(PCB\) design, microcontroller systems development, and embedded) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 402.3000000000001 Tm (  hardware engineering.) Tj ET
+BT /F2 9.5 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 386.5000000000001 Tm (Iran University of Science and Technology \(IUST\)  Teaching Assistant) Tj ET
+BT /F1 8.5 Tf 0.35 0.42 0.52 rg 1 0 0 1 48 375.0000000000001 Tm (Jan 2023 - Sep 2026 | Tehran, Iran) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 363.5000000000001 Tm (- Teaching Assistant across 7 core EE & CS courses: Electronic Circuits II,) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 351.7000000000001 Tm (  Electromagnetism, Circuits Design, Advanced Programming \(Python\), Mathematics, Basic) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 339.9000000000001 Tm (  Programming, and C++ Programming.) Tj ET
+BT /F2 9.5 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 324.1000000000001 Tm (FardAmaan  Back-End Developer) Tj ET
+BT /F1 8.5 Tf 0.35 0.42 0.52 rg 1 0 0 1 48 312.6000000000001 Tm (Jan 2024 - Jan 2025 | Full-time) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 301.1000000000001 Tm (- Developed RESTful APIs and relational database schemas using Python, Django, and Django) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 289.30000000000007 Tm (  REST Framework \(DRF\).) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 267.50000000000006 Tm (SELECTED ENGINEERING PROJECTS) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 262.50000000000006 m 564 262.50000000000006 l S
+BT /F2 9.2 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 249.50000000000006 Tm (MiniCCS  Industrial Pocket-Sized USB-to-CAN Adapter \(CROUSE PJS Co.\)) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 238.30000000000007 Tm (STM32F103/Geehy F103, Altium Designer 2-layer DFM PCB, Dual-PHY High-Speed & Fault-Tolerant) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 226.80000000000007 Tm (Low-Speed CAN, TVS ESD protection, 1206 termination resistors, bare-metal ring-buffered UART) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 215.30000000000007 Tm (firmware.) Tj ET
+BT /F2 9.2 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 200.80000000000007 Tm (Automotive Digital Instrument Cluster \(CROUSE PJS Co.\)) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 189.60000000000008 Tm (ARM/STM32 microcontroller firmware driving vehicle LCD graphics via TouchGFX with real-time) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 178.10000000000008 Tm (CAN bus messaging verified in Vector CANoe and Simulink.) Tj ET
+BT /F2 9.2 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 163.60000000000008 Tm (Magma Agent  Offline Windows Voice Assistant) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 152.4000000000001 Tm (Privacy-first Python desktop voice controller with local wake-word activation, speaker) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 140.9000000000001 Tm (verification threshold, and hands-free system media controls.) Tj ET
+BT /F2 9.2 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 126.40000000000009 Tm (Smart Line Follower Robot \(13th IUST Harekat Festival\)) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 115.20000000000009 Tm (Arduino Mega closed-loop PID line tracking, ultrasonic obstacle avoidance, real-time) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 103.70000000000009 Tm (Bluetooth speed tuning, and custom power management.) Tj ET
+BT /F2 9.2 Tf 0.08 0.12 0.2 rg 1 0 0 1 48 89.20000000000009 Tm (Modular Classroom Stereo Microphone Hardware \(50+ Units Produced\)) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 78.00000000000009 Tm (Rugged dual-microphone stereo amplifier box with replaceable 3.5mm AUX jack built and) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 2850 >>
+stream
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 54 755 Tm (delivered for schools and teachers.) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 734.5 Tm (EDUCATION) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 729.5 m 564 729.5 l S
+BT /F2 9.3 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 716.5 Tm (Iran University of Science and Technology \(IUST\)  B.Sc. Electrical & Electronics Engineering) Tj ET
+BT /F1 8.7 Tf 0.32 0.38 0.48 rg 1 0 0 1 48 705 Tm (2023 - 2027 \(Expected\) | Electronics Focus: Embedded Systems, Circuit Design, Automotive Electronics) Tj ET
+BT /F2 9.3 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 692 Tm (Allameh Jafari High School \(Sampad  NODET\)  Mathematics & Physics Diploma) Tj ET
+BT /F1 8.7 Tf 0.32 0.38 0.48 rg 1 0 0 1 48 680.5 Tm (GPA: 19.68 / 20) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 661.5 Tm (TECHNICAL SKILLS) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 656.5 m 564 656.5 l S
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 643.5 Tm (Embedded & Automotive: STM32, ARM Cortex-M, Bare-Metal C/C++, CAN Bus \(HS & FT-LS\), Vector) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 631.5 Tm (CANoe, TouchGFX, Simulink, PID Control, Arduino.) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 619.5 Tm (Hardware & PCB: Altium Designer, Schematic Capture, 2-Layer/Multi-Layer PCB Layout & DFM,) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 607.5 Tm (FPGAs, Micro-Soldering, Analog/Digital Circuits, Bench Validation.) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 595.5 Tm (Software & AI: Python, OpenCV, Computer Vision, Django & DRF, SQL, HTML/CSS/JavaScript, Git &) Tj ET
+BT /F1 8.9 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 583.5 Tm (GitHub.) Tj ET
+BT /F2 10.5 Tf 0.02 0.42 0.56 rg 1 0 0 1 48 565.5 Tm (CERTIFICATIONS, WORKSHOPS & LANGUAGES) Tj ET
+0.02 0.48 0.65 RG 0.7 w 48 560.5 m 564 560.5 l S
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 547.5 Tm (Certifications: CAN Protocol Fundamentals with STM32 \(FaraDars, ID: 78BF6865\); Altium Designer) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 535.7 Tm (2025 Comprehensive Course \(Maktabkhooneh\); System Design with Arduino \(Maktabkhooneh\); ICPC) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 523.9000000000001 Tm (Asia Tehran \(Sharif University, 2024\); QBronze178 Quantum Computing Workshop \(QIran/IUST\).) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 512.1000000000001 Tm (Workshops Taught \(IUST EE Scientific Association\): Altium Designer Zero-to-Hero Online) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 500.3000000000001 Tm (Workshop; Electrical Circuits I Review & Problem-Solving Workshop.) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 488.5000000000001 Tm (Languages: Persian \(Native\), English \(Professional Working\), Turkish \(Working\), Azerbaijani) Tj ET
+BT /F1 8.8 Tf 0.12 0.16 0.24 rg 1 0 0 1 48 476.7000000000001 Tm (\(Limited Working\), Arabic \(Elementary\).) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Type /Catalog /Pages 3 0 R >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000154 00000 n 
+0000000217 00000 n 
+0000007120 00000 n 
+0000007256 00000 n 
+0000010158 00000 n 
+0000010294 00000 n 
+trailer
+<< /Size 9 /Root 8 0 R >>
+startxref
+10343
+%%EOF

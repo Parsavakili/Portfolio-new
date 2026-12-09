@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Expand } from 'lucide-react';
 import type { BlueprintKind, ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
@@ -14,12 +14,17 @@ interface PortfolioImageProps {
 }
 
 function BlueprintSvg({ kind }: { kind: BlueprintKind }) {
+  const uid = useId().replace(/:/g, '');
+  const gridProfileId = `bp-grid-profile-${uid}`;
+  const glowProfileId = `bp-glow-profile-${uid}`;
+  const gridKindId = `bp-grid-${kind}-${uid}`;
+
   switch (kind) {
     case 'profile':
       return (
         <svg viewBox="0 0 400 480" className="w-full h-full" aria-hidden="true">
           <defs>
-            <pattern id="bp-grid-profile" width="24" height="24" patternUnits="userSpaceOnUse">
+            <pattern id={gridProfileId} width="24" height="24" patternUnits="userSpaceOnUse">
               <path
                 d="M 24 0 L 0 0 0 24"
                 fill="none"
@@ -28,14 +33,14 @@ function BlueprintSvg({ kind }: { kind: BlueprintKind }) {
                 strokeWidth="1"
               />
             </pattern>
-            <radialGradient id="bp-glow-profile" cx="50%" cy="38%" r="55%">
+            <radialGradient id={glowProfileId} cx="50%" cy="38%" r="55%">
               <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.22" />
               <stop offset="65%" stopColor="#10B981" stopOpacity="0.06" />
               <stop offset="100%" stopColor="#0A0E17" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <rect width="400" height="480" fill="url(#bp-grid-profile)" />
-          <rect width="400" height="480" fill="url(#bp-glow-profile)" />
+          <rect width="400" height="480" fill={`url(#${gridProfileId})`} />
+          <rect width="400" height="480" fill={`url(#${glowProfileId})`} />
           {/* Subtle corner registration marks */}
           <path d="M24 44 V24 H44 M356 24 H376 V44 M24 436 V456 H44 M356 456 H376 V436" fill="none" stroke="var(--accent-primary)" strokeOpacity="0.45" strokeWidth="1.5" />
           {/* Circuit trace accents */}
@@ -75,11 +80,11 @@ function BlueprintSvg({ kind }: { kind: BlueprintKind }) {
       return (
         <svg viewBox="0 0 480 300" className="w-full h-full" aria-hidden="true">
           <defs>
-            <pattern id={`bp-grid-${kind}`} width="20" height="20" patternUnits="userSpaceOnUse">
+            <pattern id={gridKindId} width="20" height="20" patternUnits="userSpaceOnUse">
               <path d="M 20 0 L 0 0 0 20" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" />
             </pattern>
           </defs>
-          <rect width="480" height="300" fill={`url(#bp-grid-${kind})`} />
+          <rect width="480" height="300" fill={`url(#${gridKindId})`} />
           {/* PCB Outline */}
           <rect x="64" y="54" width="352" height="192" rx="10" fill="#10B981" fillOpacity="0.05" stroke="#10B981" strokeOpacity="0.45" strokeWidth="1.5" />
           {/* USB Connector left */}

@@ -35,7 +35,6 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
   const storageEphemeral = useSiteSettingsStore((s) => s.storageEphemeral);
   const storageBackend = useSiteSettingsStore((s) => s.storageBackend);
-  const storageIssue = useSiteSettingsStore((s) => s.storageIssue);
   const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
@@ -146,88 +145,13 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           </p>
         )}
 
-        {/* Credentials on a throwaway store: this is why logins "stop working". */}
+        {/* Non-sensitive storage notice when running on temporary disk */}
         {storageEphemeral && (
-          <div className="mb-4 space-y-1 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+          <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
             <p>
               {isFa
-                ? 'هشدار: فضای ذخیره‌سازی موقت است (دیسک /tmp سرور). هر تغییری در پنل — تنظیمات، گالری، فروشگاه و کتاب مهمان — با ری‌استارت بعدی از بین می‌رود.'
-                : 'Warning: storage is temporary (the host\'s /tmp disk). Every panel change — settings, gallery, shop and guestbook — is erased on the next restart.'}
-            </p>
-            <p className="font-mono text-[10px] text-amber-300/90" dir="ltr">
-              {storageIssue === 'no-credentials' &&
-                (isFa
-                  ? 'علت: FIREBASE_SERVICE_ACCOUNT_JSON یا FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 تنظیم نشده است.'
-                  : 'Cause: neither FIREBASE_SERVICE_ACCOUNT_JSON nor FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 is set.')}
-              {storageIssue === 'sdk-missing' &&
-                (isFa
-                  ? 'علت: پکیج firebase-admin در باندل سرور موجود نیست.'
-                  : 'Cause: the firebase-admin package is missing from the server bundle.')}
-              {storageIssue === 'invalid-key' &&
-                (isFa
-                  ? 'علت: کلید سرویس‌اکانت نامعتبر است (JSON خراب یا private_key ناقص).'
-                  : 'Cause: the service-account key is invalid (broken JSON or incomplete private_key).')}
-              {storageIssue === 'unreachable' &&
-                (isFa
-                  ? 'علت: اتصال به Firestore برقرار نشد (کلید یا دسترسی پروژه را بررسی کن).'
-                  : 'Cause: Firestore was unreachable (check the key and project permissions).')}
-            </p>
-            <p className="leading-relaxed">
-              {isFa ? (
-                <>
-                  کجا درستش کنم: Vercel → پروژه → <b>Settings → Environment
-                  Variables</b> → متغیر <code className="font-mono">
-                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64
-                  </code>{' '}
-                  → هر دو محیط <b>Production</b> و <b>Preview</b> → بعد{' '}
-                  <b>Redeploy</b>. مقدار آماده در فایل{' '}
-                  <code className="font-mono">
-                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64.txt
-                  </code>{' '}
-                  است.
-                </>
-              ) : (
-                <>
-                  Where to fix it: Vercel → project →{' '}
-                  <b>Settings → Environment Variables</b> → add{' '}
-                  <code className="font-mono">
-                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64
-                  </code>{' '}
-                  → tick both <b>Production</b> and <b>Preview</b> → then{' '}
-                  <b>Redeploy</b>. The value is ready in{' '}
-                  <code className="font-mono">
-                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64.txt</code>.
-                </>
-              )}
-            </p>
-            <p className="leading-relaxed">
-              {isFa ? (
-                <>
-                  گزارش دقیق:{' '}
-                  <a
-                    href="/api/diagnostics"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline hover:text-amber-100"
-                  >
-                    /api/diagnostics
-                  </a>{' '}
-                  — اگر کلید تنظیم شده باشد ولی نامعتبر، همان‌جا نوشته می‌شود.
-                </>
-              ) : (
-                <>
-                  Exact report:{' '}
-                  <a
-                    href="/api/diagnostics"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline hover:text-amber-100"
-                  >
-                    /api/diagnostics
-                  </a>{' '}
-                  — if the key is set but invalid, it says so there.
-                </>
-              )}
+                ? 'توجه: فضای ذخیره‌سازی سرور در حالت موقت است و تغییرات ممکن است پس از ری‌استارت بازنشانی شوند.'
+                : 'Notice: Server storage is currently running in temporary mode; changes may reset after a restart.'}
             </p>
           </div>
         )}

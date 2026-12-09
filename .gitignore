@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vercel/
+
+# Local SQLite database & credentials (NEVER commit)
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Environment & service account secrets
+.env
+.env.*
+!.env.example
+FIREBASE_SERVICE_ACCOUNT_JSON*.txt
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Tooling & test artifacts
+.playwright-cli/
+.DS_Store
+*.log

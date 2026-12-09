@@ -42,10 +42,86 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    function isBoundedStringItem(arr, idx, maxItemLen) {
+      return arr.size() <= idx
+        || (arr[idx] is string && arr[idx].size() <= maxItemLen);
+    }
+
+    // Validates EVERY element (indices 0..24) rather than only arr[0].
     function isBoundedStringList(arr, maxItems, maxItemLen) {
       return arr is list
         && arr.size() <= maxItems
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+        && isBoundedStringItem(arr, 0, maxItemLen)
+        && isBoundedStringItem(arr, 1, maxItemLen)
+        && isBoundedStringItem(arr, 2, maxItemLen)
+        && isBoundedStringItem(arr, 3, maxItemLen)
+        && isBoundedStringItem(arr, 4, maxItemLen)
+        && isBoundedStringItem(arr, 5, maxItemLen)
+        && isBoundedStringItem(arr, 6, maxItemLen)
+        && isBoundedStringItem(arr, 7, maxItemLen)
+        && isBoundedStringItem(arr, 8, maxItemLen)
+        && isBoundedStringItem(arr, 9, maxItemLen)
+        && isBoundedStringItem(arr, 10, maxItemLen)
+        && isBoundedStringItem(arr, 11, maxItemLen)
+        && isBoundedStringItem(arr, 12, maxItemLen)
+        && isBoundedStringItem(arr, 13, maxItemLen)
+        && isBoundedStringItem(arr, 14, maxItemLen)
+        && isBoundedStringItem(arr, 15, maxItemLen)
+        && isBoundedStringItem(arr, 16, maxItemLen)
+        && isBoundedStringItem(arr, 17, maxItemLen)
+        && isBoundedStringItem(arr, 18, maxItemLen)
+        && isBoundedStringItem(arr, 19, maxItemLen)
+        && isBoundedStringItem(arr, 20, maxItemLen)
+        && isBoundedStringItem(arr, 21, maxItemLen)
+        && isBoundedStringItem(arr, 22, maxItemLen)
+        && isBoundedStringItem(arr, 23, maxItemLen)
+        && isBoundedStringItem(arr, 24, maxItemLen);
+    }
+
+    function isValidSectionOrder(arr) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= 8
+        && arr.hasOnly([
+          'projects',
+          'experience',
+          'workshops',
+          'skillsEdu',
+          'certifications',
+          'testimonials',
+          'customSections',
+          'contact'
+        ]);
+    }
+
+    function isValidProjectCategoryItem(arr, idx) {
+      return arr.size() <= idx
+        || (
+          arr[idx] is map
+          && arr[idx].keys().hasAll(['name', 'labelEn', 'labelFa'])
+          && arr[idx].keys().hasOnly(['name', 'labelEn', 'labelFa'])
+          && isBoundedString(arr[idx].name, 1, 48)
+          && isBoundedString(arr[idx].labelEn, 1, 60)
+          && isBoundedString(arr[idx].labelFa, 1, 60)
+        );
+    }
+
+    function isValidProjectCategories(arr) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= 12
+        && isValidProjectCategoryItem(arr, 0)
+        && isValidProjectCategoryItem(arr, 1)
+        && isValidProjectCategoryItem(arr, 2)
+        && isValidProjectCategoryItem(arr, 3)
+        && isValidProjectCategoryItem(arr, 4)
+        && isValidProjectCategoryItem(arr, 5)
+        && isValidProjectCategoryItem(arr, 6)
+        && isValidProjectCategoryItem(arr, 7)
+        && isValidProjectCategoryItem(arr, 8)
+        && isValidProjectCategoryItem(arr, 9)
+        && isValidProjectCategoryItem(arr, 10)
+        && isValidProjectCategoryItem(arr, 11);
     }
 
     // =========================================================================
@@ -87,6 +163,7 @@ service cloud.firestore {
         'pcbBackgroundIntensity',
         'starfieldOpacity',
         'autoOrbitSpeed',
+        'glowIntensity',
         'showOnboardingGuide',
         'showProjects',
         'showShop',
@@ -95,9 +172,25 @@ service cloud.firestore {
         'showSkillsEdu',
         'showCertifications',
         'showTestimonials',
+        'showGuestbook',
         'showContact',
         'showCustomSections',
         'hiddenProjectIds',
+        'sectionOrder',
+        'shippingPostToman',
+        'shippingExpressToman',
+        'shippingPostUsd',
+        'shippingExpressUsd',
+        'freeShippingThresholdToman',
+        'freeShippingThresholdUsd',
+        'shopPaymentInstructionsEn',
+        'shopPaymentInstructionsFa',
+        'metaTitleEn',
+        'metaTitleFa',
+        'metaDescriptionEn',
+        'metaDescriptionFa',
+        'cvFilename',
+        'projectCategories',
         'shopCardNumber',
         'shopCardHolder',
         'shopBankName',
@@ -119,17 +212,17 @@ service cloud.firestore {
         && isBoundedString(data.headlineFa, 1, 240)
         && isBoundedString(data.summaryEn, 1, 1600)
         && isBoundedString(data.summaryFa, 1, 1600)
-        && isBoundedString(data.locationEn, 1, 120)
-        && isBoundedString(data.locationFa, 1, 120)
-        && isBoundedString(data.profileImageUrl, 0, 500)
+        && isBoundedString(data.locationEn, 0, 120)
+        && isBoundedString(data.locationFa, 0, 120)
+        && isBoundedString(data.profileImageUrl, 0, 200000)
         && isBoundedString(data.announcementEn, 0, 240)
         && isBoundedString(data.announcementFa, 0, 240)
         && data.showAnnouncement is bool
         && isBoundedString(data.footerCopyrightEn, 0, 200)
         && isBoundedString(data.footerCopyrightFa, 0, 200)
-        && isBoundedString(data.email, 3, 160)
-        && isBoundedString(data.phone, 5, 40)
-        && isBoundedString(data.phoneDisplay, 5, 40)
+        && isBoundedString(data.email, 0, 160)
+        && isBoundedString(data.phone, 0, 40)
+        && isBoundedString(data.phoneDisplay, 0, 40)
         && isBoundedString(data.telegram, 0, 240)
         && isBoundedString(data.telegramDisplay, 0, 80)
         && isBoundedString(data.instagram, 0, 240)
@@ -138,7 +231,7 @@ service cloud.firestore {
         && isBoundedString(data.github, 0, 240)
         && isBoundedString(data.githubDisplay, 0, 120)
         && isBoundedString(data.website, 0, 240)
-        && isBoundedString(data.cvUrl, 0, 300)
+        && isBoundedString(data.cvUrl, 0, 2000)
         && data.defaultLanguage in ['en', 'fa']
         && data.defaultViewMode in ['space', 'classic']
         && data.defaultTheme in ['dark', 'light']
@@ -153,6 +246,9 @@ service cloud.firestore {
         && data.autoOrbitSpeed is number
         && data.autoOrbitSpeed >= 0.0
         && data.autoOrbitSpeed <= 2.0
+        && data.glowIntensity is number
+        && data.glowIntensity >= 0.0
+        && data.glowIntensity <= 1.5
         && data.showOnboardingGuide is bool
         && data.showProjects is bool
         && data.showShop is bool
@@ -161,9 +257,37 @@ service cloud.firestore {
         && data.showSkillsEdu is bool
         && data.showCertifications is bool
         && data.showTestimonials is bool
+        && data.showGuestbook is bool
         && data.showContact is bool
         && data.showCustomSections is bool
         && isBoundedStringList(data.hiddenProjectIds, 20, 64)
+        && isValidSectionOrder(data.sectionOrder)
+        && data.shippingPostToman is number
+        && data.shippingPostToman >= 0
+        && data.shippingPostToman <= 5000000
+        && data.shippingExpressToman is number
+        && data.shippingExpressToman >= 0
+        && data.shippingExpressToman <= 5000000
+        && data.shippingPostUsd is number
+        && data.shippingPostUsd >= 0
+        && data.shippingPostUsd <= 500
+        && data.shippingExpressUsd is number
+        && data.shippingExpressUsd >= 0
+        && data.shippingExpressUsd <= 500
+        && data.freeShippingThresholdToman is number
+        && data.freeShippingThresholdToman >= 0
+        && data.freeShippingThresholdToman <= 500000000
+        && data.freeShippingThresholdUsd is number
+        && data.freeShippingThresholdUsd >= 0
+        && data.freeShippingThresholdUsd <= 100000
+        && isBoundedString(data.shopPaymentInstructionsEn, 0, 800)
+        && isBoundedString(data.shopPaymentInstructionsFa, 0, 800)
+        && isBoundedString(data.metaTitleEn, 0, 120)
+        && isBoundedString(data.metaTitleFa, 0, 120)
+        && isBoundedString(data.metaDescriptionEn, 0, 320)
+        && isBoundedString(data.metaDescriptionFa, 0, 320)
+        && isBoundedString(data.cvFilename, 0, 120)
+        && isValidProjectCategories(data.projectCategories)
         && isBoundedString(data.shopCardNumber, 0, 32)
         && isBoundedString(data.shopCardHolder, 0, 100)
         && isBoundedString(data.shopBankName, 0, 80)

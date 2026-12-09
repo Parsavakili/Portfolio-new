@@ -1,11 +1,10 @@
 /**
  * Boot-time precedence for the visitor-facing theme and language.
  *
- * This used to live inline in App.tsx and had the order backwards: a value the
- * browser remembered from an earlier session (`pv-theme`) was read *before* the
- * settings saved on the server, so every saved theme change appeared to revert
- * on reload. The admin's saved setting is the baseline; a per-tab choice only
- * wins while that tab is open, which is what the live sync already implements.
+ * A visitor's explicit choice (`pv-theme` / `pv-lang`) stored in localStorage
+ * takes precedence over the server's cached default so switching language or
+ * theme persists cleanly across page reloads. Visitors without an explicit
+ * local preference inherit the admin's saved default.
  *
  * Kept pure and dependency-free so it can be unit tested without a DOM.
  */
@@ -20,7 +19,7 @@ export const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v3';
 type ReadFn = (key: string) => string | null;
 
 /**
- * Order: cached server settings -> per-browser remembered value -> fallback.
+ * Order: per-browser remembered choice -> cached server default -> fallback.
  */
 export function resolveInitialTheme(
   read: ReadFn | null,
@@ -28,6 +27,8 @@ export function resolveInitialTheme(
 ): ResolvedTheme {
   if (read) {
     try {
+      const remembered = read(THEME_STORAGE_KEY);
+      if (remembered === 'light' || remembered === 'dark') return remembered;
       const rawCache = read(SETTINGS_CACHE_KEY);
       if (rawCache) {
         const parsed = JSON.parse(rawCache) as { defaultTheme?: string };
@@ -35,8 +36,6 @@ export function resolveInitialTheme(
           return parsed.defaultTheme;
         }
       }
-      const remembered = read(THEME_STORAGE_KEY);
-      if (remembered === 'light' || remembered === 'dark') return remembered;
     } catch {
       // Fall through to the provided default
     }

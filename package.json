@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
   "scripts": {
     "dev": "VITE_DEV_SERVER=1 tsx server.ts",
     "start": "node server.ts",
@@ -12,14 +15,7 @@
     "test": "tsx --test 'src/**/*.test.ts' 'api/**/*.test.ts'"
   },
   "dependencies": {
-    "@emailjs/browser": "^4.4.1",
-    "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "@types/better-sqlite3": "^9.6.0",
-    "@types/express": "^5.0.6",
-    "@types/nodemailer": "^8.0.2",
-    "@types/three": "^0.187.0",
     "better-sqlite3": "^13.2.0",
-    "eslint": "^10.16.0",
     "express": "^5.3.0",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
@@ -32,10 +28,16 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@tailwindcss/vite": "^4.1.7",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.5.0",
+    "eslint": "^10.16.0",
     "tailwindcss": "^4.1.7",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"

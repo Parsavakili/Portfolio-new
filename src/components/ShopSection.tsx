@@ -106,9 +106,15 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
               {t.shop.kicker}
             </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-              {t.shop.title}
-            </h1>
+            {standalone ? (
+              <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+                {t.shop.title}
+              </h1>
+            ) : (
+              <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+                {t.shop.title}
+              </h2>
+            )}
             <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
               {t.shop.subtitle}
             </p>

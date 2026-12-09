@@ -12,6 +12,11 @@ import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { resolveInitialTheme } from './utils/bootPreferences';
+import {
+  buildAppUrl,
+  buildCanonicalUrl,
+  parseAppRoute,
+} from './utils/routing';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -116,21 +121,40 @@ export function App() {
   const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   const selectedShopProductId = useShopStore((s) => s.selectedProductId);
+  const shopProducts = useShopStore((s) => s.products);
+  const openProductModal = useShopStore((s) => s.openProductModal);
+  const closeProductModal = useShopStore((s) => s.closeProductModal);
   const drawerOpen = useShopStore((s) => s.drawerOpen);
   const paymentPortalOpen = useShopStore((s) => s.paymentPortalOpen);
   const invoiceModalOpen = useShopStore((s) => s.invoiceModalOpen);
   const { language, isRtl, t, data } = usePortfolioI18n();
 
+  const initialRouteRef = useRef(
+    typeof window !== 'undefined'
+      ? parseAppRoute(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        )
+      : {
+          viewMode: null,
+          language: null,
+          projectId: null,
+          productId: null,
+          isExplicitRoute: false,
+        }
+  );
   const appliedDefaultsRef = useRef(false);
+  const historyInitializedRef = useRef(false);
+  const suppressNextPushRef = useRef(false);
   const prevDefaultsRef = useRef({
     defaultLanguage: siteSettings.defaultLanguage,
     defaultTheme: siteSettings.defaultTheme,
     defaultViewMode: siteSettings.defaultViewMode,
   });
 
-  // Precedence on boot: the admin's saved setting beats a value this browser
-  // remembered earlier, otherwise a stale `pv-theme` made every saved theme
-  // change look like it "reverted on reload". See utils/bootPreferences.
+  // Precedence on boot: visitor's explicit choice (`pv-theme`) -> cached admin
+  // default -> built-in dark theme. See utils/bootPreferences.
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
     let read: ((key: string) => string | null) | null = null;
@@ -158,20 +182,105 @@ export function App() {
   const [effects3D, setEffects3D] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    () => initialRouteRef.current.projectId
+  );
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
 
   const selectedProject = selectedProjectId
     ? (data.projects.find((p) => p.id === selectedProjectId) ?? null)
     : null;
 
-  // Boot auth listener, site settings, and hardware store catalog once
+  const selectedProduct = selectedShopProductId
+    ? (shopProducts.find((p) => p.id === selectedShopProductId) ?? null)
+    : null;
+
+  // Boot auth listener, site settings, hardware store catalog, and initial /product/:id deep link
   useEffect(() => {
     initSiteSettingsSync();
     initShopSync();
-  }, []);
+    if (initialRouteRef.current.productId) {
+      openProductModal(initialRouteRef.current.productId);
+    }
+  }, [openProductModal]);
 
-  // Apply admin-configured defaults for visitors without explicit local overrides,
+  // Listen for browser Back/Forward (`popstate`) to keep History API routing in sync
+  useEffect(() => {
+    const onPopState = () => {
+      const route = parseAppRoute(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash
+      );
+      suppressNextPushRef.current = true;
+      if (route.language && route.language !== useSpaceStore.getState().language) {
+        setLanguage(route.language, false);
+      }
+      if (route.productId) {
+        if (useSpaceStore.getState().viewMode !== 'STORE') {
+          setViewMode('STORE', false);
+        }
+        openProductModal(route.productId);
+        setSelectedProjectId(null);
+        return;
+      }
+      if (useShopStore.getState().selectedProductId) {
+        closeProductModal();
+      }
+      if (route.projectId) {
+        setSelectedProjectId(route.projectId);
+        if (route.viewMode) {
+          setViewMode(route.viewMode, false);
+        }
+        return;
+      }
+      setSelectedProjectId(null);
+      if (route.viewMode) {
+        const targetMode =
+          route.viewMode === '3D' && !useSpaceStore.getState().webglSupported
+            ? '2D'
+            : route.viewMode;
+        setViewMode(targetMode, false);
+      } else {
+        const fallback = useSpaceStore.getState().webglSupported ? '3D' : '2D';
+        setViewMode(fallback, false);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [closeProductModal, openProductModal, setLanguage, setViewMode]);
+
+  // Push / replace clean browser URLs whenever viewMode, language, project, or product changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = buildAppUrl({
+      viewMode,
+      language,
+      projectId: selectedProjectId,
+      productId: selectedShopProductId,
+      hash: window.location.hash,
+    });
+    const currentUrl = `${window.location.pathname}${window.location.hash}`;
+    if (nextUrl === currentUrl) {
+      historyInitializedRef.current = true;
+      suppressNextPushRef.current = false;
+      return;
+    }
+    try {
+      if (!historyInitializedRef.current || suppressNextPushRef.current) {
+        window.history.replaceState(null, '', nextUrl);
+      } else {
+        window.history.pushState(null, '', nextUrl);
+      }
+    } catch {
+      // Ignore History API restrictions in sandboxed origins
+    }
+    historyInitializedRef.current = true;
+    suppressNextPushRef.current = false;
+  }, [viewMode, language, selectedProjectId, selectedShopProductId]);
+
+  // Apply admin-configured defaults ONLY for visitors without explicit local or URL overrides,
   // and live-apply whenever an admin updates defaultLanguage / defaultTheme / defaultViewMode!
   useEffect(() => {
     if (!settingsLoaded) {
@@ -190,14 +299,22 @@ export function App() {
     try {
       if (isFirstSync) {
         if (hasRemoteOverrides) {
-          // The saved settings are the source of truth for the baseline; a
-          // per-tab override left over from an earlier session must not pin the
-          // site to an old theme/language.
-          localStorage.removeItem('pv-lang');
-          localStorage.removeItem('pv-theme');
-          setLanguage(siteSettings.defaultLanguage, false);
-          setTheme(siteSettings.defaultTheme);
-          if (!localStorage.getItem('pv-view')) {
+          const hasExplicitLang =
+            Boolean(initialRouteRef.current.language) ||
+            Boolean(localStorage.getItem('pv-lang'));
+          if (!hasExplicitLang) {
+            setLanguage(siteSettings.defaultLanguage, false);
+          }
+
+          const hasExplicitTheme = Boolean(localStorage.getItem('pv-theme'));
+          if (!hasExplicitTheme) {
+            setTheme(siteSettings.defaultTheme);
+          }
+
+          const hasExplicitView =
+            initialRouteRef.current.isExplicitRoute ||
+            Boolean(localStorage.getItem('pv-view'));
+          if (!hasExplicitView) {
             const curView = useSpaceStore.getState().viewMode;
             if (curView !== 'STORE') {
               const targetMode =
@@ -260,29 +377,76 @@ export function App() {
     const root = document.documentElement;
     root.lang = language;
     root.dir = isRtl ? 'rtl' : 'ltr';
-    // Admin-configurable title / description, falling back to the built-in copy.
-    const customTitle = isRtl ? siteSettings.metaTitleFa : siteSettings.metaTitleEn;
-    document.title = customTitle.trim() || t.documentTitle;
-    const customDescription = isRtl
-      ? siteSettings.metaDescriptionFa
-      : siteSettings.metaDescriptionEn;
-    const metaDescription = customDescription.trim();
-    if (metaDescription) {
-      const setMeta = (attr: 'name' | 'property', key: string) => {
-        let tag = document.head.querySelector<HTMLMetaElement>(
-          `meta[${attr}="${key}"]`
-        );
-        if (!tag) {
-          tag = document.createElement('meta');
-          tag.setAttribute(attr, key);
-          document.head.appendChild(tag);
-        }
-        tag.setAttribute('content', metaDescription);
-      };
-      setMeta('name', 'description');
-      setMeta('property', 'og:description');
-      setMeta('name', 'twitter:description');
+
+    const baseTitle =
+      (isRtl ? siteSettings.metaTitleFa : siteSettings.metaTitleEn).trim() ||
+      t.documentTitle;
+    const baseDescription = (
+      isRtl ? siteSettings.metaDescriptionFa : siteSettings.metaDescriptionEn
+    ).trim();
+
+    let resolvedTitle = baseTitle;
+    let resolvedDescription = baseDescription;
+
+    if (selectedProduct) {
+      const prodTitle = isRtl ? selectedProduct.titleFa : selectedProduct.titleEn;
+      const prodSub = isRtl
+        ? selectedProduct.subtitleFa
+        : selectedProduct.subtitleEn;
+      resolvedTitle = `${prodTitle} | ${t.shop.title}`;
+      resolvedDescription = prodSub || baseDescription;
+    } else if (selectedProject) {
+      resolvedTitle = `${selectedProject.title} | ${data.profile.name}`;
+      resolvedDescription = selectedProject.tagline || baseDescription;
+    } else if (viewMode === 'STORE') {
+      resolvedTitle = `${t.shop.title} | ${data.profile.name}`;
+      resolvedDescription = t.shop.subtitle || baseDescription;
     }
+
+    document.title = resolvedTitle;
+
+    const setMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      if (!content) return;
+      let tag = document.head.querySelector<HTMLMetaElement>(
+        `meta[${attr}="${key}"]`
+      );
+      if (!tag) {
+        tag = document.createElement('meta');
+        tag.setAttribute(attr, key);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute('content', content);
+    };
+
+    setMeta('property', 'og:title', resolvedTitle);
+    setMeta('name', 'twitter:title', resolvedTitle);
+    if (resolvedDescription) {
+      setMeta('name', 'description', resolvedDescription);
+      setMeta('property', 'og:description', resolvedDescription);
+      setMeta('name', 'twitter:description', resolvedDescription);
+    }
+
+    const canonicalOrigin =
+      siteSettings.website && /^https?:\/\//i.test(siteSettings.website)
+        ? siteSettings.website
+        : 'https://parsavakili.ir';
+    const canonicalUrl = buildCanonicalUrl(canonicalOrigin, {
+      viewMode,
+      language,
+      projectId: selectedProjectId,
+      productId: selectedShopProductId,
+    });
+    setMeta('property', 'og:url', canonicalUrl);
+    let canonicalLink = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]'
+    );
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalUrl);
+
     const accentHex = siteSettings.accentColor || '#00E5FF';
     root.style.setProperty('--accent-primary', accentHex);
     root.style.setProperty('--accent-rgb', hexToRgbChannels(accentHex));
@@ -290,7 +454,16 @@ export function App() {
     language,
     isRtl,
     t.documentTitle,
+    t.shop.title,
+    t.shop.subtitle,
+    data.profile.name,
+    viewMode,
+    selectedProject,
+    selectedProjectId,
+    selectedProduct,
+    selectedShopProductId,
     siteSettings.accentColor,
+    siteSettings.website,
     siteSettings.metaTitleEn,
     siteSettings.metaTitleFa,
     siteSettings.metaDescriptionEn,

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { parseAppRoute } from '../utils/routing';
 
 export type SectorIndex = 0 | 1 | 2 | 3 | 4 | 5;
 export type ViewMode = '3D' | '2D' | 'STORE';
@@ -103,6 +104,12 @@ interface SpaceStoreState {
 const getInitialLanguage = (): Language => {
   if (typeof window === 'undefined') return 'en';
   try {
+    const parsedRoute = parseAppRoute(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
+    if (parsedRoute.language) return parsedRoute.language;
     const saved = localStorage.getItem('pv-lang');
     if (saved === 'fa' || saved === 'en') return saved;
     const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
@@ -129,6 +136,14 @@ const persistLanguage = (lang: Language) => {
 const getInitialPortfolioView = (): '3D' | '2D' => {
   if (typeof window === 'undefined') return '3D';
   try {
+    const parsedRoute = parseAppRoute(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
+    if (parsedRoute.viewMode === '2D' || parsedRoute.viewMode === '3D') {
+      return parsedRoute.viewMode;
+    }
     const savedView = localStorage.getItem('pv-view');
     if (savedView === '2D' || savedView === '3D') {
       return savedView;
@@ -150,9 +165,13 @@ const getInitialPortfolioView = (): '3D' | '2D' => {
 
 const getInitialViewMode = (): ViewMode => {
   if (typeof window !== 'undefined') {
-    const hash = window.location.hash.toLowerCase();
-    if (hash === '#store' || hash === '#shop' || hash === '#/store' || hash === '#/shop') {
-      return 'STORE';
+    const parsedRoute = parseAppRoute(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
+    if (parsedRoute.viewMode) {
+      return parsedRoute.viewMode;
     }
   }
   return getInitialPortfolioView();

@@ -75,15 +75,26 @@ const rowToShopProduct = (row: {
   payload_json: string;
 }) => JSON.parse(row.payload_json) as never;
 
-/** Minimal order builder: one item, no stock logic, deterministic codes. */
+/** Minimal order builder that verifies stock using the provided lookup callback. */
 const buildAndVerifyServerOrder = ((
-  input: { items: Array<{ productId: string; quantity: number }> }
+  input: { items: Array<{ productId: string; quantity: number }> },
+  findProduct: (id: string) => { id: string; stockCount: number } | null
 ) => {
+  for (const item of input.items) {
+    const product = findProduct(item.productId);
+    if (!product || product.stockCount < item.quantity) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: 'Insufficient stock',
+      };
+    }
+  }
   const now = new Date().toISOString();
   return {
     ok: true as const,
     order: {
-      id: 'order-1',
+      id: `order-${Math.random().toString(36).slice(2, 8)}`,
       orderCode: 'PV-AAAA',
       status: 'pending',
       items: input.items,
@@ -236,3 +247,97 @@ test('a state read never blocks on the network', async () => {
   await adapter.flush();
   assert.equal(adapter.pendingWrites(), 0);
 });
+
+test('refreshIfStale reloads external changes from Firestore', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  const second = makeAdapter(server);
+  await first.hydrate();
+  await second.hydrate();
+
+  first.upsertSiteSettings('{"glowIntensity":1.2}', '2026-01-01T00:00:00Z', 'admin');
+  await first.flush();
+
+  // Before refresh, second still has the stale empty cache.
+  assert.equal(second.getSiteSettings(), undefined);
+  await second.refreshIfStale(0);
+  assert.match(second.getSiteSettings()?.payload_json ?? '', /1\.2/);
+});
+
+test('placeShopOrderTransactional checks live Firestore stock and prevents overselling', async () => {
+  const server = createFakeServer();
+  // Wire a fake runTransaction backed by the shared docs Map
+  server.docStore.runTransaction = async (fn) => {
+    const pendingWrites: Array<{ col: string; id: string; val: Record<string, unknown> }> = [];
+    const tx = {
+      async getDoc(collection: string, id: string) {
+        return server.docs.get(collection)?.get(id) ?? null;
+      },
+      setDoc(collection: string, id: string, value: Record<string, unknown>) {
+        pendingWrites.push({ col: collection, id, val: value });
+      },
+    };
+    const result = await fn(tx);
+    for (const w of pendingWrites) {
+      if (!server.docs.has(w.col)) server.docs.set(w.col, new Map());
+      server.docs.get(w.col)!.set(w.id, w.val);
+    }
+    return result;
+  };
+
+  const first = makeAdapter(server);
+  await first.hydrate();
+  first.listShopProducts(true);
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+
+  // First instance buys 4 out of 5 items.
+  const okRes = await first.placeShopOrderTransactional({
+    items: [{ productId: 'pcb-1', quantity: 4 }],
+    phoneDigits: '0912',
+  } as never);
+  assert.equal(okRes.ok, true);
+
+  // Second instance has a stale cache thinking 5 are left, tries to buy 2.
+  const oversell = await second.placeShopOrderTransactional({
+    items: [{ productId: 'pcb-1', quantity: 2 }],
+    phoneDigits: '0912',
+  } as never);
+  assert.equal(oversell.ok, false);
+  if (!oversell.ok) {
+    assert.equal(oversell.status, 409);
+  }
+});
+
+test('submitOrderPaymentProof rejects oversized receipt BEFORE mutating order state', async () => {
+  const server = createFakeServer();
+  const adapter = makeAdapter(server);
+  await adapter.hydrate();
+
+  const placed = adapter.placeShopOrder({
+    items: [{ productId: 'pcb-1', quantity: 1 }],
+    phoneDigits: '0912',
+  } as never);
+  assert.equal(placed.ok, true);
+
+  const hugeImage = `data:image/png;base64,${'A'.repeat(1_000_000)}`;
+  const res = adapter.submitOrderPaymentProof(
+    'PV-AAAA',
+    '0912',
+    'REF-123',
+    hugeImage,
+    'receipt.png',
+    'note'
+  );
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.status, 413);
+  }
+  // Order must remain untouched in pending status without the oversized image.
+  const stored = adapter.listShopOrders().find((o) => o.order_code === 'PV-AAAA');
+  assert.equal(stored?.status, 'pending');
+  assert.ok(!stored?.payload_json.includes('REF-123'));
+});
+

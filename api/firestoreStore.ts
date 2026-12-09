@@ -125,7 +125,7 @@ export interface StoreCollections {
 export interface RemoteDocStore {
   /** Firestore instance (or any compatible double used in tests). */
   readonly kind: 'firestore';
-  /** Loads every collection into `collections`. Called once per instance. */
+  /** Loads every collection into `collections`. Called once per instance and on cache refresh. */
   hydrate(): Promise<StoreCollections>;
   /** Round-trips one document to prove credentials work. Optional. */
   probe?(): Promise<boolean>;
@@ -135,6 +135,16 @@ export interface RemoteDocStore {
     id: string,
     value: Record<string, unknown> | null
   ): Promise<void>;
+  /**
+   * Executes an atomic Firestore transaction for concurrent multi-instance
+   * operations such as stock verification + deduction + order creation.
+   */
+  runTransaction?<T>(
+    fn: (tx: {
+      getDoc(collection: string, id: string): Promise<Record<string, unknown> | null>;
+      setDoc(collection: string, id: string, value: Record<string, unknown>): void;
+    }) => Promise<T>
+  ): Promise<T>;
 }
 
 // ---------------------------------------------------------------------------
@@ -370,6 +380,35 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
           await ref.set(value);
         }
       },
+      async runTransaction<T>(
+        fn: (tx: {
+          getDoc(collection: string, id: string): Promise<Record<string, unknown> | null>;
+          setDoc(collection: string, id: string, value: Record<string, unknown>): void;
+        }) => Promise<T>
+      ): Promise<T> {
+        if (typeof db.runTransaction !== 'function') {
+          return fn({
+            async getDoc(col, id) {
+              return readDoc(db, col, id);
+            },
+            setDoc(col, id, value) {
+              void db.collection(col).doc(id).set(value);
+            },
+          });
+        }
+        return db.runTransaction(async (fsTx) =>
+          fn({
+            async getDoc(col, id) {
+              const snap = await fsTx.get(db.collection(col).doc(id));
+              if (!snap.exists) return null;
+              return snap.data() ?? null;
+            },
+            setDoc(col, id, value) {
+              fsTx.set(db.collection(col).doc(id), value);
+            },
+          })
+        );
+      },
     };
     return { store, reason: null };
   } catch (error) {
@@ -397,18 +436,26 @@ interface FirestoreQuery {
   get(): Promise<{ docs: FirestoreDoc[] }>;
 }
 
+interface FirestoreDocRef {
+  get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
+  set(value: Record<string, unknown>): Promise<unknown>;
+  delete(): Promise<unknown>;
+}
+
 interface FirestoreCollection {
-  doc(id: string): {
-    get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
-    set(value: Record<string, unknown>): Promise<unknown>;
-    delete(): Promise<unknown>;
-  };
+  doc(id: string): FirestoreDocRef;
   get(): Promise<{ docs: FirestoreDoc[] }>;
   where(field: string, op: string, value: unknown): FirestoreQuery;
 }
 
+interface FirestoreTransactionLike {
+  get(ref: FirestoreDocRef): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
+  set(ref: FirestoreDocRef, value: Record<string, unknown>): unknown;
+}
+
 interface FirestoreLike {
   collection(name: string): FirestoreCollection;
+  runTransaction?: <T>(fn: (tx: FirestoreTransactionLike) => Promise<T>) => Promise<T>;
   settings?: (opts: Record<string, unknown>) => void;
 }
 
@@ -531,11 +578,14 @@ async function hydrateFromFirestore(
  * network blip cannot break the request that triggered it.
  */
 export class WriteQueue {
+  private readonly sink: RemoteDocStore;
   private tail: Promise<void> = Promise.resolve();
   private failures: string[] = [];
   private pending = 0;
 
-  constructor(private readonly sink: RemoteDocStore) {}
+  constructor(sink: RemoteDocStore) {
+    this.sink = sink;
+  }
 
   push(collection: string, id: string, value: Record<string, unknown> | null): void {
     this.pending += 1;

@@ -543,11 +543,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
         }),
       });
       const data = await parseJsonSafe<{
-        order?: ShopOrder;
         summary?: TrackedOrderSummary;
         error?: string;
       }>(res);
-      if (!res.ok || (!data?.order && !data?.summary)) {
+      if (!res.ok || !data?.summary) {
         set({
           paymentProofBusy: false,
           paymentProofError:
@@ -556,16 +555,27 @@ export const useShopStore = create<ShopState>((set, get) => ({
         });
         return false;
       }
+      const summary = data.summary;
       set((state) => ({
         paymentProofBusy: false,
         paymentProofError: null,
         lastOrder:
-          data.order && state.lastOrder?.orderCode === data.order.orderCode
-            ? data.order
+          state.lastOrder?.orderCode === summary.orderCode
+            ? {
+                ...state.lastOrder,
+                status: summary.status,
+                paymentStatus: summary.paymentStatus,
+                paymentRef: summary.paymentRef,
+                paymentSubmittedAt: summary.paymentSubmittedAt,
+                receiptImageDataUrl: summary.receiptImageDataUrl,
+                invoiceNumber: summary.invoiceNumber,
+                invoiceIssuedAt: summary.invoiceIssuedAt,
+                updatedAt: summary.updatedAt,
+              }
             : state.lastOrder,
         trackedOrder:
-          data.summary && state.trackedOrder?.orderCode === data.summary.orderCode
-            ? data.summary
+          state.trackedOrder?.orderCode === summary.orderCode
+            ? summary
             : state.trackedOrder,
       }));
       return true;
@@ -593,11 +603,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
         }),
       });
       const data = await parseJsonSafe<{
-        order?: ShopOrder;
         summary?: TrackedOrderSummary;
         error?: string;
       }>(res);
-      if (!res.ok || (!data?.order && !data?.summary)) {
+      if (!res.ok || !data?.summary) {
         set({
           orderMessageBusy: false,
           orderMessageError:
@@ -606,16 +615,21 @@ export const useShopStore = create<ShopState>((set, get) => ({
         });
         return false;
       }
+      const summary = data.summary;
       set((state) => ({
         orderMessageBusy: false,
         orderMessageError: null,
         lastOrder:
-          data.order && state.lastOrder?.orderCode === data.order.orderCode
-            ? data.order
+          state.lastOrder?.orderCode === summary.orderCode
+            ? {
+                ...state.lastOrder,
+                messages: summary.messages,
+                updatedAt: summary.updatedAt,
+              }
             : state.lastOrder,
         trackedOrder:
-          data.summary && state.trackedOrder?.orderCode === data.summary.orderCode
-            ? data.summary
+          state.trackedOrder?.orderCode === summary.orderCode
+            ? summary
             : state.trackedOrder,
       }));
       return true;
