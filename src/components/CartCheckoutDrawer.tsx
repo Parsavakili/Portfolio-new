@@ -75,8 +75,11 @@ export const CartCheckoutDrawer: React.FC = () => {
   const paymentProofError = useShopStore((s) => s.paymentProofError);
   const orderMessageBusy = useShopStore((s) => s.orderMessageBusy);
   const orderMessageError = useShopStore((s) => s.orderMessageError);
+  const shopPaymentInstructions = useShopStore((s) => s.paymentInstructions);
+  const lastOrderEmailSent = useShopStore((s) => s.lastOrderEmailSent);
 
   const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const loadSettings = useSiteSettingsStore((s) => s.loadSettings);
 
   const closeDrawer = useShopStore((s) => s.closeDrawer);
   const setDrawerMode = useShopStore((s) => s.setDrawerMode);
@@ -122,6 +125,11 @@ export const CartCheckoutDrawer: React.FC = () => {
 
   useEffect(() => {
     if (!drawerOpen) return;
+    void loadSettings();
+  }, [drawerOpen, loadSettings]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDrawer();
     };
@@ -132,6 +140,35 @@ export const CartCheckoutDrawer: React.FC = () => {
   }, [drawerOpen, closeDrawer]);
 
   if (!drawerOpen) return null;
+
+  const resolvedCardNumber = (
+    siteSettings.shopCardNumber ||
+    shopPaymentInstructions?.cardNumber ||
+    ''
+  ).trim();
+  const resolvedFormattedCard = resolvedCardNumber
+    ? formatBankCardNumber(resolvedCardNumber)
+    : '';
+  const resolvedBankName = (
+    siteSettings.shopBankName ||
+    shopPaymentInstructions?.bankName ||
+    ''
+  ).trim();
+  const resolvedCardHolder = (
+    siteSettings.shopCardHolder ||
+    shopPaymentInstructions?.cardHolder ||
+    ''
+  ).trim();
+  const resolvedIban = (
+    siteSettings.shopIban ||
+    shopPaymentInstructions?.iban ||
+    ''
+  ).trim();
+  const resolvedGatewayLink = (
+    siteSettings.shopPaymentLink ||
+    shopPaymentInstructions?.paymentLink ||
+    ''
+  ).trim();
 
   const shippingPricing = resolveShippingPricing(siteSettings);
   const totals = calculateCartTotals(
@@ -235,12 +272,9 @@ export const CartCheckoutDrawer: React.FC = () => {
   ) => {
     const paymentStatus: PaymentStatus =
       order.paymentStatus ?? (order.paymentMethod === 'cod' ? 'cod' : 'unpaid');
-    const cardNumberClean = siteSettings.shopCardNumber.trim();
-    const formattedCard = cardNumberClean
-      ? formatBankCardNumber(cardNumberClean)
-      : '';
-    const ibanClean = siteSettings.shopIban.trim();
-    const gatewayLink = siteSettings.shopPaymentLink.trim();
+    const formattedCard = resolvedFormattedCard;
+    const ibanClean = resolvedIban;
+    const gatewayLink = resolvedGatewayLink;
     const hasConfiguredPaymentMethod = Boolean(
       gatewayLink || formattedCard || ibanClean
     );
@@ -373,13 +407,11 @@ export const CartCheckoutDrawer: React.FC = () => {
 
               {(formattedCard || ibanClean) && (
                 <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#060B16]">
-                  {siteSettings.shopBankName.trim() || siteSettings.shopCardHolder.trim() ? (
+                  {resolvedBankName || resolvedCardHolder ? (
                     <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                      {siteSettings.shopBankName.trim()}
-                      {siteSettings.shopBankName.trim() && siteSettings.shopCardHolder.trim()
-                        ? ' · '
-                        : ''}
-                      {siteSettings.shopCardHolder.trim()}
+                      {resolvedBankName}
+                      {resolvedBankName && resolvedCardHolder ? ' · ' : ''}
+                      {resolvedCardHolder}
                     </p>
                   ) : null}
 
@@ -1152,6 +1184,68 @@ export const CartCheckoutDrawer: React.FC = () => {
                     );
                   })}
                 </div>
+
+                {form.paymentMethod !== 'cod' &&
+                  (resolvedFormattedCard || resolvedIban || resolvedGatewayLink) && (
+                    <div
+                      data-testid="checkout-bank-card-preview"
+                      className="mt-3 space-y-2 rounded-xl border border-cyan-600/35 bg-cyan-50/70 p-3.5 text-xs dark:border-cyan-500/35 dark:bg-[#0B1221]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                          <CreditCard className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-400" />
+                          <span>
+                            {isFa
+                              ? 'اطلاعات کارت مقصد جهت واریز'
+                              : 'Destination Card for Payment'}
+                          </span>
+                        </span>
+                        {(resolvedBankName || resolvedCardHolder) && (
+                          <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            {[resolvedBankName, resolvedCardHolder].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </div>
+
+                      {resolvedFormattedCard && (
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#060B16]">
+                          <span
+                            dir="ltr"
+                            data-testid="checkout-card-number"
+                            className="font-mono text-sm font-bold tracking-wider tabular-nums text-cyan-700 dark:text-cyan-400"
+                          >
+                            {resolvedFormattedCard}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(
+                                resolvedFormattedCard.replace(/-/g, ''),
+                                'card'
+                              )
+                            }
+                            className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 px-2 font-mono text-[10px] font-semibold text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                          >
+                            {copiedCard ? (
+                              <Check className="h-3 w-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>{copiedCard ? t.shop.copied : isFa ? 'کپی' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {resolvedIban && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {isFa ? 'شبا:' : 'IBAN:'}{' '}
+                          <span dir="ltr" className="font-mono font-semibold">
+                            {resolvedIban}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  )}
               </div>
 
               <div>
@@ -1214,6 +1308,28 @@ export const CartCheckoutDrawer: React.FC = () => {
                     )}
                   </button>
                 </div>
+
+                {lastOrder.email && lastOrderEmailSent !== null && (
+                  <p
+                    data-testid="receipt-email-status"
+                    className={`mt-2.5 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                      lastOrderEmailSent
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                        : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {lastOrderEmailSent
+                        ? isFa
+                          ? `ایمیل تأیید خرید و پیش‌فاکتور به ${lastOrder.email} ارسال شد.`
+                          : `Order confirmation & proforma invoice emailed to ${lastOrder.email}.`
+                        : isFa
+                          ? 'ایمیل خودکار ارسال نشد؛ جزئیات پرداخت کارت و پیش‌فاکتور چاپی در همین صفحه در دسترس است.'
+                          : 'Automatic email could not be delivered yet; full card details and printable invoice are available right here.'}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {renderPaymentAndCommsPanel(lastOrder, lastOrderPhone || lastOrder.phone)}

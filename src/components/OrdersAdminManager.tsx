@@ -42,6 +42,40 @@ const ALL_PAYMENT_STATUSES: PaymentStatus[] = [
   'cod',
 ];
 
+function formatCustomerEmailError(
+  code: string | null | undefined,
+  isFa: boolean
+): string {
+  switch (code) {
+    case 'resend_domain_unverified':
+      return isFa
+        ? 'ایمیل به مشتری ارسال نشد: سرویس Resend بدون دامنه تأییدشده فقط به ایمیل ادمین می‌فرستد. از تب «پرداخت و هشدارها» گزینه SMTP اختصاصی یا جیمیل را فعال کنید.'
+        : 'Customer email blocked by Resend sandbox. Configure Custom SMTP, Gmail App Password, or verify your domain in Resend.';
+    case 'no_email_provider':
+      return isFa
+        ? 'هیچ سرویس ایمیلی (SMTP یا جیمیل) در تب «پرداخت و هشدارها» تنظیم نشده است.'
+        : 'No email provider configured in Store Alerts & Payment tab.';
+    case 'smtp_auth_failed':
+      return isFa
+        ? 'احراز هویت سرور SMTP رد شد (نام کاربری یا رمز SMTP نادرست است).'
+        : 'SMTP authentication failed. Check SMTP username/password.';
+    case 'gmail_auth_failed':
+      return isFa
+        ? 'احراز هویت جیمیل رد شد (App Password جیمیل را بررسی کنید).'
+        : 'Gmail App Password authentication failed.';
+    case 'smtp_timeout':
+      return isFa
+        ? 'اتصال به سرور ایمیل با تایم‌اوت مواجه شد.'
+        : 'Email server connection timed out.';
+    case 'invalid_customer_email':
+      return isFa ? 'آدرس ایمیل مشتری نامعتبر است.' : 'Customer email address is invalid.';
+    default:
+      return isFa
+        ? 'ارسال ایمیل به مشتری ناموفق بود. تنظیمات ایمیل را بررسی کنید.'
+        : 'Could not deliver email to customer. Check email settings.';
+  }
+}
+
 interface OrdersAdminManagerProps {
   isFa: boolean;
 }
@@ -52,9 +86,11 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const adminError = useShopStore((s) => s.adminError);
   const lastInvoiceEmailSent = useShopStore((s) => s.lastInvoiceEmailSent);
   const lastCustomerEmailSent = useShopStore((s) => s.lastCustomerEmailSent);
+  const lastCustomerEmailError = useShopStore((s) => s.lastCustomerEmailError);
   const loadOrders = useShopStore((s) => s.loadOrders);
   const updateOrderStatus = useShopStore((s) => s.updateOrderStatus);
   const sendAdminOrderMessage = useShopStore((s) => s.sendAdminOrderMessage);
+  const resendOrderEmail = useShopStore((s) => s.resendOrderEmail);
   const deleteOrder = useShopStore((s) => s.deleteOrder);
   const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
 
@@ -96,11 +132,22 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       nextPaymentStatus
     );
     if (ok) {
-      const mailed = useShopStore.getState().lastCustomerEmailSent;
+      const { lastCustomerEmailSent: mailed, lastCustomerEmailError: mailErr } =
+        useShopStore.getState();
       setActionNotice(
-        isFa
-          ? `تغییرات سفارش ${order.orderCode} ذخیره شد.${mailed ? ' (ایمیل اطلاع‌رسانی برای خریدار ارسال شد)' : ''}`
-          : `Order ${order.orderCode} updated.${mailed ? ' (Notification email sent to customer)' : ''}`
+        mailed
+          ? isFa
+            ? `تغییرات سفارش ${order.orderCode} ذخیره شد و ایمیل اطلاع‌رسانی برای خریدار ارسال گردید.`
+            : `Order ${order.orderCode} updated and customer notification email sent.`
+          : order.email && mailErr
+            ? `${
+                isFa
+                  ? `تغییرات سفارش ${order.orderCode} ذخیره شد، اما `
+                  : `Order ${order.orderCode} saved, but `
+              }${formatCustomerEmailError(mailErr, isFa)}`
+            : isFa
+              ? `تغییرات سفارش ${order.orderCode} ذخیره شد.`
+              : `Order ${order.orderCode} updated.`
       );
     }
   };
@@ -120,6 +167,21 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       setDraftStatuses((prev) => ({ ...prev, [order.id]: nextStatus }));
       setDraftPaymentStatuses((prev) => ({ ...prev, [order.id]: 'verified' }));
       setVerifiedBannerCode(order.orderCode);
+    }
+  };
+
+  const handleResendOrderEmail = async (order: ShopOrder) => {
+    setActionNotice(null);
+    const kind = order.paymentStatus === 'verified' ? 'invoice' : 'confirmation';
+    const result = await resendOrderEmail(order.id, kind);
+    if (result.ok && result.sent) {
+      setActionNotice(
+        isFa
+          ? `ایمیل ${kind === 'invoice' ? 'فاکتور رسمی' : 'تأیید خرید و پیش‌فاکتور'} با موفقیت به ${order.email} ارسال شد.`
+          : `${kind === 'invoice' ? 'Official invoice' : 'Order confirmation'} email sent to ${order.email}.`
+      );
+    } else if (result.error) {
+      setActionNotice(formatCustomerEmailError(result.error, isFa));
     }
   };
 
@@ -210,12 +272,16 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
               ? `پرداخت سفارش ${verifiedBannerCode} تأیید و فاکتور رسمی صادر شد.${
                   lastInvoiceEmailSent || lastCustomerEmailSent
                     ? ' (ایمیل فاکتور برای مشتری ارسال گردید)'
-                    : ''
+                    : lastCustomerEmailError
+                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, true)})`
+                      : ''
                 }`
               : `Payment verified & official invoice issued for ${verifiedBannerCode}.${
                   lastInvoiceEmailSent || lastCustomerEmailSent
                     ? ' (Customer invoice email sent)'
-                    : ''
+                    : lastCustomerEmailError
+                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, false)})`
+                      : ''
                 }`}
           </span>
           <button
@@ -305,6 +371,14 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                       <span dir="ltr" className="font-mono text-emerald-300">
                         {order.phone}
                       </span>
+                      {order.email && (
+                        <>
+                          {' · '}
+                          <span dir="ltr" className="font-mono text-cyan-400">
+                            {order.email}
+                          </span>
+                        </>
+                      )}
                     </p>
                     <p className="text-[11px] text-slate-400">
                       {order.city ? `${order.city} — ` : ''}
@@ -414,6 +488,26 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                         <FileText className="h-3 w-3" />
                         <span>{isFa ? 'فاکتور' : 'Invoice'}</span>
                       </button>
+                      {order.email && (
+                        <button
+                          type="button"
+                          disabled={ordersBusy}
+                          onClick={() => void handleResendOrderEmail(order)}
+                          data-testid={`admin-resend-email-${order.orderCode}`}
+                          className="inline-flex h-7 items-center gap-1 border border-cyan-500/45 bg-cyan-500/10 px-2 text-[11px] font-medium text-cyan-400 hover:bg-cyan-500/20 disabled:opacity-50"
+                        >
+                          <Send className="h-3 w-3" />
+                          <span>
+                            {resolvedPaymentStatus === 'verified'
+                              ? isFa
+                                ? 'ارسال ایمیل فاکتور'
+                                : 'Email Invoice'
+                              : isFa
+                                ? 'ارسال ایمیل خرید'
+                                : 'Email Receipt'}
+                          </span>
+                        </button>
+                      )}
                       {resolvedPaymentStatus !== 'verified' && (
                         <button
                           type="button"
@@ -532,11 +626,24 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                             ...prev,
                             [order.id]: '',
                           }));
-                          const mailed = useShopStore.getState().lastCustomerEmailSent;
+                          const {
+                            lastCustomerEmailSent: mailed,
+                            lastCustomerEmailError: mailErr,
+                          } = useShopStore.getState();
                           setActionNotice(
-                            isFa
-                              ? `پاسخ برای سفارش ${order.orderCode} ثبت شد.${mailed ? ' (ایمیل پاسخ برای خریدار ارسال شد)' : ''}`
-                              : `Reply saved on order ${order.orderCode}.${mailed ? ' (Reply emailed to customer)' : ''}`
+                            mailed
+                              ? isFa
+                                ? `پاسخ برای سفارش ${order.orderCode} ثبت و به ایمیل خریدار ارسال شد.`
+                                : `Reply saved and emailed to customer (${order.orderCode}).`
+                              : order.email && mailErr
+                                ? `${
+                                    isFa
+                                      ? `پاسخ ثبت شد، اما `
+                                      : 'Reply saved, but '
+                                  }${formatCustomerEmailError(mailErr, isFa)}`
+                                : isFa
+                                  ? `پاسخ برای سفارش ${order.orderCode} ثبت شد.`
+                                  : `Reply saved on order ${order.orderCode}.`
                           );
                         }
                       }}

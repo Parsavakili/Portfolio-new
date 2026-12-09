@@ -164,3 +164,12 @@ export interface TrackedOrderSummary {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface ShopPaymentInstructions {
+  bankName: string;
+  cardHolder: string;
+  cardNumber: string;
+  iban: string;
+  paymentLink: string;
+}
+

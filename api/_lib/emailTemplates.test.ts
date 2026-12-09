@@ -46,16 +46,30 @@ const SAMPLE_ORDER: EmailOrderView = {
   ],
 };
 
-test('bilingual customer order confirmation escapes HTML and includes payment details', () => {
-  const email = buildCustomerOrderPlacedEmail(SAMPLE_ORDER, {
-    bankName: 'ملی',
-    cardHolder: 'پارسا وکیلی',
-    cardNumber: '6037-9975-0000-1111',
-  });
+test('bilingual customer order confirmation normalizes Persian digits, escapes HTML, and includes payment details for card_to_card & invoice', () => {
+  const email = buildCustomerOrderPlacedEmail(
+    { ...SAMPLE_ORDER, paymentMethod: 'invoice' },
+    {
+      bankName: 'ملی',
+      cardHolder: 'پارسا وکیلی',
+      cardNumber: '۶۰۳۷۹۹۷۵۰۰۰۰۱۱۱۱',
+      iban: 'IR120170000000123456789001',
+    },
+    {
+      storeNameFa: 'فروشگاه مهندسی پارسا وکیلی',
+      storeNameEn: 'Parsa Vakili Hardware Store',
+      email: 'parsa.vakili84@gmail.com',
+      phone: '+989144020676',
+    }
+  );
   assert.ok(email.subject.includes('PV-ABC123'));
-  assert.ok(email.html.includes('تأیید ثبت سفارش'));
-  assert.ok(email.html.includes('Order Confirmed') || email.html.includes('ORDER CONFIRMATION'));
+  assert.ok(email.html.includes('INV-ABC123'));
+  assert.ok(email.html.includes('تأیید خرید و پیش‌فاکتور'));
+  assert.ok(email.html.includes('ORDER CONFIRMATION &amp; PROFORMA'));
   assert.ok(email.html.includes('6037-9975-0000-1111'));
+  assert.ok(email.html.includes('IR120170000000123456789001'));
+  assert.ok(email.html.includes('+989144020676'));
+  assert.ok(email.html.includes('فروشگاه مهندسی پارسا وکیلی'));
   assert.ok(!email.html.includes('<script>'), 'HTML must escape customer-supplied script tags');
   assert.ok(email.html.includes('&lt;script&gt;'));
 });
@@ -65,9 +79,22 @@ test('payment proof, verified official invoice, status update, and admin reply e
   assert.ok(proof.html.includes('REF-998877'));
   assert.ok(proof.text.includes('PV-ABC123'));
 
-  const invoice = buildCustomerOrderStatusEmail(SAMPLE_ORDER, { isPaidOfficial: true });
+  const invoice = buildCustomerOrderStatusEmail(
+    SAMPLE_ORDER,
+    { isPaidOfficial: true },
+    {
+      storeNameFa: 'فروشگاه مهندسی پارسا وکیلی',
+      storeNameEn: 'Parsa Vakili Hardware Store',
+      email: 'parsa.vakili84@gmail.com',
+      phone: '+989144020676',
+    }
+  );
   assert.ok(invoice.subject.includes('INV-ABC123'));
   assert.ok(invoice.html.includes('OFFICIAL PAID INVOICE'));
+  assert.ok(invoice.html.includes('PAID &amp; VERIFIED'));
+  assert.ok(invoice.html.includes('فروشنده / Seller'));
+  assert.ok(invoice.html.includes('خریدار / Buyer'));
+  assert.ok(invoice.html.includes('REF-998877'));
   assert.ok(invoice.html.includes('1234567890'));
 
   const statusUpdate = buildCustomerOrderStatusEmail(SAMPLE_ORDER, { isPaidOfficial: false });

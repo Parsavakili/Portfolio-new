@@ -45,6 +45,7 @@ interface NotificationStatusResponse {
   gmailConfigured?: boolean;
   gmailUser?: string;
   resendConfigured?: boolean;
+  resendSandboxOnly?: boolean;
   emailConfigured: boolean;
   notifyEmail: string;
   envOverrides?: {
@@ -357,16 +358,22 @@ export const StoreAlertsPaymentManager: React.FC<
       const data = (await res.json()) as {
         sentChannels?: string[];
         errors?: string[];
+        resendSandboxOnly?: boolean;
       };
       const sent = data?.sentChannels ?? [];
       const errs = data?.errors ?? [];
       if (sent.length > 0) {
+        const sandboxWarn = data?.resendSandboxOnly
+          ? isFa
+            ? ' هشدار: Resend در حالت تستی است و فقط به ایمیل خودتان ارسال می‌کند؛ برای ارسال به ایمیل مشتریان، SMTP یا جیمیل App Password را ذخیره کنید.'
+            : ' Note: Resend is in sandbox mode (owner email only); configure SMTP or Gmail App Password to deliver emails to customers.'
+          : '';
         setAlertsNotice(
           isFa
-            ? `پیام تست با موفقیت از طریق (${sent.join('، ')}) ارسال شد.${
+            ? `پیام تست با موفقیت از طریق (${sent.join('، ')}) ارسال شد.${sandboxWarn}${
                 errs.length > 0 ? ` خطاها: ${errs.join('، ')}` : ''
               }`
-            : `Test alert delivered via: ${sent.join(', ')}.${
+            : `Test alert delivered via: ${sent.join(', ')}.${sandboxWarn}${
                 errs.length > 0 ? ` Errors: ${errs.join(', ')}` : ''
               }`
         );
@@ -956,6 +963,20 @@ export const StoreAlertsPaymentManager: React.FC<
               ? 'ایمیل‌های دوزبانه (فارسی + انگلیسی) در تمام مراحل خرید (ثبت سفارش، ثبت رسید، تأیید و فاکتور رسمی، تغییر وضعیت ارسال و پاسخ ادمین) برای خریدار و هشدارهای سفارش برای ادمین ارسال می‌شوند. اولویت ارسال: SMTP اختصاصی ← جیمیل ← Resend.'
               : 'Bilingual (Persian + English) emails are sent to customers at every stage (order placed, payment receipt, verified invoice, shipping updates, admin replies) and to the admin on store events. Priority: Custom SMTP → Gmail → Resend.'}
           </p>
+
+          {notifyStatus?.resendSandboxOnly && (
+            <div
+              data-testid="admin-resend-sandbox-warning"
+              className="flex items-start gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                {isFa
+                  ? 'هشدار مهم ایمیل مشتریان: اکنون فقط Resend با آدرس تستی (onboarding@resend.dev) فعال است. Resend پیام تست را به ایمیل خودتان می‌فرستد، اما ارسال ایمیل خرید و فاکتور به ایمیل مشتریان را مسدود می‌کند! برای ارسال قطعی ایمیل به مشتریان، همین پایین «روش الف (SMTP اختصاصی)» یا «روش ب (جیمیل با رمز ۱۶ رقمی App Password)» را ذخیره کنید.'
+                  : 'Important: Resend is running in sandbox mode (onboarding@resend.dev), which delivers test alerts to your admin email only and blocks customer purchase/invoice emails. Configure Custom SMTP (Option A) or Gmail App Password (Option B) below so customers receive order and invoice emails.'}
+              </span>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-slate-300">

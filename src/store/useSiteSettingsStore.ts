@@ -1079,7 +1079,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
 
   loadSettings: async () => {
     try {
-      const res = await fetch('/api/settings');
+      const res = await fetch('/api/settings', { cache: 'no-store' });
       const data = await parseJsonSafe<{
         exists: boolean;
         settings: Record<string, unknown> | null;
@@ -1903,7 +1903,7 @@ export function registerBootstrapShopConsumer(fn: BootstrapConsumer): void {
 
 async function fetchPublicBootstrap(): Promise<boolean> {
   try {
-    const res = await fetch('/api/bootstrap');
+    const res = await fetch('/api/bootstrap', { cache: 'no-store' });
     if (!res.ok) return false;
     const data = await parseJsonSafe<{
       settings?: {

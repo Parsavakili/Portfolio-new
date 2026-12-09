@@ -616,6 +616,13 @@ const {
     paymentLink?: string;
   }
 
+  interface EmailSellerDetails {
+    storeNameFa?: string;
+    storeNameEn?: string;
+    email?: string;
+    phone?: string;
+  }
+
   interface RenderedEmailPayload {
     subject: string;
     text: string;
@@ -686,6 +693,31 @@ const {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function normalizeEmailDigits(raw: string): string {
+    const persianZero = '۰'.charCodeAt(0);
+    const arabicZero = '٠'.charCodeAt(0);
+    let out = '';
+    for (const ch of raw) {
+      const code = ch.charCodeAt(0);
+      if (code >= persianZero && code <= persianZero + 9) {
+        out += String(code - persianZero);
+      } else if (code >= arabicZero && code <= arabicZero + 9) {
+        out += String(code - arabicZero);
+      } else if (ch >= '0' && ch <= '9') {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function formatEmailCardNumber(raw?: string): string {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return '';
+    const digits = normalizeEmailDigits(trimmed).slice(0, 16);
+    if (!digits) return trimmed;
+    return digits.replace(/(\d{4})(?=\d)/g, '$1-');
   }
 
   function formatEmailAmount(
@@ -810,10 +842,11 @@ const {
   </html>`;
   }
 
-  /** 1. Customer email on new order placement. */
+  /** 1. Customer email on new order placement (Purchase Confirmation + Proforma Invoice). */
   function buildCustomerOrderPlacedEmail(
     order: EmailOrderView,
-    payment?: EmailPaymentInstructions
+    payment?: EmailPaymentInstructions,
+    seller?: EmailSellerDetails
   ): RenderedEmailPayload {
     const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
     const shipLabel = SHIPPING_LABELS[order.shippingMethod];
@@ -821,74 +854,130 @@ const {
     const totalFa = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
     const totalEn = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'en');
 
+    const formattedCard = formatEmailCardNumber(payment?.cardNumber);
+    const bankName = (payment?.bankName ?? '').trim();
+    const cardHolder = (payment?.cardHolder ?? '').trim();
+    const iban = (payment?.iban ?? '').trim();
+    const safePaymentLink =
+      payment?.paymentLink && /^https?:\/\//i.test(payment.paymentLink.trim())
+        ? payment.paymentLink.trim()
+        : '';
+
     const paymentLinesFa: string[] = [];
     const paymentLinesEn: string[] = [];
-    if (order.paymentMethod === 'card_to_card' && payment) {
-      if (payment.cardNumber) {
-        paymentLinesFa.push(`شماره کارت: ${payment.cardNumber}${payment.bankName ? ` (${payment.bankName})` : ''}`);
-        paymentLinesEn.push(`Card Number: ${payment.cardNumber}${payment.bankName ? ` (${payment.bankName})` : ''}`);
+    if (order.paymentMethod !== 'cod' && payment) {
+      if (formattedCard) {
+        paymentLinesFa.push(`شماره کارت: ${formattedCard}${bankName ? ` (${bankName})` : ''}`);
+        paymentLinesEn.push(`Card Number: ${formattedCard}${bankName ? ` (${bankName})` : ''}`);
       }
-      if (payment.cardHolder) {
-        paymentLinesFa.push(`به نام: ${payment.cardHolder}`);
-        paymentLinesEn.push(`Account Holder: ${payment.cardHolder}`);
+      if (cardHolder) {
+        paymentLinesFa.push(`به نام: ${cardHolder}`);
+        paymentLinesEn.push(`Account Holder: ${cardHolder}`);
       }
-      if (payment.iban) {
-        paymentLinesFa.push(`شماره شبا: ${payment.iban}`);
-        paymentLinesEn.push(`IBAN: ${payment.iban}`);
+      if (iban) {
+        paymentLinesFa.push(`شماره شبا: ${iban}`);
+        paymentLinesEn.push(`IBAN: ${iban}`);
       }
-      if (payment.paymentLink && /^https?:\/\//i.test(payment.paymentLink)) {
-        paymentLinesFa.push(`لینک پرداخت آنلاین: ${payment.paymentLink}`);
-        paymentLinesEn.push(`Online Payment Link: ${payment.paymentLink}`);
+      if (safePaymentLink) {
+        paymentLinesFa.push(`لینک پرداخت آنلاین: ${safePaymentLink}`);
+        paymentLinesEn.push(`Online Payment Link: ${safePaymentLink}`);
       }
     }
 
     const paymentBoxHtml =
       paymentLinesFa.length > 0
-        ? `<div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border:1px solid #cbd5e1;">
-            <div style="font-weight:700;color:#0f172a;margin-bottom:6px;">اطلاعات پرداخت / Payment Details</div>
-            ${paymentLinesFa
-              .map((l) => `<div style="font-size:12px;color:#334155;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeEmailHtml(l)}</div>`)
-              .join('')}
-            <div style="margin-top:8px;font-size:12px;color:#475569;">
-              پس از واریز، کد پیگیری بانکی یا تصویر رسید را در بخش «پیگیری سفارش» فروشگاه ثبت کنید.
+        ? `<div style="margin:16px 0;padding:16px;background:#0a1326;color:#f8fafc;border:1px solid #06b6d4;">
+            <div style="font-weight:700;color:#67e8f9;margin-bottom:8px;font-size:13px;">اطلاعات کارت و واریز پیش‌فاکتور / Destination Bank Card &amp; Payment</div>
+            ${
+              formattedCard
+                ? `<div style="margin:8px 0;padding:10px 12px;background:#0f172a;border:1px solid #1e293b;">
+                    <div style="font-size:11px;color:#94a3b8;">${escapeEmailHtml(bankName || 'کارت بانکی فروشنده / Bank Card')}${cardHolder ? ` · ${escapeEmailHtml(cardHolder)}` : ''}</div>
+                    <div style="margin-top:4px;font-size:17px;font-weight:700;letter-spacing:0.06em;color:#22d3ee;direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeEmailHtml(formattedCard)}</div>
+                  </div>`
+                : ''
+            }
+            ${
+              !formattedCard && cardHolder
+                ? `<div style="font-size:12px;color:#e2e8f0;margin-bottom:4px;"><strong>به نام / Holder:</strong> ${escapeEmailHtml(cardHolder)}</div>`
+                : ''
+            }
+            ${
+              iban
+                ? `<div style="font-size:12px;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:4px;">شماره شبا / IBAN: <span style="direction:ltr;display:inline-block;">${escapeEmailHtml(iban)}</span></div>`
+                : ''
+            }
+            ${
+              safePaymentLink
+                ? `<div style="margin-top:10px;">
+                    <a href="${escapeEmailHtml(safePaymentLink)}" style="display:inline-block;padding:8px 14px;background:#10b981;color:#02040a;font-weight:700;font-size:12px;text-decoration:none;">پرداخت آنلاین از طریق درگاه / Pay via Online Gateway</a>
+                  </div>`
+                : ''
+            }
+            <div style="margin-top:10px;font-size:12px;color:#cbd5e1;">
+              پس از واریز، کد پیگیری بانکی یا تصویر رسید را در بخش «پیگیری سفارش» فروشگاه ثبت کنید تا فاکتور رسمی تاییدشده صادر و ایمیل شود.
             </div>
-            <div style="margin-top:4px;font-size:12px;color:#475569;direction:ltr;text-align:left;">
-              After payment, submit your bank reference or receipt image in the store Order Tracking drawer.
+            <div style="margin-top:4px;font-size:11px;color:#94a3b8;direction:ltr;text-align:left;">
+              After payment, submit your bank reference or receipt image in Order Tracking to receive your verified official invoice.
             </div>
           </div>`
         : '';
 
+    const destinationDisplay = order.city
+      ? `${order.city}${order.address ? ` — ${order.address}` : ''}${order.postalCode ? ` (${order.postalCode})` : ''}`
+      : order.address || 'تحویل حضوری / In-person Pickup';
+    const sellerDisplay = seller?.storeNameFa || 'فروشگاه مهندسی پارسا وکیلی';
+
     const bodyHtml = `
       <p style="margin:0 0 10px;">
         با سلام <strong>${escapeEmailHtml(order.customerName)}</strong> عزیز،<br/>
-        سفارش شما با موفقیت ثبت شد. کد پیگیری سفارش شما <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> و شماره پیش‌فاکتور <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong> است.
+        سفارش و پیش‌فاکتور خرید شما با موفقیت ثبت شد. کد پیگیری سفارش شما <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> و شماره پیش‌فاکتور <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong> است.
       </p>
       <p style="margin:0 0 14px;direction:ltr;text-align:left;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;">
         Hello <strong>${escapeEmailHtml(order.customerName)}</strong>,<br/>
-        Your order has been received. Your tracking code is <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> (Invoice: <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong>).
+        Your purchase order and proforma invoice are confirmed. Tracking code: <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.orderCode)}</strong> (Invoice: <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong>).
       </p>
-      <div style="font-size:12px;color:#475569;margin-bottom:8px;">
-        <strong>روش ارسال / Shipping:</strong> ${escapeEmailHtml(shipLabel.fa)} (${escapeEmailHtml(shipLabel.en)})<br/>
-        <strong>روش پرداخت / Payment:</strong> ${escapeEmailHtml(payLabel.fa)} (${escapeEmailHtml(payLabel.en)})<br/>
-        <strong>مقصد / Destination:</strong> ${escapeEmailHtml(order.city ? `${order.city} — ${order.address}` : order.address || 'تحویل حضوری / Pickup')}
-      </div>
+      <table role="presentation" style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;background:#f8fafc;font-size:12px;margin-bottom:12px;">
+        <tbody>
+          <tr>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;width:36%;">فروشنده / Seller</td>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${escapeEmailHtml(sellerDisplay)}${seller?.phone ? ` · <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(seller.phone)}</span>` : ''}</td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">خریدار / Buyer</td>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${escapeEmailHtml(order.customerName)} · <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(order.phone)}</span></td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">روش ارسال / Shipping</td>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${escapeEmailHtml(shipLabel.fa)} (${escapeEmailHtml(shipLabel.en)})</td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">روش پرداخت / Payment</td>
+            <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${escapeEmailHtml(payLabel.fa)} (${escapeEmailHtml(payLabel.en)})</td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px;color:#475569;">مقصد / Destination</td>
+            <td style="padding:7px 10px;color:#0f172a;">${escapeEmailHtml(destinationDisplay)}</td>
+          </tr>
+        </tbody>
+      </table>
       ${buildItemsTableHtml(order)}
       ${paymentBoxHtml}
     `;
 
     const subject = sanitizeEmailHeaderValue(
-      `تأیید ثبت سفارش ${order.orderCode} | Order Confirmed ${order.orderCode}`
+      `تأیید خرید و پیش‌فاکتور ${order.orderCode} | Order & Proforma ${order.orderCode}`
     );
     const text = [
       `با سلام ${order.customerName} عزیز،`,
-      `سفارش شما با کد پیگیری ${order.orderCode} و شماره فاکتور ${invoiceNo} ثبت شد.`,
+      `سفارش شما با کد پیگیری ${order.orderCode} و شماره پیش‌فاکتور ${invoiceNo} ثبت شد.`,
       `مبلغ کل: ${totalFa}`,
       `روش ارسال: ${shipLabel.fa} | روش پرداخت: ${payLabel.fa}`,
+      `مقصد: ${destinationDisplay}`,
       ...paymentLinesFa,
       '',
       '---',
       `Hello ${order.customerName},`,
-      `Your order ${order.orderCode} (Invoice ${invoiceNo}) has been placed.`,
+      `Your order ${order.orderCode} (Proforma Invoice ${invoiceNo}) has been placed.`,
       `Grand Total: ${totalEn}`,
       `Shipping: ${shipLabel.en} | Payment: ${payLabel.en}`,
       ...paymentLinesEn,
@@ -898,11 +987,11 @@ const {
       subject,
       text,
       html: wrapBilingualShell({
-        badgeFa: 'تأیید ثبت سفارش',
-        badgeEn: 'ORDER CONFIRMATION',
+        badgeFa: 'تأیید خرید و پیش‌فاکتور آنی',
+        badgeEn: 'ORDER CONFIRMATION & PROFORMA',
         titleFa: `سفارش ${order.orderCode} با موفقیت ثبت شد`,
         titleEn: `Order ${order.orderCode} Confirmed`,
-        codeLabel: `Order: ${order.orderCode}  |  Invoice: ${invoiceNo}`,
+        codeLabel: `Order: ${order.orderCode}  |  Proforma: ${invoiceNo}`,
         bodyHtml,
       }),
     };
@@ -964,10 +1053,13 @@ const {
   /** 3 & 4. Customer email on Payment Verified (Official Invoice) or Order Status Change. */
   function buildCustomerOrderStatusEmail(
     order: EmailOrderView,
-    opts: { isPaidOfficial: boolean }
+    opts: { isPaidOfficial: boolean },
+    seller?: EmailSellerDetails
   ): RenderedEmailPayload {
     const invoiceNo = order.invoiceNumber || order.orderCode.replace(/^PV-/, 'INV-');
     const statusMeta = ORDER_STATUS_LABELS[order.status] ?? ORDER_STATUS_LABELS.pending;
+    const shipLabel = SHIPPING_LABELS[order.shippingMethod];
+    const payLabel = PAYMENT_METHOD_LABELS_EMAIL[order.paymentMethod];
     const totalFa = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'fa');
     const totalEn = formatEmailAmount(order.totalToman, order.totalUsd, order.currency, 'en');
 
@@ -976,6 +1068,43 @@ const {
           <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">یادداشت فروشنده / Seller Note &amp; Tracking Info</div>
           <div style="white-space:pre-wrap;color:#334155;">${escapeEmailHtml(order.adminNote)}</div>
         </div>`
+      : '';
+
+    const destinationDisplay = order.city
+      ? `${order.city}${order.address ? ` — ${order.address}` : ''}${order.postalCode ? ` (${order.postalCode})` : ''}`
+      : order.address || 'تحویل حضوری / In-person Pickup';
+    const sellerNameFa = seller?.storeNameFa || 'فروشگاه مهندسی پارسا وکیلی';
+    const sellerNameEn = seller?.storeNameEn || 'Parsa Vakili Hardware Engineering';
+
+    const officialPartyHtml = opts.isPaidOfficial
+      ? `<div style="margin:14px 0;padding:12px 14px;background:#ecfdf5;border:2px solid #059669;color:#065f46;font-size:12px;">
+          <div style="font-weight:700;font-size:13px;">تأییدشده و تسویه کامل · PAID &amp; VERIFIED</div>
+          <div style="margin-top:4px;">شماره فاکتور رسمی / Invoice Serial: <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(invoiceNo)}</strong></div>
+        </div>
+        <table role="presentation" style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;background:#f8fafc;font-size:12px;margin-bottom:12px;">
+          <tbody>
+            <tr>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;width:36%;">فروشنده / Seller</td>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${escapeEmailHtml(sellerNameFa)} (${escapeEmailHtml(sellerNameEn)})${seller?.email ? ` · <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(seller.email)}</span>` : ''}${seller?.phone ? ` · <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(seller.phone)}</span>` : ''}</td>
+            </tr>
+            <tr>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">خریدار / Buyer</td>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${escapeEmailHtml(order.customerName)} · <span style="direction:ltr;display:inline-block;font-family:ui-monospace,monospace;">${escapeEmailHtml(order.phone)}</span></td>
+            </tr>
+            <tr>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">روش پرداخت و پیگیری / Payment</td>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${escapeEmailHtml(payLabel.fa)} (${escapeEmailHtml(payLabel.en)})${order.paymentRef ? ` · <strong style="font-family:ui-monospace,monospace;">${escapeEmailHtml(order.paymentRef)}</strong>` : ''}</td>
+            </tr>
+            <tr>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">روش ارسال / Shipping</td>
+              <td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${escapeEmailHtml(shipLabel.fa)} (${escapeEmailHtml(shipLabel.en)})</td>
+            </tr>
+            <tr>
+              <td style="padding:7px 10px;color:#475569;">مقصد / Destination</td>
+              <td style="padding:7px 10px;color:#0f172a;">${escapeEmailHtml(destinationDisplay)}</td>
+            </tr>
+          </tbody>
+        </table>`
       : '';
 
     const introFa = opts.isPaidOfficial
@@ -998,6 +1127,7 @@ const {
       <div style="padding:10px 14px;background:${statusMeta.bg};color:${statusMeta.color};font-weight:700;font-size:13px;border:1px solid #cbd5e1;">
         وضعیت سفارش: ${escapeEmailHtml(statusMeta.fa)} &nbsp;·&nbsp; <span style="direction:ltr;display:inline-block;">Status: ${escapeEmailHtml(statusMeta.en)}</span>
       </div>
+      ${officialPartyHtml}
       ${noteHtml}
       ${buildItemsTableHtml(order)}
     `;
@@ -1014,6 +1144,8 @@ const {
         ? `پرداخت شما برای سفارش ${order.orderCode} تأیید شد و فاکتور رسمی ${invoiceNo} صادر گردید.`
         : `وضعیت سفارش ${order.orderCode} به «${statusMeta.fa}» تغییر یافت.`,
       `مبلغ کل: ${totalFa}`,
+      opts.isPaidOfficial ? `خریدار: ${order.customerName} (${order.phone}) | ارسال: ${shipLabel.fa}` : '',
+      order.paymentRef ? `کد پیگیری پرداخت: ${order.paymentRef}` : '',
       order.adminNote ? `توضیحات فروشنده: ${order.adminNote}` : '',
       '',
       '---',
@@ -6368,15 +6500,17 @@ function resolveEffectiveNotificationConfig(): {
 }
 
 function resolvePaymentInstructionsForEmail(): {
-  bankName?: string;
-  cardHolder?: string;
-  cardNumber?: string;
-  iban?: string;
-  paymentLink?: string;
+  bankName: string;
+  cardHolder: string;
+  cardNumber: string;
+  iban: string;
+  paymentLink: string;
 } {
   try {
     const row = getStore().getSiteSettings();
-    if (!row) return {};
+    if (!row) {
+      return { bankName: '', cardHolder: '', cardNumber: '', iban: '', paymentLink: '' };
+    }
     const parsed = JSON.parse(row.payload_json) as Record<string, unknown>;
     const str = (key: string) =>
       typeof parsed[key] === 'string' ? parsed[key].trim() : '';
@@ -6388,8 +6522,111 @@ function resolvePaymentInstructionsForEmail(): {
       paymentLink: str('shopPaymentLink'),
     };
   } catch {
-    return {};
+    return { bankName: '', cardHolder: '', cardNumber: '', iban: '', paymentLink: '' };
   }
+}
+
+function resolveSellerDetailsForEmail(): {
+  storeNameFa: string;
+  storeNameEn: string;
+  email: string;
+  phone: string;
+} {
+  try {
+    const row = getStore().getSiteSettings();
+    const cfg = resolveEffectiveNotificationConfig();
+    if (!row) {
+      return {
+        storeNameFa: 'فروشگاه مهندسی پارسا وکیلی',
+        storeNameEn: 'Parsa Vakili Hardware Engineering',
+        email: cfg.smtpFromEmail || cfg.notifyEmail || '',
+        phone: '',
+      };
+    }
+    const parsed = JSON.parse(row.payload_json) as Record<string, unknown>;
+    const str = (key: string) =>
+      typeof parsed[key] === 'string' ? parsed[key].trim() : '';
+    return {
+      storeNameFa: 'فروشگاه مهندسی پارسا وکیلی',
+      storeNameEn: 'Parsa Vakili Hardware Engineering',
+      email: str('email') || cfg.smtpFromEmail || cfg.notifyEmail || '',
+      phone: str('phone'),
+    };
+  } catch {
+    return {
+      storeNameFa: 'فروشگاه مهندسی پارسا وکیلی',
+      storeNameEn: 'Parsa Vakili Hardware Engineering',
+      email: '',
+      phone: '',
+    };
+  }
+}
+
+const FREE_WEBMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'hotmail.com',
+  'outlook.com',
+  'live.com',
+  'icloud.com',
+  'proton.me',
+  'protonmail.com',
+]);
+
+function resolveResendFromAddress(cfg: {
+  smtpFromEmail: string;
+  smtpFromName: string;
+}): { from: string; isSandbox: boolean } {
+  const senderName = sanitizeEmailHeaderValue(
+    cfg.smtpFromName || 'Parsa Vakili Store',
+    80
+  ).replace(/"/g, '');
+  const envResendFrom = sanitizeEmailHeaderValue(
+    process.env.RESEND_FROM_EMAIL?.trim() ?? '',
+    180
+  );
+  if (envResendFrom && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(envResendFrom)) {
+    const isOnboarding = envResendFrom.toLowerCase().endsWith('@resend.dev');
+    return {
+      from: `"${senderName}" <${envResendFrom}>`,
+      isSandbox: isOnboarding,
+    };
+  }
+  const panelFrom = sanitizeEmailHeaderValue(cfg.smtpFromEmail || '', 180);
+  if (panelFrom && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(panelFrom)) {
+    const domain = panelFrom.split('@')[1]?.toLowerCase() ?? '';
+    if (domain && !FREE_WEBMAIL_DOMAINS.has(domain) && domain !== 'resend.dev') {
+      return {
+        from: `"${senderName}" <${panelFrom}>`,
+        isSandbox: false,
+      };
+    }
+  }
+  return {
+    from: `"${senderName}" <onboarding@resend.dev>`,
+    isSandbox: true,
+  };
+}
+
+function sanitizeEmailErrorCode(errors: string[]): string | undefined {
+  if (!errors || errors.length === 0) return undefined;
+  const joined = errors.join(' | ').toLowerCase();
+  if (joined.includes('no_provider')) return 'no_email_provider';
+  if (joined.includes('invalid_recipient')) return 'invalid_customer_email';
+  if (joined.includes('resend_domain_unverified')) return 'resend_domain_unverified';
+  if (joined.includes('smtp:') && (joined.includes('auth') || joined.includes('535') || joined.includes('login'))) {
+    return 'smtp_auth_failed';
+  }
+  if (joined.includes('gmail:') && (joined.includes('auth') || joined.includes('535') || joined.includes('username and password'))) {
+    return 'gmail_auth_failed';
+  }
+  if (joined.includes('timeout') || joined.includes('timed out') || joined.includes('etimedout')) {
+    return 'smtp_timeout';
+  }
+  if (joined.includes('resend:403')) return 'resend_domain_unverified';
+  if (joined.includes('resend:401')) return 'resend_invalid_key';
+  return 'email_delivery_failed';
 }
 
 function formatNotificationPrice(order: ShopOrderRecord): string {
@@ -6461,9 +6698,9 @@ async function sendEmailViaProviders(opts: {
                 },
               }
             : {}),
-          connectionTimeout: 4500,
-          greetingTimeout: 4500,
-          socketTimeout: 5500,
+          connectionTimeout: 8000,
+          greetingTimeout: 8000,
+          socketTimeout: 10000,
         });
 
         const senderEmail = sanitizeEmailHeaderValue(
@@ -6491,7 +6728,7 @@ async function sendEmailViaProviders(opts: {
       }
     } catch (err) {
       errors.push(
-        `smtp:${err instanceof Error ? err.message.slice(0, 60) : 'smtp_error'}`
+        `smtp:${err instanceof Error ? err.message.slice(0, 80) : 'smtp_error'}`
       );
     }
   }
@@ -6507,9 +6744,9 @@ async function sendEmailViaProviders(opts: {
           user: cfg.gmailUser,
           pass: cfg.gmailAppPassword,
         },
-        connectionTimeout: 4500,
-        greetingTimeout: 4500,
-        socketTimeout: 5000,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
       });
 
       await transporter.sendMail({
@@ -6524,7 +6761,7 @@ async function sendEmailViaProviders(opts: {
       return { deliveredChannel: 'gmail', errors };
     } catch (err) {
       errors.push(
-        `gmail:${err instanceof Error ? err.message.slice(0, 40) : 'smtp_error'}`
+        `gmail:${err instanceof Error ? err.message.slice(0, 80) : 'smtp_error'}`
       );
     }
   }
@@ -6532,6 +6769,7 @@ async function sendEmailViaProviders(opts: {
   // 3. Resend HTTPS API fallback
   if (cfg.resendApiKey) {
     try {
+      const resendFrom = resolveResendFromAddress(cfg);
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -6539,22 +6777,39 @@ async function sendEmailViaProviders(opts: {
           Authorization: `Bearer ${cfg.resendApiKey}`,
         },
         body: JSON.stringify({
-          from: 'Store Alerts <onboarding@resend.dev>',
+          from: resendFrom.from,
           to: [safeTo],
           ...(safeReplyTo ? { reply_to: safeReplyTo } : {}),
           subject: safeSubject,
           text: opts.text,
           ...(opts.html ? { html: opts.html } : {}),
         }),
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(8000),
       });
       if (resp.ok) {
         return { deliveredChannel: 'resend', errors };
       }
-      errors.push(`resend:${resp.status}`);
+      const errBody = await resp.text().catch(() => '');
+      if (
+        resp.status === 403 &&
+        (errBody.toLowerCase().includes('testing emails') ||
+          errBody.toLowerCase().includes('verify a domain'))
+      ) {
+        errors.push('resend:resend_domain_unverified');
+      } else {
+        errors.push(`resend:${resp.status}`);
+      }
     } catch {
       errors.push('resend:network');
     }
+  }
+
+  if (
+    !cfg.smtpConfigured &&
+    !(cfg.gmailUser && cfg.gmailAppPassword) &&
+    !cfg.resendApiKey
+  ) {
+    errors.push('email:no_provider');
   }
 
   return { deliveredChannel: null, errors };
@@ -6695,14 +6950,16 @@ async function dispatchCustomerOrderPlacedEmail(
   order: ShopOrderRecord
 ): Promise<{ sent: boolean; channel: string | null; error?: string }> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null };
+    return { sent: false, channel: null, error: 'invalid_customer_email' };
   }
   const rendered = buildCustomerOrderPlacedEmail(
     order,
-    resolvePaymentInstructionsForEmail()
+    resolvePaymentInstructionsForEmail(),
+    resolveSellerDetailsForEmail()
   );
   const res = await sendEmailViaProviders({
     to: order.email,
+    replyTo: resolveSellerDetailsForEmail().email || undefined,
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
@@ -6710,7 +6967,7 @@ async function dispatchCustomerOrderPlacedEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: res.errors[0],
+    error: sanitizeEmailErrorCode(res.errors),
   };
 }
 
@@ -6718,11 +6975,12 @@ async function dispatchCustomerPaymentProofEmail(
   order: ShopOrderRecord
 ): Promise<{ sent: boolean; channel: string | null; error?: string }> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null };
+    return { sent: false, channel: null, error: 'invalid_customer_email' };
   }
   const rendered = buildCustomerPaymentProofEmail(order);
   const res = await sendEmailViaProviders({
     to: order.email,
+    replyTo: resolveSellerDetailsForEmail().email || undefined,
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
@@ -6730,7 +6988,7 @@ async function dispatchCustomerPaymentProofEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: res.errors[0],
+    error: sanitizeEmailErrorCode(res.errors),
   };
 }
 
@@ -6739,11 +6997,17 @@ async function dispatchCustomerOrderStatusEmail(
   isPaidOfficial: boolean
 ): Promise<{ sent: boolean; channel: string | null; error?: string }> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null };
+    return { sent: false, channel: null, error: 'invalid_customer_email' };
   }
-  const rendered = buildCustomerOrderStatusEmail(order, { isPaidOfficial });
+  const seller = resolveSellerDetailsForEmail();
+  const rendered = buildCustomerOrderStatusEmail(
+    order,
+    { isPaidOfficial },
+    seller
+  );
   const res = await sendEmailViaProviders({
     to: order.email,
+    replyTo: seller.email || undefined,
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
@@ -6751,7 +7015,7 @@ async function dispatchCustomerOrderStatusEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: res.errors[0],
+    error: sanitizeEmailErrorCode(res.errors),
   };
 }
 
@@ -6761,11 +7025,12 @@ async function dispatchCustomerAdminReplyEmail(
   senderName: string
 ): Promise<{ sent: boolean; channel: string | null; error?: string }> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null };
+    return { sent: false, channel: null, error: 'invalid_customer_email' };
   }
   const rendered = buildCustomerAdminReplyEmail(order, replyBody, senderName);
   const res = await sendEmailViaProviders({
     to: order.email,
+    replyTo: resolveSellerDetailsForEmail().email || undefined,
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
@@ -6773,7 +7038,7 @@ async function dispatchCustomerAdminReplyEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: res.errors[0],
+    error: sanitizeEmailErrorCode(res.errors),
   };
 }
 
@@ -6810,6 +7075,12 @@ function buildNotificationStatusPayload(
     gmailConfigured: Boolean(effective.gmailUser && effective.gmailAppPassword),
     gmailUser: stored?.gmailUser || effective.gmailUser,
     resendConfigured: Boolean(effective.resendApiKey),
+    resendSandboxOnly: Boolean(
+      effective.resendApiKey &&
+        !effective.smtpConfigured &&
+        !(effective.gmailUser && effective.gmailAppPassword) &&
+        resolveResendFromAddress(effective).isSandbox
+    ),
     emailConfigured: Boolean(
       (effective.smtpConfigured ||
         (effective.gmailUser && effective.gmailAppPassword) ||
@@ -7228,14 +7499,8 @@ export function createApiApp(): Express {
   app.get('/api/bootstrap', (req: Request, res: Response) => {
     const hasAuth = Boolean(req.headers.authorization);
     const session = hasAuth ? verifyBearerToken(req.headers.authorization) : null;
-    if (hasAuth) {
-      res.setHeader('Cache-Control', 'private, no-store');
-    } else {
-      res.setHeader(
-        'Cache-Control',
-        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
-      );
-    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
 
     const store = getStore();
     const settingsRow = store.getSiteSettings();
@@ -7285,15 +7550,9 @@ export function createApiApp(): Express {
   });
 
   // Site settings
-  app.get('/api/settings', (req: Request, res: Response) => {
-    if (req.headers.authorization) {
-      res.setHeader('Cache-Control', 'private, no-store');
-    } else {
-      res.setHeader(
-        'Cache-Control',
-        'public, max-age=15, s-maxage=60, stale-while-revalidate=300'
-      );
-    }
+  app.get('/api/settings', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
     const row = getStore().getSiteSettings();
     if (!row) {
       res.json({ exists: false, settings: null, updatedAt: null });
@@ -7757,24 +8016,23 @@ export function createApiApp(): Express {
     const adminAlertMail = buildContactAdminAlertEmail(inquiryEmailView);
     const visitorAutoMail = buildContactVisitorAutoReplyEmail(inquiryEmailView);
 
-    const [adminDelivery, visitorDelivery] = await Promise.all([
-      notifyCfg.notifyEmail
-        ? sendEmailViaProviders({
-            to: notifyCfg.notifyEmail,
-            replyTo: email,
-            subject: adminAlertMail.subject,
-            text: adminAlertMail.text,
-            html: adminAlertMail.html,
-          }).catch(() => ({ deliveredChannel: null, errors: ['admin_alert_failed'] }))
-        : Promise.resolve({ deliveredChannel: null, errors: [] }),
-      sendEmailViaProviders({
-        to: email,
-        replyTo: notifyCfg.notifyEmail || undefined,
-        subject: visitorAutoMail.subject,
-        text: visitorAutoMail.text,
-        html: visitorAutoMail.html,
-      }).catch(() => ({ deliveredChannel: null, errors: ['auto_reply_failed'] })),
-    ]);
+    const visitorDelivery = await sendEmailViaProviders({
+      to: email,
+      replyTo: notifyCfg.notifyEmail || undefined,
+      subject: visitorAutoMail.subject,
+      text: visitorAutoMail.text,
+      html: visitorAutoMail.html,
+    }).catch(() => ({ deliveredChannel: null, errors: ['auto_reply_failed'] }));
+
+    const adminDelivery = notifyCfg.notifyEmail
+      ? await sendEmailViaProviders({
+          to: notifyCfg.notifyEmail,
+          replyTo: email,
+          subject: adminAlertMail.subject,
+          text: adminAlertMail.text,
+          html: adminAlertMail.html,
+        }).catch(() => ({ deliveredChannel: null, errors: ['admin_alert_failed'] }))
+      : { deliveredChannel: null, errors: [] };
 
     const adminEmailSent = Boolean(adminDelivery.deliveredChannel);
     const autoReplyEmailSent = Boolean(visitorDelivery.deliveredChannel);
@@ -8267,30 +8525,33 @@ export function createApiApp(): Express {
       });
       return;
     }
-    const [, customerMailResult] = await Promise.allSettled([
-      dispatchSellerNotification({
-        eventType: 'new_order',
-        title: `سفارش جدید فروشگاه: ${ord.orderCode}`,
-        titleEn: `New Store Order: ${ord.orderCode}`,
-        order: ord,
-        lines: [
-          `مشتری: ${ord.customerName}`,
-          `شماره تماس: ${ord.phone}`,
-          ord.email ? `ایمیل: ${ord.email}` : '',
-          `شهر/آدرس: ${ord.city ? `${ord.city} — ` : ''}${ord.address || 'تحویل حضوری'}`,
-          `اقلام: ${ord.items.map((it) => `${it.titleFa || it.titleEn} x${it.quantity}`).join(' | ')}`,
-          `مبلغ کل: ${formatNotificationPrice(ord)}`,
-          `روش ارسال: ${ord.shippingMethod} | پرداخت: ${ord.paymentMethod}`,
-          ord.notes ? `یادداشت: ${ord.notes}` : '',
-        ].filter(Boolean),
-      }),
-      dispatchCustomerOrderPlacedEmail(ord),
-    ]);
+    const customerMailResult = await dispatchCustomerOrderPlacedEmail(ord).catch(
+      () => ({ sent: false, channel: null, error: 'email_delivery_failed' })
+    );
 
-    const customerEmailSent =
-      customerMailResult.status === 'fulfilled' && customerMailResult.value.sent;
+    await dispatchSellerNotification({
+      eventType: 'new_order',
+      title: `سفارش جدید فروشگاه: ${ord.orderCode}`,
+      titleEn: `New Store Order: ${ord.orderCode}`,
+      order: ord,
+      lines: [
+        `مشتری: ${ord.customerName}`,
+        `شماره تماس: ${ord.phone}`,
+        ord.email ? `ایمیل: ${ord.email}` : '',
+        `شهر/آدرس: ${ord.city ? `${ord.city} — ` : ''}${ord.address || 'تحویل حضوری'}`,
+        `اقلام: ${ord.items.map((it) => `${it.titleFa || it.titleEn} x${it.quantity}`).join(' | ')}`,
+        `مبلغ کل: ${formatNotificationPrice(ord)}`,
+        `روش ارسال: ${ord.shippingMethod} | پرداخت: ${ord.paymentMethod}`,
+        ord.notes ? `یادداشت: ${ord.notes}` : '',
+      ].filter(Boolean),
+    }).catch(() => undefined);
 
-    res.status(201).json({ order: ord, customerEmailSent });
+    res.status(201).json({
+      order: ord,
+      customerEmailSent: Boolean(customerMailResult.sent),
+      customerEmailError: customerMailResult.error,
+      paymentInstructions: resolvePaymentInstructionsForEmail(),
+    });
   });
 
   app.post('/api/shop/orders/track', (req: Request, res: Response) => {
@@ -8323,7 +8584,10 @@ export function createApiApp(): Express {
     }
 
     // Return order summary without exposing full street address / postal code
-    res.json({ summary: toTrackedOrderSummary(matched) });
+    res.json({
+      summary: toTrackedOrderSummary(matched),
+      paymentInstructions: resolvePaymentInstructionsForEmail(),
+    });
   });
 
   app.post('/api/shop/orders/payment-proof', async (req: Request, res: Response) => {
@@ -8383,30 +8647,38 @@ export function createApiApp(): Express {
       return;
     }
 
-    const [, customerProofMail] = await Promise.allSettled([
-      dispatchSellerNotification({
-        eventType: 'payment_proof',
-        title: `رسید کارت‌به‌کارت جدید ثبت شد: ${updated.order.orderCode}`,
-        titleEn: `Payment Receipt Submitted: ${updated.order.orderCode}`,
-        order: updated.order,
-        lines: [
-          `مشتری: ${updated.order.customerName} (${updated.order.phone})`,
-          `شماره فاکتور: ${updated.order.invoiceNumber || updated.order.orderCode}`,
-          `شماره پیگیری / فیش: ${updated.order.paymentRef || 'تصویر رسید ضمیمه شد'}`,
-          imgCheck.value ? 'تصویر رسید کارت‌به‌کارت توسط مشتری آپلود و ضمیمه گردید.' : '',
-          `مبلغ: ${formatNotificationPrice(updated.order)}`,
-        ].filter(Boolean),
-      }),
-      dispatchCustomerPaymentProofEmail(updated.order),
-    ]);
+    const proofFlush = await flushStorage();
+    if (!proofFlush.ok) {
+      res.status(502).json({
+        error: 'Could not persist payment proof. Please try again in a moment.',
+      });
+      return;
+    }
 
-    const customerEmailSent =
-      customerProofMail.status === 'fulfilled' && customerProofMail.value.sent;
+    const customerProofMail = await dispatchCustomerPaymentProofEmail(
+      updated.order
+    ).catch(() => ({ sent: false, channel: null, error: 'email_delivery_failed' }));
+
+    await dispatchSellerNotification({
+      eventType: 'payment_proof',
+      title: `رسید کارت‌به‌کارت جدید ثبت شد: ${updated.order.orderCode}`,
+      titleEn: `Payment Receipt Submitted: ${updated.order.orderCode}`,
+      order: updated.order,
+      lines: [
+        `مشتری: ${updated.order.customerName} (${updated.order.phone})`,
+        `شماره فاکتور: ${updated.order.invoiceNumber || updated.order.orderCode}`,
+        `شماره پیگیری / فیش: ${updated.order.paymentRef || 'تصویر رسید ضمیمه شد'}`,
+        imgCheck.value ? 'تصویر رسید کارت‌به‌کارت توسط مشتری آپلود و ضمیمه گردید.' : '',
+        `مبلغ: ${formatNotificationPrice(updated.order)}`,
+      ].filter(Boolean),
+    }).catch(() => undefined);
 
     // Never expose full street address, postal code, email, or phone on public tracking endpoints
     res.json({
       summary: toTrackedOrderSummary(updated.order),
-      customerEmailSent,
+      customerEmailSent: Boolean(customerProofMail.sent),
+      customerEmailError: customerProofMail.error,
+      paymentInstructions: resolvePaymentInstructionsForEmail(),
     });
   });
 
@@ -8463,6 +8735,12 @@ export function createApiApp(): Express {
       return;
     }
 
+    const msgFlush = await flushStorage();
+    if (!msgFlush.ok) {
+      res.status(502).json({ error: 'Could not save order message right now.' });
+      return;
+    }
+
     await dispatchSellerNotification({
       eventType: 'customer_message',
       title: `پیام جدید مشتری روی سفارش ${appended.order.orderCode}`,
@@ -8472,7 +8750,7 @@ export function createApiApp(): Express {
         `از طرف: ${appended.order.customerName} (${appended.order.phone})`,
         `متن پیام: ${messageText}`,
       ],
-    });
+    }).catch(() => undefined);
 
     // Never expose full street address, postal code, email, or phone on public tracking endpoints
     res.json({
@@ -8565,6 +8843,14 @@ export function createApiApp(): Express {
         return;
       }
 
+      const patchFlush = await flushStorage();
+      if (!patchFlush.ok) {
+        res.status(502).json({
+          error: 'Could not persist order update. Please retry.',
+        });
+        return;
+      }
+
       const becameVerified =
         paymentStatus === 'verified' && prevOrder?.paymentStatus !== 'verified';
       const statusChanged = prevOrder ? prevOrder.status !== updated.order.status : true;
@@ -8573,19 +8859,75 @@ export function createApiApp(): Express {
 
       let customerInvoiceEmailSent = false;
       let customerEmailSent = false;
+      let customerEmailError: string | undefined;
       if (becameVerified) {
         const mailRes = await dispatchCustomerOrderStatusEmail(updated.order, true);
         customerInvoiceEmailSent = mailRes.sent;
         customerEmailSent = mailRes.sent;
+        customerEmailError = mailRes.error;
       } else if (statusChanged || noteChanged) {
         const mailRes = await dispatchCustomerOrderStatusEmail(updated.order, false);
         customerEmailSent = mailRes.sent;
+        customerEmailError = mailRes.error;
       }
 
       res.json({
         order: updated.order,
         customerInvoiceEmailSent,
         customerEmailSent,
+        ...(customerEmailError ? { customerEmailError } : {}),
+      });
+    }
+  );
+
+  app.post(
+    '/api/shop/orders/:id/resend-email',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      let targetOrder: ShopOrderRecord | undefined;
+      for (const row of getStore().listShopOrders()) {
+        if (row.id === id) {
+          try {
+            targetOrder = JSON.parse(row.payload_json) as ShopOrderRecord;
+          } catch {
+            targetOrder = undefined;
+          }
+          break;
+        }
+      }
+      if (!targetOrder) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      if (!hasValidCustomerEmail(targetOrder)) {
+        res.status(400).json({
+          error: 'This order does not have a valid customer email address.',
+        });
+        return;
+      }
+
+      const body = (req.body ?? {}) as { kind?: unknown };
+      const requestedKind =
+        body.kind === 'confirmation' || body.kind === 'invoice' ? body.kind : 'auto';
+      const sendOfficialInvoice =
+        requestedKind === 'invoice' ||
+        (requestedKind === 'auto' && targetOrder.paymentStatus === 'verified');
+
+      const mailRes = sendOfficialInvoice
+        ? await dispatchCustomerOrderStatusEmail(targetOrder, true)
+        : await dispatchCustomerOrderPlacedEmail(targetOrder);
+
+      res.json({
+        ok: true,
+        kind: sendOfficialInvoice ? 'invoice' : 'confirmation',
+        sent: mailRes.sent,
+        channel: mailRes.channel,
+        ...(mailRes.error ? { error: mailRes.error } : {}),
       });
     }
   );
@@ -8616,6 +8958,11 @@ export function createApiApp(): Express {
         res.status(appended.status).json({ error: appended.error });
         return;
       }
+      const msgFlush = await flushStorage();
+      if (!msgFlush.ok) {
+        res.status(502).json({ error: 'Could not save order reply.' });
+        return;
+      }
       const mailRes = await dispatchCustomerAdminReplyEmail(
         appended.order,
         messageText,
@@ -8624,6 +8971,7 @@ export function createApiApp(): Express {
       res.json({
         order: appended.order,
         customerEmailSent: mailRes.sent,
+        ...(mailRes.error ? { customerEmailError: mailRes.error } : {}),
       });
     }
   );
@@ -8816,6 +9164,13 @@ export function createApiApp(): Express {
         updatedAt: new Date().toISOString(),
       };
       getStore().setAdminNotificationConfig(nextCfg);
+      const notifyFlush = await flushStorage();
+      if (!notifyFlush.ok) {
+        res.status(502).json({
+          error: 'Could not persist notification settings. Please retry.',
+        });
+        return;
+      }
 
       const effective = resolveEffectiveNotificationConfig();
       res.json(buildNotificationStatusPayload(nextCfg, effective));
@@ -8826,6 +9181,13 @@ export function createApiApp(): Express {
     '/api/admin/notifications/test',
     requireAdmin,
     async (_req: AuthenticatedRequest, res: Response) => {
+      const effective = resolveEffectiveNotificationConfig();
+      const resendSandboxOnly = Boolean(
+        effective.resendApiKey &&
+          !effective.smtpConfigured &&
+          !(effective.gmailUser && effective.gmailAppPassword) &&
+          resolveResendFromAddress(effective).isSandbox
+      );
       const result = await dispatchSellerNotification({
         eventType: 'test',
         title: 'پیام آزمایشی SMTP و اطلاع‌رسانی فروشگاه پارسا وکیلی',
@@ -8836,7 +9198,7 @@ export function createApiApp(): Express {
           `Timestamp: ${new Date().toISOString()}`,
         ],
       });
-      res.json(result);
+      res.json({ ...result, resendSandboxOnly });
     }
   );
 

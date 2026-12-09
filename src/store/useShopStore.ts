@@ -9,6 +9,7 @@ import type {
   ShippingMethod,
   ShopCurrency,
   ShopOrder,
+  ShopPaymentInstructions,
   ShopProduct,
   TrackedOrderSummary,
 } from '../shop/shopTypes';
@@ -156,6 +157,9 @@ interface ShopState {
   adminError: string | null;
   lastInvoiceEmailSent: boolean;
   lastCustomerEmailSent: boolean;
+  lastOrderEmailSent: boolean | null;
+  lastCustomerEmailError: string | null;
+  paymentInstructions: ShopPaymentInstructions | null;
 
   setCurrency: (currency: ShopCurrency) => void;
   setShippingMethod: (method: ShippingMethod) => void;
@@ -204,6 +208,10 @@ interface ShopState {
     paymentStatus?: PaymentStatus
   ) => Promise<boolean>;
   sendAdminOrderMessage: (orderId: string, message: string) => Promise<boolean>;
+  resendOrderEmail: (
+    id: string,
+    kind?: 'auto' | 'confirmation' | 'invoice'
+  ) => Promise<{ ok: boolean; sent: boolean; kind?: string; error?: string }>;
   deleteOrder: (id: string) => Promise<boolean>;
 }
 
@@ -247,6 +255,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
   adminError: null,
   lastInvoiceEmailSent: false,
   lastCustomerEmailSent: false,
+  lastOrderEmailSent: null,
+  lastCustomerEmailError: null,
+  paymentInstructions: null,
 
   setCurrency: (currency) => {
     writeStoredCurrency(currency);
@@ -471,7 +482,13 @@ export const useShopStore = create<ShopState>((set, get) => ({
           ...form,
         }),
       });
-      const data = await parseJsonSafe<{ order?: ShopOrder; error?: string }>(res);
+      const data = await parseJsonSafe<{
+        order?: ShopOrder;
+        customerEmailSent?: boolean;
+        customerEmailError?: string | null;
+        paymentInstructions?: ShopPaymentInstructions;
+        error?: string;
+      }>(res);
       if (!res.ok || !data?.order) {
         set({
           checkoutBusy: false,
@@ -489,6 +506,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
         cart: [],
         lastOrder: data.order,
         lastOrderPhone: form.phone,
+        paymentInstructions: data.paymentInstructions ?? get().paymentInstructions,
+        lastOrderEmailSent: Boolean(data.customerEmailSent),
+        lastCustomerEmailError: data.customerEmailError ?? null,
         drawerMode: 'receipt',
         drawerOpen: !shouldOpenCardPortal,
         paymentPortalOpen: shouldOpenCardPortal,
@@ -526,6 +546,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       });
       const data = await parseJsonSafe<{
         summary?: TrackedOrderSummary;
+        paymentInstructions?: ShopPaymentInstructions;
         error?: string;
       }>(res);
       if (!res.ok || !data?.summary) {
@@ -542,6 +563,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       set({
         trackedOrder: data.summary,
         trackedPhoneInput: phone.trim(),
+        paymentInstructions: data.paymentInstructions ?? get().paymentInstructions,
         trackBusy: false,
         trackError: null,
       });
@@ -578,6 +600,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
       });
       const data = await parseJsonSafe<{
         summary?: TrackedOrderSummary;
+        paymentInstructions?: ShopPaymentInstructions;
+        customerEmailSent?: boolean;
+        customerEmailError?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.summary) {
@@ -593,6 +618,8 @@ export const useShopStore = create<ShopState>((set, get) => ({
       set((state) => ({
         paymentProofBusy: false,
         paymentProofError: null,
+        paymentInstructions: data.paymentInstructions ?? state.paymentInstructions,
+        lastCustomerEmailError: data.customerEmailError ?? null,
         lastOrder:
           state.lastOrder?.orderCode === summary.orderCode
             ? {
@@ -726,6 +753,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         order?: ShopOrder;
         customerInvoiceEmailSent?: boolean;
         customerEmailSent?: boolean;
+        customerEmailError?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
@@ -742,6 +770,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         lastCustomerEmailSent: Boolean(
           data.customerEmailSent || data.customerInvoiceEmailSent
         ),
+        lastCustomerEmailError: data.customerEmailError ?? null,
         lastOrder:
           state.lastOrder?.orderCode === data.order!.orderCode
             ? data.order!
@@ -768,6 +797,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       const data = await parseJsonSafe<{
         order?: ShopOrder;
         customerEmailSent?: boolean;
+        customerEmailError?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
@@ -781,11 +811,63 @@ export const useShopStore = create<ShopState>((set, get) => ({
         orders: state.orders.map((o) => (o.id === orderId ? data.order! : o)),
         ordersBusy: false,
         lastCustomerEmailSent: Boolean(data.customerEmailSent),
+        lastCustomerEmailError: data.customerEmailError ?? null,
       }));
       return true;
     } catch {
       set({ ordersBusy: false, adminError: 'Network error sending reply.' });
       return false;
+    }
+  },
+
+  resendOrderEmail: async (id, kind = 'auto') => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) {
+      return { ok: false, sent: false, error: 'Admin sign-in required.' };
+    }
+    set({ ordersBusy: true, adminError: null });
+    try {
+      const res = await fetch(`/api/shop/orders/${encodeURIComponent(id)}/resend-email`, {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ kind }),
+      });
+      const data = await parseJsonSafe<{
+        ok?: boolean;
+        sent?: boolean;
+        kind?: string;
+        error?: string;
+        customerEmailError?: string | null;
+      }>(res);
+      if (!res.ok) {
+        const errCode = data?.error ?? data?.customerEmailError ?? 'email_delivery_failed';
+        set({
+          ordersBusy: false,
+          lastCustomerEmailSent: false,
+          lastCustomerEmailError: errCode,
+          adminError: errCode,
+        });
+        return { ok: false, sent: false, error: errCode };
+      }
+      const sent = Boolean(data?.sent);
+      const errCode = data?.customerEmailError ?? null;
+      set({
+        ordersBusy: false,
+        lastCustomerEmailSent: sent,
+        lastCustomerEmailError: errCode,
+      });
+      return {
+        ok: true,
+        sent,
+        kind: data?.kind,
+        error: errCode ?? undefined,
+      };
+    } catch {
+      set({
+        ordersBusy: false,
+        adminError: 'Network error sending order email.',
+      });
+      return { ok: false, sent: false, error: 'network_error' };
     }
   },
 

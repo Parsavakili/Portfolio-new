@@ -39,6 +39,7 @@ export const CardPaymentPortalModal: React.FC = () => {
   const trackedPhoneInput = useShopStore((s) => s.trackedPhoneInput);
   const paymentProofBusy = useShopStore((s) => s.paymentProofBusy);
   const paymentProofError = useShopStore((s) => s.paymentProofError);
+  const shopPaymentInstructions = useShopStore((s) => s.paymentInstructions);
 
   const closePaymentPortal = useShopStore((s) => s.closePaymentPortal);
   const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
@@ -46,6 +47,7 @@ export const CardPaymentPortalModal: React.FC = () => {
   const submitPaymentProof = useShopStore((s) => s.submitPaymentProof);
 
   const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const loadSettings = useSiteSettingsStore((s) => s.loadSettings);
 
   const activeOrder =
     drawerMode === 'track' && trackedOrder ? trackedOrder : lastOrder ?? trackedOrder;
@@ -63,6 +65,11 @@ export const CardPaymentPortalModal: React.FC = () => {
   const [draggingOver, setDraggingOver] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!paymentPortalOpen) return;
+    void loadSettings();
+  }, [paymentPortalOpen, loadSettings]);
 
   useEffect(() => {
     if (!paymentPortalOpen || !activeOrder) return;
@@ -93,13 +100,33 @@ export const CardPaymentPortalModal: React.FC = () => {
   const statusMeta = PAYMENT_STATUS_META[paymentStatus] ?? PAYMENT_STATUS_META.unpaid;
   const invoiceNumber = resolveInvoiceNumber(activeOrder);
 
-  const rawCard = siteSettings.shopCardNumber.trim();
+  const rawCard = (
+    siteSettings.shopCardNumber ||
+    shopPaymentInstructions?.cardNumber ||
+    ''
+  ).trim();
   const formattedCard = rawCard ? formatBankCardNumber(rawCard) : '';
-  const ibanClean = siteSettings.shopIban.trim();
-  const gatewayLink = siteSettings.shopPaymentLink.trim();
-  const bankTitle = [siteSettings.shopBankName.trim(), siteSettings.shopCardHolder.trim()]
-    .filter(Boolean)
-    .join(' · ');
+  const bankName = (
+    siteSettings.shopBankName ||
+    shopPaymentInstructions?.bankName ||
+    ''
+  ).trim();
+  const cardHolder = (
+    siteSettings.shopCardHolder ||
+    shopPaymentInstructions?.cardHolder ||
+    ''
+  ).trim();
+  const ibanClean = (
+    siteSettings.shopIban ||
+    shopPaymentInstructions?.iban ||
+    ''
+  ).trim();
+  const gatewayLink = (
+    siteSettings.shopPaymentLink ||
+    shopPaymentInstructions?.paymentLink ||
+    ''
+  ).trim();
+  const bankTitle = [bankName, cardHolder].filter(Boolean).join(' · ');
 
   const handleCopy = async (value: string, kind: 'card' | 'iban') => {
     try {
@@ -306,8 +333,8 @@ export const CardPaymentPortalModal: React.FC = () => {
               {formattedCard ? (
                 <div className="rounded-xl border border-cyan-600/25 bg-slate-950 p-4 text-white dark:border-cyan-500/30 dark:bg-[#0B1221]">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <span>{siteSettings.shopBankName.trim() || (isFa ? 'کارت بانکی فروشنده' : 'Seller Bank Card')}</span>
-                    <span>{siteSettings.shopCardHolder.trim() || 'Parsa Vakili'}</span>
+                    <span>{bankName || (isFa ? 'کارت بانکی فروشنده' : 'Seller Bank Card')}</span>
+                    <span>{cardHolder || 'Parsa Vakili'}</span>
                   </div>
                   <p
                     dir="ltr"

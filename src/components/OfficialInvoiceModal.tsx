@@ -5,6 +5,7 @@ import { usePortfolioI18n } from '../i18n/translations';
 import {
   PAYMENT_METHOD_LABELS,
   SHIPPING_RATES,
+  formatBankCardNumber,
   formatInvoiceDate,
   formatShopPrice,
   resolveInvoiceNumber,
@@ -30,14 +31,21 @@ export const OfficialInvoiceModal: React.FC = () => {
   const lastOrderPhone = useShopStore((s) => s.lastOrderPhone);
   const trackedPhoneInput = useShopStore((s) => s.trackedPhoneInput);
   const closeInvoiceModal = useShopStore((s) => s.closeInvoiceModal);
+  const shopPaymentInstructions = useShopStore((s) => s.paymentInstructions);
 
   const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const loadSettings = useSiteSettingsStore((s) => s.loadSettings);
 
   const order =
     invoiceOrder ??
     (drawerMode === 'track' && trackedOrder ? trackedOrder : lastOrder ?? trackedOrder);
 
   useBodyScrollLock(Boolean(invoiceModalOpen && order));
+
+  useEffect(() => {
+    if (!invoiceModalOpen) return;
+    void loadSettings();
+  }, [invoiceModalOpen, loadSettings]);
 
   useEffect(() => {
     if (!invoiceModalOpen || !order) return;
@@ -54,6 +62,33 @@ export const OfficialInvoiceModal: React.FC = () => {
   }, [invoiceModalOpen, order, closeInvoiceModal]);
 
   if (!invoiceModalOpen || !order || typeof document === 'undefined') return null;
+
+  const rawCard = (
+    siteSettings.shopCardNumber ||
+    shopPaymentInstructions?.cardNumber ||
+    ''
+  ).trim();
+  const formattedCard = rawCard ? formatBankCardNumber(rawCard) : '';
+  const bankName = (
+    siteSettings.shopBankName ||
+    shopPaymentInstructions?.bankName ||
+    ''
+  ).trim();
+  const cardHolder = (
+    siteSettings.shopCardHolder ||
+    shopPaymentInstructions?.cardHolder ||
+    ''
+  ).trim();
+  const ibanClean = (
+    siteSettings.shopIban ||
+    shopPaymentInstructions?.iban ||
+    ''
+  ).trim();
+  const gatewayLink = (
+    siteSettings.shopPaymentLink ||
+    shopPaymentInstructions?.paymentLink ||
+    ''
+  ).trim();
 
   const paymentStatus: PaymentStatus =
     order.paymentStatus ?? (order.paymentMethod === 'cod' ? 'cod' : 'unpaid');
@@ -337,6 +372,62 @@ export const OfficialInvoiceModal: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Proforma Payment Card & Transfer Details */}
+        {!isVerified &&
+          order.paymentMethod !== 'cod' &&
+          (formattedCard || ibanClean || gatewayLink) && (
+            <div
+              data-testid="invoice-proforma-payment-box"
+              className="mt-4 rounded-lg border border-cyan-600/35 bg-cyan-50/70 p-3.5 text-xs text-slate-900"
+            >
+              <p className="font-bold text-slate-950">
+                {isFa
+                  ? 'اطلاعات کارت و واریز پیش‌فاکتور'
+                  : 'Proforma Payment & Card Transfer Details'}
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {formattedCard && (
+                  <p>
+                    <span className="text-slate-600">
+                      {isFa ? 'شماره کارت:' : 'Card Number:'}{' '}
+                    </span>
+                    <strong dir="ltr" className="font-mono text-sm text-slate-950">
+                      {formattedCard}
+                    </strong>
+                  </p>
+                )}
+                {(bankName || cardHolder) && (
+                  <p>
+                    <span className="text-slate-600">
+                      {isFa ? 'بانک / صاحب حساب:' : 'Bank / Holder:'}{' '}
+                    </span>
+                    <strong className="text-slate-950">
+                      {[bankName, cardHolder].filter(Boolean).join(' · ')}
+                    </strong>
+                  </p>
+                )}
+                {ibanClean && (
+                  <p className="sm:col-span-2">
+                    <span className="text-slate-600">{isFa ? 'شبا:' : 'IBAN:'} </span>
+                    <strong dir="ltr" className="font-mono text-slate-950">
+                      {ibanClean}
+                    </strong>
+                  </p>
+                )}
+                {gatewayLink && (
+                  <p className="truncate sm:col-span-2">
+                    <span className="text-slate-600">
+                      {isFa ? 'درگاه پرداخت:' : 'Payment Link:'}{' '}
+                    </span>
+                    <span dir="ltr" className="font-mono text-cyan-800">
+                      {gatewayLink}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
         {/* Totals & Official Verification Stamp */}
         <div className="mt-5 flex flex-col justify-between gap-4 border-t border-slate-200 pt-4 sm:flex-row sm:items-end">
