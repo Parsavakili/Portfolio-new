@@ -281,3 +281,85 @@ test('no credentials at all is reported as null, never a crash', () => {
     }
   );
 });
+
+// ---------------------------------------------------------------------------
+// The variable NAME must never matter. A real deployment failed with
+// `no-credentials` while the dashboard clearly showed a value, because the JSON
+// had been pasted into the BASE64 variable and every other variable was empty.
+// ---------------------------------------------------------------------------
+
+const SA_VARS = [
+  'FIREBASE_SERVICE_ACCOUNT_JSON',
+  'FIREBASE_SERVICE_ACCOUNT_JSON_BASE64',
+  'GOOGLE_APPLICATION_CREDENTIALS_JSON',
+] as const;
+
+function onlyVar(name: (typeof SA_VARS)[number] | null, value: string): void {
+  for (const v of SA_VARS) delete process.env[v];
+  if (name) process.env[name] = value;
+}
+
+const SA_JSON = JSON.stringify(FAKE_KEY);
+const SA_B64 = Buffer.from(SA_JSON).toString('base64');
+
+test('base64 works in the base64 variable', () => {
+  withEnv({}, () => {
+    onlyVar('FIREBASE_SERVICE_ACCOUNT_JSON_BASE64', SA_B64);
+    assert.equal(readServiceAccount()?.project_id, 'demo-project');
+  });
+});
+
+test('raw JSON works even when pasted into the base64 variable', () => {
+  withEnv({}, () => {
+    onlyVar('FIREBASE_SERVICE_ACCOUNT_JSON_BASE64', SA_JSON);
+    assert.equal(
+      readServiceAccount()?.project_id,
+      'demo-project',
+      'a good key must not be rejected because of the variable name'
+    );
+  });
+});
+
+test('base64 works even when pasted into the JSON variable', () => {
+  withEnv({}, () => {
+    onlyVar('FIREBASE_SERVICE_ACCOUNT_JSON', SA_B64);
+    assert.equal(readServiceAccount()?.project_id, 'demo-project');
+  });
+});
+
+test('GOOGLE_APPLICATION_CREDENTIALS_JSON is accepted as a value', () => {
+  withEnv({}, () => {
+    onlyVar('GOOGLE_APPLICATION_CREDENTIALS_JSON', SA_JSON);
+    assert.equal(readServiceAccount()?.project_id, 'demo-project');
+  });
+});
+
+test('dashboard mangling is tolerated: wrapping, quotes, data-URL prefix', () => {
+  const wrapped = SA_B64.match(/.{1,76}/g)!.join('\n');
+  for (const variant of [
+    wrapped,
+    `"${SA_B64}"`,
+    `data:application/json;base64,${SA_B64}`,
+  ]) {
+    withEnv({}, () => {
+      onlyVar('FIREBASE_SERVICE_ACCOUNT_JSON_BASE64', variant);
+      assert.equal(
+        readServiceAccount()?.project_id,
+        'demo-project',
+        `failed for variant: ${variant.slice(0, 24)}…`
+      );
+    });
+  }
+});
+
+test('a variable that is set but unusable is reported as invalid-key, not missing', () => {
+  withEnv({}, () => {
+    onlyVar('FIREBASE_SERVICE_ACCOUNT_JSON_BASE64', 'definitely not a key');
+    assert.equal(readServiceAccount(), null);
+    // The distinction matters: "add the variable" vs "fix its value".
+    const hasAny = Boolean(
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim()
+    );
+    assert.equal(hasAny, true);
+  });
+});

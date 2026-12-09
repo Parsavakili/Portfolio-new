@@ -192,31 +192,76 @@ const {
    *      which cannot be broken by newline handling at all.
    * A private key whose newlines arrived escaped (\\n) is repaired here.
    */
-  function readServiceAccount(): Record<string, unknown> | null {
-    const b64 = process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim();
-    const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-    const candidates: string[] = [];
-    if (b64) {
-      try {
-        candidates.push(Buffer.from(b64, 'base64').toString('utf8'));
-      } catch {
-        // fall through to the plain variable
-      }
-    }
-    if (raw) candidates.push(raw);
+  /** Strips dashboard mangling: surrounding quotes, a data-URL prefix, whitespace. */
+  function normalizeCredentialValue(value: string): string {
+    let v = value.trim();
+    // Some dashboards wrap the whole value in quotes when it is pasted.
+    v = v.replace(/^["']+|["']+$/g, '').trim();
+    // A data: URL is a common way to paste base64.
+    v = v.replace(/^data:[^,]*;base64,/i, '').trim();
+    // Base64 is newline-insensitive; wrapping or CRLF must not matter.
+    v = v.replace(/\s+/g, '');
+    // Accept the URL-safe alphabet too (it appears when a value round-trips
+    // through a URL-safe encoder).
+    v = v.replace(/-/g, '+').replace(/_/g, '/');
+    return v;
+  }
 
-    for (const candidate of candidates) {
-      try {
-        const parsed = JSON.parse(candidate) as Record<string, unknown>;
-        if (typeof parsed.private_key === 'string') {
-          parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
-        }
-        if (parsed.type === 'service_account' && parsed.private_key) {
-          return parsed;
-        }
-      } catch {
-        // try the next form
+  /**
+   * Accepts a JSON candidate and returns it as a service account, or null.
+   * Normalises the private key first, so a key whose newlines arrived escaped
+   * still works.
+   */
+  function asServiceAccount(candidate: string): Record<string, unknown> | null {
+    try {
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
+      if (typeof parsed.private_key === 'string') {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
       }
+      if (parsed.type === 'service_account' && parsed.private_key) return parsed;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** True when every character is valid base64 (padding aside). */
+  function looksLikeBase64(value: string): boolean {
+    return /^[A-Za-z0-9+/]+={0,2}$/.test(value) && value.length % 4 === 0 && value.length > 32;
+  }
+
+  /**
+   * Reads the service account from the environment.
+   *
+   * The variable NAME must not matter. An operator who pastes the JSON into the
+   * base64 variable (or the base64 into the JSON variable) still supplied a
+   * perfectly good key, and rejecting it produced a mysterious
+   * "no-credentials" while the dashboard clearly showed a value. Every variable is
+   * therefore tried in every form: raw JSON first, then base64-decoded.
+   *
+   * Accepted sources:
+   *   FIREBASE_SERVICE_ACCOUNT_JSON        -- the JSON, ideally on one line
+   *   FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 -- the same JSON, base64-encoded
+   *   GOOGLE_APPLICATION_CREDENTIALS_JSON  -- JSON (NOT a file path)
+   */
+  function readServiceAccount(): Record<string, unknown> | null {
+    const rawValues = [
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64,
+      process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON,
+    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+
+    for (const rawValue of rawValues) {
+      // 1. Straight JSON in whichever variable it landed.
+      const direct = asServiceAccount(rawValue.trim());
+      if (direct) return direct;
+
+      // 2. Base64, in whichever variable it landed.
+      const cleaned = normalizeCredentialValue(rawValue);
+      if (!looksLikeBase64(cleaned)) continue;
+      const decoded = Buffer.from(cleaned, 'base64').toString('utf8');
+      const fromBase64 = asServiceAccount(decoded);
+      if (fromBase64) return fromBase64;
     }
     return null;
   }
@@ -226,6 +271,7 @@ const {
     | 'no-credentials'
     | 'sdk-missing'
     | 'unreachable'
+    /** A credential variable is present, but its content is not a usable key. */
     | 'invalid-key';
 
   function firestoreDatabaseId(): string {
@@ -262,7 +308,14 @@ const {
   function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
     const serviceAccount = readServiceAccount();
     if (!serviceAccount && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-      return { store: null, reason: 'no-credentials' };
+      // Report the real situation: a variable that exists but cannot be parsed is
+      // a broken paste (fix the value), not a missing setting (add the variable).
+      const anyCredentialEnv = Boolean(
+        process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() ||
+          process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64?.trim() ||
+          process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON?.trim()
+      );
+      return { store: null, reason: anyCredentialEnv ? 'invalid-key' : 'no-credentials' };
     }
     try {
       const require = createRequire(path.resolve(process.cwd(), 'package.json'));
