@@ -874,7 +874,23 @@ interface AuthStatusResponse {
   username: string | null;
   /** True when the admin account is stored on a throwaway serverless /tmp. */
   storageEphemeral?: boolean;
+  /** Which backend is really persisting data right now. */
+  storageBackend?: StorageBackend;
+  /** Why the durable backend is not active, so the fix is obvious. */
+  storageIssue?: StorageIssue | null;
 }
+
+export type StorageIssue =
+  | 'no-credentials'
+  | 'sdk-missing'
+  | 'unreachable'
+  | 'invalid-key';
+
+export type StorageBackend =
+  | 'firestore'
+  | 'sqlite'
+  | 'json-file'
+  | 'json-tmp';
 
 interface SiteSettingsState {
   settings: SiteSettings;
@@ -896,6 +912,8 @@ interface SiteSettingsState {
   needsSetup: boolean;
   envOverrideActive: boolean;
   storageEphemeral: boolean;
+  storageBackend: StorageBackend;
+  storageIssue: StorageIssue | null;
   isAdmin: boolean;
   authMethod: AdminAuthMethod | null;
   adminIdentity: string | null;
@@ -991,6 +1009,8 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   needsSetup: false,
   envOverrideActive: false,
   storageEphemeral: false,
+  storageBackend: 'json-tmp',
+  storageIssue: null,
   isAdmin: false,
   authMethod: null,
   adminIdentity: null,
@@ -1036,6 +1056,20 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         needsSetup: Boolean(data.needsSetup),
         envOverrideActive: Boolean(data.envOverrideActive),
         storageEphemeral: Boolean(data.storageEphemeral),
+        storageBackend:
+          data.storageBackend === 'firestore' ||
+          data.storageBackend === 'sqlite' ||
+          data.storageBackend === 'json-file' ||
+          data.storageBackend === 'json-tmp'
+            ? data.storageBackend
+            : 'json-tmp',
+        storageIssue:
+          data.storageIssue === 'no-credentials' ||
+          data.storageIssue === 'sdk-missing' ||
+          data.storageIssue === 'unreachable' ||
+          data.storageIssue === 'invalid-key'
+            ? data.storageIssue
+            : null,
         isAdmin: Boolean(data.authenticated),
         authMethod: data.authenticated ? data.method : null,
         adminIdentity: data.authenticated ? data.identity : null,

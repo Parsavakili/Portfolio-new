@@ -34,6 +34,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const needsSetup = useSiteSettingsStore((s) => s.needsSetup);
   const envOverrideActive = useSiteSettingsStore((s) => s.envOverrideActive);
   const storageEphemeral = useSiteSettingsStore((s) => s.storageEphemeral);
+  const storageBackend = useSiteSettingsStore((s) => s.storageBackend);
+  const storageIssue = useSiteSettingsStore((s) => s.storageIssue);
   const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
@@ -135,13 +137,45 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           </p>
         )}
 
+        {/* Durable backend confirmation: the admin can see persistence is real. */}
+        {!storageEphemeral && storageBackend === 'firestore' && (
+          <p className="mb-4 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+            {isFa
+              ? 'ذخیره‌سازی دائمی فعال است (Firestore). تنظیمات، حساب مدیر، گالری، فروشگاه و کتاب مهمان با ری‌استارت پاک نمی‌شوند.'
+              : 'Durable storage is active (Firestore). Settings, the admin account, gallery, shop and guestbook survive a restart.'}
+          </p>
+        )}
+
         {/* Credentials on a throwaway store: this is why logins "stop working". */}
         {storageEphemeral && (
-          <p className="mb-4 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            {isFa
-              ? 'هشدار: حساب مدیر روی حافظه‌ی موقت سرور ذخیره می‌شود و با هر ری‌استارت از بین می‌رود. برای پایداری، ADMIN_USERNAME و ADMIN_PASSWORD را در محیط تعریف کن.'
-              : 'Warning: the admin account is stored in the host\'s temporary filesystem and is erased on every restart. Set ADMIN_USERNAME and ADMIN_PASSWORD to make sign-in durable.'}
-          </p>
+          <div className="mb-4 space-y-1 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+            <p>
+              {isFa
+                ? 'هشدار: فضای ذخیره‌سازی موقت است (دیسک /tmp سرور). هر تغییری در پنل — تنظیمات، گالری، فروشگاه و کتاب مهمان — با ری‌استارت بعدی از بین می‌رود.'
+                : 'Warning: storage is temporary (the host\'s /tmp disk). Every panel change — settings, gallery, shop and guestbook — is erased on the next restart.'}
+            </p>
+            <p className="font-mono text-[10px] text-amber-300/90" dir="ltr">
+              {storageIssue === 'no-credentials' &&
+                (isFa
+                  ? 'علت: FIREBASE_SERVICE_ACCOUNT_JSON تنظیم نشده است.'
+                  : 'Cause: FIREBASE_SERVICE_ACCOUNT_JSON is not set.')}
+              {storageIssue === 'sdk-missing' &&
+                (isFa
+                  ? 'علت: پکیج firebase-admin در باندل سرور موجود نیست.'
+                  : 'Cause: the firebase-admin package is missing from the server bundle.')}
+              {storageIssue === 'invalid-key' &&
+                (isFa
+                  ? 'علت: کلید سرویس‌اکانت نامعتبر است (JSON خراب یا private_key ناقص).'
+                  : 'Cause: the service-account key is invalid (broken JSON or incomplete private_key).')}
+              {storageIssue === 'unreachable' &&
+                (isFa
+                  ? 'علت: اتصال به Firestore برقرار نشد (کلید یا دسترسی پروژه را بررسی کن).'
+                  : 'Cause: Firestore was unreachable (check the key and project permissions).')}
+            </p>
+            <p>
+              {isFa ? 'راهنما: فایل FIREBASE-SETUP.md' : 'See FIREBASE-SETUP.md'}
+            </p>
+          </div>
         )}
 
         {/* Header */}
