@@ -1718,31 +1718,70 @@ function createFirestoreAdapterWithDeps() {
  * Builds (once) the Firestore adapter, then waits for its initial hydration.
  * Safe to call repeatedly: only the first call does the network work.
  */
+/**
+ * Hard ceiling on the Firestore warm-up.
+ *
+ * This used to be unbounded. If Google's endpoints were slow or the SDK kept
+ * retrying, the middleware below never called `next()`, so EVERY request hung
+ * until the platform killed the invocation -- which surfaces to the browser as
+ * an opaque `500 FUNCTION_INVOCATION_FAILED`, with no JSON body and no clue.
+ * A request must always get an answer, so the wait is capped and we fall back.
+ */
+export const FIRESTORE_INIT_TIMEOUT_MS = 3500;
+/** Ceiling for flushing queued writes before a "saved" response is sent. */
+export const FIRESTORE_FLUSH_TIMEOUT_MS = 5000;
+
+/**
+ * Bounds a promise, resolving to `null` when the deadline passes. The losing
+ * promise is NOT cancelled (the SDK may still finish warming up), it is simply
+ * no longer waited on.
+ */
+function withDeadline<T>(
+  promise: Promise<T>,
+  ms: number
+): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<{ timedOut: true }>((resolve) => {
+    timer = setTimeout(() => resolve({ timedOut: true }), ms);
+  });
+  const settled = promise.then(
+    (value) => ({ timedOut: false as const, value }),
+    () => ({ timedOut: true as const })
+  );
+  return Promise.race([settled, deadline]).finally(() => {
+    if (timer) clearTimeout(timer);
+  }) as Promise<{ timedOut: true } | { timedOut: false; value: T }>;
+}
+
 async function initFirestoreStorage(): Promise<boolean> {
   if (firestoreInitAttempted) return Boolean(firestoreAdapter);
   firestoreInitAttempted = true;
   const adapter = createFirestoreAdapterWithDeps();
   if (!adapter) return false;
-  try {
-    await adapter.hydrate();
-    // A wrong key or a missing permission would otherwise surface as an empty
-    // database, and every later save would fail. Fail here instead, where the
-    // caller can still fall back to the local stores.
-    const reachable = await adapter.probe();
-    if (!reachable) {
-      firestoreUnavailableReason = 'unreachable';
-      throw new Error('Firestore is not reachable');
-    }
-  } catch {
+
+  const result = await withDeadline(
+    (async () => {
+      await adapter.hydrate();
+      // A wrong key or a missing permission would otherwise surface as an empty
+      // database, and every later save would fail. Fail here instead, where the
+      // caller can still fall back to the local stores.
+      const reachable = await adapter.probe();
+      if (!reachable) throw new Error('Firestore is not reachable');
+      return true;
+    })(),
+    FIRESTORE_INIT_TIMEOUT_MS
+  );
+
+  if (result.timedOut) {
     firestoreAdapter = null;
-    firestoreInitAttempted = true;
     if (!firestoreUnavailableReason) firestoreUnavailableReason = 'unreachable';
     return false;
   }
-  firestoreUnavailableReason = null;
+
   firestoreAdapter = adapter;
   storageInstance = adapter as unknown as StorageAdapter;
   storageMode = 'firestore';
+  firestoreUnavailableReason = null;
   return true;
 }
 
@@ -1814,10 +1853,19 @@ function storageBackendLabel():
  * admin is never told "saved" for a change that only exists in memory.
  */
 async function flushStorage(): Promise<{ ok: boolean; failures: string[] }> {
-  if (storageMode === 'firestore' && firestoreAdapter) {
-    return firestoreAdapter.flush();
+  if (storageMode !== 'firestore' || !firestoreAdapter) {
+    return { ok: true, failures: [] };
   }
-  return { ok: true, failures: [] };
+  // A write that never completes must not hold the HTTP response open until the
+  // platform kills the invocation: the admin gets an explicit failure instead.
+  const result = await withDeadline(
+    firestoreAdapter.flush(),
+    FIRESTORE_FLUSH_TIMEOUT_MS
+  );
+  if (result.timedOut) {
+    return { ok: false, failures: ['timed out waiting for the database'] };
+  }
+  return result.value;
 }
 
 /** True when the value can be stored as a single Firestore document. */
@@ -3370,12 +3418,22 @@ export function createApiApp(): Express {
       next();
       return;
     }
-    void initFirestoreStorage()
-      .catch(() => false)
-      .finally(() => {
+    // `next()` must run exactly once, even if the warm-up itself rejects for a
+    // reason we did not anticipate. Without this a single unexpected failure
+    // turned into a hung request instead of a served one.
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      try {
         warnIfStorageIsEphemeral();
-        next();
-      });
+      } catch {
+        // Never let logging block the request.
+      }
+      next();
+    };
+    void initFirestoreStorage()
+      .then(() => release(), () => release());
   });
 
   // No "saved" response may be sent before the change is durable. Every
@@ -4860,8 +4918,38 @@ export function createApiApp(): Express {
   return app;
 }
 
-const vercelApp = createApiApp();
+// ---------------------------------------------------------------------------
+// ENTRY POINT
+//
+// Building the Express app touches no I/O, so it is safe at module scope -- but
+// if it ever throws the platform answers with a bare
+// `500 FUNCTION_INVOCATION_FAILED` and NOTHING else: no JSON, no message, no
+// log line the browser can reach. That is exactly how the last outage looked.
+// Capture the failure and answer every request with a readable explanation
+// instead, so the next crash diagnoses itself.
+// ---------------------------------------------------------------------------
+let bootError: Error | null = null;
+let vercelApp: Express | null = null;
+try {
+  vercelApp = createApiApp();
+} catch (error) {
+  bootError = error instanceof Error ? error : new Error(String(error));
+  console.error('[api] FATAL: the API failed to initialise:', bootError.message);
+  console.error(bootError.stack?.split('\n').slice(0, 12).join('\n'));
+}
 
 export default function handler(req: Request, res: Response): void {
-  vercelApp(req, res);
+  if (vercelApp) {
+    vercelApp(req, res);
+    return;
+  }
+  if (!res.headersSent) {
+    res.status(500).json({
+      error: 'The API failed to start.',
+      // Safe to expose: this is a configuration/import failure, not user data.
+      hint: bootError?.message.slice(0, 300) ?? 'Unknown initialisation error.',
+      endpoint: '/api/diagnostics',
+      docs: 'FIREBASE-SETUP.md',
+    });
+  }
 }
