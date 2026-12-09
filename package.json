@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "VITE_DEV_SERVER=1 tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build",
-    "lint": "tsc --noEmit"
+    "build": "node scripts/build-api.mjs --check && vite build",
+    "lint": "tsc --noEmit",
+    "api:build": "node scripts/build-api.mjs",
+    "test": "tsx --test 'src/**/*.test.ts' 'api/**/*.test.ts'"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
