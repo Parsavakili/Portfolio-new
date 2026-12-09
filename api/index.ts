@@ -9,6 +9,11 @@ import express, {
   type Response,
 } from 'express';
 import nodemailer from 'nodemailer';
+import { createFirestoreAdapter } from './firestoreAdapter.ts';
+import {
+  createFirestoreDocStore,
+  withinDocLimit,
+} from './firestoreStore.ts';
 
 // ============================================================================
 // GUESTBOOK CONTRACT (duplicated on purpose)
@@ -1679,7 +1684,55 @@ function tryCreateSqliteStore(): StorageAdapter | null {
 }
 
 let storageInstance: StorageAdapter | null = null;
-let storageMode: 'sqlite' | 'json-tmp' | null = null;
+let storageMode: 'sqlite' | 'json-tmp' | 'firestore' | null = null;
+
+/**
+ * Firestore-backed store. Preferred whenever it is available, because it is the
+ * only option that actually survives a serverless cold start: Vercel's /tmp is
+ * per-instance and wiped, which used to silently revert every admin setting a
+ * few minutes after it was saved.
+ */
+let firestoreAdapter: ReturnType<typeof createFirestoreAdapterWithDeps> | null =
+  null;
+let firestoreInitAttempted = false;
+
+function createFirestoreAdapterWithDeps() {
+  const docStore = createFirestoreDocStore();
+  if (!docStore) return null;
+  return createFirestoreAdapter({
+    docStore,
+    seedProducts: DEFAULT_SEED_PRODUCTS,
+    rowToShopProduct: (row) => rowToShopProduct(row),
+    buildAndVerifyServerOrder,
+  });
+}
+
+/**
+ * Builds (once) the Firestore adapter, then waits for its initial hydration.
+ * Safe to call repeatedly: only the first call does the network work.
+ */
+async function initFirestoreStorage(): Promise<boolean> {
+  if (firestoreInitAttempted) return Boolean(firestoreAdapter);
+  firestoreInitAttempted = true;
+  const adapter = createFirestoreAdapterWithDeps();
+  if (!adapter) return false;
+  try {
+    await adapter.hydrate();
+    // A wrong key or a missing permission would otherwise surface as an empty
+    // database, and every later save would fail. Fail here instead, where the
+    // caller can still fall back to the local stores.
+    const reachable = await adapter.probe();
+    if (!reachable) throw new Error('Firestore is not reachable');
+  } catch {
+    firestoreAdapter = null;
+    firestoreInitAttempted = true;
+    return false;
+  }
+  firestoreAdapter = adapter;
+  storageInstance = adapter as unknown as StorageAdapter;
+  storageMode = 'firestore';
+  return true;
+}
 
 /**
  * True when the process is expected to have a read-write filesystem, i.e. a
@@ -1693,6 +1746,8 @@ function isServerlessHost(): boolean {
 
 function getStore(): StorageAdapter {
   if (storageInstance) return storageInstance;
+  // Firestore is hydrated lazily by the request middleware; until then fall back
+  // to the local stores so a synchronous caller never crashes.
   const sqlite = tryCreateSqliteStore();
   if (sqlite) {
     storageInstance = sqlite;
@@ -1715,6 +1770,34 @@ function getStore(): StorageAdapter {
 function storageIsEphemeral(): boolean {
   getStore();
   return storageMode === 'json-tmp' && isServerlessHost();
+}
+
+/** Human-readable storage backend, surfaced to the admin panel. */
+function storageBackendLabel():
+  | 'firestore'
+  | 'sqlite'
+  | 'json-file'
+  | 'json-tmp' {
+  getStore();
+  if (storageMode === 'firestore') return 'firestore';
+  if (storageMode === 'sqlite') return 'sqlite';
+  return isServerlessHost() ? 'json-tmp' : 'json-file';
+}
+
+/**
+ * Waits for queued Firestore writes before a route reports success, so the
+ * admin is never told "saved" for a change that only exists in memory.
+ */
+async function flushStorage(): Promise<{ ok: boolean; failures: string[] }> {
+  if (storageMode === 'firestore' && firestoreAdapter) {
+    return firestoreAdapter.flush();
+  }
+  return { ok: true, failures: [] };
+}
+
+/** True when the value can be stored as a single Firestore document. */
+function payloadFitsInOneDocument(payloadJson: string): boolean {
+  return withinDocLimit({ payload_json: payloadJson });
 }
 
 // ============================================================================
@@ -1860,7 +1943,10 @@ function getAuthStatus(session: SessionPayload | null) {
   // On a serverless host with no env credentials the admin account lives in a
   // throwaway /tmp store, so it vanishes on the next cold start. Reporting this
   // is the difference between a mystery and a five-second fix.
-  const storageEphemeral = !envOverrideActive && storageIsEphemeral();
+  // Independent of env credentials on purpose: even when sign-in is durable via
+  // ADMIN_USERNAME/PASSWORD, settings/gallery/orders are lost on the next cold
+  // start unless the backend is actually durable.
+  const storageEphemeral = storageIsEphemeral();
 
   if (!session) {
     return {
@@ -1874,6 +1960,7 @@ function getAuthStatus(session: SessionPayload | null) {
       identity: null,
       username: null,
       storageEphemeral,
+      storageBackend: storageBackendLabel(),
     };
   }
 
@@ -1885,6 +1972,7 @@ function getAuthStatus(session: SessionPayload | null) {
     identity: session.sub,
     username: envCreds?.username ?? dbCred?.username ?? null,
     storageEphemeral,
+    storageBackend: storageBackendLabel(),
   };
 }
 
@@ -3240,6 +3328,64 @@ export function createApiApp(): Express {
   });
   app.use(express.json({ limit: '2mb' }));
 
+  // ---------------------------------------------------------------------------
+  // Durable storage bootstrap.
+  //
+  // Every handler below reads the store synchronously, so the remote store must
+  // be hydrated exactly once before the first of them runs. Doing it here (and
+  // memoising) means a cold start pays the cost once, and every later request on
+  // the same instance skips it. When Firestore is unavailable the previous local
+  // adapters still take over, so nothing hard-fails.
+  // ---------------------------------------------------------------------------
+  app.use((_req: Request, _res: Response, next: NextFunction) => {
+    if (firestoreInitAttempted) {
+      next();
+      return;
+    }
+    void initFirestoreStorage()
+      .catch(() => false)
+      .finally(() => next());
+  });
+
+  // No "saved" response may be sent before the change is durable. Every
+  // mutating request waits for the queued Firestore writes, and reports a real
+  // error if they could not be flushed. Doing this once, centrally, means a
+  // newly added route cannot accidentally forget to persist.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const mutating =
+      req.method === 'POST' ||
+      req.method === 'PUT' ||
+      req.method === 'PATCH' ||
+      req.method === 'DELETE';
+    if (!mutating) {
+      next();
+      return;
+    }
+    const originalJson = res.json.bind(res);
+    let settled = false;
+    res.json = ((body: unknown) => {
+      if (settled) return res;
+      settled = true;
+      void (async () => {
+        const flushed = await flushStorage();
+        if (!flushed.ok) {
+          if (!res.headersSent) {
+            res.status(502);
+            originalJson({
+              error:
+                'The database write did not complete, so this change was not saved. Please retry.',
+              detail: flushed.failures.slice(0, 3),
+            });
+          }
+          return;
+        }
+        originalJson(body);
+      })();
+      return res;
+    }) as typeof res.json;
+    next();
+  });
+
   // Auth status
   app.get('/api/auth/status', (req: Request, res: Response) => {
     const session = verifyBearerToken(req.headers.authorization);
@@ -3531,15 +3677,33 @@ export function createApiApp(): Express {
   app.put(
     '/api/settings',
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
+    async (req: AuthenticatedRequest, res: Response) => {
       const raw = (req.body ?? {}) as Record<string, unknown>;
       const sanitized = sanitizeIncomingSettings(raw);
+      const payloadJson = JSON.stringify(sanitized);
+      if (!payloadFitsInOneDocument(payloadJson)) {
+        res.status(413).json({
+          error:
+            'These settings are too large to persist. Reduce very long text fields and try again.',
+        });
+        return;
+      }
       const updatedAt = new Date().toISOString();
       getStore().upsertSiteSettings(
-        JSON.stringify(sanitized),
+        payloadJson,
         updatedAt,
         req.adminSession!.sub
       );
+      // Wait for the durable write, so "saved" never means "in memory only".
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({
+          error:
+            'Settings were applied but could not be written to the database. Please retry.',
+          detail: flushed.failures.slice(0, 3),
+        });
+        return;
+      }
       // Tell the panel which fields the server had to normalise, so a value is
       // never silently altered (this is what used to look like "not saving").
       const adjusted = diffSanitizedSettings(raw, sanitized);
@@ -3550,9 +3714,10 @@ export function createApiApp(): Express {
   app.delete(
     '/api/settings',
     requireAdmin,
-    (_req: AuthenticatedRequest, res: Response) => {
+    async (_req: AuthenticatedRequest, res: Response) => {
       getStore().deleteSiteSettings();
-      res.json({ ok: true });
+      const flushed = await flushStorage();
+      res.json({ ok: flushed.ok, detail: flushed.failures.slice(0, 3) });
     }
   );
 
@@ -3630,7 +3795,7 @@ export function createApiApp(): Express {
   });
 
   // Public: submit a message. Always lands as 'pending'.
-  app.post('/api/guestbook', (req: Request, res: Response) => {
+  app.post('/api/guestbook', async (req: Request, res: Response) => {
     const clientIp = getClientIp(req);
 
     if (
@@ -3697,7 +3862,19 @@ export function createApiApp(): Express {
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+    if (!payloadFitsInOneDocument(JSON.stringify(entry))) {
+      res.status(413).json({ error: 'Message is too long to be stored.' });
+      return;
+    }
     getStore().createGuestbookEntry(entry);
+    // Confirm durability so a guest never sees a "thank you" for a lost message.
+    const guestFlush = await flushStorage();
+    if (!guestFlush.ok) {
+      res.status(502).json({
+        error: 'Your message could not be saved right now. Please try again.',
+      });
+      return;
+    }
 
     res.status(201).json({
       ok: true,
@@ -4087,6 +4264,29 @@ export function createApiApp(): Express {
     }
 
     const ord = result.order;
+    // A receipt image is stored inside the order document, so an oversized one
+    // would be rejected by Firestore after the order looked successful.
+    if (
+      ord.receiptImageDataUrl &&
+      !payloadFitsInOneDocument(JSON.stringify(ord))
+    ) {
+      res.status(413).json({
+        error:
+          'This order cannot be stored because the attached receipt is too large. Please upload a smaller image.',
+      });
+      return;
+    }
+    // Durability first: the buyer must not be told "order placed" for a write
+    // that only exists in this instance's memory.
+    const orderFlush = await flushStorage();
+    if (!orderFlush.ok) {
+      res.status(502).json({
+        error:
+          'The order could not be written to the database. Please try again in a moment.',
+        detail: orderFlush.failures.slice(0, 3),
+      });
+      return;
+    }
     await dispatchSellerNotification({
       eventType: 'new_order',
       title: `🛒 سفارش جدید فروشگاه: ${ord.orderCode}`,

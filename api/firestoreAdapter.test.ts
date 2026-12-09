@@ -1,0 +1,238 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFirestoreAdapter } from './firestoreAdapter.ts';
+import {
+  COLLECTIONS,
+  emptyCollections,
+  type RemoteDocStore,
+  type StoreCollections,
+} from './firestoreStore.ts';
+
+/**
+ * A tiny Firestore double that keeps documents in a plain object. Crucially the
+ * documents OUTLIVE the adapter instances, which is exactly how this test proves
+ * the cold-start bug is gone: build an adapter, write, throw it away, build a
+ * brand new adapter over the same "server", and read the value back.
+ */
+function createFakeServer() {
+  const docs = new Map<string, Map<string, Record<string, unknown>>>();
+  const writes: string[] = [];
+
+  function bucket(collection: string) {
+    if (!docs.has(collection)) docs.set(collection, new Map());
+    return docs.get(collection)!;
+  }
+
+  const docStore: RemoteDocStore = {
+    kind: 'firestore',
+    async hydrate(): Promise<StoreCollections> {
+      const state = emptyCollections();
+      const get = (c: string, id: string) => bucket(c).get(id);
+
+      const cred = get(COLLECTIONS.adminCredential, 'main');
+      if (cred) state.adminCredential = cred as never;
+      const settings = get(COLLECTIONS.siteSettings, 'main');
+      if (settings) state.siteSettings = settings as never;
+      const notify = get(COLLECTIONS.adminNotifyConfig, 'main');
+      if (notify) state.adminNotifyConfig = notify as never;
+
+      for (const [id, v] of bucket(COLLECTIONS.sessionMeta)) {
+        state.sessionMeta[decodeURIComponent(id)] = v.value as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.loginAttempts)) {
+        state.loginAttempts[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.cmsItems)) {
+        state.cmsItems[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.shopProducts)) {
+        state.shopProducts[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.shopOrders)) {
+        state.shopOrders[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.guestbook)) {
+        state.guestbook[id] = v as never;
+      }
+      return state;
+    },
+    async write(collection, id, value) {
+      writes.push(`${collection}/${id}`);
+      if (value === null) bucket(collection).delete(id);
+      else bucket(collection).set(id, value);
+    },
+  };
+
+  return { docStore, docs, writes };
+}
+
+const SEED_PRODUCTS = [
+  { id: 'pcb-1', isPublic: true, sortOrder: 1, stockCount: 5 },
+];
+
+const rowToShopProduct = (row: {
+  id: string;
+  payload_json: string;
+}) => JSON.parse(row.payload_json) as never;
+
+/** Minimal order builder: one item, no stock logic, deterministic codes. */
+const buildAndVerifyServerOrder = ((
+  input: { items: Array<{ productId: string; quantity: number }> }
+) => {
+  const now = new Date().toISOString();
+  return {
+    ok: true as const,
+    order: {
+      id: 'order-1',
+      orderCode: 'PV-AAAA',
+      status: 'pending',
+      items: input.items,
+      createdAt: now,
+      updatedAt: now,
+    },
+    stockDeductions: input.items.map((i) => ({
+      productId: i.productId,
+      qty: i.quantity,
+    })),
+  };
+}) as never;
+
+function makeAdapter(server: ReturnType<typeof createFakeServer>) {
+  return createFirestoreAdapter({
+    docStore: server.docStore,
+    seedProducts: SEED_PRODUCTS,
+    rowToShopProduct,
+    buildAndVerifyServerOrder,
+  });
+}
+
+test('settings survive a simulated cold start', async () => {
+  const server = createFakeServer();
+
+  // --- instance 1: the admin saves a glow value ---------------------------
+  const first = makeAdapter(server);
+  await first.hydrate();
+  first.upsertSiteSettings('{"glowIntensity":1.5}', '2026-01-01T00:00:00Z', 'admin');
+  const flushed = await first.flush();
+  assert.equal(flushed.ok, true);
+
+  // --- instance 2: a brand new process, same database ---------------------
+  const second = makeAdapter(server);
+  await second.hydrate();
+  const row = second.getSiteSettings();
+  assert.ok(row, 'settings must exist after a cold start');
+  assert.match(row.payload_json, /1\.5/);
+});
+
+test('the admin account survives a simulated cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+  assert.equal(
+    first.createAdminCredentialIfEmpty('admin', 'admin', 'hash', 'salt', 'now'),
+    true
+  );
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  assert.equal(second.getAdminCredential()?.username, 'admin');
+  // A second claim must be refused, proving the account is not re-created.
+  assert.equal(
+    second.createAdminCredentialIfEmpty('intruder', 'intruder', 'h', 's', 'now'),
+    false
+  );
+});
+
+test('gallery items survive a simulated cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+  first.upsertCmsItem({
+    id: 'project-9',
+    kind: 'project',
+    is_public: 1,
+    deleted: 0,
+    sort_order: 2,
+    payload_json: '{"titleEn":"Radar"}',
+    updated_at: 'now',
+    updated_by: 'admin',
+  });
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  const items = second.listCmsItems(true);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'project-9');
+  // Private filtering still works after a round trip.
+  assert.equal(second.listCmsItems(false).length, 1);
+});
+
+test('guestbook entries survive and stay moderated after a cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+  first.createGuestbookEntry({
+    id: 'g1',
+    name: 'Sara',
+    message: 'Great portfolio',
+    status: 'pending',
+    createdAt: '2026-01-01',
+    updatedAt: '2026-01-01',
+  });
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  assert.equal(second.listGuestbookEntries({}).length, 1);
+  // Still pending, so the public list must stay empty until approved.
+  assert.equal(second.listGuestbookEntries({ status: 'pending' }).length, 1);
+  assert.equal(second.listGuestbookEntries({ status: 'approved' }).length, 0);
+});
+
+test('deleting a setting is durable too', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+  first.upsertSiteSettings('{"a":1}', 'now', 'admin');
+  await first.flush();
+  first.deleteSiteSettings();
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  assert.equal(second.getSiteSettings(), undefined);
+});
+
+test('shop seeding and orders survive a cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+  const products = first.listShopProducts(true);
+  assert.equal(products.length, 1);
+
+  const placed = first.placeShopOrder({
+    items: [{ productId: 'pcb-1', quantity: 2 }],
+    phoneDigits: '0912',
+  } as never);
+  assert.equal(placed.ok, true);
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  assert.equal(second.listShopOrders().length, 1);
+  assert.equal(second.listShopProducts(true)[0].stock_count, 3);
+});
+
+test('a state read never blocks on the network', async () => {
+  const server = createFakeServer();
+  const adapter = makeAdapter(server);
+  await adapter.hydrate();
+  adapter.upsertSiteSettings('{"a":1}', 'now', 'admin');
+  // Immediately after the (not yet flushed) write, the value must be readable.
+  assert.ok(adapter.getSiteSettings());
+  assert.ok(adapter.pendingWrites() >= 1);
+  await adapter.flush();
+  assert.equal(adapter.pendingWrites(), 0);
+});

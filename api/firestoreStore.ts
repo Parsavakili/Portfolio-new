@@ -1,0 +1,479 @@
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+/**
+ * Durable, zero-native-dependency persistence for serverless hosting.
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * Vercel / Lambda have no writable disk that survives a cold start. The old
+ * fallback wrote a JSON file to /tmp, which is per-instance and wiped between
+ * invocations, so every admin setting silently reverted a few minutes after
+ * being saved — the value *was* stored, the storage just evaporated.
+ *
+ * This adapter keeps the exact same shape as the other two stores (SQLite and
+ * the /tmp JSON file) but persists every collection as a Firestore document, so
+ * settings, the admin account, the guestbook and shop data all survive.
+ *
+ * DESIGN NOTES
+ *  - All reads are synchronous and served from an in-process cache, because the
+ *    Express handlers in api/index.ts are written synchronously. Each cold start
+ *    hydrates the cache once (see `hydrate`), and every mutation writes through
+ *    to Firestore before returning.
+ *  - Document writes are awaited internally via a serialised promise queue. The
+ *    in-memory state is the source of truth for the current instance, so a slow
+ *    network round-trip can never lose a change: it is applied locally first and
+ *    flushed in order. `flush()` lets a route wait for durability before it
+ *    reports success to the admin.
+ *  - Credentials: FIREBASE_SERVICE_ACCOUNT_JSON (the whole JSON key, single
+ *    line) or GOOGLE_APPLICATION_CREDENTIALS. When neither is present we fall
+ *    back to the emulator/ADC path so local development keeps working.
+ */
+
+// ---------------------------------------------------------------------------
+// Types mirrored from api/index.ts (kept structural so this module stays
+// self-contained and can be bundled on its own).
+// ---------------------------------------------------------------------------
+
+export interface AdminCredentialRow {
+  id: number;
+  username: string;
+  normalized_username: string;
+  password_hash: string;
+  password_salt: string;
+  token_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LoginAttemptRow {
+  bucket: string;
+  fail_count: number;
+  locked_until: number;
+  updated_at: number;
+}
+
+export interface SiteSettingsRow {
+  id: string;
+  payload_json: string;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface CmsItemRow {
+  id: string;
+  kind: string;
+  is_public: number;
+  deleted: number;
+  sort_order: number;
+  payload_json: string;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface ShopProductRow {
+  id: string;
+  is_public: number;
+  sort_order: number;
+  stock_count: number;
+  payload_json: string;
+  updated_at: string;
+}
+
+export interface ShopOrderRow {
+  id: string;
+  order_code: string;
+  status: string;
+  phone_digits: string;
+  payload_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GuestbookStoredRecord {
+  id: string;
+  name: string;
+  message: string;
+  contact?: string;
+  adminReply?: string;
+  repliedAt?: string;
+  moderationNote?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface AdminNotificationConfig {
+  [key: string]: unknown;
+}
+
+/** Everything the API layer persists. */
+export interface StoreCollections {
+  adminCredential: AdminCredentialRow | null;
+  sessionMeta: Record<string, number | string>;
+  loginAttempts: Record<string, LoginAttemptRow>;
+  siteSettings: SiteSettingsRow | null;
+  cmsItems: Record<string, CmsItemRow>;
+  shopProducts: Record<string, ShopProductRow>;
+  shopOrders: Record<string, ShopOrderRow>;
+  adminNotifyConfig: AdminNotificationConfig | null;
+  guestbook: Record<string, GuestbookStoredRecord>;
+}
+
+export interface RemoteDocStore {
+  /** Firestore instance (or any compatible double used in tests). */
+  readonly kind: 'firestore';
+  /** Loads every collection into `collections`. Called once per instance. */
+  hydrate(): Promise<StoreCollections>;
+  /** Round-trips one document to prove credentials work. Optional. */
+  probe?(): Promise<boolean>;
+  /** Writes a single document. Flushed in order by the adapter. */
+  write(
+    collection: string,
+    id: string,
+    value: Record<string, unknown> | null
+  ): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// Firestore wiring
+// ---------------------------------------------------------------------------
+
+/** Firestore rejects documents above ~1 MiB. Stay safely under it. */
+export const FIRESTORE_DOC_LIMIT_BYTES = 1_048_576;
+/** Leave headroom for Firestore's accounting overhead. */
+export const FIRESTORE_SAFE_DOC_BYTES = 900_000;
+
+export const COLLECTIONS = {
+  meta: 'pv_meta',
+  adminCredential: 'pv_admin_credential',
+  sessionMeta: 'pv_session_meta',
+  loginAttempts: 'pv_login_attempts',
+  siteSettings: 'pv_site_settings',
+  cmsItems: 'pv_cms_items',
+  shopProducts: 'pv_shop_products',
+  shopOrders: 'pv_shop_orders',
+  adminNotifyConfig: 'pv_admin_notify_config',
+  guestbook: 'pv_guestbook',
+} as const;
+
+function readServiceAccount(): Record<string, unknown> | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      // Some dashboards store the private key with escaped newlines.
+      if (typeof parsed.private_key === 'string') {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function firestoreDatabaseId(): string {
+  if (process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim()) {
+    return process.env.FIREBASE_FIRESTORE_DATABASE_ID.trim();
+  }
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    // Deliberately dynamic: this module must stay importable in a bundle where
+    // the config file may not exist.
+    const require = createRequire(path.resolve(process.cwd(), 'package.json'));
+    const fs = require('node:fs') as typeof import('node:fs');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+        firestoreDatabaseId?: string;
+      };
+      if (parsed.firestoreDatabaseId) return parsed.firestoreDatabaseId;
+    }
+  } catch {
+    // Fall through to the default database.
+  }
+  return '(default)';
+}
+
+/**
+ * Builds the Firestore-backed document store, or returns null when the
+ * firebase-admin SDK / credentials are unavailable so the caller can fall back.
+ */
+export function createFirestoreDocStore(): RemoteDocStore | null {
+  try {
+    const require = createRequire(path.resolve(process.cwd(), 'package.json'));
+    const adminModule = require('firebase-admin') as {
+      apps: unknown[];
+      initializeApp: (opts: Record<string, unknown>, name?: string) => unknown;
+      credential: {
+        cert: (sa: Record<string, unknown>) => unknown;
+        applicationDefault: () => unknown;
+      };
+      firestore: ((app: unknown) => unknown) & {
+        Firestore?: unknown;
+      };
+    };
+    const { getFirestore } = require('firebase-admin/firestore') as {
+      getFirestore: (app?: unknown, databaseId?: string) => FirestoreLike;
+    };
+
+    const serviceAccount = readServiceAccount();
+    const appName = 'pv-api';
+    let app: unknown;
+    const apps = adminModule.apps as Array<{ name?: string }>;
+    const existing = apps.find((a) => a?.name === appName);
+    if (existing) {
+      app = existing;
+    } else {
+      app = adminModule.initializeApp(
+        {
+          credential: serviceAccount
+            ? adminModule.credential.cert(serviceAccount)
+            : adminModule.credential.applicationDefault(),
+        },
+        appName
+      );
+    }
+
+    // A named database must be selected at construction time; calling
+    // `settings({ databaseId })` afterwards does not switch collections.
+    const databaseId = firestoreDatabaseId();
+    const db =
+      databaseId && databaseId !== '(default)'
+        ? getFirestore(app, databaseId)
+        : getFirestore(app);
+
+    return {
+      kind: 'firestore',
+      async hydrate() {
+        const state = await hydrateFromFirestore(db);
+        return state;
+      },
+      /**
+       * Verifies the credentials really work. Without this a misconfigured key
+       * would look like an empty database and every save would fail later; the
+       * caller uses this to fall back to local storage instead.
+       */
+      async probe() {
+        const ref = db.collection(COLLECTIONS.meta).doc('health');
+        await ref.set({ checkedAt: new Date().toISOString() });
+        const snap = await ref.get();
+        return snap.exists;
+      },
+      async write(collection, id, value) {
+        const ref = db.collection(collection).doc(id);
+        if (value === null) {
+          await ref.delete();
+        } else {
+          await ref.set(value);
+        }
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface FirestoreDoc {
+  id: string;
+  data(): Record<string, unknown> | undefined;
+}
+
+interface FirestoreQuery {
+  get(): Promise<{ docs: FirestoreDoc[] }>;
+}
+
+interface FirestoreCollection {
+  doc(id: string): {
+    get(): Promise<{ exists: boolean; data(): Record<string, unknown> | undefined }>;
+    set(value: Record<string, unknown>): Promise<unknown>;
+    delete(): Promise<unknown>;
+  };
+  get(): Promise<{ docs: FirestoreDoc[] }>;
+  where(field: string, op: string, value: unknown): FirestoreQuery;
+}
+
+interface FirestoreLike {
+  collection(name: string): FirestoreCollection;
+  settings?: (opts: Record<string, unknown>) => void;
+}
+
+/** Reads one document, returning null when missing. */
+async function readDoc(
+  db: FirestoreLike,
+  collection: string,
+  id: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const snap = await db.collection(collection).doc(id).get();
+    if (!snap.exists) return null;
+    return snap.data() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads every document in a collection, tolerating a missing collection. */
+async function readCollection(
+  db: FirestoreLike,
+  collection: string
+): Promise<FirestoreDoc[]> {
+  try {
+    const snap = await db.collection(collection).get();
+    return snap.docs;
+  } catch {
+    return [];
+  }
+}
+
+const EMPTY_COLLECTIONS: StoreCollections = {
+  adminCredential: null,
+  sessionMeta: {},
+  loginAttempts: {},
+  siteSettings: null,
+  cmsItems: {},
+  shopProducts: {},
+  shopOrders: {},
+  adminNotifyConfig: null,
+  guestbook: {},
+};
+
+export function emptyCollections(): StoreCollections {
+  return {
+    ...EMPTY_COLLECTIONS,
+    sessionMeta: {},
+    loginAttempts: {},
+    cmsItems: {},
+    shopProducts: {},
+    shopOrders: {},
+    guestbook: {},
+  };
+}
+
+async function hydrateFromFirestore(
+  db: FirestoreLike
+): Promise<StoreCollections> {
+  const state = emptyCollections();
+
+  const [credential, settings, notify] = await Promise.all([
+    readDoc(db, COLLECTIONS.adminCredential, 'main'),
+    readDoc(db, COLLECTIONS.siteSettings, 'main'),
+    readDoc(db, COLLECTIONS.adminNotifyConfig, 'main'),
+  ]);
+
+  if (credential) state.adminCredential = credential as unknown as AdminCredentialRow;
+  if (settings) state.siteSettings = settings as unknown as SiteSettingsRow;
+  if (notify) state.adminNotifyConfig = notify as AdminNotificationConfig;
+
+  const [sessionDocs, attemptDocs, cmsDocs, productDocs, orderDocs, guestDocs] =
+    await Promise.all([
+      readCollection(db, COLLECTIONS.sessionMeta),
+      readCollection(db, COLLECTIONS.loginAttempts),
+      readCollection(db, COLLECTIONS.cmsItems),
+      readCollection(db, COLLECTIONS.shopProducts),
+      readCollection(db, COLLECTIONS.shopOrders),
+      readCollection(db, COLLECTIONS.guestbook),
+    ]);
+
+  for (const doc of sessionDocs) {
+    const data = doc.data();
+    if (data && 'value' in data) {
+      state.sessionMeta[doc.id] = data.value as number | string;
+    }
+  }
+  for (const doc of attemptDocs) {
+    const data = doc.data();
+    if (data) state.loginAttempts[doc.id] = data as unknown as LoginAttemptRow;
+  }
+  for (const doc of cmsDocs) {
+    const data = doc.data();
+    if (data) state.cmsItems[doc.id] = data as unknown as CmsItemRow;
+  }
+  for (const doc of productDocs) {
+    const data = doc.data();
+    if (data) state.shopProducts[doc.id] = data as unknown as ShopProductRow;
+  }
+  for (const doc of orderDocs) {
+    const data = doc.data();
+    if (data) state.shopOrders[doc.id] = data as unknown as ShopOrderRow;
+  }
+  for (const doc of guestDocs) {
+    const data = doc.data();
+    if (data) {
+      state.guestbook[doc.id] = data as unknown as GuestbookStoredRecord;
+    }
+  }
+
+  return state;
+}
+
+// ---------------------------------------------------------------------------
+// Serialised write queue
+// ---------------------------------------------------------------------------
+
+/**
+ * Applies writes in order, one at a time, so two rapid admin saves can never
+ * land out of order. Failed writes are collected (never thrown) so a transient
+ * network blip cannot break the request that triggered it.
+ */
+export class WriteQueue {
+  private tail: Promise<void> = Promise.resolve();
+  private failures: string[] = [];
+  private pending = 0;
+
+  constructor(private readonly sink: RemoteDocStore) {}
+
+  push(collection: string, id: string, value: Record<string, unknown> | null): void {
+    this.pending += 1;
+    this.tail = this.tail.then(async () => {
+      try {
+        await this.sink.write(collection, id, value);
+      } catch (error) {
+        this.failures.push(
+          `${collection}/${id}: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`
+        );
+      } finally {
+        this.pending -= 1;
+      }
+    });
+  }
+
+  /** Resolves once every queued write has been flushed. */
+  async flush(): Promise<{ ok: boolean; failures: string[] }> {
+    await this.tail;
+    const failures = this.failures.slice();
+    this.failures = [];
+    return { ok: failures.length === 0, failures };
+  }
+
+  get pendingWrites(): number {
+    return this.pending;
+  }
+}
+
+/** Rough byte size of a document as Firestore will account for it. */
+export function estimateDocBytes(value: unknown): number {
+  try {
+    return Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+export function withinDocLimit(value: unknown): boolean {
+  return estimateDocBytes(value) <= FIRESTORE_SAFE_DOC_BYTES;
+}
+
+/** Stable id for a login-attempt bucket (bucket names contain `:` and IPs). */
+export function bucketDocId(bucket: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(bucket, 'utf8')
+    .digest('hex')
+    .slice(0, 40);
+}

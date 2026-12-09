@@ -1,0 +1,95 @@
+# فعال‌سازی ذخیره‌سازی دائمی (Firestore)
+
+## چرا این لازم است؟
+
+روی Vercel (و هر هاست serverless دیگر) **دیسک دائمی وجود ندارد**. نسخهٔ قبلی تنظیمات را در `/tmp` می‌نوشت؛ آن پوشه مخصوص همان نمونه (instance) است و با هر cold start پاک می‌شود. نتیجه: مقدارها واقعاً ذخیره می‌شدند، ولی چند دقیقه بعد که نمونهٔ تازه بالا می‌آمد، همه‌چیز به حالت اولیه برمی‌گشت.
+
+از این نسخه، برنامه اول Firestore را امتحان می‌کند و فقط اگر در دسترس نبود به ذخیره‌سازی محلی برمی‌گردد.
+
+---
+
+## تنها کاری که باید انجام بدهی
+
+### ۱. ساخت Service Account
+
+1. برو به [Firebase Console](https://console.firebase.google.com/) و پروژهٔ `gen-lang-client-0956530531` را باز کن.
+2. ⚙️ **Project settings** → تب **Service accounts**.
+3. دکمهٔ **Generate new private key** را بزن → یک فایل `.json` دانلود می‌شود.
+
+> این فایل کلید محرمانهٔ کامل پروژه است. آن را در گیت commit نکن، در چت نفرست، و در هیچ جای سمت کلاینت استفاده نکن.
+
+### ۲. افزودن آن به Vercel
+
+1. **Project Settings** → **Environment Variables**.
+2. یک متغیر بساز:
+   - **Name:** `FIREBASE_SERVICE_ACCOUNT_JSON`
+   - **Value:** کل محتوای فایل JSON، به‌صورت **یک خط**.
+   - **Environments:** هر دو `Production` و `Preview`.
+3. با این دستور محتوا را به یک خط تبدیل کن:
+
+```bash
+# macOS / Linux
+python3 -c "import json,sys;print(json.dumps(json.load(open('serviceAccount.json'))))"
+
+# یا با jq
+jq -c . serviceAccount.json
+```
+
+4. **Redeploy** کن (Deployments → ⋯ → Redeploy) تا متغیر جدید خوانده شود.
+
+### ۳. فعال کردن Firestore
+
+اگر قبلاً فعال نشده: **Build** → **Firestore Database** → **Create database**. حالت Native و یک منطقهٔ نزدیک (مثلاً `europe-west3`) کافی است.
+
+---
+
+## چطور مطمئن شوم کار می‌کند؟
+
+پنل مدیریت → صفحهٔ ورود. یکی از دو پیام را می‌بینی:
+
+- **سبز:** «ذخیره‌سازی دائمی فعال است (Firestore)» — تمام. تنظیمات، حساب مدیر، گالری، فروشگاه و کتاب مهمان پایدارند.
+- **زرد:** «فضای ذخیره‌سازی موقت است…» — یعنی متغیر خوانده نشده یا کلید نامعتبر است.
+
+بررسی سریع‌تر از سمت API:
+
+```bash
+curl -s https://<your-domain>/api/auth/status | jq '{storageBackend, storageEphemeral}'
+```
+
+باید `storageBackend: "firestore"` و `storageEphemeral: false` باشد.
+
+---
+
+## اگر نسخهٔ دیگری از دیتابیس را می‌خواهی
+
+به‌صورت پیش‌فرض از مقدار `firestoreDatabaseId` داخل `firebase-applet-config.json` استفاده می‌شود. برای override:
+
+```
+FIREBASE_FIRESTORE_DATABASE_ID=(default)
+```
+
+---
+
+## ساختار داده
+
+هر مجموعه یک collection در Firestore است و برای اینکه با دادهٔ دیگر پروژه قاطی نشود، همه پیشوند `pv_` دارند:
+
+| Collection | محتوا |
+| --- | --- |
+| `pv_site_settings` | همهٔ تنظیمات پنل (یک سند به نام `main`) |
+| `pv_admin_credential` | حساب مدیر |
+| `pv_session_meta` | نسخهٔ نشست‌ها و کلید امضا |
+| `pv_login_attempts` | قفل ورود بعد از تلاش‌های ناموفق |
+| `pv_cms_items` | گالری / پروژه‌ها / تجربه‌ها |
+| `pv_shop_products` | محصولات فروشگاه و موجودی |
+| `pv_shop_orders` | سفارش‌ها |
+| `pv_guestbook` | پیام‌های کتاب مهمان |
+| `pv_admin_notify_config` | تنظیمات تلگرام/ایمیل |
+
+---
+
+## محدودیت‌ها
+
+- سقف هر سند در Firestore حدود **۱ مگابایت** است. برنامه پیش از نوشتن حجم را بررسی می‌کند و به‌جای شکست خاموش، خطای روشن (`413`) برمی‌گرداند.
+- رسید پرداخت داخل سند سفارش ذخیره می‌شود (نه در Storage)، پس برای رسیدهای بزرگ محدودیت حجم وجود دارد.
+- تا وقتی متغیر تنظیم نشده، برنامه کاملاً کار می‌کند — فقط ناپایدار. هیچ چیزی نمی‌شکند.

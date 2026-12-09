@@ -874,7 +874,15 @@ interface AuthStatusResponse {
   username: string | null;
   /** True when the admin account is stored on a throwaway serverless /tmp. */
   storageEphemeral?: boolean;
+  /** Which backend is really persisting data right now. */
+  storageBackend?: StorageBackend;
 }
+
+export type StorageBackend =
+  | 'firestore'
+  | 'sqlite'
+  | 'json-file'
+  | 'json-tmp';
 
 interface SiteSettingsState {
   settings: SiteSettings;
@@ -896,6 +904,7 @@ interface SiteSettingsState {
   needsSetup: boolean;
   envOverrideActive: boolean;
   storageEphemeral: boolean;
+  storageBackend: StorageBackend;
   isAdmin: boolean;
   authMethod: AdminAuthMethod | null;
   adminIdentity: string | null;
@@ -991,6 +1000,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   needsSetup: false,
   envOverrideActive: false,
   storageEphemeral: false,
+  storageBackend: 'json-tmp',
   isAdmin: false,
   authMethod: null,
   adminIdentity: null,
@@ -1036,6 +1046,13 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
         needsSetup: Boolean(data.needsSetup),
         envOverrideActive: Boolean(data.envOverrideActive),
         storageEphemeral: Boolean(data.storageEphemeral),
+        storageBackend:
+          data.storageBackend === 'firestore' ||
+          data.storageBackend === 'sqlite' ||
+          data.storageBackend === 'json-file' ||
+          data.storageBackend === 'json-tmp'
+            ? data.storageBackend
+            : 'json-tmp',
         isAdmin: Boolean(data.authenticated),
         authMethod: data.authenticated ? data.method : null,
         adminIdentity: data.authenticated ? data.identity : null,
