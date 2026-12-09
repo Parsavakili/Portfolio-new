@@ -10,6 +10,13 @@ import express, {
   type Request,
   type Response,
 } from 'express';
+import {
+  applicationDefault as firebaseAdminApplicationDefault,
+  cert as firebaseAdminCert,
+  getApps as firebaseAdminGetApps,
+  initializeApp as firebaseAdminInitializeApp,
+} from 'firebase-admin/app';
+import { getFirestore as firebaseAdminGetFirestore } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
 // Durable-storage helpers. These are inlined by scripts/build-api.mjs so the
 // deployed function stays a SINGLE self-contained file (see that script for
@@ -32,7 +39,7 @@ const {
   resolveTrustedClientIp,
   withinDocLimit,
 } = (() => {
-  // ---- inlined from api/securityHelpers.ts -------------------------------------------
+  // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
   /**
    * Security utilities for the API layer (inlined into api/index.ts by
    * scripts/build-api.mjs and unit-tested directly in api/securityHelpers.test.ts).
@@ -407,7 +414,7 @@ const {
     return headers;
   }
 
-  // ---- inlined from api/firestoreStore.ts -------------------------------------------
+  // ---- inlined from api/_lib/firestoreStore.ts --------------------------------------
   /**
    * Durable, zero-native-dependency persistence for serverless hosting.
    *
@@ -673,10 +680,6 @@ const {
     }
     try {
       const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-      // Deliberately dynamic: this module must stay importable in a bundle where
-      // the config file may not exist.
-      const require = createRequire(path.resolve(process.cwd(), 'package.json'));
-      const fs = require('node:fs') as typeof import('node:fs');
       if (fs.existsSync(cfgPath)) {
         const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
           firestoreDatabaseId?: string;
@@ -711,37 +714,20 @@ const {
       return { store: null, reason: anyCredentialEnv ? 'invalid-key' : 'no-credentials' };
     }
     try {
-      const require = createRequire(path.resolve(process.cwd(), 'package.json'));
-      // firebase-admin v10+ surfaces `cert` / `applicationDefault` at the TOP
-      // level; the old `admin.credential.cert(...)` namespace is gone. Reading
-      // `.credential` yields undefined and throws, which used to take down the
-      // whole API (HTTP 500 on every auth call) instead of degrading gracefully.
-      const adminModule = require('firebase-admin') as {
-        initializeApp: (opts: Record<string, unknown>, name?: string) => unknown;
-        getApps: () => Array<{ name?: string }>;
-        cert?: (sa: Record<string, unknown>) => unknown;
-        applicationDefault?: () => unknown;
-      };
-      const { getFirestore } = require('firebase-admin/firestore') as {
-        getFirestore: (app?: unknown, databaseId?: string) => FirestoreLike;
-      };
-
       const makeCredential = (): unknown => {
-        if (serviceAccount && typeof adminModule.cert === 'function') {
-          return adminModule.cert(serviceAccount);
+        if (serviceAccount && typeof firebaseAdminCert === 'function') {
+          return firebaseAdminCert(serviceAccount as Record<string, string>);
         }
-        if (typeof adminModule.applicationDefault === 'function') {
-          return adminModule.applicationDefault();
+        if (typeof firebaseAdminApplicationDefault === 'function') {
+          return firebaseAdminApplicationDefault();
         }
-        // No credential API at all: let the SDK pick up ADC/env itself rather
-        // than crashing the module.
         return undefined;
       };
 
       const appName = 'pv-api';
       let app: unknown;
       const apps =
-        typeof adminModule.getApps === 'function' ? adminModule.getApps() : [];
+        typeof firebaseAdminGetApps === 'function' ? firebaseAdminGetApps() : [];
       const existing = apps.find((a) => a?.name === appName);
       if (existing) {
         app = existing;
@@ -750,16 +736,17 @@ const {
         const options: Record<string, unknown> = {};
         if (credential !== undefined) options.credential = credential;
         if (serviceAccount?.project_id) options.projectId = serviceAccount.project_id;
-        app = adminModule.initializeApp(options, appName);
+        app = firebaseAdminInitializeApp(options, appName);
       }
 
       // A named database must be selected at construction time; calling
       // `settings({ databaseId })` afterwards does not switch collections.
       const databaseId = firestoreDatabaseId();
-      const db =
+      const db = (
         databaseId && databaseId !== '(default)'
-          ? getFirestore(app, databaseId)
-          : getFirestore(app);
+          ? firebaseAdminGetFirestore(app as never, databaseId)
+          : firebaseAdminGetFirestore(app as never)
+      ) as unknown as FirestoreLike;
 
       const store: RemoteDocStore = {
         kind: 'firestore',
@@ -1045,7 +1032,7 @@ const {
       .slice(0, 40);
   }
 
-  // ---- inlined from api/firestoreAdapter.ts -------------------------------------------
+  // ---- inlined from api/_lib/firestoreAdapter.ts --------------------------------------
   /**
    * A `StorageAdapter` implementation backed by a remote document store
    * (Firestore). It mirrors the SQLite and /tmp-JSON adapters in api/index.ts
@@ -5382,14 +5369,9 @@ export function createApiApp(): Express {
   // ---------------------------------------------------------------------------
   app.get('/api/diagnostics', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
     const serviceAccount = readServiceAccount();
-    let adminSdkInstalled = false;
-    try {
-      const require = createRequire(path.resolve(process.cwd(), 'package.json'));
-      require.resolve('firebase-admin');
-      adminSdkInstalled = true;
-    } catch {
-      adminSdkInstalled = false;
-    }
+    const adminSdkInstalled =
+      typeof firebaseAdminInitializeApp === 'function' &&
+      typeof firebaseAdminGetFirestore === 'function';
     res.json({
       ok: true,
       storage: {
@@ -6826,8 +6808,12 @@ export default function handler(req: Request, res: Response): void {
     return;
   }
   if (!res.headersSent) {
-    res.status(500).json({
-      error: 'Service temporarily unavailable.',
-    });
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(
+      JSON.stringify({
+        error: 'Service temporarily unavailable.',
+      })
+    );
   }
 }

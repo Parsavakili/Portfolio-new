@@ -4,7 +4,7 @@ dist/
 .vercel/
 
 # Local SQLite database & credentials (NEVER commit)
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal

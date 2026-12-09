@@ -4,6 +4,29 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'lucide-react',
+      'zustand',
+      'firebase/app',
+      'firebase/auth',
+      'three',
+      'three/addons/environments/RoomEnvironment.js',
+      'three/addons/postprocessing/EffectComposer.js',
+      'three/addons/postprocessing/OutputPass.js',
+      'three/addons/postprocessing/RenderPass.js',
+      'three/addons/postprocessing/ShaderPass.js',
+      'three/addons/postprocessing/UnrealBloomPass.js',
+    ],
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

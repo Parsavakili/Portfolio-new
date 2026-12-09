@@ -47,10 +47,32 @@ test('api entry point only depends on packages it can resolve on the host', () =
     .map((m) => m[1])
     .filter((spec) => !spec.startsWith('node:') && !spec.startsWith('.') && !spec.startsWith('..'));
 
-  for (const name of new Set(bareImports)) {
+  const toPackageName = (spec: string): string => {
+    if (spec.startsWith('@')) {
+      const [scope, pkgName] = spec.split('/');
+      return pkgName ? `${scope}/${pkgName}` : spec;
+    }
+    return spec.split('/')[0];
+  };
+
+  for (const spec of new Set(bareImports)) {
+    const pkgName = toPackageName(spec);
     assert.ok(
-      pkg.dependencies && name in pkg.dependencies,
-      `"${name}" is imported by api/index.ts but missing from dependencies`
+      pkg.dependencies && pkgName in pkg.dependencies,
+      `"${spec}" (package "${pkgName}") is imported by api/index.ts but missing from dependencies`
     );
   }
+});
+
+test('api directory exposes only index.ts as a Vercel Serverless Function', () => {
+  const apiDir = path.resolve(process.cwd(), 'api');
+  const entries = fs.readdirSync(apiDir);
+  const deployable = entries.filter(
+    (name) => !name.startsWith('_') && !name.startsWith('.') && /\.(?:[cm]?[jt]s)$/.test(name)
+  );
+  assert.deepEqual(
+    deployable,
+    ['index.ts'],
+    `Vercel builds every non-underscore file under api/ as its own function. Move helpers/tests into api/_lib/: found ${deployable.join(', ')}`
+  );
 });

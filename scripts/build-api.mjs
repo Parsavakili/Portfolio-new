@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiDir = path.join(root, 'api');
+const helpersDir = path.join(apiDir, '_lib');
 const entry = path.join(apiDir, 'index.ts');
 const BEGIN = '// <<< generated:inlined-helpers >>>';
 const END = '// <<< /generated:inlined-helpers >>>';
@@ -66,7 +67,7 @@ const NEEDED = [
  * `export` keyword, but leaves everything else exactly as written.
  */
 function inlineModule(file) {
-  const source = fs.readFileSync(path.join(apiDir, file), 'utf8');
+  const source = fs.readFileSync(path.join(helpersDir, file), 'utf8');
   const stripped = source
     // Drop the import block(s) entirely; the entry point supplies these.
     .replace(/^import[\s\S]*?from\s+'[^']*';\s*$/gm, '')
@@ -87,7 +88,7 @@ function inlineModule(file) {
     }
   }
 
-  return `  // ---- inlined from api/${file} -------------------------------------------
+  return `  // ---- inlined from api/_lib/${file} --------------------------------------
 ${stripped
   .split('\n')
   .map((line) => (line.trim() === '' ? '' : `  ${line}`))

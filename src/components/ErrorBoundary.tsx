@@ -1,7 +1,12 @@
 import React from 'react';
+import {
+  isStaleBundleError,
+  tryReloadForStaleBundle,
+} from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  reloading: boolean;
   message: string;
 }
 
@@ -11,22 +16,38 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, reloading: false, message: '' };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
+      reloading: isStaleBundleError(error),
       message: error?.message || 'Unexpected rendering error.',
     };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    if (isStaleBundleError(error) && tryReloadForStaleBundle()) {
+      return;
+    }
+    if (this.state.reloading) {
+      this.setState({ reloading: false });
+    }
     console.error('Application ErrorBoundary caught:', error, info);
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.state.reloading) {
+        return (
+          <div className="flex min-h-screen items-center justify-center bg-[#060b16] p-6 text-slate-300">
+            <div className="font-mono text-xs tracking-wider uppercase text-cyan-400">
+              Updating application…
+            </div>
+          </div>
+        );
+      }
       const isFa =
         typeof document !== 'undefined' &&
         document.documentElement.lang === 'fa';
@@ -47,7 +68,9 @@ export class ErrorBoundary extends React.Component<
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => this.setState({ hasError: false, message: '' })}
+                onClick={() =>
+                  this.setState({ hasError: false, reloading: false, message: '' })
+                }
                 className="inline-flex items-center justify-center border border-slate-700 bg-[#050914] px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-500 hover:text-cyan-500"
               >
                 {isFa ? 'تلاش مجدد' : 'Try Again'}
