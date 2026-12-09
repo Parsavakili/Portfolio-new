@@ -396,6 +396,23 @@ export const AdminPanelModal: React.FC = () => {
     }
   };
 
+  /**
+   * Sliders such as "Glow Intensity" are applied live while dragging but only
+   * written to the server when the admin lets go, so the value is not lost on a
+   * reload while still avoiding a request per pixel of travel.
+   */
+  const persistGlowOnRelease = (value: number) => {
+    void saveSettings({ ...draftRef.current, glowIntensity: value }).then(
+      (ok) => {
+        if (!ok) return;
+        setSavedNotice(
+          isFa ? 'شدت درخشش ذخیره شد.' : 'Glow intensity saved.'
+        );
+        window.setTimeout(() => setSavedNotice(null), 2500);
+      }
+    );
+  };
+
   const handleSaveSettings = async () => {
     const ok = await saveSettings(draft);
     if (ok) {
@@ -1571,12 +1588,29 @@ export const AdminPanelModal: React.FC = () => {
                               Number(e.target.value)
                             )
                           }
+                          // Persist on release so the choice survives a reload,
+                          // without firing a request for every drag tick.
+                          onPointerUp={(e) =>
+                            persistGlowOnRelease(
+                              Number((e.target as HTMLInputElement).value)
+                            )
+                          }
+                          onKeyUp={(e) =>
+                            persistGlowOnRelease(
+                              Number((e.target as HTMLInputElement).value)
+                            )
+                          }
                           className="w-full accent-fuchsia-500"
                         />
                         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                           {isFa
                             ? '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ.'
                             : '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays.'}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-amber-400/80">
+                          {isFa
+                            ? 'این تنظیم فقط روی نمای سه‌بعدی اثر دارد؛ نمای ساده (2D) هاله ندارد. برای دیدن تغییر، به نمای سه‌بعدی برگرد.'
+                            : 'This only affects the 3D view — the classic 2D layout has no bloom. Switch to the 3D view to see the change.'}
                         </p>
                       </div>
 

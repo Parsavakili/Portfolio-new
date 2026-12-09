@@ -11,6 +11,7 @@ import { SpaceHud } from './components/SpaceHud';
 import { TargetingReticle } from './components/TargetingReticle';
 import { TelemetryPreloader } from './components/TelemetryPreloader';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { resolveInitialTheme } from './utils/bootPreferences';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -127,22 +128,18 @@ export function App() {
     defaultViewMode: siteSettings.defaultViewMode,
   });
 
+  // Precedence on boot: the admin's saved setting beats a value this browser
+  // remembered earlier, otherwise a stale `pv-theme` made every saved theme
+  // change look like it "reverted on reload". See utils/bootPreferences.
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
+    let read: ((key: string) => string | null) | null = null;
     try {
-      const saved = localStorage.getItem('pv-theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-      const rawSettings = localStorage.getItem('pv-site-settings-cache-v3');
-      if (rawSettings) {
-        const parsed = JSON.parse(rawSettings) as { defaultTheme?: string };
-        if (parsed.defaultTheme === 'light' || parsed.defaultTheme === 'dark') {
-          return parsed.defaultTheme;
-        }
-      }
-      return siteSettings.defaultTheme || 'dark';
+      read = (key) => localStorage.getItem(key);
     } catch {
-      return 'dark';
+      read = null;
     }
+    return resolveInitialTheme(read, siteSettings.defaultTheme);
   });
 
   const handleToggleTheme = () => {
@@ -193,12 +190,13 @@ export function App() {
     try {
       if (isFirstSync) {
         if (hasRemoteOverrides) {
-          if (!localStorage.getItem('pv-lang')) {
-            setLanguage(siteSettings.defaultLanguage, false);
-          }
-          if (!localStorage.getItem('pv-theme')) {
-            setTheme(siteSettings.defaultTheme);
-          }
+          // The saved settings are the source of truth for the baseline; a
+          // per-tab override left over from an earlier session must not pin the
+          // site to an old theme/language.
+          localStorage.removeItem('pv-lang');
+          localStorage.removeItem('pv-theme');
+          setLanguage(siteSettings.defaultLanguage, false);
+          setTheme(siteSettings.defaultTheme);
           if (!localStorage.getItem('pv-view')) {
             const curView = useSpaceStore.getState().viewMode;
             if (curView !== 'STORE') {
