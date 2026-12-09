@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
-      <header className="mx-auto flex max-w-5xl items-center justify-between gap-1.5 sm:gap-2">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
         {/* Capsule 1: Brand Wordmark */}
         <LiquidGlassSurface
           as="div"
@@ -87,9 +87,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={openStoreView}
                 data-testid="nav-open-store"
-                className="lg-item relative inline-flex h-7.5 shrink-0 items-center whitespace-nowrap px-2.5 text-xs font-semibold text-emerald-700 dark:text-[#10B981]"
+                className="lg-item relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/45 bg-emerald-500/15 px-3.5 text-[13px] font-bold text-emerald-800 shadow-[0_0_14px_rgba(16,185,129,0.22)] transition-all hover:scale-[1.03] hover:bg-emerald-500/25 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300"
               >
-                {link.label}
+                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                <span>{link.label}</span>
+                {cartCount > 0 && (
+                  <span className="inline-flex min-w-[17px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums dark:bg-emerald-400 dark:text-[#02040a]">
+                    {cartCount}
+                  </span>
+                )}
               </button>
             ) : (
               <a
@@ -175,11 +181,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={openStoreView}
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-item relative inline-flex h-7.5 w-7.5 items-center justify-center"
+                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-xs font-bold text-emerald-800 shadow-[0_0_12px_rgba(16,185,129,0.2)] transition-transform hover:scale-105 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
               >
-                <ShoppingBag className="h-3.5 w-3.5" />
+                <ShoppingBag className="h-4.5 w-4.5 shrink-0" />
+                <span>{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
-                  <span className="absolute -end-0.5 -top-0.5 inline-flex min-w-[15px] items-center justify-center rounded-full bg-cyan-600 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-cyan-400 dark:text-[#0A0E17]">
+                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-emerald-400 dark:text-[#0A0E17]">
                     {cartCount}
                   </span>
                 )}
@@ -254,9 +261,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     setMobileOpen(false);
                     openStoreView();
                   }}
-                  className="lg-item rounded-xl px-3 py-2.5 text-start text-sm font-semibold text-emerald-700 dark:text-[#10B981]"
+                  className="lg-item flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-3 text-start text-base font-bold text-emerald-700 dark:text-emerald-300"
                 >
-                  {link.label}
+                  <ShoppingBag className="h-5 w-5 shrink-0" />
+                  <span>{link.label}</span>
                 </button>
               ) : (
                 <a

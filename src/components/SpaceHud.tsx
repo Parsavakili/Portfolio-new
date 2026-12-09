@@ -328,7 +328,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
       ===================================================================== */}
       <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-2 pt-1.5 sm:px-3 sm:pt-2">
-        <header className="pointer-events-none flex max-w-full min-w-0 items-center justify-center gap-1.5 sm:gap-2">
+        <header className="pointer-events-none flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2">
           {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
           <LiquidGlassSurface
             as="div"
@@ -448,25 +448,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             scale={24}
             className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-1"
           >
-            {siteSettings.showShop && (
-              <button
-                type="button"
-                onClick={openStoreView}
-                data-testid="hud-open-store"
-                aria-label={t.shop.title}
-                title={t.shop.title}
-                className="lg-item relative inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
-              >
-                <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                <span className="hidden 2xl:inline">{t.navbar.shopShort}</span>
-                {cartCount > 0 && (
-                  <span className="rounded-full bg-emerald-400 px-1 font-mono text-[9px] font-bold text-[#02040a] tabular-nums">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setViewMode('2D')}
@@ -516,6 +497,34 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               <Settings className="h-3.5 w-3.5" />
             </button>
           </LiquidGlassSurface>
+
+          {/* Prominent Dedicated Storefront CTA Capsule */}
+          {siteSettings.showShop && (
+            <LiquidGlassSurface
+              as="div"
+              prominent
+              bezel={12}
+              scale={26}
+              className="pointer-events-auto inline-flex shrink-0 rounded-full border border-emerald-400/60 bg-emerald-500/20 shadow-[0_0_22px_rgba(16,185,129,0.42)]"
+            >
+              <button
+                type="button"
+                onClick={openStoreView}
+                data-testid="hud-open-store"
+                aria-label={t.shop.title}
+                title={t.shop.title}
+                className="lg-pill-btn relative inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-extrabold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[13px]"
+              >
+                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-emerald-300 sm:h-5 sm:w-5" />
+                <span>{t.navbar.shopShort}</span>
+                {cartCount > 0 && (
+                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#02040a] tabular-nums">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </LiquidGlassSurface>
+          )}
 
           {/* Group 5: Single Prominent Trailing Action (HIG: reserve tint for 1 primary CTA) */}
           <LiquidGlassSurface

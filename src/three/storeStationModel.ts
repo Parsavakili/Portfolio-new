@@ -107,8 +107,8 @@ export function createStoreStationModel(
   const bagMat = new THREE.MeshStandardMaterial({
     color: 0x10b981,
     emissive: 0x10b981,
-    emissiveIntensity: 0.55,
-    roughness: 0.22,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
     metalness: 0.55,
   });
   const goldMat = new THREE.MeshStandardMaterial({
@@ -190,7 +190,7 @@ export function createStoreStationModel(
 
   // 4. Dual-Sided Illuminated STORE Marquee Signboard on Roof Front/Back
   const signTex = createStoreSignTexture(renderer);
-  const signBoardGeo = new THREE.BoxGeometry(3.2, 1.18, 0.18);
+  const signBoardGeo = new THREE.BoxGeometry(3.8, 1.4, 0.22);
   const signFrontMat = new THREE.MeshBasicMaterial({ map: signTex });
   const signBoard = new THREE.Mesh(signBoardGeo, [
     obsidianMat,
@@ -200,12 +200,13 @@ export function createStoreStationModel(
     signFrontMat,
     signFrontMat,
   ]);
-  signBoard.position.set(0, 1.32, 0);
+  signBoard.position.set(0, 1.42, 0);
   group.add(signBoard);
 
   // 5. Floating Iconic 3D Shopping Bag Symbol above Marquee (rotates & bobs)
   const emblemGroup = new THREE.Group();
-  emblemGroup.position.set(0, 2.75, 0);
+  emblemGroup.position.set(0, 3.15, 0);
+  emblemGroup.scale.setScalar(1.38);
   group.add(emblemGroup);
 
   const bagBodyShape = new THREE.Shape();

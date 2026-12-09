@@ -355,7 +355,7 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
 
   const storeStation = createStoreStationModel(engine.renderer);
   storeStation.group.position.set(...storePos);
-  storeStation.group.scale.setScalar(1.22);
+  storeStation.group.scale.setScalar(1.56);
   // Orient storefront marquee cleanly toward central Sector 00 camera & Orbit Map
   storeStation.group.rotation.y = 0.28;
   storeDockGroup.add(storeStation.group);
@@ -479,8 +479,8 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       if (shopVisible) {
         storeStation.group.position.y =
           storePos[1] + Math.sin(elapsed * 1.15 + 0.8) * 0.26 + storeHoverValue * 0.35;
-        storeStation.group.scale.setScalar(1.22 + storeHoverValue * 0.14);
-        storeStation.emblemGroup.position.y = 2.75 + Math.sin(elapsed * 2.1) * 0.16;
+        storeStation.group.scale.setScalar(1.56 + storeHoverValue * 0.18);
+        storeStation.emblemGroup.position.y = 3.15 + Math.sin(elapsed * 2.1) * 0.18;
         storeStation.emblemGroup.rotation.y = elapsed * 0.85;
         storeStation.outerRing.rotation.z = -elapsed * 0.42;
         storeStation.innerRing.rotation.z = elapsed * 0.54;
