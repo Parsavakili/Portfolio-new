@@ -64,6 +64,28 @@ curl -s https://<your-domain>/api/auth/status | jq '{storageBackend, storageEphe
 
 ---
 
+## عیب‌یابی: خطای 500 هنگام ورود
+
+اول این را باز کن:
+
+```
+https://<domain>/api/diagnostics
+```
+
+خروجی به تنهایی می‌گوید مشکل کجاست:
+
+| خروجی | معنی | راه‌حل |
+| --- | --- | --- |
+| `firestore.adminSdkInstalled: false` | پکیج `firebase-admin` در باندل سرور نیست | `npm install` و redeploy |
+| `firestore.hasServiceAccountEnv: false` | متغیر تنظیم نشده | متغیر را در Vercel بگذار (Production **و** Preview) |
+| `storage.issue: "invalid-key"` | JSON خراب یا `private_key` ناقص | مقدار را با base64 دوباره بساز |
+| `storage.issue: "unreachable"` | کلید معتبر است ولی Firestore پاسخ نداد | Firestore را در پروژه فعال کن / دسترسی را بررسی کن |
+| `storage.backend: "firestore"` | همه‌چیز درست است | — |
+
+اگر ورود همچنان 500 داد، حالا پاسخ JSON شامل `hint` است که پیام واقعی خطا را
+نشان می‌دهد، و لاگ کامل با `[api] POST /api/auth/login failed:` در
+Vercel → Deployments → Functions → Logs نوشته می‌شود.
+
 ## اگر نسخهٔ دیگری از دیتابیس را می‌خواهی
 
 به‌صورت پیش‌فرض از مقدار `firestoreDatabaseId` داخل `firebase-applet-config.json` استفاده می‌شود. برای override:
