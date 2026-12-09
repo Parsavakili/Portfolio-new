@@ -157,8 +157,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             <p className="font-mono text-[10px] text-amber-300/90" dir="ltr">
               {storageIssue === 'no-credentials' &&
                 (isFa
-                  ? 'علت: FIREBASE_SERVICE_ACCOUNT_JSON تنظیم نشده است.'
-                  : 'Cause: FIREBASE_SERVICE_ACCOUNT_JSON is not set.')}
+                  ? 'علت: FIREBASE_SERVICE_ACCOUNT_JSON یا FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 تنظیم نشده است.'
+                  : 'Cause: neither FIREBASE_SERVICE_ACCOUNT_JSON nor FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 is set.')}
               {storageIssue === 'sdk-missing' &&
                 (isFa
                   ? 'علت: پکیج firebase-admin در باندل سرور موجود نیست.'
@@ -172,8 +172,62 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                   ? 'علت: اتصال به Firestore برقرار نشد (کلید یا دسترسی پروژه را بررسی کن).'
                   : 'Cause: Firestore was unreachable (check the key and project permissions).')}
             </p>
-            <p>
-              {isFa ? 'راهنما: فایل FIREBASE-SETUP.md' : 'See FIREBASE-SETUP.md'}
+            <p className="leading-relaxed">
+              {isFa ? (
+                <>
+                  کجا درستش کنم: Vercel → پروژه → <b>Settings → Environment
+                  Variables</b> → متغیر <code className="font-mono">
+                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64
+                  </code>{' '}
+                  → هر دو محیط <b>Production</b> و <b>Preview</b> → بعد{' '}
+                  <b>Redeploy</b>. مقدار آماده در فایل{' '}
+                  <code className="font-mono">
+                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64.txt
+                  </code>{' '}
+                  است.
+                </>
+              ) : (
+                <>
+                  Where to fix it: Vercel → project →{' '}
+                  <b>Settings → Environment Variables</b> → add{' '}
+                  <code className="font-mono">
+                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64
+                  </code>{' '}
+                  → tick both <b>Production</b> and <b>Preview</b> → then{' '}
+                  <b>Redeploy</b>. The value is ready in{' '}
+                  <code className="font-mono">
+                    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64.txt</code>.
+                </>
+              )}
+            </p>
+            <p className="leading-relaxed">
+              {isFa ? (
+                <>
+                  گزارش دقیق:{' '}
+                  <a
+                    href="/api/diagnostics"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-amber-100"
+                  >
+                    /api/diagnostics
+                  </a>{' '}
+                  — اگر کلید تنظیم شده باشد ولی نامعتبر، همان‌جا نوشته می‌شود.
+                </>
+              ) : (
+                <>
+                  Exact report:{' '}
+                  <a
+                    href="/api/diagnostics"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-amber-100"
+                  >
+                    /api/diagnostics
+                  </a>{' '}
+                  — if the key is set but invalid, it says so there.
+                </>
+              )}
             </p>
           </div>
         )}
