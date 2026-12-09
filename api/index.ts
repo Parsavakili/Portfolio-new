@@ -12,6 +12,7 @@ import nodemailer from 'nodemailer';
 import { createFirestoreAdapter } from './firestoreAdapter.ts';
 import {
   createFirestoreDocStoreDetailed,
+  readServiceAccount,
   withinDocLimit,
   type FirestoreUnavailableReason,
 } from './firestoreStore.ts';
@@ -1783,6 +1784,19 @@ function storageIsEphemeral(): boolean {
   return storageMode === 'json-tmp' && isServerlessHost();
 }
 
+// One clear line in the host's logs whenever persistence is not durable.
+let warnedEphemeral = false;
+function warnIfStorageIsEphemeral(): void {
+  if (warnedEphemeral) return;
+  if (!isServerlessHost() || storageMode !== 'json-tmp') return;
+  warnedEphemeral = true;
+  console.warn(
+    `[api] WARNING: durable storage is NOT active (reason: ${
+      firestoreUnavailableReason ?? 'unknown'
+    }). All admin changes are being written to the host's temporary /tmp and will be lost on the next restart. Set FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 (see FIREBASE-SETUP.md).`
+  );
+}
+
 /** Human-readable storage backend, surfaced to the admin panel. */
 function storageBackendLabel():
   | 'firestore'
@@ -3352,12 +3366,16 @@ export function createApiApp(): Express {
   // ---------------------------------------------------------------------------
   app.use((_req: Request, _res: Response, next: NextFunction) => {
     if (firestoreInitAttempted) {
+      warnIfStorageIsEphemeral();
       next();
       return;
     }
     void initFirestoreStorage()
       .catch(() => false)
-      .finally(() => next());
+      .finally(() => {
+        warnIfStorageIsEphemeral();
+        next();
+      });
   });
 
   // No "saved" response may be sent before the change is durable. Every
@@ -3397,6 +3415,59 @@ export function createApiApp(): Express {
       return res;
     }) as typeof res.json;
     next();
+  });
+
+  // ---------------------------------------------------------------------------
+  // DIAGNOSTICS
+  //
+  // Public on purpose: it exposes only booleans and short labels (never a key,
+  // never a secret) and exists so a broken deployment can be explained without
+  // reading server logs. If sign-in returns 500, open this endpoint first.
+  // ---------------------------------------------------------------------------
+  app.get('/api/diagnostics', (_req: Request, res: Response) => {
+    const serviceAccount = readServiceAccount();
+    let adminSdkInstalled = false;
+    try {
+      const require = createRequire(path.resolve(process.cwd(), 'package.json'));
+      require.resolve('firebase-admin');
+      adminSdkInstalled = true;
+    } catch {
+      adminSdkInstalled = false;
+    }
+    res.json({
+      ok: true,
+      runtime: {
+        serverless: isServerlessHost(),
+        node: process.version,
+        // Distinguishes a crashed import from a runtime error.
+        moduleLoaded: true,
+      },
+      storage: {
+        backend: storageBackendLabel(),
+        ephemeral: storageIsEphemeral(),
+        issue: firestoreUnavailableReason,
+      },
+      firestore: {
+        hasServiceAccountEnv: Boolean(serviceAccount),
+        hasAdcPath: Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS),
+        serviceAccountProject:
+          typeof serviceAccount?.project_id === 'string'
+            ? serviceAccount.project_id
+            : null,
+        serviceAccountEmail:
+          typeof serviceAccount?.client_email === 'string'
+            ? serviceAccount.client_email
+            : null,
+        adminSdkInstalled,
+        databaseId:
+          process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+          'from firebase-applet-config.json',
+      },
+      auth: {
+        envCredentialsConfigured: Boolean(getEnvOverrideCredentials()),
+        hasStoredAdminAccount: Boolean(getStore().getAdminCredential()),
+      },
+    });
   });
 
   // Auth status
@@ -4765,9 +4836,23 @@ export function createApiApp(): Express {
   );
 
   app.use(
-    (_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    (err: unknown, req: Request, res: Response, _next: NextFunction) => {
+      // Log the real cause. Without this a 500 on a serverless host is a dead
+      // end: the client only ever sees "Internal server error" and there is no
+      // way to tell a bad env var from a missing package.
+      const isProdError =
+        err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      console.error(
+        `[api] ${req.method} ${req.path} failed:`,
+        isProdError,
+        err instanceof Error ? err.stack?.split('\n').slice(0, 4).join(' | ') : ''
+      );
       if (!res.headersSent) {
-        res.status(500).json({ error: 'Internal server error.' });
+        res.status(500).json({
+          error: 'Internal server error.',
+          // A short, non-sensitive hint so the admin UI can point somewhere.
+          hint: err instanceof Error ? err.message.slice(0, 200) : undefined,
+        });
       }
     }
   );
