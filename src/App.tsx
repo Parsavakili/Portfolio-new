@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ImageAsset, ProjectItem } from './data/portfolio';
 import { usePortfolioI18n } from './i18n/translations';
 import { useSpaceStore } from './store/useSpaceStore';
@@ -7,7 +7,10 @@ import {
   useSiteSettingsStore,
 } from './store/useSiteSettingsStore';
 import { initShopSync, useShopStore } from './store/useShopStore';
-import { TelemetryPreloader } from './components/TelemetryPreloader';
+import {
+  AppLoadingScreen,
+  SuspenseLoadingView,
+} from './components/AppLoadingScreen';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { resolveInitialTheme } from './utils/bootPreferences';
 import {
@@ -15,6 +18,7 @@ import {
   buildCanonicalUrl,
   parseAppRoute,
 } from './utils/routing';
+import { useBodyScrollLock } from './utils/scrollLock';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -115,12 +119,21 @@ function hexToRgbChannels(hex: string): string {
   return `${r} ${g} ${b}`;
 }
 
+const ViewReadyBeacon: React.FC<{ onReady: () => void }> = ({ onReady }) => {
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+};
+
 export function App() {
   const viewMode = useSpaceStore((s) => s.viewMode);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
   const exitStoreView = useSpaceStore((s) => s.exitStoreView);
   const setLanguage = useSpaceStore((s) => s.setLanguage);
   const webglSupported = useSpaceStore((s) => s.webglSupported);
+  const bootProgress = useSpaceStore((s) => s.bootProgress);
+  const bootComplete = useSpaceStore((s) => s.bootComplete);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
   const adminModalOpen = useSiteSettingsStore((s) => s.adminModalOpen);
   const settingsLoaded = useSiteSettingsStore((s) => s.settingsLoaded);
@@ -128,12 +141,25 @@ export function App() {
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   const selectedShopProductId = useShopStore((s) => s.selectedProductId);
   const shopProducts = useShopStore((s) => s.products);
+  const productsLoaded = useShopStore((s) => s.productsLoaded);
   const openProductModal = useShopStore((s) => s.openProductModal);
   const closeProductModal = useShopStore((s) => s.closeProductModal);
   const drawerOpen = useShopStore((s) => s.drawerOpen);
   const paymentPortalOpen = useShopStore((s) => s.paymentPortalOpen);
   const invoiceModalOpen = useShopStore((s) => s.invoiceModalOpen);
   const { language, isRtl, t, data } = usePortfolioI18n();
+
+  const [viewChunkReady, setViewChunkReady] = useState(false);
+  const [docLoaded, setDocLoaded] = useState(() =>
+    typeof document !== 'undefined' ? document.readyState === 'complete' : true
+  );
+  const [minBeatDone, setMinBeatDone] = useState(false);
+  const [failsafeDone, setFailsafeDone] = useState(false);
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
+
+  const markViewReady = useCallback(() => {
+    setViewChunkReady(true);
+  }, []);
 
   const initialRouteRef = useRef(
     typeof window !== 'undefined'
@@ -209,6 +235,59 @@ export function App() {
       openProductModal(initialRouteRef.current.productId);
     }
   }, [openProductModal]);
+
+  // Track full page readiness (window load + minimum beat + 4.5s hard failsafe)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleLoad = () => setDocLoaded(true);
+    if (document.readyState === 'complete') {
+      setDocLoaded(true);
+    } else {
+      window.addEventListener('load', handleLoad, { once: true });
+    }
+    const minTimer = window.setTimeout(() => setMinBeatDone(true), 550);
+    const maxTimer = window.setTimeout(() => setFailsafeDone(true), 4500);
+    return () => {
+      window.removeEventListener('load', handleLoad);
+      window.clearTimeout(minTimer);
+      window.clearTimeout(maxTimer);
+    };
+  }, []);
+
+  const viewEngineReady =
+    viewMode === '3D' && webglSupported ? bootComplete : true;
+  const storeCatalogReady = viewMode === 'STORE' ? productsLoaded : true;
+  const rawAppReady =
+    settingsLoaded &&
+    viewChunkReady &&
+    docLoaded &&
+    viewEngineReady &&
+    storeCatalogReady;
+  const readySignal = failsafeDone || (rawAppReady && minBeatDone);
+
+  useEffect(() => {
+    if (!readySignal || initialLoadComplete) return;
+    const timer = window.setTimeout(() => {
+      setInitialLoadComplete(true);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [readySignal, initialLoadComplete]);
+
+  let computedProgress = 18;
+  if (settingsLoaded) computedProgress += 20;
+  if (viewChunkReady) computedProgress += 22;
+  if (docLoaded) computedProgress += 15;
+  if (viewMode === '3D' && webglSupported) {
+    computedProgress += Math.round(
+      (Math.min(100, Math.max(0, bootProgress)) / 100) * 25
+    );
+  } else if (viewMode === 'STORE') {
+    computedProgress += productsLoaded ? 25 : 10;
+  } else {
+    computedProgress += 25;
+  }
+  const loadingProgress =
+    readySignal || initialLoadComplete ? 100 : Math.min(96, computedProgress);
 
   // Listen for browser Back/Forward (`popstate`) to keep History API routing in sync
   useEffect(() => {
@@ -485,16 +564,7 @@ export function App() {
     }
   }, [theme, viewMode]);
 
-  useEffect(() => {
-    if (viewMode === '3D') {
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = '';
-      };
-    }
-    document.body.style.overflow = '';
-    return undefined;
-  }, [viewMode]);
+  useBodyScrollLock(viewMode === '3D');
 
   const handleSelectProject = (project: ProjectItem) => {
     setSelectedProjectId(project.id);
@@ -513,9 +583,16 @@ export function App() {
 
   return (
     <>
+      <AppLoadingScreen
+        visible={!initialLoadComplete}
+        progress={loadingProgress}
+        isFa={isRtl}
+        theme={theme}
+        viewMode={viewMode}
+      />
+
       {viewMode === '3D' ? (
         <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
-          <TelemetryPreloader />
           <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
             <Suspense
               fallback={
@@ -526,6 +603,7 @@ export function App() {
               }
             >
               <LazySpaceViewport />
+              <ViewReadyBeacon onReady={markViewReady} />
             </Suspense>
           </SpaceViewportBoundary>
           <Suspense fallback={null}>
@@ -539,9 +617,10 @@ export function App() {
       ) : viewMode === 'STORE' ? (
         <Suspense
           fallback={
-            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-emerald-300">
-              {t.shop.loadingStoreTitle}
-            </div>
+            <SuspenseLoadingView
+              label={t.shop.loadingStoreTitle}
+              theme={theme}
+            />
           }
         >
           <LazyStandaloneStoreView
@@ -549,13 +628,12 @@ export function App() {
             onToggleTheme={handleToggleTheme}
             onOpenLightbox={openLightbox}
           />
+          <ViewReadyBeacon onReady={markViewReady} />
         </Suspense>
       ) : (
         <Suspense
           fallback={
-            <div className="flex min-h-screen items-center justify-center bg-[#0A0E17] font-mono text-xs text-cyan-300">
-              {t.loadingSimpleView}
-            </div>
+            <SuspenseLoadingView label={t.loadingSimpleView} theme={theme} />
           }
         >
           <LazyPortfolio2DView
@@ -569,6 +647,7 @@ export function App() {
             onSelectProject={handleSelectProject}
             onOpenLightbox={openLightbox}
           />
+          <ViewReadyBeacon onReady={markViewReady} />
         </Suspense>
       )}
 

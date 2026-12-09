@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   MessageSquarePlus,
@@ -53,6 +53,10 @@ import {
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import {
+  hasOpenBlockingModal,
+  isInteractiveScrollTarget,
+} from '../three/engine/wheelNavigation';
 
 const LazyGuestbookModal = lazyWithRetry(() =>
   import('./GuestbookModal').then((m) => ({ default: m.GuestbookModal }))
@@ -131,6 +135,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const [archiveTab, setArchiveTab] = useState<'certs' | 'workshops' | 'testimonial'>(
     'certs'
   );
+  const panelScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Keep Sector 04 sub-tab pointed at an enabled archive category
   useEffect(() => {
@@ -177,20 +182,24 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     siteSettings.showShop,
   ]);
 
-  // Intuitive Keyboard Navigation: ArrowUp/Down/Left/Right, PageUp/Down, Escape
+  // Intuitive Keyboard Navigation: ArrowUp/Down/PageUp/PageDown, Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (hasOpenBlockingModal()) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (e.key === 'Escape') {
         if (useSpaceStore.getState().cameraOffsetActive) {
           getActiveSpaceEngine()?.resetView();
         }
       } else if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        if (isInteractiveScrollTarget(target)) return;
         e.preventDefault();
         getActiveSpaceEngine()?.stepSector(1);
       } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (isInteractiveScrollTarget(target)) return;
         e.preventDefault();
         getActiveSpaceEngine()?.stepSector(-1);
       }
@@ -241,6 +250,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   )
     ? rawDisplaySector
     : 0;
+
+  useEffect(() => {
+    if (panelScrollRef.current) {
+      panelScrollRef.current.scrollTop = 0;
+    }
+  }, [displaySector]);
   const activeMeta = sectionMeta[displaySector];
   const currentVisibleIdx = visibleSectorIds.indexOf(displaySector);
   const resolvedVisibleIdx = currentVisibleIdx >= 0 ? currentVisibleIdx : 0;
@@ -742,9 +757,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         {panelOpen && (
           <aside
             data-allow-scroll="true"
+            data-hud-panel="true"
             dir={isRtl ? 'rtl' : 'ltr'}
             aria-label={t.hud.detailsAria}
-            className="lg-panel-readable pointer-events-auto ml-auto flex max-h-full w-full max-w-[440px] flex-col rounded-2xl text-slate-100"
+            className="lg-panel-readable pointer-events-auto ml-auto flex max-h-full w-full max-w-[440px] flex-col overflow-hidden overscroll-contain rounded-2xl text-slate-100"
           >
             {/* Panel Header */}
             <div className="flex items-start justify-between gap-3 border-b border-white/12 px-4 py-3">
@@ -787,8 +803,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
             {/* Scrollable Real Portfolio Content */}
             <div
+              ref={panelScrollRef}
               data-allow-scroll="true"
-              className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
+              className="flex-1 space-y-4 overflow-y-auto overscroll-contain touch-pan-y px-4 py-4"
             >
               {/* -------- SECTION 01: ABOUT -------- */}
               {displaySector === 0 && (

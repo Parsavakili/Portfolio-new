@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import {
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABELS,
@@ -117,16 +118,15 @@ export const CartCheckoutDrawer: React.FC = () => {
     setForm((prev) => ({ ...prev, shippingMethod }));
   }, [shippingMethod]);
 
+  useBodyScrollLock(drawerOpen);
+
   useEffect(() => {
     if (!drawerOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDrawer();
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [drawerOpen, closeDrawer]);
@@ -690,9 +690,10 @@ export const CartCheckoutDrawer: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={t.shop.cartTitle}
+      data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeDrawer}
-      className="fixed inset-0 z-50 flex justify-end bg-[#02040a]/75 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-[#02040a]/75 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -736,7 +737,10 @@ export const CartCheckoutDrawer: React.FC = () => {
         </header>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div
+          data-allow-scroll="true"
+          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-5"
+        >
           {/* ==================== CART VIEW ==================== */}
           {drawerMode === 'cart' && (
             <>

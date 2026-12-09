@@ -4,6 +4,7 @@ import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface LightboxModalProps {
   images: ImageAsset[];
@@ -23,6 +24,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     setIndex(initialIndex);
   }, [initialIndex, images]);
 
+  useBodyScrollLock(true);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -33,11 +36,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
         setIndex((prev) => (prev - 1 + images.length) % images.length);
       }
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKey);
     };
   }, [images.length, onClose]);
@@ -51,7 +51,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       aria-modal="true"
       aria-label={active.caption}
       data-allow-scroll="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/90 p-4 backdrop-blur-xs sm:p-8"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#02040a]/90 p-4 backdrop-blur-xs sm:p-8"
       onClick={onClose}
     >
       <div

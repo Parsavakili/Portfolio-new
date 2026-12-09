@@ -74,6 +74,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
   const [tagsText, setTagsText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const projectTemplates = useMemo(() => {
     const enProjects = getPortfolioData('en').projects;
@@ -773,36 +774,61 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={productsBusy}
-                onClick={() => void saveProduct({ ...p, isPublic: !p.isPublic })}
-                title={p.isPublic ? (isFa ? 'مخفی کردن' : 'Hide') : (isFa ? 'نمایش' : 'Show')}
-                className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-500"
-              >
-                {p.isPublic ? (
-                  <Eye className="h-3.5 w-3.5" />
-                ) : (
-                  <EyeOff className="h-3.5 w-3.5 text-amber-300" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => startEdit(p)}
-                className="inline-flex h-8 items-center gap-1 border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                <span>{isFa ? 'ویرایش' : 'Edit'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={productsBusy}
-                onClick={() => void deleteProduct(p.id)}
-                aria-label={isFa ? 'حذف محصول' : 'Delete product'}
-                className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {confirmDeleteId === p.id ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={productsBusy}
+                    onClick={async () => {
+                      await deleteProduct(p.id);
+                      setConfirmDeleteId(null);
+                    }}
+                    className="h-8 whitespace-nowrap border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
+                  >
+                    {isFa ? 'تأیید حذف' : 'Confirm Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="h-8 border border-slate-700 bg-[#050914] px-2 text-[11px] text-slate-300 hover:text-white"
+                  >
+                    {isFa ? 'انصراف' : 'Cancel'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={productsBusy}
+                    onClick={() => void saveProduct({ ...p, isPublic: !p.isPublic })}
+                    title={p.isPublic ? (isFa ? 'مخفی کردن' : 'Hide') : (isFa ? 'نمایش' : 'Show')}
+                    className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-500"
+                  >
+                    {p.isPublic ? (
+                      <Eye className="h-3.5 w-3.5" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 text-amber-300" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(p)}
+                    className="inline-flex h-8 items-center gap-1 border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>{isFa ? 'ویرایش' : 'Edit'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={productsBusy}
+                    onClick={() => setConfirmDeleteId(p.id)}
+                    aria-label={isFa ? 'حذف محصول' : 'Delete product'}
+                    className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ))}

@@ -42,6 +42,12 @@ import {
   stepWatchdog,
   type WatchdogState,
 } from './qualityWatchdog';
+import {
+  hasOpenBlockingModal,
+  isInteractiveScrollTarget,
+  normalizeWheelDelta,
+  SectorWheelController,
+} from './wheelNavigation';
 
 export { getActiveSpaceEngine };
 
@@ -77,9 +83,6 @@ function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
     return false;
   }
 }
-
-const WHEEL_TRIGGER_THRESHOLD = 42;
-const WHEEL_COOLDOWN_MS = 520;
 
 export class SpaceEngine implements SpaceEngineBridge {
   public readonly scene: THREE.Scene;
@@ -122,9 +125,8 @@ export class SpaceEngine implements SpaceEngineBridge {
   // Throttled store sync
   private lastTelemetrySyncMs = 0;
 
-  // Magnetic sector-snap wheel debounce
-  private wheelAccumulator = 0;
-  private lastWheelJumpMs = 0;
+  // Magnetic sector-snap wheel debounce & trackpad inertia guard
+  private readonly wheelController = new SectorWheelController();
 
   // Effortless pointer 3D orbit (left-drag) & 3D pan (right/middle/shift-drag)
   private dragMode: 'none' | 'orbit' | 'pan' = 'none';
@@ -756,9 +758,13 @@ export class SpaceEngine implements SpaceEngineBridge {
   };
 
   private handleKeyDown = (event: KeyboardEvent): void => {
+    if (hasOpenBlockingModal()) return;
+    if (isInteractiveScrollTarget(event.target)) {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    }
     this.cameraRig.notifyUserActivity();
-    const tag = (event.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (useSpaceStore.getState().viewMode !== '3D') return;
 
     if (
@@ -815,6 +821,7 @@ export class SpaceEngine implements SpaceEngineBridge {
   };
 
   private handleCanvasPointerDown = (event: PointerEvent): void => {
+    if (hasOpenBlockingModal()) return;
     this.cameraRig.notifyUserActivity();
     if (event.pointerType === 'touch') return;
     if (event.button === 2 || event.button === 1 || (event.button === 0 && event.shiftKey)) {
@@ -832,6 +839,13 @@ export class SpaceEngine implements SpaceEngineBridge {
 
   private handleWindowPointerMove = (event: PointerEvent): void => {
     if (window.innerWidth === 0 || window.innerHeight === 0) return;
+    if (hasOpenBlockingModal()) {
+      if (this.dragMode !== 'none') {
+        this.dragMode = 'none';
+        this.renderer.domElement.style.cursor = 'grab';
+      }
+      return;
+    }
 
     if (
       this.lastActivityPointerX === null ||
@@ -874,18 +888,22 @@ export class SpaceEngine implements SpaceEngineBridge {
   };
 
   private handleWheel = (event: WheelEvent): void => {
-    this.cameraRig.notifyUserActivity();
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-allow-scroll="true"]')) return;
+    if (hasOpenBlockingModal() || isInteractiveScrollTarget(event.target)) {
+      this.wheelController.reset();
+      return;
+    }
 
     const store = useSpaceStore.getState();
     if (store.viewMode !== '3D') return;
 
+    this.cameraRig.notifyUserActivity();
     event.preventDefault();
+
+    const dy = normalizeWheelDelta(event.deltaY, event.deltaMode);
 
     // Free 3D Move mode: wheel glides smoothly forward/backward through 3D space!
     if (store.freeOrbit) {
-      const clampedDelta = Math.max(-180, Math.min(180, event.deltaY));
+      const clampedDelta = Math.max(-180, Math.min(180, dy));
       this.cameraRig.dollyForward(-clampedDelta * 0.08);
       store.markInteracted();
       return;
@@ -893,35 +911,30 @@ export class SpaceEngine implements SpaceEngineBridge {
 
     // Pinch-to-zoom on trackpad / Ctrl+Wheel: smooth 3D zoom in/out anytime
     if (event.ctrlKey || event.altKey) {
-      const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
+      const clampedDelta = Math.max(-120, Math.min(120, dy));
       this.cameraRig.addZoom(clampedDelta * 0.0045);
       store.markInteracted();
       return;
     }
 
-    const now = performance.now();
-    if (now - this.lastWheelJumpMs < WHEEL_COOLDOWN_MS) {
-      return;
-    }
-
-    if (
-      (this.wheelAccumulator > 0 && event.deltaY < 0) ||
-      (this.wheelAccumulator < 0 && event.deltaY > 0)
-    ) {
-      this.wheelAccumulator = 0;
-    }
-
-    this.wheelAccumulator += event.deltaY;
-
-    if (Math.abs(this.wheelAccumulator) >= WHEEL_TRIGGER_THRESHOLD) {
-      const dir: -1 | 1 = this.wheelAccumulator > 0 ? 1 : -1;
-      this.wheelAccumulator = 0;
-      this.lastWheelJumpMs = now;
+    const dir = this.wheelController.consume({
+      deltaX: event.deltaX,
+      deltaY: event.deltaY,
+      deltaMode: event.deltaMode,
+      nowMs: performance.now(),
+    });
+    if (dir !== 0) {
       this.stepSector(dir);
     }
   };
 
   private handleTouchStart = (event: TouchEvent): void => {
+    if (hasOpenBlockingModal() || isInteractiveScrollTarget(event.target)) {
+      this.touchStartX = null;
+      this.touchStartY = null;
+      this.pinchStartDist = null;
+      return;
+    }
     this.cameraRig.notifyUserActivity();
     if (event.touches.length === 1) {
       this.touchStartX = event.touches[0].clientX;
@@ -944,8 +957,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     const store = useSpaceStore.getState();
     if (store.viewMode !== '3D') return;
 
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-allow-scroll="true"]')) return;
+    if (hasOpenBlockingModal() || isInteractiveScrollTarget(event.target)) return;
 
     // 2-Finger Pinch-to-Zoom & 3D Spatial Pan (stabilized so pinch doesn't slide off-center)
     if (event.touches.length >= 2) {

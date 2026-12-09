@@ -120,19 +120,83 @@
         } catch (e) {}
       })();
     </script>
+
+    <style>
+      .pv-boot-shell {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 1.5rem;
+      }
+      html.dark .pv-boot-shell {
+        background: #02040a;
+        color: #e2e8f0;
+      }
+      @keyframes pv-pre-spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes pv-pre-spin-rev {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes pv-pre-wave {
+        0%, 100% { transform: scaleY(0.32); opacity: 0.45; }
+        50% { transform: scaleY(1); opacity: 1; }
+      }
+      .pv-pre-spin { animation: pv-pre-spin 11s linear infinite; transform-box: view-box; transform-origin: 64px 64px; }
+      .pv-pre-spin-rev { animation: pv-pre-spin-rev 7s linear infinite; transform-box: view-box; transform-origin: 64px 64px; }
+      .pv-pre-wave { animation: pv-pre-wave 1.05s ease-in-out infinite; transform-origin: bottom; }
+      @media (prefers-reduced-motion: reduce) {
+        .pv-pre-spin, .pv-pre-spin-rev, .pv-pre-wave { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-[#F8FAFC] text-slate-900 dark:bg-[#0A0E17] dark:text-slate-100 antialiased selection:bg-[#00E5FF]/20 selection:text-[#00E5FF]">
     <div id="root">
-      <div
-        aria-busy="true"
-        class="flex min-h-screen items-center justify-center bg-[#02040a] text-slate-200"
-      >
-        <div class="flex flex-col items-center gap-3 text-center">
-          <div class="h-8 w-8 rounded-full border-2 border-cyan-400/25 border-t-cyan-400 animate-spin"></div>
-          <p class="font-mono text-xs tracking-wider text-cyan-300/90">PV</p>
+      <div aria-busy="true" role="status" class="pv-boot-shell">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:1.1rem;text-align:center;">
+          <svg width="128" height="128" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <circle cx="64" cy="64" r="56" stroke="#00E5FF" stroke-opacity="0.18" stroke-width="1.5" />
+            <g class="pv-pre-spin">
+              <circle cx="64" cy="64" r="50" stroke="#00E5FF" stroke-opacity="0.6" stroke-width="1.75" stroke-dasharray="22 14 8 14" stroke-linecap="round" />
+              <circle cx="64" cy="14" r="3" fill="#00E5FF" />
+              <circle cx="107" cy="89" r="2.4" fill="#10B981" />
+            </g>
+            <g class="pv-pre-spin-rev">
+              <circle cx="64" cy="64" r="37" stroke="#10B981" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="14 12" stroke-linecap="round" />
+              <circle cx="64" cy="27" r="2.2" fill="#00E5FF" />
+            </g>
+            <rect x="47" y="47" width="34" height="34" rx="7" fill="#0A1222" stroke="#00E5FF" stroke-opacity="0.75" stroke-width="1.5" />
+            <text x="64" y="68" text-anchor="middle" fill="#67E8F9" font-family="ui-monospace, monospace" font-size="13" font-weight="700" letter-spacing="1.5">PV</text>
+          </svg>
+          <div style="display:flex;align-items:flex-end;gap:4px;height:18px;" aria-hidden="true">
+            <span class="pv-pre-wave" style="width:3px;height:16px;border-radius:2px;background:#00E5FF;animation-delay:0ms"></span>
+            <span class="pv-pre-wave" style="width:3px;height:16px;border-radius:2px;background:#00E5FF;animation-delay:140ms"></span>
+            <span class="pv-pre-wave" style="width:3px;height:16px;border-radius:2px;background:#10B981;animation-delay:280ms"></span>
+            <span class="pv-pre-wave" style="width:3px;height:16px;border-radius:2px;background:#00E5FF;animation-delay:420ms"></span>
+            <span class="pv-pre-wave" style="width:3px;height:16px;border-radius:2px;background:#10B981;animation-delay:560ms"></span>
+          </div>
+          <p id="pv-boot-label" style="margin:0;font-size:0.95rem;font-weight:600;letter-spacing:0.04em;">
+            Loading ...
+          </p>
         </div>
       </div>
     </div>
+    <script>
+      (function () {
+        try {
+          var el = document.getElementById('pv-boot-label');
+          if (el && document.documentElement.lang === 'fa') {
+            el.textContent = 'در حال بارگذاری ...';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

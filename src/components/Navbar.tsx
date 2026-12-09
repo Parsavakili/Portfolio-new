@@ -241,7 +241,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           variant="adaptive"
           bezel={16}
           scale={24}
-          className="mx-auto mt-2 max-w-5xl rounded-2xl p-3 lg:hidden"
+          data-allow-scroll="true"
+          className="mx-auto mt-2 max-h-[75vh] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl p-3 lg:hidden"
         >
           <nav aria-label={t.navbar.mobileAria} className="flex flex-col gap-1">
             {visibleLinks.map((link) =>

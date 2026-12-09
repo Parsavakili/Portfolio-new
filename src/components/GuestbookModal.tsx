@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { GuestbookSection } from './GuestbookSection';
 
 /**
@@ -10,6 +11,8 @@ export const GuestbookModal: React.FC<{
   isFa: boolean;
   onClose: () => void;
 }> = ({ isFa, onClose }) => {
+  useBodyScrollLock(true);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -23,7 +26,8 @@ export const GuestbookModal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+      data-allow-scroll="true"
+      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
@@ -43,7 +47,10 @@ export const GuestbookModal: React.FC<{
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="max-h-[80vh] overflow-y-auto">
+        <div
+          data-allow-scroll="true"
+          className="max-h-[80vh] overflow-y-auto overscroll-contain touch-pan-y"
+        >
           <GuestbookSection />
         </div>
       </div>

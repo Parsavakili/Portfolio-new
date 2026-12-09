@@ -4,6 +4,7 @@ import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface ProjectDetailModalProps {
   project: ProjectItem | null;
@@ -23,16 +24,15 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
     setActiveImageIndex(0);
   }, [project?.id]);
 
+  useBodyScrollLock(Boolean(project));
+
   useEffect(() => {
     if (!project) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKey);
     };
   }, [project, onClose]);
@@ -52,7 +52,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
     >
       <div
         data-allow-scroll="true"
-        className="lg-card-2d relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white/88! dark:bg-[#080f1f]/86!"
+        className="lg-card-2d relative max-h-[90vh] w-full max-w-3xl overflow-y-auto overscroll-contain touch-pan-y rounded-3xl bg-white/88! dark:bg-[#080f1f]/86!"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}

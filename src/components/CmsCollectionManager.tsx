@@ -255,6 +255,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
   const [bulletsFaText, setBulletsFaText] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [clipConfirmFields, setClipConfirmFields] = useState<string[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -268,12 +269,22 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
     setBulletsFaText(record.bulletsFa.join('\n'));
     setTagsText(record.tags.join(', '));
     setConfirmDeleteId(null);
+    setClipConfirmFields(null);
   };
 
   const handleAddNew = () => {
     const maxSort = activeItems.reduce((m, it) => Math.max(m, it.sortOrder), 0);
     const blank = createBlankCmsItem(kind, maxSort + 10);
     openEditor(blank);
+  };
+
+  const commitEditorRecord = async (record: CmsItemRecord) => {
+    const ok = await saveCmsItem(record);
+    if (ok) {
+      setEditing(null);
+      setClipConfirmFields(null);
+      showToast(isFa ? 'تغییرات با موفقیت ذخیره شد.' : 'Item saved live.');
+    }
   };
 
   const handleSaveEditor = async () => {
@@ -284,22 +295,12 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
       bulletsFa: linesToArray(bulletsFaText),
       tags: csvToArray(tagsText),
     };
-    // Tell the admin up-front when a field will be clipped instead of silently
-    // storing a shortened value.
     const clipped = describeClippedFields(nextRecord);
-    if (clipped.length > 0) {
-      const proceed = window.confirm(
-        isFa
-          ? `این فیلدها بیش از حد مجاز هستند و کوتاه می‌شوند:\n${clipped.join('\n')}\n\nادامه می‌دهید؟`
-          : `These fields exceed the stored limits and will be shortened:\n${clipped.join('\n')}\n\nContinue?`
-      );
-      if (!proceed) return;
+    if (clipped.length > 0 && !clipConfirmFields) {
+      setClipConfirmFields(clipped);
+      return;
     }
-    const ok = await saveCmsItem(nextRecord);
-    if (ok) {
-      setEditing(null);
-      showToast(isFa ? 'تغییرات با موفقیت ذخیره شد.' : 'Item saved live.');
-    }
+    await commitEditorRecord(nextRecord);
   };
 
   const handleTogglePublic = async (item: CmsItemRecord) => {
@@ -396,6 +397,46 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
             </button>
           </div>
         </div>
+
+        {clipConfirmFields && clipConfirmFields.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+            <div className="space-y-1">
+              <p className="font-semibold">
+                {isFa
+                  ? 'برخی فیلدها از سقف کاراکتر مجاز بیشترند و هنگام ذخیره کوتاه می‌شوند:'
+                  : 'Some fields exceed maximum length and will be trimmed on save:'}
+              </p>
+              <p dir="ltr" className="font-mono text-[11px] text-amber-300">
+                {clipConfirmFields.join(' · ')}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={cmsBusy}
+                onClick={() => {
+                  if (!editing) return;
+                  void commitEditorRecord({
+                    ...editing,
+                    bulletsEn: linesToArray(bulletsEnText),
+                    bulletsFa: linesToArray(bulletsFaText),
+                    tags: csvToArray(tagsText),
+                  });
+                }}
+                className="h-8 whitespace-nowrap bg-amber-400 px-3 text-xs font-semibold text-[#02040a] hover:bg-amber-300"
+              >
+                {isFa ? 'تأیید و ذخیره کوتاه‌شده' : 'Trim & Save Anyway'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setClipConfirmFields(null)}
+                className="h-8 border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-200 hover:text-white"
+              >
+                {isFa ? 'بازگشت برای اصلاح' : 'Go Back & Edit'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Status / Visibility / Order Row */}
         <div className="grid gap-3 border-b border-slate-800/80 pb-4 sm:grid-cols-3">

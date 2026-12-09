@@ -69,6 +69,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const [verifiedBannerCode, setVerifiedBannerCode] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [receiptZoomUrl, setReceiptZoomUrl] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     void loadOrders();
@@ -610,24 +611,49 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                     />
                   </div>
                   <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
-                    <button
-                      type="button"
-                      disabled={ordersBusy}
-                      onClick={() => void handleSaveOrder(order)}
-                      className="inline-flex h-8 flex-1 items-center justify-center gap-1 bg-[#10B981] px-2.5 text-xs font-semibold text-[#02040a] hover:bg-emerald-400 disabled:opacity-50"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      <span>{isFa ? 'ثبت' : 'Save'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={ordersBusy}
-                      onClick={() => void deleteOrder(order.id)}
-                      aria-label={isFa ? 'حذف سفارش' : 'Delete order'}
-                      className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {confirmDeleteId === order.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={ordersBusy}
+                          onClick={async () => {
+                            await deleteOrder(order.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="h-8 whitespace-nowrap border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
+                        >
+                          {isFa ? 'تأیید حذف' : 'Confirm Delete'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="h-8 border border-slate-700 bg-[#090F1E] px-2 text-[11px] text-slate-300 hover:text-white"
+                        >
+                          {isFa ? 'انصراف' : 'Cancel'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={ordersBusy}
+                          onClick={() => void handleSaveOrder(order)}
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 bg-[#10B981] px-2.5 text-xs font-semibold text-[#02040a] hover:bg-emerald-400 disabled:opacity-50"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{isFa ? 'ثبت' : 'Save'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={ordersBusy}
+                          onClick={() => setConfirmDeleteId(order.id)}
+                          aria-label={isFa ? 'حذف سفارش' : 'Delete order'}
+                          className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -641,8 +667,9 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
         <div
           role="dialog"
           aria-modal="true"
+          data-allow-scroll="true"
           onClick={() => setReceiptZoomUrl(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/85 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

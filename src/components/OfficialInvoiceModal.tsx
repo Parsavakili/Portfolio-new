@@ -12,6 +12,7 @@ import {
 import type { PaymentStatus, ShopOrder } from '../shop/shopTypes';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 function isFullShopOrder(order: unknown): order is ShopOrder {
   return Boolean(order && typeof order === 'object' && 'address' in order);
@@ -36,11 +37,11 @@ export const OfficialInvoiceModal: React.FC = () => {
     invoiceOrder ??
     (drawerMode === 'track' && trackedOrder ? trackedOrder : lastOrder ?? trackedOrder);
 
+  useBodyScrollLock(Boolean(invoiceModalOpen && order));
+
   useEffect(() => {
     if (!invoiceModalOpen || !order) return;
     document.body.classList.add('invoice-print-open');
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeInvoiceModal();
@@ -48,7 +49,6 @@ export const OfficialInvoiceModal: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.classList.remove('invoice-print-open');
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [invoiceModalOpen, order, closeInvoiceModal]);
@@ -81,10 +81,11 @@ export const OfficialInvoiceModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'فاکتور خرید فروشگاه' : 'Purchase Invoice'}
+      data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeInvoiceModal}
       data-testid="official-invoice-modal"
-      className="fixed inset-0 z-[60] flex flex-col items-center overflow-y-auto bg-[#02040a]/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[60] flex flex-col items-center overflow-y-auto overscroll-contain touch-pan-y bg-[#02040a]/85 p-3 backdrop-blur-sm sm:p-6"
     >
       {/* Top Action Bar (Hidden when printing) */}
       <div

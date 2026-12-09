@@ -25,6 +25,7 @@ import type { PaymentStatus } from '../shop/shopTypes';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { compressReceiptImageFile } from '../utils/receiptImage';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 export const CardPaymentPortalModal: React.FC = () => {
   const { language, isRtl, t } = usePortfolioI18n();
@@ -71,16 +72,15 @@ export const CardPaymentPortalModal: React.FC = () => {
     setSubmittedSuccess(false);
   }, [paymentPortalOpen, activeOrder?.orderCode]);
 
+  useBodyScrollLock(Boolean(paymentPortalOpen));
+
   useEffect(() => {
     if (!paymentPortalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closePaymentPortal();
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [paymentPortalOpen, closePaymentPortal]);
@@ -178,10 +178,11 @@ export const CardPaymentPortalModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'درگاه پرداخت کارت‌به‌کارت و ارسال رسید' : 'Card-to-Card Payment Portal'}
+      data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closePaymentPortal}
       data-testid="card-payment-portal-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#02040a]/80 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-[#02040a]/80 p-3 backdrop-blur-sm sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -240,7 +241,10 @@ export const CardPaymentPortalModal: React.FC = () => {
         </header>
 
         {/* Scrollable Two-Column Content */}
-        <div className="grid flex-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12">
+        <div
+          data-allow-scroll="true"
+          className="grid flex-1 gap-5 overflow-y-auto overscroll-contain touch-pan-y p-5 lg:grid-cols-12"
+        >
           {/* LEFT / TOP: BANK CARD & AMOUNT SUMMARY */}
           <div className="space-y-4 lg:col-span-5">
             <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#060B16]">

@@ -1,9 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   Award,
   Briefcase,
   Check,
+  ChevronDown,
   CreditCard,
   Database,
   Download,
@@ -18,10 +21,13 @@ import {
   MessagesSquare,
   Link2,
   LogOut,
+  Minus,
   Package,
+  Plus,
   ReceiptText,
   RotateCcw,
   Save,
+  Search,
   Sliders,
   Sparkles,
   Upload,
@@ -35,6 +41,7 @@ import {
   DEFAULT_SITE_SETTINGS,
   SECTION_ORDER_IDS,
   describeSettingsChanges,
+  sanitizeSiteSettings,
   SITE_SETTINGS_LIMITS,
   useSiteSettingsStore,
   type ProjectCategorySetting,
@@ -46,6 +53,7 @@ import {
   evaluatePasswordStrength,
   isValidUsername,
 } from '../utils/passwordPolicy';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
 import { OrdersAdminManager } from './OrdersAdminManager';
@@ -89,9 +97,91 @@ const ACCENT_PRESETS = [
 const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
+const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = {
+  profile: [
+    'nameEn',
+    'nameFa',
+    'shortMark',
+    'profileImageUrl',
+    'headlineEn',
+    'headlineFa',
+    'summaryEn',
+    'summaryFa',
+    'locationEn',
+    'locationFa',
+    'announcementEn',
+    'announcementFa',
+    'footerCopyrightEn',
+    'footerCopyrightFa',
+  ],
+  contact: [
+    'email',
+    'cvUrl',
+    'phone',
+    'phoneDisplay',
+    'telegram',
+    'telegramDisplay',
+    'instagram',
+    'instagramDisplay',
+    'linkedin',
+    'website',
+    'github',
+    'githubDisplay',
+  ],
+  appearance: [
+    'accentColor',
+    'pcbBackgroundIntensity',
+    'starfieldOpacity',
+    'autoOrbitSpeed',
+    'glowIntensity',
+  ],
+  sections: ['sectionOrder', 'hiddenProjectIds'],
+  seo: [
+    'metaTitleEn',
+    'metaTitleFa',
+    'metaDescriptionEn',
+    'metaDescriptionFa',
+    'cvUrl',
+    'cvFilename',
+    'shopPaymentInstructionsEn',
+    'shopPaymentInstructionsFa',
+  ],
+  cms_projects: ['projectCategories'],
+};
+
+const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
+  'showProjects',
+  'showShop',
+  'showExperience',
+  'showWorkshops',
+  'showSkillsEdu',
+  'showCertifications',
+  'showTestimonials',
+  'showGuestbook',
+  'showContact',
+  'showCustomSections',
+  'showOnboardingGuide',
+  'showAnnouncement',
+  'defaultLanguage',
+  'defaultViewMode',
+  'defaultTheme',
+]);
+
+type SliderFieldKey =
+  | 'pcbBackgroundIntensity'
+  | 'starfieldOpacity'
+  | 'autoOrbitSpeed'
+  | 'glowIntensity';
+
+function roundToTwo(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
 export const AdminPanelModal: React.FC = () => {
   const { language, isRtl, data } = usePortfolioI18n();
   const isFa = language === 'fa';
+
+  useBodyScrollLock(true);
 
   const settings = useSiteSettingsStore((s) => s.settings);
   const cmsItemsMap = useSiteSettingsStore((s) => s.cmsItemsMap);
@@ -128,6 +218,12 @@ export const AdminPanelModal: React.FC = () => {
   const importFullBackup = useSiteSettingsStore((s) => s.importFullBackup);
 
   const [tab, setTab] = useState<AdminTab>('profile');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [dismissedAdjustmentsSig, setDismissedAdjustmentsSig] = useState<string | null>(
+    null
+  );
+  const [projectHideSearch, setProjectHideSearch] = useState('');
   const [credSubKind, setCredSubKind] = useState<CmsItemKind>('workshop');
   const [skillsSubKind, setSkillsSubKind] = useState<CmsItemKind>('skillGroup');
   const [kpiSubKind, setKpiSubKind] = useState<CmsItemKind>('kpi');
@@ -137,6 +233,37 @@ export const AdminPanelModal: React.FC = () => {
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
   const [confirmResetCms, setConfirmResetCms] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showSavedNotice = (message: string, durationMs = 2600) => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setSavedNotice(message);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSavedNotice(null);
+      noticeTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const selectTab = (nextTab: AdminTab) => {
+    setTab(nextTab);
+    setMobileNavOpen(false);
+    setConfirmResetSettings(false);
+    setConfirmResetCms(false);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+  };
 
   // Account Security tab local form state
   const [secCurrentPassword, setSecCurrentPassword] = useState('');
@@ -253,6 +380,7 @@ export const AdminPanelModal: React.FC = () => {
 
   // Latest values needed by the close guard / beforeunload handler below.
   const hasUnsavedRef = useRef(false);
+  const confirmCloseOpenRef = useRef(false);
   const draftRef = useRef<SiteSettings>(settings);
   const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
 
@@ -283,10 +411,7 @@ export const AdminPanelModal: React.FC = () => {
     document.documentElement.style.setProperty('--accent-rgb', `${r} ${g} ${b}`);
   };
 
-  // Restore saved 3D uniforms & accent preview if user closes modal without saving
-  const handleCloseRef = useRef<() => void>(() => undefined);
-  const requestCloseRef = useRef<() => void>(() => undefined);
-  const handleClose = () => {
+  const restoreSavedPreview = () => {
     const engine = getActiveSpaceEngine();
     if (engine) {
       engine.setPcbBackgroundIntensity(settings.pcbBackgroundIntensity);
@@ -295,41 +420,36 @@ export const AdminPanelModal: React.FC = () => {
       engine.setGlowIntensity(settings.glowIntensity);
     }
     applyAccentToRoot(settings.accentColor);
+  };
+
+  // Restore saved 3D uniforms & accent preview if user closes modal without saving
+  const handleCloseRef = useRef<() => void>(() => undefined);
+  const requestCloseRef = useRef<() => void>(() => undefined);
+  const handleClose = () => {
+    setConfirmCloseOpen(false);
+    restoreSavedPreview();
     closeAdminModal();
   };
   handleCloseRef.current = handleClose;
 
-  // Closing the panel with an unsaved draft used to throw the edits away
-  // silently. Ask first, and offer to save straight away.
   const requestClose = () => {
     if (!hasUnsavedRef.current) {
       handleClose();
       return;
     }
-    const saveNow = window.confirm(
-      isFa
-        ? 'تغییرات ذخیره‌نشده دارید. ذخیره شود؟\n«تأیید» = ذخیره، «لغو» = بستن بدون ذخیره'
-        : 'You have unsaved changes. Save them now?\nOK = save, Cancel = close without saving'
-    );
-    if (saveNow) {
-      void saveRef.current().then((ok) => {
-        if (ok) handleClose();
-      });
-      return;
-    }
-    const discard = window.confirm(
-      isFa
-        ? 'بدون ذخیره بسته شود؟ تغییرات از دست می‌روند.'
-        : 'Close without saving? Your edits will be lost.'
-    );
-    if (discard) handleClose();
+    setConfirmCloseOpen(true);
   };
   requestCloseRef.current = requestClose;
+  confirmCloseOpenRef.current = confirmCloseOpen;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        if (confirmCloseOpenRef.current) {
+          setConfirmCloseOpen(false);
+          return;
+        }
         requestCloseRef.current();
       }
     };
@@ -350,91 +470,140 @@ export const AdminPanelModal: React.FC = () => {
   hasUnsavedRef.current = hasUnsavedChanges;
   draftRef.current = draft;
 
-  const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
-    'showProjects',
-    'showShop',
-    'showExperience',
-    'showWorkshops',
-    'showSkillsEdu',
-    'showCertifications',
-    'showTestimonials',
-    'showGuestbook',
-    'showContact',
-    'showCustomSections',
-    'showOnboardingGuide',
-    'showAnnouncement',
-    'defaultLanguage',
-    'defaultViewMode',
-    'defaultTheme',
-  ]);
+  const tabHasDirtyChanges = (tabId: AdminTab): boolean => {
+    const keys = TAB_SETTINGS_KEYS[tabId];
+    if (!keys || keys.length === 0) return false;
+    return keys.some(
+      (key) => JSON.stringify(draft[key]) !== JSON.stringify(settings[key])
+    );
+  };
 
-  // Live preflight: show exactly which fields will be changed by validation
-  // *before* the admin presses save.
-  const draftChanges = describeSettingsChanges(
-    draft as unknown as Record<string, unknown>,
-    settings as unknown as Record<string, unknown>
-  ).filter((c) => c.field !== 'sectionOrder' || true);
+  // Live preflight: compare the admin's draft against the exact sanitized payload
+  // so warnings only show when a field will actually be normalized or clamped.
+  const draftChanges = useMemo(
+    () =>
+      describeSettingsChanges(
+        draft as unknown as Record<string, unknown>,
+        sanitizeSiteSettings(
+          draft as unknown as Record<string, unknown>
+        ) as unknown as Record<string, unknown>
+      ),
+    [draft]
+  );
+
+  const adjustmentsSignature = useMemo(
+    () => JSON.stringify(lastAdjustments),
+    [lastAdjustments]
+  );
+  const showAdjustmentsBanner =
+    lastAdjustments.length > 0 &&
+    dismissedAdjustmentsSig !== adjustmentsSignature;
+
+  const applyEnginePreview = <K extends keyof SiteSettings>(
+    key: K,
+    value: SiteSettings[K]
+  ) => {
+    if (key === 'accentColor' && typeof value === 'string') {
+      applyAccentToRoot(value);
+    } else if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setPcbBackgroundIntensity(value);
+    } else if (key === 'starfieldOpacity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setStarfieldOpacity(value);
+    } else if (key === 'autoOrbitSpeed' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+    } else if (key === 'glowIntensity' && typeof value === 'number') {
+      getActiveSpaceEngine()?.setGlowIntensity(value);
+    }
+  };
+
+  const persistSingleSetting = <K extends keyof SiteSettings>(
+    key: K,
+    value: SiteSettings[K],
+    customNotice?: string
+  ) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+    applyEnginePreview(key, value);
+    // Persist ONLY this immediate key on top of current saved settings so
+    // unfinished edits on unrelated tabs are never accidentally committed.
+    void saveSettings({ ...settings, [key]: value }).then((ok) => {
+      if (!ok) return;
+      showSavedNotice(
+        customNotice ??
+          (isFa
+            ? 'تغییر بلافاصله اعمال و ذخیره شد.'
+            : 'Setting updated and saved live.'),
+        2500
+      );
+    });
+  };
 
   const updateField = <K extends keyof SiteSettings>(
     key: K,
     value: SiteSettings[K]
   ) => {
-    const nextDraft = { ...draft, [key]: value };
-    setDraft(nextDraft);
-    setSavedNotice(null);
-    if (key === 'accentColor' && typeof value === 'string') {
-      applyAccentToRoot(value);
-    }
-    if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setPcbBackgroundIntensity(value);
-    }
-    if (key === 'starfieldOpacity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setStarfieldOpacity(value);
-    }
-    if (key === 'autoOrbitSpeed' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
-    }
-    if (key === 'glowIntensity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setGlowIntensity(value);
-    }
     if (IMMEDIATE_PERSIST_KEYS.has(key)) {
-      void saveSettings(nextDraft).then((ok) => {
-        if (ok) {
-          setSavedNotice(
-            isFa
-              ? 'تغییر بلافاصله اعمال و ذخیره شد.'
-              : 'Setting enabled and saved live.'
-          );
-          window.setTimeout(() => setSavedNotice(null), 2500);
-        }
-      });
+      persistSingleSetting(key, value);
+      return;
     }
+    setDraft((prev) => ({ ...prev, [key]: value }));
+    setSavedNotice(null);
+    applyEnginePreview(key, value);
   };
 
-  /**
-   * Sliders such as "Glow Intensity" are applied live while dragging but only
-   * written to the server when the admin lets go, so the value is not lost on a
-   * reload while still avoiding a request per pixel of travel.
-   */
-  const persistGlowOnRelease = (value: number) => {
-    void saveSettings({ ...draftRef.current, glowIntensity: value }).then(
-      (ok) => {
-        if (!ok) return;
-        setSavedNotice(
-          isFa ? 'شدت درخشش ذخیره شد.' : 'Glow intensity saved.'
-        );
-        window.setTimeout(() => setSavedNotice(null), 2500);
-      }
+  const persistSliderOnRelease = (
+    key: SliderFieldKey,
+    value: number,
+    labelFa: string,
+    labelEn: string
+  ) => {
+    const clean = roundToTwo(value);
+    if (Math.abs((settings[key] as number) - clean) < 0.001) return;
+    persistSingleSetting(
+      key,
+      clean as SiteSettings[SliderFieldKey],
+      isFa ? `${labelFa} ذخیره شد.` : `${labelEn} saved.`
+    );
+  };
+
+  const stepSlider = (
+    key: SliderFieldKey,
+    delta: number,
+    min: number,
+    max: number,
+    labelFa: string,
+    labelEn: string
+  ) => {
+    const current = draft[key] as number;
+    const next = roundToTwo(Math.min(max, Math.max(min, current + delta)));
+    persistSingleSetting(
+      key,
+      next as SiteSettings[SliderFieldKey],
+      isFa ? `${labelFa} ذخیره شد.` : `${labelEn} saved.`
+    );
+  };
+
+  const resetSlider = (
+    key: SliderFieldKey,
+    labelFa: string,
+    labelEn: string
+  ) => {
+    const def = DEFAULT_SITE_SETTINGS[key];
+    persistSingleSetting(
+      key,
+      def as SiteSettings[SliderFieldKey],
+      isFa
+        ? `${labelFa} به پیش‌فرض برگردانده شد.`
+        : `${labelEn} reset to default.`
     );
   };
 
   const handleSaveSettings = async () => {
     const ok = await saveSettings(draft);
     if (ok) {
-      setSavedNotice(
-        isFa ? 'تنظیمات با موفقیت در دیتابیس ذخیره شد.' : 'Site settings saved live.'
+      showSavedNotice(
+        isFa ? 'تنظیمات با موفقیت در دیتابیس ذخیره شد.' : 'Site settings saved live.',
+        3000
       );
-      window.setTimeout(() => setSavedNotice(null), 3000);
     }
     return ok;
   };
@@ -502,6 +671,7 @@ export const AdminPanelModal: React.FC = () => {
     id: AdminTab;
     label: string;
     icon: React.ReactNode;
+    badge?: number;
   }> = [
     {
       id: 'profile',
@@ -614,6 +784,33 @@ export const AdminPanelModal: React.FC = () => {
     },
   ];
 
+  const tabGroups = [
+    {
+      id: 'settings' as const,
+      title: isFa ? 'تنظیمات سایت' : 'SITE SETTINGS',
+      accent: 'cyan' as const,
+      items: settingsTabs,
+    },
+    {
+      id: 'cms' as const,
+      title: isFa ? 'مدیریت محتوا' : 'CONTENT MANAGER',
+      accent: 'emerald' as const,
+      items: cmsTabs,
+    },
+    {
+      id: 'store' as const,
+      title: isFa ? 'فروشگاه و سفارش‌ها' : 'STOREFRONT & ORDERS',
+      accent: 'amber' as const,
+      items: storeTabs,
+    },
+  ];
+
+  const activeTabMeta =
+    [...settingsTabs, ...cmsTabs, ...storeTabs].find((item) => item.id === tab) ??
+    settingsTabs[0];
+  const activeGroupMeta =
+    tabGroups.find((g) => g.items.some((i) => i.id === tab)) ?? tabGroups[0];
+
   const sectionOrderMeta: Record<
     SectionOrderId,
     { en: string; fa: string }
@@ -675,6 +872,40 @@ export const AdminPanelModal: React.FC = () => {
     titleFa: p.title,
   }));
 
+  const filteredHideProjects = useMemo(() => {
+    const q = projectHideSearch.trim().toLowerCase();
+    if (!q) return projectHideCandidates;
+    return projectHideCandidates.filter(
+      (p) =>
+        p.titleEn.toLowerCase().includes(q) ||
+        p.titleFa.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q)
+    );
+  }, [projectHideCandidates, projectHideSearch]);
+
+  const isSectionVisibleById = (id: SectionOrderId): boolean => {
+    switch (id) {
+      case 'projects':
+        return draft.showProjects;
+      case 'experience':
+        return draft.showExperience;
+      case 'workshops':
+        return draft.showWorkshops;
+      case 'skillsEdu':
+        return draft.showSkillsEdu;
+      case 'certifications':
+        return draft.showCertifications;
+      case 'testimonials':
+        return draft.showTestimonials;
+      case 'customSections':
+        return draft.showCustomSections;
+      case 'contact':
+        return draft.showContact;
+      default:
+        return true;
+    }
+  };
+
   const sectionToggleRows: Array<{
     key: keyof SiteSettings;
     en: string;
@@ -698,9 +929,10 @@ export const AdminPanelModal: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-label={isFa ? 'ورود' : 'Sign In'}
+        data-allow-scroll="true"
         dir={isRtl ? 'rtl' : 'ltr'}
         onClick={handleClose}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/80 p-4 backdrop-blur-xs"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -747,23 +979,52 @@ export const AdminPanelModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isFa ? 'مدیریت سایت' : 'Site Settings'}
+      aria-label={isFa ? 'پنل مدیریت' : 'Admin Console'}
+      data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-5"
+      onClick={requestClose}
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/80 p-2 sm:p-5"
     >
-      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden border border-slate-700/80 bg-[#090F1E] text-slate-100 shadow-2xl">
-        {/* Minimal Session Bar */}
-        <header className="flex shrink-0 items-center justify-end gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-2.5">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden border border-slate-700/80 bg-[#090F1E] text-slate-100 shadow-2xl"
+      >
+        {/* Top SaaS Breadcrumb & Session Bar */}
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="shrink-0 font-mono text-[11px] font-bold tracking-wide text-cyan-400">
+              {isFa ? 'پنل مدیریت' : 'ADMIN CONSOLE'}
+            </span>
+            <span className="text-slate-600" aria-hidden="true">
+              /
+            </span>
+            <span className="hidden truncate text-slate-400 sm:inline">
+              {activeGroupMeta.title}
+            </span>
+            <span className="hidden text-slate-600 sm:inline" aria-hidden="true">
+              /
+            </span>
+            <span className="truncate font-semibold text-white">
+              {activeTabMeta.label}
+            </span>
+            {hasUnsavedChanges && (
+              <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-300 md:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                {isFa ? 'ذخیره‌نشده' : 'Unsaved'}
+              </span>
+            )}
+          </div>
+
           <div className="flex shrink-0 items-center gap-2">
             {adminIdentity && (
               <div className="flex items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px]">
-                <span dir="ltr" className="font-mono text-slate-300">
+                <span dir="ltr" className="max-w-[140px] truncate font-mono text-slate-300">
                   {adminIdentity}
                 </span>
-                <span className="text-slate-600" aria-hidden="true">
+                <span className="hidden text-slate-600 sm:inline" aria-hidden="true">
                   ·
                 </span>
-                <span className="hidden text-slate-400 sm:inline">
+                <span className="hidden whitespace-nowrap text-slate-400 sm:inline">
                   {authMethod === 'manual'
                     ? isFa
                       ? 'ورود دستی'
@@ -776,7 +1037,7 @@ export const AdminPanelModal: React.FC = () => {
                   type="button"
                   disabled={authBusy}
                   onClick={signOutAdmin}
-                  className="inline-flex items-center gap-1 text-rose-400 hover:text-rose-300"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-rose-400 hover:text-rose-300"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{isFa ? 'خروج' : 'Sign out'}</span>
@@ -788,7 +1049,7 @@ export const AdminPanelModal: React.FC = () => {
               type="button"
               onClick={requestClose}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -797,7 +1058,7 @@ export const AdminPanelModal: React.FC = () => {
 
         {/* Global Error Banner */}
         {errorMessage && (
-          <div className="flex items-center justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
               <span>{errorMessage}</span>
@@ -805,6 +1066,7 @@ export const AdminPanelModal: React.FC = () => {
             <button
               type="button"
               onClick={clearError}
+              aria-label={isFa ? 'بستن پیام خطا' : 'Dismiss error'}
               className="text-rose-300 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
@@ -812,121 +1074,201 @@ export const AdminPanelModal: React.FC = () => {
           </div>
         )}
 
-        {/* Authenticated Admin Shell */}
-        {true && (
-          /* Authenticated Full Admin Shell */
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-            {/* Left Sidebar Navigation */}
-            <aside className="shrink-0 overflow-y-auto border-b border-slate-800 bg-[#060B16] p-3 md:w-56 md:border-b-0 md:border-e">
-              <div className="space-y-4">
-                <div>
-                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
-                    {isFa ? 'تنظیمات سایت' : 'SITE SETTINGS'}
-                  </p>
-                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
-                    {settingsTabs.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setTab(item.id)}
-                        className={`flex items-center gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
-                          tab === item.id
-                            ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-500'
-                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
-                        }`}
-                      >
-                        {item.icon}
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+        {/* Compact Mobile Navigation Trigger + Collapsible Drawer */}
+        <div className="shrink-0 border-b border-slate-800 bg-[#060B16] px-3 py-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+            aria-expanded={mobileNavOpen}
+            className="flex w-full items-center justify-between gap-2 border border-slate-700/80 bg-[#090F1E] px-3 py-2 text-xs font-medium text-white"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="text-cyan-400">{activeTabMeta.icon}</span>
+              <span className="truncate">{activeTabMeta.label}</span>
+              {activeTabMeta.badge !== undefined && (
+                <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#02040a]">
+                  {activeTabMeta.badge}
+                </span>
+              )}
+              {hasUnsavedChanges && (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+              )}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                mobileNavOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
 
-                <div>
-                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
-                    {isFa ? 'مدیریت محتوا (افزودن/حذف)' : 'CONTENT MANAGER (CRUD)'}
+          {mobileNavOpen && (
+            <div
+              data-allow-scroll="true"
+              className="mt-2 max-h-[52vh] space-y-3 overflow-y-auto overscroll-contain border border-slate-800 bg-[#050914] p-2.5"
+            >
+              {tabGroups.map((group) => (
+                <div key={group.id}>
+                  <p className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                    {group.title}
                   </p>
-                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
-                    {cmsTabs.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setTab(item.id)}
-                        className={`flex items-center gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
-                          tab === item.id
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                    {group.items.map((item) => {
+                      const active = tab === item.id;
+                      const dirty = tabHasDirtyChanges(item.id);
+                      const badge = 'badge' in item ? item.badge : undefined;
+                      const activeCls =
+                        group.accent === 'cyan'
+                          ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-400'
+                          : group.accent === 'emerald'
                             ? 'border-s-2 border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
-                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
-                        }`}
-                      >
-                        {item.icon}
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
-                    {isFa ? 'فروشگاه و سفارش‌ها' : 'STOREFRONT & ORDERS'}
-                  </p>
-                  <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
-                    {storeTabs.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-testid={`admin-tab-${item.id}`}
-                        onClick={() => setTab(item.id)}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
-                          tab === item.id
-                            ? 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300'
-                            : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          {item.icon}
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {item.badge !== undefined && (
-                          <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#02040a]">
-                            {item.badge}
+                            : 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => selectTab(item.id)}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                            active
+                              ? activeCls
+                              : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            {item.icon}
+                            <span className="truncate">{item.label}</span>
                           </span>
-                        )}
-                      </button>
-                    ))}
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {dirty && (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                title={isFa ? 'دارای تغییر ذخیره‌نشده' : 'Has unsaved edits'}
+                              />
+                            )}
+                            {badge !== undefined && (
+                              <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#02040a]">
+                                {badge}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              </div>
-            </aside>
+              ))}
+            </div>
+          )}
+        </div>
 
-            {/* Main Content Canvas */}
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                {savedNotice && (
-                  <div className="mb-4 flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+        {/* Authenticated Admin Shell */}
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {/* Desktop Left Sidebar Navigation */}
+          <aside
+            data-allow-scroll="true"
+            className="hidden shrink-0 overflow-y-auto overscroll-contain border-e border-slate-800 bg-[#060B16] p-3 md:block md:w-60"
+          >
+            <div className="space-y-4">
+              {tabGroups.map((group) => (
+                <div key={group.id}>
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                    {group.title}
+                  </p>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const active = tab === item.id;
+                      const dirty = tabHasDirtyChanges(item.id);
+                      const badge = 'badge' in item ? item.badge : undefined;
+                      const activeCls =
+                        group.accent === 'cyan'
+                          ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-400'
+                          : group.accent === 'emerald'
+                            ? 'border-s-2 border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
+                            : 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`admin-tab-${item.id}`}
+                          onClick={() => selectTab(item.id)}
+                          className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                            active
+                              ? activeCls
+                              : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            {item.icon}
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {dirty && (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                title={isFa ? 'دارای تغییر ذخیره‌نشده' : 'Has unsaved edits'}
+                              />
+                            )}
+                            {badge !== undefined && (
+                              <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#02040a]">
+                                {badge}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          {/* Main Content Canvas */}
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div
+              ref={mainScrollRef}
+              data-allow-scroll="true"
+              className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6"
+            >
+              {savedNotice && (
+                <div
+                  role="status"
+                  className="mb-4 flex items-center justify-between gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+                >
+                  <span className="flex items-center gap-2">
                     <Check className="h-4 w-4 shrink-0" />
                     <span>{savedNotice}</span>
-                  </div>
-                )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSavedNotice(null)}
+                    aria-label={isFa ? 'بستن پیام' : 'Dismiss notice'}
+                    className="text-emerald-300/70 hover:text-emerald-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
-                {draftChanges.length > 0 && (
-                  <div className="mb-4 border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
-                    <p className="mb-1 font-semibold">
-                      {isFa
-                        ? 'این مقادیر هنگام ذخیره اصلاح می‌شوند:'
-                        : 'These values will be adjusted when you save:'}
-                    </p>
-                    <ul className="space-y-0.5">
-                      {draftChanges.slice(0, 6).map((adj) => (
-                        <li key={adj.field} className="font-mono text-[11px]">
-                          {adj.field}: {adj.note}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+              {draftChanges.length > 0 && (
+                <div className="mb-4 border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                  <p className="mb-1 font-semibold">
+                    {isFa
+                      ? 'این مقادیر هنگام ذخیره برای معتبر ماندن تنظیم می‌شوند:'
+                      : 'These values will be normalized when you save:'}
+                  </p>
+                  <ul className="space-y-0.5">
+                    {draftChanges.slice(0, 6).map((adj) => (
+                      <li key={adj.field} className="font-mono text-[11px]">
+                        {adj.field}: {adj.note}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-                {lastAdjustments.length > 0 && (
-                  <div className="mb-4 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              {showAdjustmentsBanner && (
+                <div className="mb-4 flex items-start justify-between gap-3 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <div>
                     <p className="mb-1 font-semibold">
                       {isFa
                         ? 'این مقادیر برای معتبر ماندن تنظیمات اصلاح شدند:'
@@ -940,7 +1282,16 @@ export const AdminPanelModal: React.FC = () => {
                       ))}
                     </ul>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setDismissedAdjustmentsSig(adjustmentsSignature)}
+                    aria-label={isFa ? 'بستن هشدار' : 'Dismiss notice'}
+                    className="shrink-0 text-amber-300/80 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
                 {/* ============ TAB 1: PROFILE & BRANDING ============ */}
                 {tab === 'profile' && (
@@ -1049,9 +1400,14 @@ export const AdminPanelModal: React.FC = () => {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-300">
-                          {isFa ? 'بیوگرافی (انگلیسی)' : 'Summary / Bio (EN)'}
-                        </label>
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <label className="block text-xs font-medium text-slate-300">
+                            {isFa ? 'بیوگرافی (انگلیسی)' : 'Summary / Bio (EN)'}
+                          </label>
+                          <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                            {draft.summaryEn.length}/{SITE_SETTINGS_LIMITS.summaryEn.max}
+                          </span>
+                        </div>
                         <textarea
                           rows={4}
                           dir="ltr"
@@ -1064,9 +1420,14 @@ export const AdminPanelModal: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-300">
-                          {isFa ? 'بیوگرافی (فارسی)' : 'Summary / Bio (FA)'}
-                        </label>
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <label className="block text-xs font-medium text-slate-300">
+                            {isFa ? 'بیوگرافی (فارسی)' : 'Summary / Bio (FA)'}
+                          </label>
+                          <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                            {draft.summaryFa.length}/{SITE_SETTINGS_LIMITS.summaryFa.max}
+                          </span>
+                        </div>
                         <textarea
                           rows={4}
                           dir="rtl"
@@ -1115,21 +1476,54 @@ export const AdminPanelModal: React.FC = () => {
 
                     {/* Announcement Banner */}
                     <div className="border-t border-slate-800 pt-4">
-                      <label className="flex items-center justify-between gap-3">
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-xs font-semibold text-white">
                           {isFa
                             ? 'نمایش نوار اعلان (Announcement Banner)'
                             : 'Show Announcement Banner'}
                         </span>
-                        <input
-                          type="checkbox"
-                          checked={draft.showAnnouncement}
-                          onChange={(e) =>
-                            updateField('showAnnouncement', e.target.checked)
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={draft.showAnnouncement}
+                          onClick={() =>
+                            updateField('showAnnouncement', !draft.showAnnouncement)
                           }
-                          className="h-4 w-4 accent-[#10B981]"
-                        />
-                      </label>
+                          className="inline-flex items-center gap-2 text-xs"
+                        >
+                          <span
+                            className={`text-[11px] font-medium ${
+                              draft.showAnnouncement
+                                ? 'text-emerald-400'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {draft.showAnnouncement
+                              ? isFa
+                                ? 'فعال'
+                                : 'On'
+                              : isFa
+                                ? 'مخفی'
+                                : 'Off'}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                              draft.showAnnouncement
+                                ? 'border-emerald-400/60 bg-emerald-500/25'
+                                : 'border-slate-700 bg-slate-800'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                draft.showAnnouncement
+                                  ? 'translate-x-4 bg-emerald-400'
+                                  : 'translate-x-0.5 bg-slate-400'
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </div>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <input
                           type="text"
@@ -1442,27 +1836,15 @@ export const AdminPanelModal: React.FC = () => {
                             <button
                               key={preset.hex}
                               type="button"
-                              onClick={() => {
-                                const nextDraft = {
-                                  ...draft,
-                                  accentColor: preset.hex,
-                                };
-                                setDraft(nextDraft);
-                                applyAccentToRoot(preset.hex);
-                                void saveSettings(nextDraft).then((ok) => {
-                                  if (ok) {
-                                    setSavedNotice(
-                                      isFa
-                                        ? 'رنگ اصلی سایت تغییر یافت و ذخیره شد.'
-                                        : 'Accent color applied and saved live.'
-                                    );
-                                    window.setTimeout(
-                                      () => setSavedNotice(null),
-                                      2500
-                                    );
-                                  }
-                                });
-                              }}
+                              onClick={() =>
+                                persistSingleSetting(
+                                  'accentColor',
+                                  preset.hex,
+                                  isFa
+                                    ? 'رنگ اصلی سایت تغییر یافت و ذخیره شد.'
+                                    : 'Accent color applied and saved live.'
+                                )
+                              }
                               className={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs transition-colors ${
                                 active
                                   ? 'border-white bg-slate-800 text-white'
@@ -1499,233 +1881,404 @@ export const AdminPanelModal: React.FC = () => {
 
                     {/* Live 3D Engine Sliders */}
                     <div className="space-y-4 border-t border-slate-800 pt-4">
-                      <p className="text-xs font-semibold text-white">
-                        {isFa
-                          ? 'تنظیمات زنده موتور سه‌بعدی (پیش‌نمایش آنی)'
-                          : 'Live 3D Engine Controls (Instant Preview)'}
-                      </p>
-
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="text-slate-300">
-                            {isFa
-                              ? 'روشنایی پس‌زمینه برد PCB'
-                              : 'PCB Background Brightness'}
-                          </span>
-                          <span dir="ltr" className="font-mono text-cyan-500">
-                            {Math.round(draft.pcbBackgroundIntensity * 100)}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.min}
-                          max={SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.max}
-                          step={0.05}
-                          value={draft.pcbBackgroundIntensity}
-                          onChange={(e) =>
-                            updateField(
-                              'pcbBackgroundIntensity',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-full accent-cyan-500"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="text-slate-300">
-                            {isFa
-                              ? 'شفافیت ستاره‌های قطعات الکترونیکی'
-                              : 'Electronic Component Stars Opacity'}
-                          </span>
-                          <span dir="ltr" className="font-mono text-[#10B981]">
-                            {Math.round(draft.starfieldOpacity * 100)}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={SITE_SETTINGS_LIMITS.starfieldOpacity.min}
-                          max={SITE_SETTINGS_LIMITS.starfieldOpacity.max}
-                          step={0.05}
-                          value={draft.starfieldOpacity}
-                          onChange={(e) =>
-                            updateField(
-                              'starfieldOpacity',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-full accent-[#10B981]"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="text-slate-300">
-                            {isFa
-                              ? 'سرعت چرخش خودکار دوربین (۰ = توقف)'
-                              : 'Auto-Orbit Camera Speed (0 = Off)'}
-                          </span>
-                          <span dir="ltr" className="font-mono text-[#F59E0B]">
-                            {draft.autoOrbitSpeed.toFixed(2)}×
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={SITE_SETTINGS_LIMITS.autoOrbitSpeed.min}
-                          max={SITE_SETTINGS_LIMITS.autoOrbitSpeed.max}
-                          step={0.05}
-                          value={draft.autoOrbitSpeed}
-                          onChange={(e) =>
-                            updateField(
-                              'autoOrbitSpeed',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-full accent-[#F59E0B]"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="text-slate-300">
-                            {isFa
-                              ? 'شدت درخشش و هاله نورها (گوشی و کامپیوتر یکسان)'
-                              : 'Glow & Halo Intensity (same on phone and desktop)'}
-                          </span>
-                          <span dir="ltr" className="font-mono text-fuchsia-400">
-                            {Math.round(draft.glowIntensity * 100)}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={SITE_SETTINGS_LIMITS.glowIntensity.min}
-                          max={SITE_SETTINGS_LIMITS.glowIntensity.max}
-                          step={0.05}
-                          value={draft.glowIntensity}
-                          onChange={(e) =>
-                            updateField(
-                              'glowIntensity',
-                              Number(e.target.value)
-                            )
-                          }
-                          // Persist on release so the choice survives a reload,
-                          // without firing a request for every drag tick.
-                          onPointerUp={(e) =>
-                            persistGlowOnRelease(
-                              Number((e.target as HTMLInputElement).value)
-                            )
-                          }
-                          onKeyUp={(e) =>
-                            persistGlowOnRelease(
-                              Number((e.target as HTMLInputElement).value)
-                            )
-                          }
-                          className="w-full accent-fuchsia-500"
-                        />
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-white">
                           {isFa
-                            ? '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ.'
-                            : '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays.'}
-                        </p>
-                        <p className="mt-1 text-[11px] leading-relaxed text-amber-400/80">
-                          {isFa
-                            ? 'این تنظیم فقط روی نمای سه‌بعدی اثر دارد؛ نمای ساده (2D) هاله ندارد. برای دیدن تغییر، به نمای سه‌بعدی برگرد.'
-                            : 'This only affects the 3D view — the classic 2D layout has no bloom. Switch to the 3D view to see the change.'}
+                            ? 'تنظیمات زنده موتور سه‌بعدی (پیش‌نمایش و ذخیره خودکار)'
+                            : 'Live 3D Engine Controls (Instant Preview & Auto-Save)'}
                         </p>
                       </div>
 
-                      <label className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-2.5 text-xs">
+                      {(
+                        [
+                          {
+                            key: 'pcbBackgroundIntensity' as const,
+                            min: SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.min,
+                            max: SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.max,
+                            labelFa: 'روشنایی پس‌زمینه برد PCB',
+                            labelEn: 'PCB Background Brightness',
+                            valueText: `${Math.round(draft.pcbBackgroundIntensity * 100)}%`,
+                            badgeCls: 'text-cyan-400',
+                            accentHex: '#06b6d4',
+                          },
+                          {
+                            key: 'starfieldOpacity' as const,
+                            min: SITE_SETTINGS_LIMITS.starfieldOpacity.min,
+                            max: SITE_SETTINGS_LIMITS.starfieldOpacity.max,
+                            labelFa: 'شفافیت ستاره‌های قطعات الکترونیکی',
+                            labelEn: 'Electronic Component Stars Opacity',
+                            valueText: `${Math.round(draft.starfieldOpacity * 100)}%`,
+                            badgeCls: 'text-emerald-400',
+                            accentHex: '#10b981',
+                          },
+                          {
+                            key: 'autoOrbitSpeed' as const,
+                            min: SITE_SETTINGS_LIMITS.autoOrbitSpeed.min,
+                            max: SITE_SETTINGS_LIMITS.autoOrbitSpeed.max,
+                            labelFa: 'سرعت چرخش خودکار دوربین (۰ = توقف)',
+                            labelEn: 'Auto-Orbit Camera Speed (0 = Off)',
+                            valueText: `${draft.autoOrbitSpeed.toFixed(2)}×`,
+                            badgeCls: 'text-amber-400',
+                            accentHex: '#f59e0b',
+                          },
+                          {
+                            key: 'glowIntensity' as const,
+                            min: SITE_SETTINGS_LIMITS.glowIntensity.min,
+                            max: SITE_SETTINGS_LIMITS.glowIntensity.max,
+                            labelFa: 'شدت درخشش و هاله نورها (گوشی و کامپیوتر یکسان)',
+                            labelEn: 'Glow & Halo Intensity (same on phone and desktop)',
+                            valueText: `${Math.round(draft.glowIntensity * 100)}%`,
+                            badgeCls: 'text-fuchsia-400',
+                            accentHex: '#d946ef',
+                            hintFa:
+                              '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ. این تنظیم فقط روی نمای سه‌بعدی اثر دارد.',
+                            hintEn:
+                              '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays. Applies to 3D view only.',
+                          },
+                        ] as Array<{
+                          key: SliderFieldKey;
+                          min: number;
+                          max: number;
+                          labelFa: string;
+                          labelEn: string;
+                          valueText: string;
+                          badgeCls: string;
+                          accentHex: string;
+                          hintFa?: string;
+                          hintEn?: string;
+                        }>
+                      ).map((slider) => {
+                        const val = draft[slider.key];
+                        const defVal = DEFAULT_SITE_SETTINGS[slider.key];
+                        const isModifiedFromDefault = Math.abs(val - defVal) >= 0.01;
+                        return (
+                          <div
+                            key={slider.key}
+                            className="border border-slate-800 bg-[#050914] p-3"
+                          >
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-medium text-slate-200">
+                                {isFa ? slider.labelFa : slider.labelEn}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  dir="ltr"
+                                  className={`font-mono text-xs font-semibold tabular-nums ${slider.badgeCls}`}
+                                >
+                                  {slider.valueText}
+                                </span>
+                                {isModifiedFromDefault && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      resetSlider(
+                                        slider.key,
+                                        slider.labelFa,
+                                        slider.labelEn
+                                      )
+                                    }
+                                    className="border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400 hover:border-cyan-500/60 hover:text-slate-200"
+                                  >
+                                    {isFa ? 'پیش‌فرض' : 'Reset'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div dir="ltr" className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label={
+                                  isFa
+                                    ? `کاهش ${slider.labelFa}`
+                                    : `Decrease ${slider.labelEn}`
+                                }
+                                disabled={val <= slider.min}
+                                onClick={() =>
+                                  stepSlider(
+                                    slider.key,
+                                    -0.05,
+                                    slider.min,
+                                    slider.max,
+                                    slider.labelFa,
+                                    slider.labelEn
+                                  )
+                                }
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-white disabled:opacity-35"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <input
+                                type="range"
+                                dir="ltr"
+                                min={slider.min}
+                                max={slider.max}
+                                step={0.05}
+                                value={val}
+                                style={{ color: slider.accentHex }}
+                                onChange={(e) =>
+                                  updateField(slider.key, Number(e.target.value))
+                                }
+                                onPointerUp={(e) =>
+                                  persistSliderOnRelease(
+                                    slider.key,
+                                    Number((e.target as HTMLInputElement).value),
+                                    slider.labelFa,
+                                    slider.labelEn
+                                  )
+                                }
+                                onKeyUp={(e) =>
+                                  persistSliderOnRelease(
+                                    slider.key,
+                                    Number((e.target as HTMLInputElement).value),
+                                    slider.labelFa,
+                                    slider.labelEn
+                                  )
+                                }
+                                className="admin-range"
+                              />
+                              <button
+                                type="button"
+                                aria-label={
+                                  isFa
+                                    ? `افزایش ${slider.labelFa}`
+                                    : `Increase ${slider.labelEn}`
+                                }
+                                disabled={val >= slider.max}
+                                onClick={() =>
+                                  stepSlider(
+                                    slider.key,
+                                    0.05,
+                                    slider.min,
+                                    slider.max,
+                                    slider.labelFa,
+                                    slider.labelEn
+                                  )
+                                }
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-white disabled:opacity-35"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            {slider.hintFa && (
+                              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                                {isFa ? slider.hintFa : slider.hintEn}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      <div className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-3 text-xs">
                         <span className="text-slate-200">
                           {isFa
                             ? 'نمایش راهنمای تعاملی ورود اول (Onboarding Bar)'
                             : 'Show First-Visit 3D Onboarding Guide'}
                         </span>
-                        <input
-                          type="checkbox"
-                          checked={draft.showOnboardingGuide}
-                          onChange={(e) =>
-                            updateField('showOnboardingGuide', e.target.checked)
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={draft.showOnboardingGuide}
+                          onClick={() =>
+                            updateField(
+                              'showOnboardingGuide',
+                              !draft.showOnboardingGuide
+                            )
                           }
-                          className="h-4 w-4 accent-cyan-500"
-                        />
-                      </label>
+                          className="inline-flex items-center gap-2"
+                        >
+                          <span
+                            className={`text-[11px] font-medium ${
+                              draft.showOnboardingGuide
+                                ? 'text-cyan-400'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {draft.showOnboardingGuide
+                              ? isFa
+                                ? 'فعال'
+                                : 'On'
+                              : isFa
+                                ? 'خاموش'
+                                : 'Off'}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                              draft.showOnboardingGuide
+                                ? 'border-cyan-400/60 bg-cyan-500/25'
+                                : 'border-slate-700 bg-slate-800'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                draft.showOnboardingGuide
+                                  ? 'translate-x-4 bg-cyan-400'
+                                  : 'translate-x-0.5 bg-slate-400'
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
 
                 {/* ============ TAB 4: SECTION VISIBILITY ============ */}
                 {tab === 'sections' && (
-                  <div className="space-y-3">
-                    <p className="text-xs text-slate-400">
-                      {isFa
-                        ? 'با خاموش یا روشن کردن هر گزینه می‌توانید هر بخش را در نمای سه‌بعدی و دوبعدی مخفی یا فعال کنید.'
-                        : 'Toggle any portfolio section on or off across both 3D Space HUD and 2D Simple View.'}
-                    </p>
-                    <div className="divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
-                      {sectionToggleRows.map((row) => (
-                        <label
-                          key={row.key}
-                          className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-[#081022]"
-                        >
-                          <span className="font-medium text-slate-200">
-                            {isFa ? row.fa : row.en}
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={Boolean(draft[row.key])}
-                            onChange={(e) =>
-                              updateField(
-                                row.key,
-                                e.target.checked as SiteSettings[typeof row.key]
-                              )
-                            }
-                            className="h-4 w-4 accent-cyan-500"
-                          />
-                        </label>
-                      ))}
+                  <div className="space-y-5">
+                    <div>
+                      <p className="mb-2 text-xs text-slate-400">
+                        {isFa
+                          ? 'با تغییر هر کلید، نمایش آن بخش در نمای سه‌بعدی و دوبعدی فوراً اعمال و ذخیره می‌شود.'
+                          : 'Toggle any section on or off across both 3D Space HUD and Classic 2D View (saved immediately).'}
+                      </p>
+                      <div className="divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
+                        {sectionToggleRows.map((row) => {
+                          const enabled = Boolean(draft[row.key]);
+                          return (
+                            <div
+                              key={row.key}
+                              className="flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[#081022]"
+                            >
+                              <span className="font-medium text-slate-200">
+                                {isFa ? row.fa : row.en}
+                              </span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={enabled}
+                                onClick={() =>
+                                  updateField(
+                                    row.key,
+                                    !enabled as SiteSettings[typeof row.key]
+                                  )
+                                }
+                                className="inline-flex shrink-0 items-center gap-2.5"
+                              >
+                                <span
+                                  className={`text-[11px] font-medium ${
+                                    enabled ? 'text-emerald-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {enabled
+                                    ? isFa
+                                      ? 'نمایش'
+                                      : 'Visible'
+                                    : isFa
+                                      ? 'مخفی'
+                                      : 'Hidden'}
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                                    enabled
+                                      ? 'border-emerald-400/60 bg-emerald-500/25'
+                                      : 'border-slate-700 bg-slate-800'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                      enabled
+                                        ? 'translate-x-4 bg-emerald-400'
+                                        : 'translate-x-0.5 bg-slate-400'
+                                    }`}
+                                  />
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {/* ---------- Section display order ---------- */}
-                    <div className="mt-5">
-                      <p className="text-xs font-semibold text-white">
-                        {isFa ? 'ترتیب نمایش بخش‌ها' : 'Section Display Order'}
-                      </p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                        {isFa
-                          ? 'با دکمه‌های بالا/پایین ترتیب بخش‌ها را در نمای دو‌بعدی و منوها تغییر دهید؛ همین ترتیب برای سفر سه‌بعدی هم اعمال می‌شود.'
-                          : 'Move sections up or down. The order applies to the 2D view and the 3D journey.'}
-                      </p>
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-white">
+                            {isFa ? 'ترتیب نمایش بخش‌ها' : 'Section Display Order'}
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                            {isFa
+                              ? 'ترتیب بخش‌ها در نمای دو‌بعدی و مسیر سفر سه‌بعدی. پس از جابه‌جایی، دکمه ذخیره را بزنید.'
+                              : 'Applies to both the 2D layout and the 3D journey order. Click Save Settings below after reordering.'}
+                          </p>
+                        </div>
+                        {JSON.stringify(draft.sectionOrder) !==
+                          JSON.stringify(DEFAULT_SITE_SETTINGS.sectionOrder) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateField('sectionOrder', [
+                                ...DEFAULT_SITE_SETTINGS.sectionOrder,
+                              ])
+                            }
+                            className="inline-flex h-7 items-center gap-1 border border-slate-700 bg-[#050914] px-2.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>{isFa ? 'ترتیب پیش‌فرض' : 'Reset Order'}</span>
+                          </button>
+                        )}
+                      </div>
+
                       <div className="mt-2 divide-y divide-slate-800/80 border border-slate-800 bg-[#050914]">
                         {draft.sectionOrder.map((id, idx) => {
                           const meta = sectionOrderMeta[id as SectionOrderId];
                           if (!meta) return null;
+                          const sectionVisible = isSectionVisibleById(
+                            id as SectionOrderId
+                          );
                           return (
                             <div
                               key={id}
                               className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                             >
-                              <span className="font-medium text-slate-200">
-                                {isFa ? meta.fa : meta.en}
-                              </span>
-                              <div className="flex items-center gap-1">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  dir="ltr"
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center border border-slate-800 bg-[#090F1E] font-mono text-[10px] font-semibold tabular-nums text-cyan-400"
+                                >
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span className="truncate font-medium text-slate-200">
+                                  {isFa ? meta.fa : meta.en}
+                                </span>
+                                <span
+                                  className={`shrink-0 border px-1.5 py-0.5 text-[10px] ${
+                                    sectionVisible
+                                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                      : 'border-slate-700 bg-slate-800/70 text-slate-500'
+                                  }`}
+                                >
+                                  {sectionVisible
+                                    ? isFa
+                                      ? 'فعال'
+                                      : 'Visible'
+                                    : isFa
+                                      ? 'مخفی'
+                                      : 'Hidden'}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
                                 <button
                                   type="button"
-                                  aria-label="move up"
+                                  aria-label={isFa ? 'انتقال به بالا' : 'Move up'}
                                   disabled={idx === 0}
                                   onClick={() => moveSection(id, -1)}
-                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                  className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
                                 >
-                                  ↑
+                                  <ArrowUp className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
-                                  aria-label="move down"
+                                  aria-label={isFa ? 'انتقال به پایین' : 'Move down'}
                                   disabled={idx === draft.sectionOrder.length - 1}
                                   onClick={() => moveSection(id, 1)}
-                                  className="border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
+                                  className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-30"
                                 >
-                                  ↓
+                                  <ArrowDown className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             </div>
@@ -1735,35 +2288,101 @@ export const AdminPanelModal: React.FC = () => {
                     </div>
 
                     {/* ---------- Hide individual projects ---------- */}
-                    <div className="mt-5">
-                      <p className="text-xs font-semibold text-white">
-                        {isFa ? 'پنهان‌کردن پروژه‌های خاص' : 'Hide Specific Projects'}
-                      </p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                        {isFa
-                          ? 'پروژه در پنل ادمین و CMS باقی می‌ماند ولی برای بازدیدکننده‌ها نمایش داده نمی‌شود (برخلاف حذف).'
-                          : 'The project stays in the admin/CMS but is hidden from visitors (unlike deleting it).'}
-                      </p>
-                      <div className="mt-2 max-h-56 divide-y divide-slate-800/80 overflow-y-auto border border-slate-800 bg-[#050914]">
-                        {projectHideCandidates.map((proj) => {
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-white">
+                            {isFa ? 'پنهان‌کردن پروژه‌های خاص' : 'Hide Specific Projects'}
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                            {isFa
+                              ? 'پروژه در پنل ادمین باقی می‌ماند ولی از دید بازدیدکننده مخفی می‌شود.'
+                              : 'Keeps projects in your CMS while hiding them from public visitors.'}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                          {isFa
+                            ? `${draft.hiddenProjectIds.length} مخفی از ${projectHideCandidates.length}`
+                            : `${draft.hiddenProjectIds.length} / ${projectHideCandidates.length} hidden`}
+                        </span>
+                      </div>
+
+                      {projectHideCandidates.length > 4 && (
+                        <div className="relative mt-2">
+                          <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                          <input
+                            type="search"
+                            value={projectHideSearch}
+                            onChange={(e) => setProjectHideSearch(e.target.value)}
+                            placeholder={
+                              isFa ? 'جستجوی پروژه...' : 'Filter projects...'
+                            }
+                            className="w-full border border-slate-800 bg-[#050914] py-1.5 pe-3 ps-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                          />
+                        </div>
+                      )}
+
+                      <div
+                        data-allow-scroll="true"
+                        className="mt-2 max-h-60 divide-y divide-slate-800/80 overflow-y-auto overscroll-contain border border-slate-800 bg-[#050914]"
+                      >
+                        {filteredHideProjects.map((proj) => {
                           const hidden = draft.hiddenProjectIds.includes(proj.id);
                           return (
-                            <label
+                            <div
                               key={proj.id}
-                              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[#081022]"
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[#081022]"
                             >
-                              <span className="truncate text-slate-200">
+                              <span className="min-w-0 truncate text-slate-200">
                                 {isFa ? proj.titleFa || proj.titleEn : proj.titleEn}
                               </span>
-                              <input
-                                type="checkbox"
-                                checked={hidden}
-                                onChange={(e) => toggleProjectHidden(proj.id, e.target.checked)}
-                                className="h-4 w-4 accent-rose-500"
-                              />
-                            </label>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={hidden}
+                                onClick={() => toggleProjectHidden(proj.id, !hidden)}
+                                className="inline-flex shrink-0 items-center gap-2"
+                              >
+                                <span
+                                  className={`text-[11px] font-medium ${
+                                    hidden ? 'text-rose-400' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {hidden
+                                    ? isFa
+                                      ? 'مخفی از بازدیدکننده'
+                                      : 'Hidden'
+                                    : isFa
+                                      ? 'در معرض نمایش'
+                                      : 'Public'}
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                                    hidden
+                                      ? 'border-rose-400/60 bg-rose-500/25'
+                                      : 'border-slate-700 bg-slate-800'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                      hidden
+                                        ? 'translate-x-4 bg-rose-400'
+                                        : 'translate-x-0.5 bg-slate-400'
+                                    }`}
+                                  />
+                                </span>
+                              </button>
+                            </div>
                           );
                         })}
+                        {filteredHideProjects.length === 0 && (
+                          <div className="px-4 py-6 text-center text-xs text-slate-500">
+                            {isFa
+                              ? 'پروژه‌ای مطابق جستجو پیدا نشد.'
+                              : 'No matching projects found.'}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1808,11 +2427,17 @@ export const AdminPanelModal: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
-                            {isFa ? 'توضیحات متا (انگلیسی)' : 'Meta description (English)'}
-                          </label>
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <label className="block text-[11px] font-medium text-slate-300">
+                              {isFa ? 'توضیحات متا (انگلیسی)' : 'Meta description (English)'}
+                            </label>
+                            <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                              {draft.metaDescriptionEn.length}/{SITE_SETTINGS_LIMITS.metaDescriptionEn.max}
+                            </span>
+                          </div>
                           <textarea
                             rows={3}
+                            dir="ltr"
                             className={INPUT_CLASS}
                             maxLength={SITE_SETTINGS_LIMITS.metaDescriptionEn.max}
                             value={draft.metaDescriptionEn}
@@ -1822,9 +2447,14 @@ export const AdminPanelModal: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-slate-300">
-                            {isFa ? 'توضیحات متا (فارسی)' : 'Meta description (Persian)'}
-                          </label>
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <label className="block text-[11px] font-medium text-slate-300">
+                              {isFa ? 'توضیحات متا (فارسی)' : 'Meta description (Persian)'}
+                            </label>
+                            <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                              {draft.metaDescriptionFa.length}/{SITE_SETTINGS_LIMITS.metaDescriptionFa.max}
+                            </span>
+                          </div>
                           <textarea
                             rows={3}
                             dir="rtl"
@@ -2318,6 +2948,14 @@ export const AdminPanelModal: React.FC = () => {
                       </div>
 
                       <div className="mt-3 space-y-2">
+                        {draft.projectCategories.length > 0 && (
+                          <div className="hidden gap-2 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:grid sm:grid-cols-[1fr_1fr_1fr_36px]">
+                            <span>{isFa ? 'کلید سیستمی (Key)' : 'Category Key'}</span>
+                            <span>{isFa ? 'عنوان انگلیسی' : 'English Label'}</span>
+                            <span>{isFa ? 'عنوان فارسی' : 'Persian Label'}</span>
+                            <span className="sr-only">{isFa ? 'حذف' : 'Remove'}</span>
+                          </div>
+                        )}
                         {draft.projectCategories.map((cat, idx) => (
                           <div
                             key={`${cat.name}-${idx}`}
@@ -2327,6 +2965,7 @@ export const AdminPanelModal: React.FC = () => {
                               type="text"
                               dir="ltr"
                               aria-label="category key"
+                              placeholder={isFa ? 'کلید' : 'Key'}
                               className={`${INPUT_CLASS} font-mono text-[11px]`}
                               value={cat.name}
                               maxLength={48}
@@ -2338,6 +2977,7 @@ export const AdminPanelModal: React.FC = () => {
                               type="text"
                               dir="ltr"
                               aria-label="English label"
+                              placeholder="English Label"
                               className={INPUT_CLASS}
                               value={cat.labelEn}
                               maxLength={60}
@@ -2349,6 +2989,7 @@ export const AdminPanelModal: React.FC = () => {
                               type="text"
                               dir="rtl"
                               aria-label="Persian label"
+                              placeholder="عنوان فارسی"
                               className={INPUT_CLASS}
                               value={cat.labelFa}
                               maxLength={60}
@@ -2364,10 +3005,10 @@ export const AdminPanelModal: React.FC = () => {
                                   draft.projectCategories.filter((_, i) => i !== idx)
                                 )
                               }
-                              className="inline-flex h-9 items-center justify-center border border-slate-700 px-2 text-[11px] text-rose-300 hover:border-rose-500 hover:text-rose-200"
-                              aria-label="remove category"
+                              className="inline-flex h-9 w-9 items-center justify-center border border-slate-700 text-xs text-rose-300 hover:border-rose-500 hover:text-rose-200"
+                              aria-label={isFa ? 'حذف دسته' : 'Remove category'}
                             >
-                              ✕
+                              <X className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         ))}
@@ -2521,13 +3162,8 @@ export const AdminPanelModal: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setDraft(settings);
-                          applyAccentToRoot(settings.accentColor);
-                          const engine = getActiveSpaceEngine();
-                          engine?.setPcbBackgroundIntensity(
-                            settings.pcbBackgroundIntensity
-                          );
-                          engine?.setStarfieldOpacity(settings.starfieldOpacity);
-                          engine?.setAutoOrbitSpeed(settings.autoOrbitSpeed);
+                          setSavedNotice(null);
+                          restoreSavedPreview();
                         }}
                         className="h-8 border border-slate-700 bg-[#090F1E] px-3 text-xs text-slate-300 hover:text-white"
                       >
@@ -2552,6 +3188,75 @@ export const AdminPanelModal: React.FC = () => {
                   </div>
                 </footer>
               )}
+            </div>
+        </div>
+
+        {/* In-App Unsaved Changes Close Confirmation Overlay */}
+        {confirmCloseOpen && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={isFa ? 'تغییرات ذخیره‌نشده' : 'Unsaved Changes'}
+            onClick={() => setConfirmCloseOpen(false)}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md border border-slate-700 bg-[#060B16] p-5 text-slate-100 shadow-2xl"
+            >
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    {isFa
+                      ? 'تغییرات ذخیره‌نشده دارید'
+                      : 'You have unsaved changes'}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                    {isFa
+                      ? 'قبل از بستن پنل مدیریت، تغییرات ویرایش‌شده را ذخیره کنید یا بدون ذخیره ببندید.'
+                      : 'Choose whether to save your pending edits before closing the admin console or discard them.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmCloseOpen(false)}
+                  className="h-8 border border-slate-700 bg-[#090F1E] px-3 text-xs font-medium text-slate-200 hover:border-slate-500 hover:text-white"
+                >
+                  {isFa ? 'ادامه ویرایش' : 'Keep Editing'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="h-8 border border-rose-500/45 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                >
+                  {isFa ? 'بستن بدون ذخیره' : 'Discard & Close'}
+                </button>
+                <button
+                  type="button"
+                  disabled={saveBusy}
+                  onClick={() => {
+                    void saveRef.current().then((ok) => {
+                      if (ok) handleClose();
+                    });
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>
+                    {saveBusy
+                      ? isFa
+                        ? 'در حال ذخیره...'
+                        : 'Saving...'
+                      : isFa
+                        ? 'ذخیره و بستن'
+                        : 'Save & Close'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}

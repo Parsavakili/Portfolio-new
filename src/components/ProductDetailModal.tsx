@@ -19,6 +19,7 @@ import {
 } from '../shop/shopLogic';
 import { useShopStore } from '../store/useShopStore';
 import { PortfolioImage } from './PortfolioImage';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface ProductDetailModalProps {
   onOpenLightbox: (images: ImageAsset[], index: number) => void;
@@ -54,16 +55,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     setAdded(false);
   }, [product]);
 
+  useBodyScrollLock(Boolean(product));
+
   useEffect(() => {
     if (!product) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeProductModal();
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [product, closeProductModal]);
@@ -113,13 +113,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="shop-product-modal-title"
+      data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeProductModal}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02040a]/85 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#02040a]/85 p-4 sm:p-6"
     >
       <div
+        data-allow-scroll="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-cyan-500/35 dark:bg-[#050914]"
+        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto overscroll-contain touch-pan-y rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-cyan-500/35 dark:bg-[#050914]"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-[#050914]">
           <div className="min-w-0">
