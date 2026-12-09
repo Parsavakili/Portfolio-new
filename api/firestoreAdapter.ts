@@ -9,7 +9,6 @@ import {
   type CmsItemRow,
   type GuestbookStoredRecord,
   type LoginAttemptRow,
-  type RemoteDocStore,
   type ShopOrderRow,
   type ShopProductRow,
   type SiteSettingsRow,
@@ -90,10 +89,25 @@ export type BuildOrderResult =
   | { ok: false; status: number; error: string };
 
 /** Generic over the app's own product/order types so no casts are needed. */
+/**
+ * Minimal surface both backends satisfy: the SDK store and the REST store.
+ * Depending on this instead of either concrete type keeps the adapter honest.
+ */
+export interface DocBackend {
+  kind: string;
+  hydrate(): Promise<StoreCollections>;
+  probe?(): Promise<boolean>;
+  write(
+    collection: string,
+    id: string,
+    value: Record<string, unknown> | null
+  ): Promise<void>;
+}
+
 export interface AdapterDeps<
   Product extends ShopProductLike = ShopProductLike,
 > {
-  docStore: RemoteDocStore;
+  docStore: DocBackend;
   /** Mirrors the SQLite adapter's shop seeding. */
   seedProducts: readonly SeedProductLike[];
   rowToShopProduct: (row: ShopProductRow) => Product;

@@ -282,6 +282,34 @@ export interface FirestoreFactoryResult {
   reason: FirestoreUnavailableReason | null;
 }
 
+interface TAdminModule {
+  initializeApp: (opts: Record<string, unknown>, name?: string) => unknown;
+  getApps: () => Array<{ name?: string }>;
+  cert?: (sa: Record<string, unknown>) => unknown;
+  applicationDefault?: () => unknown;
+}
+
+/**
+ * Resolves a dependency from every zone a serverless bundle can place it in.
+ * Returns null instead of throwing so the caller can report which paths failed.
+ */
+export function loadModule<T>(name: string, tried: string[]): T | null {
+  const zones = [process.cwd(), path.resolve(process.cwd(), '..'), __dirname];
+  for (const zone of zones) {
+    try {
+      const req = createRequire(path.join(zone, 'noop.js'));
+      return req(name) as T;
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      tried.push(`${zone}: ${code || 'error'}`);
+    }
+  }
+  return null;
+}
+
 export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
   const serviceAccount = readServiceAccount();
   if (!serviceAccount && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
@@ -300,15 +328,21 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
     // level; the old `admin.credential.cert(...)` namespace is gone. Reading
     // `.credential` yields undefined and throws, which used to take down the
     // whole API (HTTP 500 on every auth call) instead of degrading gracefully.
-    const adminModule = require('firebase-admin') as {
-      initializeApp: (opts: Record<string, unknown>, name?: string) => unknown;
-      getApps: () => Array<{ name?: string }>;
-      cert?: (sa: Record<string, unknown>) => unknown;
-      applicationDefault?: () => unknown;
-    };
-    const { getFirestore } = require('firebase-admin/firestore') as {
+    //
+    // Resolution is deliberately tolerant. On a serverless host the package may
+    // live somewhere `createRequire(process.cwd())` cannot see -- the project
+    // root, the function directory, or a hoisted node_modules above both. Every
+    // zone is tried, and the error names each one that failed, because a
+    // "sdk-missing" that cannot say *where* it looked is not actionable.
+    const tried: string[] = [];
+    const adminModule = loadModule<TAdminModule>('firebase-admin', tried);
+    const firestoreModule = loadModule<{
       getFirestore: (app?: unknown, databaseId?: string) => FirestoreLike;
-    };
+    }>('firebase-admin/firestore', tried);
+    if (!adminModule || !firestoreModule) {
+      throw new Error(`MODULE_NOT_FOUND (${tried.join('; ')})`);
+    }
+    const { getFirestore } = firestoreModule;
 
     const makeCredential = (): unknown => {
       if (serviceAccount && typeof adminModule.cert === 'function') {
@@ -535,7 +569,15 @@ export class WriteQueue {
   private failures: string[] = [];
   private pending = 0;
 
-  constructor(private readonly sink: RemoteDocStore) {}
+  constructor(
+    private readonly sink: {
+      write(
+        collection: string,
+        id: string,
+        value: Record<string, unknown> | null
+      ): Promise<void>;
+    }
+  ) {}
 
   push(collection: string, id: string, value: Record<string, unknown> | null): void {
     this.pending += 1;

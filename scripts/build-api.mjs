@@ -44,13 +44,22 @@ const BEGIN = '// <<< generated:inlined-helpers >>>';
 const END = '// <<< /generated:inlined-helpers >>>';
 
 /** Modules inlined into the entry point, in dependency order. */
-const HELPERS = ['firestoreStore.ts', 'firestoreAdapter.ts'];
+const HELPERS = [
+  'firestoreStore.ts',
+  'firestoreAdapter.ts',
+  'firestoreRestStore.ts',
+];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
 const NEEDED = [
+  'COLLECTIONS',
   'createFirestoreAdapter',
   'createFirestoreDocStoreDetailed',
+  'createRestDocStore',
+  'emptyCollections',
+  'firestoreDatabaseId',
   'readServiceAccount',
+  'restDocStoreAsRemote',
   'withinDocLimit',
 ];
 
@@ -97,6 +106,22 @@ function build() {
     );
   }
 
+  // The entry point declares placeholder imports for the helpers so that
+  // TypeScript and the test runner resolve the real modules. Those imports are
+  // exactly what must NOT ship, because the helper files are not uploaded, so
+  // they are stripped here and replaced by the inlined block below.
+  const helperImports = HELPERS.map(
+    (file) =>
+      new RegExp(
+        `^\\s*import[^;]*from\\s+'\\./${file.replace(/\./g, '\\.')}';\\s*$`,
+        'gm'
+      )
+  );
+  let entryWithoutImports = entrySource;
+  for (const pattern of helperImports) {
+    entryWithoutImports = entryWithoutImports.replace(pattern, '');
+  }
+
   const body = HELPERS.map(inlineModule).join('\n\n');
   const returns = NEEDED.join(',\n    ');
   const generated = [
@@ -116,10 +141,12 @@ function build() {
     END,
   ].join('\n');
 
-  const start = entrySource.indexOf(BEGIN);
-  const end = entrySource.indexOf(END) + END.length;
+  const start = entryWithoutImports.indexOf(BEGIN);
+  const end = entryWithoutImports.indexOf(END) + END.length;
   const next =
-    entrySource.slice(0, start) + generated + entrySource.slice(end);
+    entryWithoutImports.slice(0, start) +
+    generated +
+    entryWithoutImports.slice(end);
 
   return { next, previous: entrySource };
 }
