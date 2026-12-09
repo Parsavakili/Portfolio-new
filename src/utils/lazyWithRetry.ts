@@ -5,6 +5,7 @@ function isChunkLoadError(error: unknown): boolean {
   const msg = error.message.toLowerCase();
   return (
     msg.includes('failed to fetch dynamically imported module') ||
+    msg.includes('error loading dynamically imported module') ||
     msg.includes('importing a module script failed') ||
     msg.includes('loading chunk') ||
     msg.includes('networkerror') ||

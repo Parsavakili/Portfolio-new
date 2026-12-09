@@ -1,6 +1,7 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { Navbar } from './Navbar';
 import { Hero } from './Hero';
 import { ProjectsSection } from './ProjectsSection';
@@ -15,11 +16,34 @@ import { CustomSectionsView } from './CustomSectionsView';
 import { Footer } from './Footer';
 import { ScrollCircuitRail } from './ScrollCircuitRail';
 
-const LazyElectronicsScene3D = lazy(() =>
+const LazyElectronicsScene3D = lazyWithRetry(() =>
   import('./ElectronicsScene3D').then((m) => ({
     default: m.ElectronicsScene3D,
   }))
 );
+
+class Background3DBoundary extends React.Component<
+  { children: React.ReactNode },
+  { failed: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(): void {
+    // Decorative background layer failed to load; keep the 2D portfolio running cleanly.
+  }
+
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
+}
 
 interface Portfolio2DViewProps {
   theme: 'dark' | 'light';
@@ -100,9 +124,11 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
       </div>
 
       {effects3D && (
-        <Suspense fallback={null}>
-          <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
-        </Suspense>
+        <Background3DBoundary>
+          <Suspense fallback={null}>
+            <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
+          </Suspense>
+        </Background3DBoundary>
       )}
       <ScrollCircuitRail />
 

@@ -342,6 +342,11 @@ export function decryptSecretValue(stored: string | undefined | null, masterSecr
 // ---------------------------------------------------------------------------
 
 export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, string> {
+  const isViteDev = process.env.VITE_DEV_SERVER === '1';
+  const connectSrc = isViteDev
+    ? "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
+    : "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com";
+
   const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com",
@@ -349,7 +354,7 @@ export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, s
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
+    connectSrc,
     "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
     "object-src 'none'",
     "base-uri 'self'",
