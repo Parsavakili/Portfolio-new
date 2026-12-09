@@ -11,8 +11,20 @@ test('glow intensity 0 disables the bloom profile', () => {
   assert.equal(computeBloomProfile(0, 'high'), null);
 });
 
-test('low quality tier always yields no bloom profile', () => {
-  assert.equal(computeBloomProfile(1, 'low'), null);
+test('every quality tier still blooms, so the glow slider is never a no-op', () => {
+  // Regression guard: 'low' used to return null, which disabled the beat
+  // entirely for anyone the FPS watchdog had downgraded.
+  const low = computeBloomProfile(1, 'low');
+  const medium = computeBloomProfile(1, 'medium');
+  const high = computeBloomProfile(1, 'high');
+  assert.ok(low && medium && high);
+  assert.ok(low.strength > 0);
+  assert.ok(low.strength < medium.strength && medium.strength < high.strength);
+  // The glow slider must still move the bloom on a downgraded machine.
+  const lowDim = computeBloomProfile(0.2, 'low');
+  const lowMax = computeBloomProfile(1.5, 'low');
+  assert.ok(lowDim && lowMax);
+  assert.ok(lowMax.strength >= lowDim.strength * 4);
 });
 
 test('strength scales monotonically with the admin glow slider', () => {
@@ -22,9 +34,31 @@ test('strength scales monotonically with the admin glow slider', () => {
   assert.ok(dim && balanced && bright);
   assert.ok(dim.strength < balanced.strength);
   assert.ok(balanced.strength < bright.strength);
-  // Threshold is intentionally constant so the halo footprint does not change.
-  assert.equal(dim.threshold, balanced.threshold);
-  assert.equal(balanced.threshold, bright.threshold);
+  // Threshold and radius now track the slider too, so the glow spreads as well
+  // as brightens instead of only changing in intensity.
+  assert.ok(dim.threshold > balanced.threshold);
+  assert.ok(balanced.threshold > bright.threshold);
+  assert.ok(dim.radius < bright.radius);
+});
+
+test('dragging the glow slider across its range is a visible change', () => {
+  // Regression guard for "the slider does nothing". The old sqrt() curve moved
+  // strength only 0.188 -> 0.514 with a frozen threshold, which read as flat.
+  const min = computeBloomProfile(0.2, 'high');
+  const max = computeBloomProfile(1.5, 'high');
+  assert.ok(min && max);
+  assert.ok(max.strength >= min.strength * 4);
+  assert.ok(max.strength - min.strength >= 0.6);
+  // The threshold must drop enough to pull noticeably more of the scene in.
+  assert.ok(min.threshold - max.threshold >= 0.2);
+});
+
+test('bulb emission responds across the whole slider range', () => {
+  // Even with the composer bypassed (software WebGL / low tier) the lamp
+  // emission is the only visible channel, so its range has to be wide.
+  const dim = computeBulbMultiplier(0.2);
+  const bright = computeBulbMultiplier(1.5);
+  assert.ok(bright / dim >= 4);
 });
 
 test('the glow profile is identical everywhere (no desktop/mobile split)', () => {
@@ -34,7 +68,7 @@ test('the glow profile is identical everywhere (no desktop/mobile split)', () =>
   assert.deepEqual(a, b);
   assert.ok(a);
   // Strength must stay in a cheap range regardless of device class.
-  assert.ok(a.strength > 0 && a.strength <= 0.45);
+  assert.ok(a.strength > 0 && a.strength <= 1.0);
 });
 
 test('medium tier is a gentler bloom than high tier', () => {
@@ -47,15 +81,20 @@ test('medium tier is a gentler bloom than high tier', () => {
 test('out-of-range slider values are clamped instead of exploding the bloom', () => {
   assert.equal(computeBloomProfile(-3, 'high'), null);
   const clampedHigh = computeBloomProfile(99, 'high');
+  const atMax = computeBloomProfile(1.5, 'high');
   assert.ok(clampedHigh);
   assert.ok(Number.isFinite(clampedHigh.strength));
-  assert.ok(clampedHigh.strength < 0.6);
+  // Absurd input must behave exactly like the documented maximum, not explode.
+  assert.deepEqual(clampedHigh, atMax);
+  assert.ok(clampedHigh.strength <= 1.0);
 });
 
 test('bulb multiplier keeps lamps visible at low glow instead of switching them off', () => {
-  assert.ok(computeBulbMultiplier(0) >= 0.3);
-  assert.ok(computeBulbMultiplier(1) <= 1.05);
-  assert.ok(computeBulbMultiplier(99) <= 1.35);
+  // Never fully dark: at glow 0 the lamps still read as powered on.
+  assert.ok(computeBulbMultiplier(0) > 0.1);
+  assert.ok(computeBulbMultiplier(Number.NaN) === computeBulbMultiplier(1));
+  // Clamped at the documented maximum rather than growing without bound.
+  assert.equal(computeBulbMultiplier(99), computeBulbMultiplier(1.5));
 });
 
 test('bloom resolution is capped by a fixed pixel budget on every device', () => {

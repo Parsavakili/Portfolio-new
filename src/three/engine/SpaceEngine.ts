@@ -37,6 +37,11 @@ import {
   PostProcessingPipeline,
 } from './PostProcessingPipeline';
 import { computeBulbMultiplier } from './bloomProfile';
+import {
+  createWatchdogState,
+  stepWatchdog,
+  type WatchdogState,
+} from './qualityWatchdog';
 
 export { getActiveSpaceEngine };
 
@@ -109,7 +114,7 @@ export class SpaceEngine implements SpaceEngineBridge {
   // Rolling FPS & adaptive quality monitor
   private frameCounter = 0;
   private fpsWindowStart = 0;
-  private lowFpsStreaks = 0;
+  private watchdog: WatchdogState = createWatchdogState();
 
   // Throttled store sync
   private lastTelemetrySyncMs = 0;
@@ -691,18 +696,16 @@ export class SpaceEngine implements SpaceEngineBridge {
       store.setFps(measuredFps);
 
       if (!this.isSoftwareGl && elapsed > 2.5) {
-        if (measuredFps < 26) {
-          this.lowFpsStreaks++;
-          if (this.lowFpsStreaks >= 3) {
-            this.lowFpsStreaks = 0;
-            if (store.qualityTier === 'high') {
-              store.setQualityTier('medium');
-            } else if (store.qualityTier === 'medium') {
-              store.setQualityTier('low');
-            }
-          }
-        } else {
-          this.lowFpsStreaks = 0;
+        // Downgrade when frames drop, and recover when they are healthy again.
+        // Recovery matters: the renderer used to latch at 'low' forever after a
+        // single stall, which permanently changed the glow look.
+        const step = stepWatchdog(this.watchdog, measuredFps, store.qualityTier);
+        this.watchdog = {
+          lowFpsStreaks: step.lowFpsStreaks,
+          highFpsStreaks: step.highFpsStreaks,
+        };
+        if (step.nextTier) {
+          store.setQualityTier(step.nextTier);
         }
       }
     }
@@ -1076,7 +1079,13 @@ export class SpaceEngine implements SpaceEngineBridge {
         const base =
           typeof cached === 'number' ? cached : lit.emissiveIntensity;
         lit.userData.__baseEmissiveIntensity = base;
-        lit.emissiveIntensity = base * multiplier;
+        // Wide but bounded: the dial must be clearly visible without letting a
+        // stray material blow out into a white blob.
+        lit.emissiveIntensity = THREE.MathUtils.clamp(
+          base * multiplier,
+          0.02,
+          6
+        );
       }
     });
   }

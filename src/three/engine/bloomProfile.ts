@@ -37,29 +37,50 @@ export interface BloomProfile {
  * strength keeps the halo footprint identical while reducing overexposure.
  */
 export function computeBulbMultiplier(glowIntensity: number): number {
-  return THREE.MathUtils.clamp(0.3 + 0.7 * glowIntensity, 0.32, 1.35);
+  const g = THREE.MathUtils.clamp(
+    Number.isFinite(glowIntensity) ? glowIntensity : 1,
+    0,
+    GLOW_MAX
+  );
+  // Wide response so the slider is actually visible: ~9x from the bottom of the
+  // dial to the top. The previous curve only spanned 0.44-1.35 (a 3x range), so
+  // most of the dial sat in a visually identical band and read as dead.
+  return 0.18 + 1.32 * g;
 }
+
+/** Upper bound of the admin "Glow Intensity" dial. */
+export const GLOW_MAX = 1.5;
+
 
 export function computeBloomProfile(
   glowIntensity: number,
   tier: QualityTier
 ): BloomProfile | null {
-  // 'low' means the composer is bypassed entirely (software WebGL / weak GPU).
-  if (tier === 'low') return null;
-
-  const intensity = THREE.MathUtils.clamp(glowIntensity, 0, 1.5);
+  const intensity = THREE.MathUtils.clamp(
+    Number.isFinite(glowIntensity) ? glowIntensity : 1,
+    0,
+    GLOW_MAX
+  );
   if (intensity <= 0.001) return null;
 
-  // 'medium' is the FPS-watchdog tier that weak GPUs get downgraded to; it must
-  // stay meaningfully cheaper than 'high'.
-  const tierScale = tier === 'medium' ? 0.78 : 1;
+  // 'medium'/'low' are the FPS-watchdog tiers that weak GPUs get downgraded to.
+  // They must stay meaningfully cheaper than 'high' --- but they must still
+  // bloom. Returning null here used to switch bloom off completely, which made
+  // the admin "Glow Intensity" slider a genuine no-op on any machine the
+  // watchdog had downgraded. Only devices whose composer is bypassed entirely
+  // (software WebGL) are handled by the caller, via the bulb emission path.
+  const tierScale = tier === 'medium' ? 0.78 : tier === 'low' ? 0.55 : 1;
 
-  return {
-    strength: 0.42 * tierScale * Math.sqrt(intensity),
-    // Constant so the halo footprint does not change while dragging the slider.
-    threshold: 0.72,
-    radius: 0.34,
-  };
+  // Strength now scales *linearly* over a wider band. sqrt() compressed the top
+  // of the dial to a ~3% difference, which is why the slider felt dead.
+  const strength = (0.10 + 0.55 * intensity) * tierScale;
+  // Lower threshold as intensity rises: more of the scene crosses into the
+  // bloom, so the glow spreads instead of only getting brighter.
+  const threshold = 0.88 - 0.24 * (intensity / GLOW_MAX);
+  // Radius grows a little too, widening the halo at the top of the range.
+  const radius = 0.28 + 0.20 * (intensity / GLOW_MAX);
+
+  return { strength, threshold, radius };
 }
 
 /** Fixed bloom render-target budget, in device pixels, for every device. */

@@ -396,6 +396,23 @@ export const AdminPanelModal: React.FC = () => {
     }
   };
 
+  /**
+   * Sliders such as "Glow Intensity" are applied live while dragging but only
+   * written to the server when the admin lets go, so the value is not lost on a
+   * reload while still avoiding a request per pixel of travel.
+   */
+  const persistGlowOnRelease = (value: number) => {
+    void saveSettings({ ...draftRef.current, glowIntensity: value }).then(
+      (ok) => {
+        if (!ok) return;
+        setSavedNotice(
+          isFa ? 'شدت درخشش ذخیره شد.' : 'Glow intensity saved.'
+        );
+        window.setTimeout(() => setSavedNotice(null), 2500);
+      }
+    );
+  };
+
   const handleSaveSettings = async () => {
     const ok = await saveSettings(draft);
     if (ok) {
@@ -1569,6 +1586,18 @@ export const AdminPanelModal: React.FC = () => {
                             updateField(
                               'glowIntensity',
                               Number(e.target.value)
+                            )
+                          }
+                          // Persist on release so the choice survives a reload,
+                          // without firing a request for every drag tick.
+                          onPointerUp={(e) =>
+                            persistGlowOnRelease(
+                              Number((e.target as HTMLInputElement).value)
+                            )
+                          }
+                          onKeyUp={(e) =>
+                            persistGlowOnRelease(
+                              Number((e.target as HTMLInputElement).value)
                             )
                           }
                           className="w-full accent-fuchsia-500"
