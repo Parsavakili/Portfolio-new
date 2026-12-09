@@ -64,6 +64,32 @@ curl -s https://<your-domain>/api/auth/status | jq '{storageBackend, storageEphe
 
 ---
 
+## عیب‌یابی: `500 FUNCTION_INVOCATION_FAILED`
+
+این خطا **بدنهٔ JSON ندارد** و یعنی تابع پیش از اجرای هر روتی کرش کرده یا
+invocation از سمت پلتفرم kill شده است. دو علت واقعی که داشتیم:
+
+1. **warm-up بدون سقف زمانی.** اگر Firestore پاسخ نمی‌داد یا SDK در حال retry
+   بود، هیچ پاسخی فرستاده نمی‌شد و Vercel تابع را می‌کشت. حالا سقف ۳.۵ ثانیه
+   دارد و در صورت گذشتن، با ذخیره‌سازی محلی پاسخ می‌دهد (`storage.issue:
+   "unreachable"`).
+2. **کرش در بارگذاری ماژول.** حالا خطا گرفته می‌شود و پاسخ JSON با `hint`
+   برمی‌گردد، نه ۵۰۰ خالی.
+
+سقف زمان و منابع هم در `vercel.json` تنظیم شده: `memory: 1024` (پیش‌فرض Vercel
+۵۱۲ مگابایت است و firebase-admin + express می‌تواند از آن رد شود) و
+`maxDuration: 30`.
+
+**تست سریع:**
+
+```bash
+curl -s https://<domain>/api/diagnostics | jq
+```
+
+اگر این هم `FUNCTION_INVOCATION_FAILED` داد، یعنی همچنان کرش در بارگذاری است —
+در آن حالت لاگ Vercel → Deployments → Functions → Logs خط `[api] FATAL:` را
+نشان می‌دهد.
+
 ## عیب‌یابی: خطای 500 هنگام ورود
 
 اول این را باز کن:
