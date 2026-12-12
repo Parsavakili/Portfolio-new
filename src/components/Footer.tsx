@@ -18,11 +18,11 @@ export const Footer: React.FC = () => {
         scale={22}
         className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 rounded-2xl px-5 py-4 text-center sm:flex-row sm:rounded-full sm:py-2.5 sm:text-start"
       >
-        <p className="font-mono text-xs text-slate-700 dark:text-slate-300">
+        <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
           {footerCopyright}
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-medium">
+        <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-semibold">
           <a
             href={profile.linkedin}
             target="_blank"
@@ -68,14 +68,6 @@ export const Footer: React.FC = () => {
           >
             {profile.phoneDisplay}
           </a>
-          <button
-            type="button"
-            onClick={openAdminModal}
-            className="lg-item inline-flex items-center gap-1 px-2.5 py-1"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            {t.adminLabel}
-          </button>
           <a
             href="#about"
             className="lg-item lg-item--active inline-flex items-center gap-1 px-2.5 py-1 font-mono"
@@ -85,6 +77,20 @@ export const Footer: React.FC = () => {
           </a>
         </div>
       </LiquidGlassSurface>
+
+      {/* Discreet owner-only console trigger at the very end of the 2D page */}
+      <div className="mx-auto mt-3 flex max-w-6xl justify-center">
+        <button
+          type="button"
+          onClick={openAdminModal}
+          aria-label={t.adminAria}
+          title={t.adminTitle}
+          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-slate-400/50 transition-opacity hover:text-slate-600 hover:opacity-100 focus-visible:opacity-100 dark:text-slate-500/40 dark:hover:text-slate-300"
+        >
+          <Settings className="h-2.5 w-2.5" />
+          <span>{t.adminLabel}</span>
+        </button>
+      </div>
     </footer>
   );
 };

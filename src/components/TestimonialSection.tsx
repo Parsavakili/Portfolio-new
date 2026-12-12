@@ -31,10 +31,10 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
             {t.testimonial.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.testimonial.title}
           </h2>
         </div>
@@ -65,7 +65,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
                   </div>
                 </div>
 
-                <blockquote className="mt-6 space-y-4 text-[15px] leading-7 text-slate-700 sm:text-base sm:leading-8 dark:text-slate-200">
+                <blockquote className="mt-6 space-y-4 text-[16px] leading-8 text-slate-700 sm:text-[17px] sm:leading-9 dark:text-slate-200">
                   {item.paragraphs.map((paragraph, idx) => (
                     <p key={idx}>
                       {idx === 0 ? openQuote : ''}
@@ -77,10 +77,10 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
 
                 <figcaption className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200/60 pt-6 sm:flex-row sm:items-center dark:border-white/10">
                   <div>
-                    <p className="text-base font-bold text-slate-950 dark:text-white">
+                    <p className="text-lg font-bold text-slate-950 dark:text-white">
                       {item.author}
                     </p>
-                    <p className="mt-0.5 text-sm text-cyan-700 dark:text-cyan-400">
+                    <p className="mt-0.5 text-sm font-medium text-cyan-700 dark:text-cyan-400">
                       {item.role}
                     </p>
                   </div>

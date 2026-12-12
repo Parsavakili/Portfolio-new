@@ -127,12 +127,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white/75 px-4 py-3.5 backdrop-blur-md sm:gap-4 sm:px-6 sm:py-4 dark:border-white/12 dark:bg-[#091122]/75">
           <div className="min-w-0">
-            <p className="truncate font-mono text-[11px] text-cyan-700 sm:text-xs dark:text-cyan-300">
-              {SHOP_CATEGORY_LABELS[language][product.category]} · {product.sku}
+            <p className="truncate text-[11px] font-medium text-cyan-700 sm:text-xs dark:text-cyan-300">
+              {SHOP_CATEGORY_LABELS[language][product.category]} ·{' '}
+              <span dir="ltr" className="font-mono">
+                {product.sku}
+              </span>
             </p>
             <h3
               id="shop-product-modal-title"
-              className="mt-0.5 truncate text-base font-bold text-slate-950 sm:text-lg dark:text-white"
+              className="mt-0.5 truncate text-lg font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white"
             >
               {title}
             </h3>
@@ -220,14 +223,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
           {/* Right Purchase Module */}
           <div className="flex flex-col lg:col-span-6">
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="text-[15px] leading-relaxed text-slate-600 dark:text-slate-300">
               {description || subtitle}
             </p>
 
             {/* Price & Stock */}
             <div className="mt-5 flex flex-wrap items-baseline justify-between gap-3 border-y border-slate-200 py-4 dark:border-slate-800">
               <div className="flex items-baseline gap-3">
-                <span className="font-mono text-2xl font-bold tabular-nums text-slate-950 dark:text-white">
+                <span className="font-mono text-2xl font-bold tabular-nums text-slate-950 sm:text-3xl dark:text-white">
                   {formatShopPrice(unitToman, unitUsd, currency, language)}
                 </span>
                 {product.compareAtToman &&
@@ -316,7 +319,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   type="button"
                   disabled={outOfStock}
                   onClick={() => handleAddAndOpenCart(false)}
-                  className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-all disabled:opacity-40 sm:h-10 ${
+                  className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-all disabled:opacity-40 sm:h-10 ${
                     added
                       ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
                       : 'lg-btn--adaptive'
@@ -336,7 +339,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   type="button"
                   disabled={outOfStock}
                   onClick={() => handleAddAndOpenCart(true)}
-                  className="lg-btn--prominent inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold sm:h-10"
+                  className="lg-btn--prominent inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold sm:h-10"
                 >
                   <ShoppingBag className="h-4 w-4 shrink-0" />
                   <span>{t.shop.proceedCheckout}</span>
@@ -367,7 +370,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         {/* Specifications List */}
         {specs.length > 0 && (
           <div className="border-t border-slate-200 px-4 py-4 sm:px-6 sm:py-5 dark:border-slate-800">
-            <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
+            <h4 className="text-sm font-semibold text-slate-700 dark:text-cyan-300/90">
               {t.shop.specsTitle}
             </h4>
             <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">

@@ -6,14 +6,12 @@ import {
   Languages as LanguagesIcon,
   Layers,
   Moon,
-  Settings,
   ShoppingBag,
   Sun,
 } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
-import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { ShopSection } from './ShopSection';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
@@ -33,7 +31,6 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
   const webglSupported = useSpaceStore((s) => s.webglSupported);
   const previousPortfolioView = useSpaceStore((s) => s.previousPortfolioView);
   const exitStoreView = useSpaceStore((s) => s.exitStoreView);
-  const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const openDrawer = useShopStore((s) => s.openDrawer);
   const cartCount = useShopStore((s) =>
     s.cart.reduce((sum, item) => sum + item.quantity, 0)
@@ -46,11 +43,21 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
   return (
     <div
       data-testid="standalone-store-view"
-      className="flex min-h-dvh flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100"
+      className="pcb-grid-bg relative flex min-h-dvh flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#070B14] dark:text-slate-100"
     >
+      {/* Soft luminous optical backdrop blooms so Liquid Glass surfaces refract real depth */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-0 overflow-hidden"
+      >
+        <div className="absolute -top-32 start-1/4 h-[28rem] w-[28rem] rounded-full bg-emerald-400/12 blur-[110px] dark:bg-emerald-500/14" />
+        <div className="absolute top-1/3 -end-24 h-[26rem] w-[26rem] rounded-full bg-cyan-400/12 blur-[120px] dark:bg-cyan-500/14" />
+        <div className="absolute bottom-0 start-1/3 h-[22rem] w-[22rem] rounded-full bg-amber-300/8 blur-[110px] dark:bg-emerald-400/8" />
+      </div>
+
       {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
       <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
-        <header className="mx-auto flex max-w-5xl items-center justify-between gap-1.5 sm:gap-2">
+        <header className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
           {/* Left Capsule: Back Navigation & View Switchers */}
           <LiquidGlassSurface
             as="div"
@@ -107,12 +114,15 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={22}
-            className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-3.5 lg:inline-flex"
+            className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
           >
-            <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
+            <p className="truncate text-sm font-bold text-slate-950 dark:text-white">
               {data.profile.name}
             </p>
-            <span className="font-mono text-[9px] text-emerald-700 dark:text-[#10B981]">
+            <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+              ·
+            </span>
+            <span className="text-[11px] font-semibold text-emerald-700 dark:text-[#10B981]">
               {t.shop.storefrontBadge}
             </span>
           </LiquidGlassSurface>
@@ -154,16 +164,6 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                   <Moon className="h-3.5 w-3.5" />
                 )}
               </button>
-
-              <button
-                type="button"
-                onClick={openAdminModal}
-                aria-label={t.adminAria}
-                title={t.adminTitle}
-                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center sm:h-7.5 sm:w-7.5"
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
             </LiquidGlassSurface>
 
             {/* Single Prominent Trailing CTA: Cart */}
@@ -180,7 +180,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="lg-pill-btn relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold sm:h-9.5 sm:px-3"
+                className="lg-pill-btn relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold sm:h-9.5 sm:px-3.5 sm:text-[14px]"
               >
                 <ShoppingBag className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
@@ -194,12 +194,12 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       </div>
 
       {/* Main Dedicated Storefront Content */}
-      <main className="flex-1">
+      <main className="relative z-10 flex-1">
         <ShopSection onOpenLightbox={onOpenLightbox} standalone />
       </main>
 
       {/* Minimal Store Footer (Floating Liquid Glass Capsule) */}
-      <footer className="px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
+      <footer className="relative z-10 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
         <LiquidGlassSurface
           as="div"
           variant="adaptive"
@@ -207,7 +207,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
           scale={22}
           className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2.5 rounded-2xl px-4 py-3.5 text-center text-xs text-slate-600 sm:flex-row sm:rounded-full sm:px-5 sm:py-2.5 sm:text-start dark:text-slate-300"
         >
-          <p>{footerCopyright}</p>
+          <p className="text-xs font-medium">{footerCopyright}</p>
           <div className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"

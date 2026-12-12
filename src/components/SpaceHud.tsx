@@ -30,7 +30,6 @@ import {
   Quote,
   RotateCcw,
   Send,
-  Settings,
   ShoppingBag,
   Volume2,
   VolumeX,
@@ -43,7 +42,6 @@ import {
 } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
-import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore, type SectorIndex } from '../store/useSpaceStore';
 import {
   getActiveSpaceEngine,
@@ -90,7 +88,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const setViewMode = useSpaceStore((s) => s.setViewMode);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
 
-  const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.quantity, 0));
   const {
     isRtl,
@@ -343,7 +340,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
       ===================================================================== */}
       <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:px-3 sm:pt-2">
-        <header className="pointer-events-none flex w-full max-w-full min-w-0 flex-wrap items-center justify-center gap-1 sm:gap-2">
+        <header className="pointer-events-none flex w-full max-w-full min-w-0 flex-nowrap items-center justify-center gap-1 sm:flex-wrap sm:gap-2">
           {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
           <LiquidGlassSurface
             as="div"
@@ -357,12 +354,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-label={t.hud.goToAboutAria}
               title={profile.name}
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="lg-item inline-flex h-7 items-center gap-1.5 px-2 text-start"
+              className="lg-item inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
             >
-              <span className="font-mono text-[11px] font-bold text-cyan-300">
+              <span className="font-mono text-[10px] font-bold text-cyan-300 sm:text-[11px]">
                 {profile.shortMark}
               </span>
-              <span className="hidden max-w-[110px] truncate text-xs font-semibold tracking-tight text-white 2xl:inline">
+              <span className="hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
                 {profile.name}
               </span>
             </button>
@@ -390,7 +387,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                     isActive ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
-                  <span className="me-1 hidden font-mono text-[9px] opacity-65 2xl:inline">
+                  <span className="me-1 hidden font-mono text-[9px] tabular-nums opacity-65 2xl:inline">
                     {seqNumber}
                   </span>
                   {meta.label}
@@ -404,14 +401,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-1"
+            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
           >
             <button
               type="button"
               onClick={showOrbitOverview}
               aria-label={t.hud.orbitMapAria}
               title={t.hud.orbitMapTitle}
-              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
+              className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5"
             >
               <Orbit className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
             </button>
@@ -425,7 +422,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-pressed={freeOrbit}
               aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
               title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
-              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium 2xl:w-auto 2xl:px-2 ${
+              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-semibold sm:h-6.5 sm:w-6.5 2xl:w-auto 2xl:px-2 ${
                 freeOrbit ? 'lg-item--active text-emerald-200' : ''
               }`}
             >
@@ -444,7 +441,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={togglePanelOpen}
               aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
               title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center ${
+              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5 ${
                 panelOpen ? 'lg-item--active' : ''
               }`}
             >
@@ -461,14 +458,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-1"
+            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
           >
             <button
               type="button"
               onClick={() => setViewMode('2D')}
               aria-label={t.hud.simpleViewAria}
               title={t.hud.simpleViewTitle}
-              className="lg-item inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium"
+              className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium sm:h-6.5 sm:w-auto sm:px-2"
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
@@ -479,7 +476,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
               title={t.switchLangTitle}
-              className="lg-item inline-flex h-6.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+              className="lg-item inline-flex h-6 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap px-1.5 text-[10px] font-semibold sm:h-6.5 sm:gap-1 sm:px-2 sm:text-[11px]"
             >
               <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
               <span>{t.switchLangShort}</span>
@@ -491,7 +488,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-pressed={audioEnabled}
               aria-label={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
               title={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
-              className={`lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center ${
+              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5 ${
                 audioEnabled ? 'lg-item--active text-cyan-200' : ''
               }`}
             >
@@ -500,16 +497,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               ) : (
                 <VolumeX className="h-3.5 w-3.5" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={openAdminModal}
-              aria-label={t.adminAria}
-              title={t.adminTitle}
-              className="lg-item inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center"
-            >
-              <Settings className="h-3.5 w-3.5" />
             </button>
           </LiquidGlassSurface>
 
@@ -528,12 +515,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 data-testid="hud-open-store"
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-pill-btn relative inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-extrabold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[13px]"
+                className="lg-pill-btn relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[14px]"
               >
-                <ShoppingBag className="h-4 w-4 shrink-0 text-emerald-300 sm:h-5 sm:w-5" />
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300 sm:h-5 sm:w-5" />
                 <span>{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
-                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#02040a] tabular-nums">
+                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-400 px-1 py-0.5 font-mono text-[9px] font-bold text-[#02040a] tabular-nums sm:min-w-[18px] sm:px-1.5 sm:text-[10px]">
                     {cartCount}
                   </span>
                 )}
@@ -554,7 +541,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               download={profile.cvFilename}
               aria-label={t.hud.downloadCv}
               title={t.hud.downloadCv}
-              className="lg-pill-btn inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold text-white"
+              className="lg-pill-btn inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden xl:inline">{t.hud.cvShort}</span>
@@ -584,7 +571,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   isActive ? 'lg-item--active font-semibold' : ''
                 }`}
               >
-                <span className="font-mono text-[9px] opacity-65">
+                <span className="font-mono text-[9px] tabular-nums opacity-65">
                   {seqNumber}
                 </span>
                 <span>{meta.label}</span>
@@ -789,9 +776,16 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             {/* Panel Header */}
             <div className="flex items-start justify-between gap-3 border-b border-white/12 px-4 py-3">
               <div className="min-w-0">
-                <p className="font-mono text-[11px] font-semibold text-cyan-300">
-                  {t.hud.sectionPrefix} {currentPosLabel} / {totalVisibleLabel} —{' '}
-                  {isRtl ? activeMeta.label : activeMeta.label.toUpperCase()}
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
+                  <span className="font-mono text-[11px] tabular-nums opacity-85">
+                    {currentPosLabel}/{totalVisibleLabel}
+                  </span>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <span className={isRtl ? '' : 'uppercase tracking-[0.06em]'}>
+                    {activeMeta.label}
+                  </span>
                 </p>
                 <p className="mt-0.5 truncate text-xs text-slate-200/80">
                   {activeMeta.subtitle}
@@ -852,17 +846,19 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-lg font-bold tracking-tight text-white">
+                      <h2 className="typo-display text-xl font-bold text-white">
                         {profile.name}
                       </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-cyan-500">
+                      <p className="mt-1 text-xs font-medium leading-relaxed text-cyan-400">
                         {profile.headline}
                       </p>
-                      <p className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-slate-400">
+                      <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-slate-400">
                         <MapPin className="h-3 w-3 shrink-0 text-[#10b981]" />
                         <span>{profile.location}</span>
                         <span>·</span>
-                        <span dir="ltr">{profile.websiteDisplay}</span>
+                        <span dir="ltr" className="font-mono text-[10px]">
+                          {profile.websiteDisplay}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -877,10 +873,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         className="lg-tile px-3.5 py-2.5"
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-cyan-300">
+                          <span className="font-mono text-sm font-semibold tabular-nums text-cyan-300">
                             {kpi.metric}
                           </span>
-                          <span className="text-xs font-medium text-white">
+                          <span className="text-xs font-semibold text-white">
                             {kpi.title}
                           </span>
                         </div>
@@ -1023,8 +1019,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="text-xs font-bold text-white">{exp.role}</h3>
-                            <p className="font-mono text-[11px] text-cyan-300">
+                            <h3 className="text-sm font-bold text-white">{exp.role}</h3>
+                            <p className="text-[11px] font-medium text-cyan-300">
                               {exp.company}
                             </p>
                           </div>
@@ -1415,7 +1411,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               onOpenLightbox={() => onOpenLightbox([ws.image], 0)}
                             />
                           </div>
-                          <h3 className="mt-2.5 text-xs font-bold text-white">
+                          <h3 className="mt-2.5 text-sm font-bold text-white">
                             {ws.title}
                           </h3>
                           <p className="mt-0.5 font-mono text-[10px] text-[#10b981]">
@@ -1453,13 +1449,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-white">
+                              <p className="text-sm font-bold text-white">
                                 {rev.author}
                               </p>
-                              <p className="font-mono text-[10px] text-[#f59e0b]">
+                              <p className="text-[11px] font-medium text-[#f59e0b]">
                                 {rev.role}
                               </p>
-                              <p className="font-mono text-[10px] text-slate-300/80">
+                              <p className="text-[10px] tabular-nums text-slate-300/80">
                                 {rev.relationship}
                                 {rev.relationship && rev.date ? ' · ' : ''}
                                 {rev.date}
@@ -1467,7 +1463,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                             </div>
                           </div>
 
-                          <div className="mt-3 space-y-2.5 text-[11px] leading-relaxed text-slate-200">
+                          <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-200">
                             {rev.paragraphs.map((para, idx) => (
                               <p key={idx}>{para}</p>
                             ))}
@@ -1523,8 +1519,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             scale={24}
             className="pointer-events-auto inline-flex h-9.5 min-w-0 items-center gap-2 rounded-full px-3 sm:h-8.5"
           >
-            <span className="min-w-0 truncate text-[11px] font-semibold text-white">
-              <span className="me-1 font-mono text-[10px] text-cyan-300">
+            <span className="min-w-0 truncate text-[12px] font-semibold text-white">
+              <span className="me-1 font-mono text-[10px] tabular-nums text-cyan-300">
                 {currentPosLabel}/{totalVisibleLabel}
               </span>
               {activeMeta.label}

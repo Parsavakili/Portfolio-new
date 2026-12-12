@@ -13,10 +13,10 @@ export const EducationSkillsSection: React.FC = () => {
         {/* Technical Skills */}
         <div>
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-400">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.skillsEdu.skillsKicker}
             </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+            <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
               {t.skillsEdu.skillsTitle}
             </h2>
           </div>
@@ -62,10 +62,10 @@ export const EducationSkillsSection: React.FC = () => {
         <div className="grid grid-cols-1 gap-10 border-t border-slate-200/70 pt-14 lg:grid-cols-12 dark:border-slate-800/70">
           {/* Education */}
           <div className="lg:col-span-7">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-400">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.skillsEdu.eduKicker}
             </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
+            <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
               {t.skillsEdu.eduTitle}
             </h2>
 
@@ -101,10 +101,10 @@ export const EducationSkillsSection: React.FC = () => {
 
           {/* Languages */}
           <div className="lg:col-span-5">
-            <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
               {t.skillsEdu.langKicker}
             </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
+            <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
               {t.skillsEdu.langTitle}
             </h2>
 

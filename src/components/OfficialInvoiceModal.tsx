@@ -220,7 +220,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'شماره فاکتور' : 'Invoice Serial'}
             </span>
-            <strong dir="ltr" data-testid="invoice-serial-number" className="font-mono text-slate-950">
+            <strong dir="ltr" data-testid="invoice-serial-number" className="font-mono tabular-nums text-slate-950">
               {invoiceNo}
             </strong>
           </div>
@@ -228,7 +228,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'کد سفارش' : 'Order Code'}
             </span>
-            <strong dir="ltr" className="font-mono text-slate-950">
+            <strong dir="ltr" className="font-mono tabular-nums text-slate-950">
               {order.orderCode}
             </strong>
           </div>
@@ -236,7 +236,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'تاریخ صدور' : 'Issue Date'}
             </span>
-            <strong className="text-slate-950">{issuedDate}</strong>
+            <strong className="tabular-nums text-slate-950">{issuedDate}</strong>
           </div>
           <div>
             <span className="block text-[10px] text-slate-500">
@@ -246,7 +246,14 @@ export const OfficialInvoiceModal: React.FC = () => {
               {isFa
                 ? PAYMENT_METHOD_LABELS[order.paymentMethod].labelFa
                 : PAYMENT_METHOD_LABELS[order.paymentMethod].labelEn}
-              {order.paymentRef ? ` · ${order.paymentRef}` : ''}
+              {order.paymentRef ? (
+                <>
+                  {' · '}
+                  <span dir="ltr" className="font-mono tabular-nums">
+                    {order.paymentRef}
+                  </span>
+                </>
+              ) : null}
             </strong>
           </div>
         </div>
@@ -344,7 +351,14 @@ export const OfficialInvoiceModal: React.FC = () => {
                         {isFa
                           ? item.variantLabelFa || item.variantLabelEn
                           : item.variantLabelEn || item.variantLabelFa}
-                        {item.sku ? ` · SKU: ${item.sku}` : ''}
+                        {item.sku ? (
+                          <>
+                            {' · '}
+                            <span dir="ltr" className="font-mono tabular-nums">
+                              SKU: {item.sku}
+                            </span>
+                          </>
+                        ) : null}
                       </p>
                     )}
                   </td>

@@ -5,14 +5,12 @@ import {
   Languages as LanguagesIcon,
   Menu,
   Moon,
-  Settings,
   ShoppingBag,
   Sun,
   X,
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
-import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 
@@ -32,7 +30,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLaunchSpace3D,
 }) => {
   const { t, data, siteSettings, toggleLanguage } = usePortfolioI18n();
-  const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
   const cart = useShopStore((s) => s.cart);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -65,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           <a
             href="#about"
-            className="lg-item inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-sm"
+            className="lg-item inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
           >
             <span className="truncate">{profile.name}</span>
           </a>
@@ -148,7 +145,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
                 aria-pressed={effects3D}
                 title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
-                className={`lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 font-mono text-[11px] font-medium sm:h-7.5 sm:px-2.5 ${
+                className={`lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 font-mono text-[11px] font-semibold sm:h-7.5 sm:px-2.5 ${
                   effects3D ? 'lg-item--active' : ''
                 }`}
               >
@@ -181,7 +178,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={openStoreView}
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2 text-[11px] font-bold text-emerald-800 shadow-[0_0_12px_rgba(16,185,129,0.2)] transition-transform hover:scale-105 sm:gap-1.5 sm:px-2.5 sm:text-xs dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
+                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[12px] font-bold text-emerald-800 shadow-[0_0_12px_rgba(16,185,129,0.2)] transition-transform hover:scale-105 sm:gap-1.5 sm:px-3 sm:text-[14px] dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
               >
                 <ShoppingBag className="h-4 w-4 shrink-0 sm:h-4.5 sm:w-4.5" />
                 <span>{t.navbar.shopShort}</span>
@@ -192,16 +189,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={openAdminModal}
-              aria-label={t.adminAria}
-              title={t.adminTitle}
-              className="lg-item hidden h-7.5 w-7.5 items-center justify-center sm:inline-flex"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
 
             <button
               type="button"
@@ -232,7 +219,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <a
               href={profile.cvUrl}
               download={profile.cvFilename}
-              className="lg-pill-btn inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold"
+              className="lg-pill-btn inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               {t.navbar.downloadCv}
@@ -289,17 +276,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Download className="h-4 w-4" />
               {t.navbar.downloadCv}
             </a>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                openAdminModal();
-              }}
-              aria-label={t.adminAria}
-              className="lg-item inline-flex h-11 w-11 items-center justify-center"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
           </div>
         </LiquidGlassSurface>
       )}

@@ -2,6 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --font-sans: var(--font-sans-active);
+  --font-mono: var(--font-mono-tech);
   --color-accent: var(--accent-primary);
   --color-cyan-200: color-mix(in srgb, var(--accent-primary) 42%, white);
   --color-cyan-300: color-mix(in srgb, var(--accent-primary) 65%, white);
@@ -16,18 +18,27 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-sans-fa: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    --font-mono-fa: 'Vazirmatn', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* 3-Font Ultra-Premium Bilingual Architecture */
+    --font-sans-en: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans-fa: 'Estedad', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono-tech: 'JetBrains Mono', 'Estedad', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Semantic aliases */
+    --font-sans-active: var(--font-sans-en);
+    --font-sans: var(--font-sans-active);
+    --font-mono: var(--font-mono-tech);
+
     --accent-primary: #00E5FF;
     --accent-rgb: 0 229 255;
   }
 
   html {
-    font-family: var(--font-sans);
+    font-family: var(--font-sans-en);
+    line-height: 1.55;
     scroll-padding-top: 5rem;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
     max-width: 100%;
@@ -39,10 +50,43 @@
   }
 
   html[lang="fa"] {
+    --font-sans-active: var(--font-sans-fa);
     font-family: var(--font-sans-fa);
+    line-height: 1.8;
   }
 
-  h1, h2, h3 {
+  /* Optical display & heading tuning — English LTR */
+  html:not([lang="fa"]) h1 {
+    letter-spacing: -0.035em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  html:not([lang="fa"]) h2 {
+    letter-spacing: -0.025em;
+    line-height: 1.16;
+    text-wrap: balance;
+  }
+
+  html:not([lang="fa"]) h3 {
+    letter-spacing: -0.015em;
+    line-height: 1.26;
+    text-wrap: balance;
+  }
+
+  /* Optical display & heading tuning — Persian RTL */
+  html[lang="fa"] h1 {
+    line-height: 1.32;
+    text-wrap: balance;
+  }
+
+  html[lang="fa"] h2 {
+    line-height: 1.38;
+    text-wrap: balance;
+  }
+
+  html[lang="fa"] h3 {
+    line-height: 1.44;
     text-wrap: balance;
   }
 
@@ -64,27 +108,62 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+
+  /* Semantic micro-typography utilities */
+  .typo-display {
+    font-variant-numeric: lining-nums tabular-nums;
+    text-wrap: balance;
+  }
+
+  .typo-numeric {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .typo-telemetry {
+    font-family: var(--font-mono-tech);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
 }
 
-/* Override Tailwind v4 utility .font-mono and tracking-* in Persian mode
-   so cursive Persian letters stay connected and crisp in Vazirmatn, while
-   explicit LTR elements (emails, phone numbers, URLs, tags) keep JetBrains Mono. */
-html[lang="fa"] .font-mono,
-html[lang="fa"] code,
-html[lang="fa"] pre {
-  font-family: var(--font-mono-fa);
+/* Tabular numerals across all technical monospace & numeric telemetry */
+.font-mono,
+code,
+pre,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
-html[lang="fa"] [dir="ltr"].font-mono {
-  font-family: var(--font-mono);
+.font-mono,
+code,
+pre {
+  font-family: var(--font-mono-tech);
 }
 
-html[lang="fa"] * {
+/* English display precision */
+html:not([lang="fa"]) .typo-display {
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+/* Strict RTL typographic integrity:
+   Persian cursive script MUST keep zero letter-spacing so ligatures stay connected.
+   Only explicit LTR technical serials / telemetry codes retain subtle tracking. */
+html[lang="fa"] *,
+[dir="rtl"] * {
   letter-spacing: 0 !important;
 }
 
-html[lang="fa"] [dir="ltr"].font-mono {
-  letter-spacing: normal !important;
+html[lang="fa"] [dir="ltr"].font-mono,
+html[lang="fa"] .typo-telemetry[dir="ltr"] {
+  font-family: var(--font-mono-tech);
+  letter-spacing: 0.02em !important;
+}
+
+html[lang="fa"] .typo-display {
+  line-height: 1.32;
 }
 
 /* Subtle engineering PCB trace grid canvas */

@@ -12,10 +12,10 @@ export const ExperienceSection: React.FC = () => {
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-400">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
             {t.experience.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.experience.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">

@@ -45,7 +45,7 @@ function createStoreSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasText
 
     // Bilingual store signage
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 42px "Inter", sans-serif';
+    ctx.font = 'bold 42px "Manrope", "Estedad", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('STORE · فروشگاه', 112, 84);
 

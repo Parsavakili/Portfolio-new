@@ -65,7 +65,7 @@ export const GuestbookSection: React.FC = () => {
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
             {isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
@@ -203,7 +203,7 @@ export const GuestbookSection: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitBusy}
-                  className="inline-flex w-full items-center justify-center gap-2 bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   {submitBusy
@@ -253,7 +253,7 @@ export const GuestbookSection: React.FC = () => {
               {approved.map((entry) => (
                 <li key={entry.id} className="lg-card-2d rounded-2xl p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    <p className="text-base font-bold text-slate-900 dark:text-white">
                       {entry.name}
                     </p>
                     <time
@@ -264,7 +264,7 @@ export const GuestbookSection: React.FC = () => {
                     </time>
                   </div>
 
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700 dark:text-slate-200">
+                  <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-7 text-slate-700 dark:text-slate-200">
                     {entry.message}
                   </p>
 

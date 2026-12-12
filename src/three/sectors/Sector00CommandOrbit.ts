@@ -31,7 +31,7 @@ function createIdentityNameplateTexture(
     ctx.strokeRect(14, 14, 484, 100);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px "Inter", sans-serif';
+    ctx.font = 'bold 34px "Manrope", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText((nameText || PROFILE.name).toUpperCase(), 256, 62, 456);
 

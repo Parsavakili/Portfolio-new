@@ -53,10 +53,10 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         {/* Section Heading + Interactive Liquid Glass Segmented Filter */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium text-cyan-700 dark:text-cyan-400">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.projects.kicker}
             </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+            <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
               {t.projects.title}
             </h2>
             <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -206,15 +206,15 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     {/* Card Content */}
                     <div className="flex flex-1 flex-col p-4 sm:p-6">
                       {/* Quiet 1-line unboxed metadata kicker */}
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                        <span className="text-cyan-700 dark:text-cyan-400">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-cyan-700 dark:text-cyan-400">
                           {getProjectCategoryLabel(project.category)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{project.organization}</span>
                       </div>
 
-                      <h3 className="mt-2.5 text-lg font-bold leading-snug text-slate-950 dark:text-white">
+                      <h3 className="mt-2.5 text-lg font-bold text-slate-950 dark:text-white">
                         {project.title}
                       </h3>
 

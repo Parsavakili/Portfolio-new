@@ -44,12 +44,12 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
               <div className="lg-card-2d rounded-3xl p-6 sm:p-10">
                 <div className="max-w-3xl">
                   {sec.kicker && (
-                    <p className="font-mono text-xs font-medium text-emerald-700 dark:text-[#10B981]">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
                       {sec.kicker}
                     </p>
                   )}
                   {sec.title && (
-                    <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+                    <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
                       {sec.title}
                     </h2>
                   )}

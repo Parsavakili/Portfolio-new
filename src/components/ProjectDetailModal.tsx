@@ -1,10 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Expand, Play, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Box, CheckCircle2, ChevronLeft, ChevronRight, Expand, Images, Play, X } from 'lucide-react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { useBodyScrollLock } from '../utils/scrollLock';
+
+const LazyMiniCcs3DViewer = lazy(() =>
+  import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
+);
 
 interface ProjectDetailModalProps {
   project: ProjectItem | null;
@@ -17,12 +21,16 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   onClose,
   onOpenLightbox,
 }) => {
-  const { t, getCategoryLabel } = usePortfolioI18n();
+  const { t, language, getCategoryLabel } = usePortfolioI18n();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [mediaView, setMediaView] = useState<'3d' | 'gallery'>('3d');
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const isMiniCcs = project?.id === 'miniccs';
+  const isFa = language === 'fa';
 
   useEffect(() => {
     setActiveImageIndex(0);
+    setMediaView(project?.id === 'miniccs' ? '3d' : 'gallery');
   }, [project?.id]);
 
   useBodyScrollLock(Boolean(project));
@@ -93,7 +101,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
             </p>
             <h3
               id="project-modal-title"
-              className="mt-1 text-base font-bold text-slate-950 sm:text-xl dark:text-white"
+              className="mt-1 text-base font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white"
             >
               {project.title}
             </h3>
@@ -118,20 +126,76 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
         {/* Body */}
         <div className="space-y-5 p-4 sm:space-y-6 sm:p-6">
-          {/* Gallery */}
-          {currentImage && (
-            <div className="space-y-3">
-              <div
-                dir="ltr"
-                onTouchStart={handleTouchStart}
-                onTouchEnd={handleTouchEnd}
-                className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/12"
+          {/* Mode Switcher for MiniCCS (Interactive 3D PCB vs Renders Gallery) */}
+          {isMiniCcs && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <LiquidGlassSurface
+                as="div"
+                variant="adaptive"
+                bezel={10}
+                scale={20}
+                className="inline-flex items-center gap-1 rounded-full p-1"
               >
-                <PortfolioImage
-                  asset={currentImage}
-                  aspectClass="aspect-[16/10]"
-                  onOpenLightbox={() => onOpenLightbox(project.images, activeImageIndex)}
-                />
+                <button
+                  type="button"
+                  onClick={() => setMediaView('3d')}
+                  className={`lg-item inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 font-mono text-xs ${
+                    mediaView === '3d' ? 'lg-item--active font-semibold' : ''
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5 shrink-0" />
+                  {isFa ? 'مدل سه‌بعدی تعاملی' : 'Interactive 3D PCB'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMediaView('gallery')}
+                  className={`lg-item inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 font-mono text-xs ${
+                    mediaView === 'gallery' ? 'lg-item--active font-semibold' : ''
+                  }`}
+                >
+                  <Images className="h-3.5 w-3.5 shrink-0" />
+                  {isFa ? 'تصاویر Altium PCB' : 'Altium PCB Renders'}
+                </button>
+              </LiquidGlassSurface>
+              {mediaView === '3d' && (
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  {isFa
+                    ? 'لمس و نگه داشتن = انفجار قطعات · رها کردن = بازگشت'
+                    : 'Press & hold = explode · Release = reassemble'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Interactive 3D MINICCS V.1 Hardware Model */}
+          {isMiniCcs && mediaView === '3d' ? (
+            <Suspense
+              fallback={
+                <div
+                  className="flex w-full items-center justify-center rounded-2xl border border-slate-700/70 bg-[#0b1322] font-mono text-xs text-slate-300"
+                  style={{ height: 'clamp(330px, 50dvh, 490px)' }}
+                >
+                  {isFa ? 'در حال بارگذاری مدل سه‌بعدی MINICCS V.1...' : 'Loading 3D MINICCS V.1 hardware model...'}
+                </div>
+              }
+            >
+              <LazyMiniCcs3DViewer language={language} />
+            </Suspense>
+          ) : (
+            /* Gallery */
+            currentImage && (
+              <div className="space-y-3">
+                <div
+                  dir="ltr"
+                  onTouchStart={handleTouchStart}
+                  onTouchEnd={handleTouchEnd}
+                  className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/12"
+                >
+                  <PortfolioImage
+                    asset={currentImage}
+                    aspectClass="aspect-[16/10]"
+                    onOpenLightbox={() => onOpenLightbox(project.images, activeImageIndex)}
+                  />
 
                 {hasMultipleImages && currentImage.mediaType !== 'video' && (
                   <>
@@ -203,6 +267,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 </button>
               </div>
             </div>
+            )
           )}
 
           <p className="text-base leading-relaxed text-slate-700 dark:text-slate-200">

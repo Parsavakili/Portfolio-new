@@ -369,10 +369,10 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={() => updateField('inquiryType', type)}
                 className={
                   is3D
-                    ? `lg-chip whitespace-nowrap px-2.5 py-1 font-mono text-[10px] font-medium ${
-                        active ? 'lg-chip--active font-semibold' : ''
+                    ? `lg-chip whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold ${
+                        active ? 'lg-chip--active font-bold' : ''
                       }`
-                    : `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    : `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-white text-slate-950 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-200'
                           : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-200'
@@ -594,8 +594,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           data-testid={`contact-submit-btn-${variant}`}
           className={
             is3D
-              ? 'lg-btn--prominent inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 font-mono text-[11px] font-semibold'
-              : 'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-cyan-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
+              ? 'lg-btn--prominent inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold'
+              : 'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-cyan-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
           }
         >
           {submitting ? (

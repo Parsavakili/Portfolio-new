@@ -858,7 +858,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
           <div className="flex min-w-0 items-center gap-2">
             <ShoppingBag className="h-5 w-5 shrink-0 text-cyan-700 dark:text-cyan-300" />
-            <h3 className="truncate text-sm font-bold text-slate-950 sm:text-base dark:text-white">
+            <h3 className="truncate text-base font-bold tracking-tight text-slate-950 sm:text-lg dark:text-white">
               {drawerMode === 'cart'
                 ? t.shop.cartTitle
                 : drawerMode === 'checkout'
@@ -874,7 +874,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDrawerMode('track')}
-                className="lg-btn--adaptive inline-flex h-9 items-center gap-1 rounded-full px-3 text-[11px] font-medium sm:h-8"
+                className="lg-btn--adaptive inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold sm:h-8"
               >
                 <PackageSearch className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.shop.trackOrderBtn}</span>
@@ -902,13 +902,13 @@ export const CartCheckoutDrawer: React.FC = () => {
               {totals.resolvedItems.length === 0 ? (
                 <div className="py-16 text-center">
                   <ShoppingBag className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                  <p className="mt-4 text-base text-slate-600 dark:text-slate-300">
                     {t.shop.emptyCart}
                   </p>
                   <button
                     type="button"
                     onClick={closeDrawer}
-                    className="lg-btn--prominent mt-5 inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
+                    className="lg-btn--prominent mt-5 inline-flex h-10 items-center rounded-full px-5 text-sm font-bold"
                   >
                     {t.shop.browseStore}
                   </button>
