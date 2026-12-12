@@ -354,12 +354,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-label={t.hud.goToAboutAria}
               title={profile.name}
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="lg-item inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
+              className="lg-item typo-hud inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
             >
-              <span className="font-mono text-[10px] font-bold text-cyan-300 sm:text-[11px]">
+              <span className="typo-telemetry text-[10px] font-bold text-cyan-300 sm:text-[11px]">
                 {profile.shortMark}
               </span>
-              <span className="hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
+              <span className="typo-display hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
                 {profile.name}
               </span>
             </button>
@@ -372,7 +372,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             dir={isRtl ? 'rtl' : 'ltr'}
             bezel={12}
             scale={26}
-            className="pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
+            className="typo-hud pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
           >
             {visibleSectorIds.map((sectorId, idx) => {
               const meta = sectionMeta[sectorId];
@@ -458,7 +458,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
+            className="typo-hud pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
           >
             <button
               type="button"
@@ -515,12 +515,12 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 data-testid="hud-open-store"
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-pill-btn relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[14px]"
+                className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[14px]"
               >
                 <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300 sm:h-5 sm:w-5" />
                 <span>{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
-                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-400 px-1 py-0.5 font-mono text-[9px] font-bold text-[#02040a] tabular-nums sm:min-w-[18px] sm:px-1.5 sm:text-[10px]">
+                  <span className="typo-telemetry inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-400 px-1 py-0.5 text-[9px] font-bold text-[#02040a] tabular-nums sm:min-w-[18px] sm:px-1.5 sm:text-[10px]">
                     {cartCount}
                   </span>
                 )}
@@ -541,7 +541,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               download={profile.cvFilename}
               aria-label={t.hud.downloadCv}
               title={t.hud.downloadCv}
-              className="lg-pill-btn inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
+              className="lg-pill-btn typo-hud inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden xl:inline">{t.hud.cvShort}</span>
@@ -556,7 +556,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           bezel={10}
           scale={22}
-          className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden"
+          className="typo-hud pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden"
         >
           {visibleSectorIds.map((sectorId, idx) => {
             const meta = sectionMeta[sectorId];
@@ -776,8 +776,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             {/* Panel Header */}
             <div className="flex items-start justify-between gap-3 border-b border-white/12 px-4 py-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
-                  <span className="font-mono text-[11px] tabular-nums opacity-85">
+                <p className="typo-hud flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
+                  <span className="typo-telemetry text-[11px] tabular-nums opacity-85">
                     {currentPosLabel}/{totalVisibleLabel}
                   </span>
                   <span aria-hidden="true" className="opacity-40">
@@ -849,7 +849,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       <h2 className="typo-display text-xl font-bold text-white">
                         {profile.name}
                       </h2>
-                      <p className="mt-1 text-xs font-medium leading-relaxed text-cyan-400">
+                      <p className="typo-ui mt-1 text-xs font-medium leading-relaxed text-cyan-400">
                         {profile.headline}
                       </p>
                       <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-slate-400">
@@ -865,6 +865,25 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
                   <p className="text-xs leading-relaxed text-slate-300">{profile.bio}</p>
 
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-s-2 border-cyan-400/50 ps-3">
+                    <span
+                      className={`typo-calligraphy text-cyan-100 ${
+                        isRtl ? 'text-base' : 'text-xl'
+                      }`}
+                    >
+                      {profile.name}
+                    </span>
+                    <span
+                      className={`typo-handwritten text-emerald-300/90 ${
+                        isRtl ? 'text-xs' : 'text-base'
+                      }`}
+                    >
+                      {isRtl
+                        ? 'مهندسی دقیق، دست‌ساز و ماندگار'
+                        : 'Engineered by hand & silicon'}
+                    </span>
+                  </div>
+
                   {/* 3 Key Highlights */}
                   <div className="space-y-2">
                     {heroKpis.map((kpi) => (
@@ -873,10 +892,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         className="lg-tile px-3.5 py-2.5"
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-mono text-sm font-semibold tabular-nums text-cyan-300">
+                          <span className="typo-telemetry text-sm font-bold tabular-nums text-cyan-300">
                             {kpi.metric}
                           </span>
-                          <span className="text-xs font-semibold text-white">
+                          <span className="typo-heading text-xs font-semibold text-white">
                             {kpi.title}
                           </span>
                         </div>
@@ -886,7 +905,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   </div>
 
                   {/* Quick Actions */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="typo-hud grid grid-cols-2 gap-2 pt-1">
                     {siteSettings.showProjects && (
                       <button
                         type="button"
@@ -958,7 +977,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               </p>
                             )}
                             {sec.title && (
-                              <h3 className="mt-0.5 text-xs font-bold text-white">
+                              <h3 className="typo-card mt-0.5 text-xs font-bold text-white">
                                 {sec.title}
                               </h3>
                             )}
@@ -1020,7 +1039,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <h3 className="text-sm font-bold text-white">{exp.role}</h3>
-                            <p className="text-[11px] font-medium text-cyan-300">
+                            <p className="typo-ui text-[11px] font-medium text-cyan-300">
                               {exp.company}
                             </p>
                           </div>
@@ -1110,7 +1129,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                             {t.hud.openCard}
                           </span>
                         </div>
-                        <h3 className="mt-1 text-xs font-bold text-white">
+                        <h3 className="typo-card mt-1 text-xs font-bold text-white">
                           {project.title}
                         </h3>
                         <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
@@ -1222,7 +1241,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                                 : 'border-cyan-400/45'
                             }`}
                           >
-                            <p className="text-xs font-semibold text-white">
+                            <p className="typo-card text-xs font-semibold text-white">
                               {edu.institution}
                             </p>
                             {edu.subInstitution && (
@@ -1263,7 +1282,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                             }`}
                           >
                             <div>
-                              <span className="font-medium text-white">{lang.name}</span>
+                              <span className="typo-ui font-medium text-white">{lang.name}</span>
                               <span className="ms-2 font-mono text-[10px] text-slate-300/80">
                                 {lang.proficiency}
                               </span>
@@ -1359,15 +1378,22 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <h3 className="text-xs font-semibold text-white">
+                              <h3 className="typo-card text-xs font-semibold text-white">
                                 {cert.title}
                               </h3>
                               <p className="mt-0.5 font-mono text-[10px] text-cyan-300">
                                 {cert.issuer} · {cert.issued}
                               </p>
                               {cert.instructor && (
-                                <p className="mt-0.5 font-mono text-[10px] text-slate-300/80">
-                                  {t.hud.instructorLabel} {cert.instructor}
+                                <p className="mt-0.5 flex flex-wrap items-baseline gap-1 font-mono text-[10px] text-slate-300/80">
+                                  <span>{t.hud.instructorLabel}</span>
+                                  <span
+                                    className={`typo-handwritten text-slate-100 ${
+                                      isRtl ? 'text-xs' : 'text-sm'
+                                    }`}
+                                  >
+                                    {cert.instructor}
+                                  </span>
                                 </p>
                               )}
                             </div>
@@ -1411,7 +1437,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               onOpenLightbox={() => onOpenLightbox([ws.image], 0)}
                             />
                           </div>
-                          <h3 className="mt-2.5 text-sm font-bold text-white">
+                          <h3 className="typo-card mt-2.5 text-sm font-bold text-white">
                             {ws.title}
                           </h3>
                           <p className="mt-0.5 font-mono text-[10px] text-[#10b981]">
@@ -1449,7 +1475,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-sm font-bold text-white">
+                              <p
+                                className={`typo-calligraphy text-white ${
+                                  isRtl ? 'text-lg' : 'text-xl'
+                                }`}
+                              >
                                 {rev.author}
                               </p>
                               <p className="text-[11px] font-medium text-[#f59e0b]">
@@ -1517,10 +1547,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex h-9.5 min-w-0 items-center gap-2 rounded-full px-3 sm:h-8.5"
+            className="typo-hud pointer-events-auto inline-flex h-9.5 min-w-0 items-center gap-2 rounded-full px-3 sm:h-8.5"
           >
             <span className="min-w-0 truncate text-[12px] font-semibold text-white">
-              <span className="me-1 font-mono text-[10px] tabular-nums text-cyan-300">
+              <span className="typo-telemetry me-1 text-[10px] tabular-nums text-cyan-300">
                 {currentPosLabel}/{totalVisibleLabel}
               </span>
               {activeMeta.label}
@@ -1589,7 +1619,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-8.5"
+            className="typo-hud pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-8.5"
           >
             <button
               type="button"

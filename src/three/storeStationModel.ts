@@ -45,12 +45,12 @@ function createStoreSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasText
 
     // Bilingual store signage
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 42px "Manrope", "Estedad", sans-serif';
+    ctx.font = 'bold 42px "Outfit", "Estedad", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('STORE · فروشگاه', 112, 84);
 
     ctx.fillStyle = '#22d3ee';
-    ctx.font = '600 20px "JetBrains Mono", monospace';
+    ctx.font = '600 20px "IBM Plex Mono", "JetBrains Mono", monospace';
     ctx.fillText('CLICK TO ENTER HARDWARE SHOP ▸', 112, 134);
   }
 

@@ -44,12 +44,12 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
               <div className="lg-card-2d rounded-3xl p-6 sm:p-10">
                 <div className="max-w-3xl">
                   {sec.kicker && (
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
+                    <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
                       {sec.kicker}
                     </p>
                   )}
                   {sec.title && (
-                    <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+                    <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
                       {sec.title}
                     </h2>
                   )}
@@ -87,7 +87,7 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
                         {sec.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded-full border border-slate-300/80 bg-white/60 px-3 py-1 font-mono text-xs text-slate-700 dark:border-white/14 dark:bg-white/8 dark:text-cyan-300"
+                            className="typo-spec rounded-full border border-slate-300/80 bg-white/60 px-3 py-1 text-xs text-slate-700 dark:border-white/14 dark:bg-white/8 dark:text-cyan-300"
                           >
                             {tag}
                           </span>
@@ -109,7 +109,7 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
                             href={sec.linkUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="lg-pill-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
+                            className="lg-pill-btn typo-hud inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
                           >
                             <span>
                               {sec.linkLabel ||

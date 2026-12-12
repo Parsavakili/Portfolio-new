@@ -53,10 +53,10 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         {/* Section Heading + Interactive Liquid Glass Segmented Filter */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+            <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.projects.kicker}
             </p>
-            <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+            <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
               {t.projects.title}
             </h2>
             <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -72,7 +72,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             variant="adaptive"
             bezel={12}
             scale={24}
-            className="inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
+            className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
           >
             {categoryFilters.map((category) => {
               const selected = activeCategory === category;
@@ -214,7 +214,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                         <span>{project.organization}</span>
                       </div>
 
-                      <h3 className="mt-2.5 text-lg font-bold text-slate-950 dark:text-white">
+                      <h3 className="typo-card mt-2.5 text-lg font-bold text-slate-950 dark:text-white">
                         {project.title}
                       </h3>
 
@@ -244,7 +244,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       <div className="mt-auto pt-5">
                         <p
                           dir="ltr"
-                          className="border-t border-slate-200/60 pt-3.5 font-mono text-[11px] leading-5 text-slate-500 dark:border-white/10 dark:text-slate-400"
+                          className="typo-spec border-t border-slate-200/60 pt-3.5 text-[11px] leading-5 text-slate-500 dark:border-white/10 dark:text-slate-400"
                         >
                           {project.techStack.join(' · ')}
                         </p>
@@ -253,7 +253,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectProject(project)}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:bg-white/16 dark:hover:text-cyan-300"
+                            className="typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-100 dark:hover:border-cyan-400/60 dark:hover:bg-white/16 dark:hover:text-cyan-300"
                           >
                             {t.projects.fullSpecs}
                             <ArrowUpRight className="h-3.5 w-3.5" />

@@ -12,7 +12,7 @@ interface HeroProps {
 }
 
 export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
-  const { t, data, announcement, siteSettings } = usePortfolioI18n();
+  const { t, data, announcement, siteSettings, isRtl } = usePortfolioI18n();
   const { profile, heroKpis } = data;
 
   return (
@@ -50,7 +50,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 variant="adaptive"
                 bezel={10}
                 scale={20}
-                className="inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-3.5 py-1.5 text-xs font-medium text-slate-700 sm:rounded-full dark:text-slate-200"
+                className="typo-ui inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-3.5 py-1.5 text-xs font-medium text-slate-700 sm:rounded-full dark:text-slate-200"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
@@ -67,7 +67,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   target="_blank"
                   rel="noopener noreferrer"
                   dir="ltr"
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium transition-colors hover:text-cyan-600 dark:hover:text-cyan-400"
+                  className="typo-spec inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors hover:text-cyan-600 dark:hover:text-cyan-400"
                 >
                   <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-[#10B981]" />
                   {profile.websiteDisplay}
@@ -79,13 +79,37 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               {profile.name}
             </h1>
 
-            <p className="mt-4 text-sm font-semibold leading-relaxed text-cyan-700 sm:text-[15px] dark:text-cyan-400">
+            <p className="typo-ui mt-4 text-sm font-semibold leading-relaxed text-cyan-700 sm:text-base dark:text-cyan-400">
               {profile.headline}
             </p>
 
             <p className="mt-5 max-w-2xl text-[15px] text-slate-600 sm:text-base dark:text-slate-300">
               {profile.bio}
             </p>
+
+            {/* Bespoke Calligraphic Signature & Handwritten Engineering Motto */}
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-s-2 border-cyan-500/45 ps-3.5 dark:border-cyan-400/45">
+              <span
+                className={`typo-calligraphy text-slate-900 dark:text-cyan-100 ${
+                  isRtl ? 'text-2xl sm:text-[28px]' : 'text-[26px] sm:text-[30px]'
+                }`}
+              >
+                {profile.name}
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-px w-6 bg-slate-300 dark:bg-white/20"
+              />
+              <span
+                className={`typo-handwritten text-cyan-800/90 dark:text-emerald-300/90 ${
+                  isRtl ? 'text-[15px] sm:text-[17px]' : 'text-[22px] sm:text-2xl'
+                }`}
+              >
+                {isRtl
+                  ? 'مهندسی دقیق، دست‌ساز و ماندگار'
+                  : 'Engineered by hand & silicon'}
+              </span>
+            </div>
 
             {/* Primary (Prominent Tinted Liquid Glass) & Secondary (Untinted Liquid Glass) Action Pair */}
             {(siteSettings.showProjects || siteSettings.showContact) && (
@@ -101,7 +125,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   >
                     <a
                       href="#projects"
-                      className="lg-pill-btn inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-bold"
+                      className="lg-pill-btn typo-hud inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-bold"
                     >
                       {t.hero.viewProjects}
                       <ArrowDownRight className="h-4 w-4" />
@@ -119,7 +143,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   >
                     <a
                       href="#contact"
-                      className="lg-pill-btn inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold text-slate-900 dark:text-slate-100"
+                      className="lg-pill-btn typo-hud inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold text-slate-900 dark:text-slate-100"
                     >
                       <Mail className="h-4 w-4" />
                       {t.hero.contactMe}
@@ -136,7 +160,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 variant="adaptive"
                 bezel={10}
                 scale={20}
-                className="inline-flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 text-xs font-semibold"
+                className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 text-xs font-semibold"
               >
                 <a
                   href={profile.linkedin}
@@ -192,7 +216,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   }
                 />
                 <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-3 text-xs text-slate-600 dark:text-slate-300">
-                  <span className="font-medium">{t.hero.portraitLeft}</span>
+                  <span className="typo-ui font-medium">{t.hero.portraitLeft}</span>
                   <span
                     dir="ltr"
                     className="font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-[#10B981]"
@@ -212,10 +236,10 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               key={kpi.title}
               className="lg-card-2d lg-card-2d--interactive rounded-2xl p-5"
             >
-              <p className="font-mono text-lg font-semibold tabular-nums text-cyan-700 dark:text-cyan-400">
+              <p className="typo-telemetry text-lg font-bold tabular-nums text-cyan-700 dark:text-cyan-400">
                 {kpi.metric}
               </p>
-              <h2 className="mt-1.5 text-sm font-semibold text-slate-950 dark:text-white">
+              <h2 className="typo-heading mt-1.5 text-sm font-semibold text-slate-950 dark:text-white">
                 {kpi.title}
               </h2>
               <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">

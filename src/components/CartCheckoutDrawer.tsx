@@ -436,7 +436,7 @@ export const CartCheckoutDrawer: React.FC = () => {
             <span className="text-slate-600 dark:text-slate-300">
               {isFa ? 'مبلغ قابل پرداخت' : 'Amount Due'}
             </span>
-            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+            <span className="typo-telemetry text-sm font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
               {formatShopPrice(
                 order.totalToman,
                 order.totalUsd,
@@ -453,7 +453,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="button"
                 onClick={openPaymentPortal}
                 data-testid="open-payment-portal-btn"
-                className="lg-btn--prominent inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
+                className="lg-btn--prominent typo-hud inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
               >
                 <CreditCard className="h-3.5 w-3.5" />
                 <span>
@@ -467,7 +467,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(order)}
               data-testid="open-invoice-modal-btn"
-              className="lg-btn--adaptive inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
+              className="lg-btn--adaptive typo-hud inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -547,7 +547,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         <span
                           dir="ltr"
                           data-testid="receipt-card-number"
-                          className="font-mono text-sm font-bold tracking-wider text-slate-950 dark:text-white"
+                          className="typo-spec text-sm font-bold tracking-wider text-slate-950 dark:text-white"
                         >
                           {formattedCard}
                         </span>
@@ -577,7 +577,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         </span>
                         <span
                           dir="ltr"
-                          className="block truncate font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                          className="typo-spec block truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200"
                         >
                           {ibanClean}
                         </span>
@@ -678,7 +678,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     type="submit"
                     disabled={paymentProofBusy || !authPhone}
                     data-testid="submit-payment-ref-btn"
-                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
+                    className="typo-hud inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
                   >
                     {paymentProofBusy
                       ? isFa
@@ -874,7 +874,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDrawerMode('track')}
-                className="lg-btn--adaptive inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold sm:h-8"
+                className="lg-btn--adaptive typo-hud inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold sm:h-8"
               >
                 <PackageSearch className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.shop.trackOrderBtn}</span>
@@ -908,7 +908,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   <button
                     type="button"
                     onClick={closeDrawer}
-                    className="lg-btn--prominent mt-5 inline-flex h-10 items-center rounded-full px-5 text-sm font-bold"
+                    className="lg-btn--prominent typo-hud mt-5 inline-flex h-10 items-center rounded-full px-5 text-sm font-bold"
                   >
                     {t.shop.browseStore}
                   </button>
@@ -977,7 +977,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
-                              <span className="min-w-[1.8rem] text-center font-mono text-xs font-semibold tabular-nums">
+                              <span className="typo-telemetry min-w-[1.8rem] text-center text-xs font-semibold tabular-nums">
                                 {line.quantity}
                               </span>
                               <button
@@ -997,7 +997,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                               </button>
                             </div>
 
-                            <span className="font-mono text-xs font-bold tabular-nums text-slate-950 dark:text-white">
+                            <span className="typo-telemetry text-xs font-bold tabular-nums text-slate-950 dark:text-white">
                               {formatShopPrice(
                                 line.lineToman,
                                 line.lineUsd,
@@ -1043,7 +1043,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                               />
                               <span>{isFa ? rate.labelFa : rate.labelEn}</span>
                             </div>
-                            <span className="font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
+                            <span className="typo-telemetry text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
                               {m === 'pickup' || isFreePost
                                 ? t.shop.freeLabel
                                 : formatShopPrice(rate.toman, rate.usd, currency, language)}
@@ -1478,7 +1478,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                           <span
                             dir="ltr"
                             data-testid="checkout-card-number"
-                            className="font-mono text-sm font-bold tracking-wider tabular-nums text-cyan-700 dark:text-cyan-400"
+                            className="typo-spec text-sm font-bold tracking-wider tabular-nums text-cyan-700 dark:text-cyan-400"
                           >
                             {resolvedFormattedCard}
                           </span>
@@ -1551,7 +1551,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     <p
                       dir="ltr"
                       data-testid="order-receipt-code"
-                      className="font-mono text-base font-bold text-slate-950 dark:text-cyan-500"
+                      className="typo-spec text-base font-bold text-slate-950 dark:text-cyan-500"
                     >
                       {lastOrder.orderCode}
                     </p>
@@ -1616,7 +1616,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         </p>
                       )}
                     </div>
-                    <span className="font-mono font-semibold tabular-nums">
+                    <span className="typo-telemetry font-semibold tabular-nums">
                       {formatShopPrice(
                         item.unitPriceToman * item.quantity,
                         item.unitPriceUsd * item.quantity,
@@ -1628,7 +1628,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 ))}
                 <div className="flex items-center justify-between px-3.5 py-2.5 font-semibold">
                   <span>{t.shop.total}</span>
-                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-500">
+                  <span className="typo-telemetry tabular-nums text-cyan-700 dark:text-cyan-500">
                     {formatShopPrice(
                       lastOrder.totalToman,
                       lastOrder.totalUsd,
@@ -1643,7 +1643,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDrawerMode('track')}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                  className="typo-hud inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
                 >
                   <PackageSearch className="h-4 w-4" />
                   <span>{t.shop.viewTracking}</span>
@@ -1651,7 +1651,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-[#0A0E17]"
+                  className="typo-hud inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-[#0A0E17]"
                 >
                   {t.shop.newOrderMore}
                 </button>
@@ -1710,7 +1710,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="submit"
                   disabled={trackBusy}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="typo-hud inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   <PackageSearch className="h-4 w-4" />
                   <span>{trackBusy ? t.shop.trackingBusy : t.shop.trackSubmit}</span>
@@ -1724,7 +1724,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                     <div>
-                      <p className="font-mono text-sm font-bold text-slate-950 dark:text-cyan-500">
+                      <p className="typo-spec text-sm font-bold text-slate-950 dark:text-cyan-500">
                         {trackedOrder.orderCode}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1751,7 +1751,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         <span className="text-slate-700 dark:text-slate-300">
                           {isFa ? it.titleFa : it.titleEn} × {it.quantity}
                         </span>
-                        <span className="font-mono tabular-nums">
+                        <span className="typo-telemetry tabular-nums">
                           {formatShopPrice(
                             it.unitPriceToman * it.quantity,
                             it.unitPriceUsd * it.quantity,
@@ -1765,7 +1765,7 @@ export const CartCheckoutDrawer: React.FC = () => {
 
                   <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 font-semibold dark:border-slate-800">
                     <span>{t.shop.total}</span>
-                    <span className="font-mono tabular-nums">
+                    <span className="typo-telemetry tabular-nums">
                       {formatShopPrice(
                         trackedOrder.totalToman,
                         trackedOrder.totalUsd,
@@ -1806,7 +1806,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.subtotal}</span>
-                  <span className="font-mono tabular-nums">
+                  <span className="typo-telemetry tabular-nums">
                     {formatShopPrice(
                       totals.subtotalToman,
                       totals.subtotalUsd,
@@ -1817,7 +1817,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.shipping}</span>
-                  <span className="font-mono tabular-nums">
+                  <span className="typo-telemetry tabular-nums">
                     {totals.shippingToman === 0 && totals.shippingUsd === 0
                       ? t.shop.freeLabel
                       : formatShopPrice(
@@ -1830,7 +1830,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 </div>
                 <div className="flex justify-between border-t border-slate-200/70 pt-2 text-sm font-bold text-slate-950 dark:border-white/12 dark:text-white">
                   <span>{t.shop.total}</span>
-                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
+                  <span className="typo-telemetry tabular-nums text-cyan-700 dark:text-cyan-300">
                     {formatShopPrice(
                       totals.totalToman,
                       totals.totalUsd,
@@ -1846,7 +1846,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   type="button"
                   onClick={() => setDrawerMode('checkout')}
                   data-testid="proceed-checkout-btn"
-                  className="lg-btn--prominent inline-flex h-11 w-full items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
+                  className="lg-btn--prominent typo-hud inline-flex h-11 w-full items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
                 >
                   {t.shop.proceedCheckout}
                 </button>
@@ -1855,7 +1855,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setDrawerMode('cart')}
-                    className="lg-btn--adaptive inline-flex h-11 items-center justify-center rounded-xl px-3.5 text-xs font-semibold sm:h-10"
+                    className="lg-btn--adaptive typo-hud inline-flex h-11 items-center justify-center rounded-xl px-3.5 text-xs font-semibold sm:h-10"
                   >
                     {t.shop.backToCart}
                   </button>
@@ -1864,7 +1864,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     disabled={checkoutBusy}
                     onClick={() => void handleCheckoutSubmit()}
                     data-testid="place-order-submit"
-                    className="lg-btn--prominent inline-flex h-11 flex-1 items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
+                    className="lg-btn--prominent typo-hud inline-flex h-11 flex-1 items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
                   >
                     {checkoutBusy ? t.shop.placingOrder : t.shop.placeOrder}
                   </button>

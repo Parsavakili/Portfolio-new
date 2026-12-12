@@ -138,12 +138,12 @@ export const OfficialInvoiceModal: React.FC = () => {
                 ? 'پیش‌فاکتور آنی سفارش'
                 : 'Proforma Order Invoice'}
           </span>
-          <span dir="ltr" className="font-mono text-cyan-300">
+          <span dir="ltr" className="typo-spec text-cyan-300">
             {invoiceNo}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="typo-hud flex items-center gap-2">
           <button
             type="button"
             onClick={() => window.print()}
@@ -220,7 +220,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'شماره فاکتور' : 'Invoice Serial'}
             </span>
-            <strong dir="ltr" data-testid="invoice-serial-number" className="font-mono tabular-nums text-slate-950">
+            <strong dir="ltr" data-testid="invoice-serial-number" className="typo-spec tabular-nums text-slate-950">
               {invoiceNo}
             </strong>
           </div>
@@ -228,7 +228,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'کد سفارش' : 'Order Code'}
             </span>
-            <strong dir="ltr" className="font-mono tabular-nums text-slate-950">
+            <strong dir="ltr" className="typo-spec tabular-nums text-slate-950">
               {order.orderCode}
             </strong>
           </div>
@@ -236,7 +236,7 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span className="block text-[10px] text-slate-500">
               {isFa ? 'تاریخ صدور' : 'Issue Date'}
             </span>
-            <strong className="tabular-nums text-slate-950">{issuedDate}</strong>
+            <strong className="typo-spec tabular-nums text-slate-950">{issuedDate}</strong>
           </div>
           <div>
             <span className="block text-[10px] text-slate-500">
@@ -249,7 +249,7 @@ export const OfficialInvoiceModal: React.FC = () => {
               {order.paymentRef ? (
                 <>
                   {' · '}
-                  <span dir="ltr" className="font-mono tabular-nums">
+                  <span dir="ltr" className="typo-spec tabular-nums">
                     {order.paymentRef}
                   </span>
                 </>
@@ -463,14 +463,30 @@ export const OfficialInvoiceModal: React.FC = () => {
                       ? formatInvoiceDate(order.invoiceIssuedAt, language)
                       : issuedDate}
                   </p>
+                  <p
+                    className={`typo-calligraphy mt-1 text-emerald-950 ${
+                      isFa ? 'text-base' : 'text-xl'
+                    }`}
+                  >
+                    {isFa ? 'پارسا وکیلی' : 'Parsa Vakili'}
+                  </p>
                 </div>
               </div>
             ) : (
-              <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
-                {isFa
-                  ? 'این سند پیش‌فاکتور سیستمی است و بلافاصله پس از تایید رسید کارت‌به‌کارت توسط فروشنده، مهر تایید و نسخه رسمی آن صادر می‌شود.'
-                  : 'This is an instant proforma invoice. Once your payment receipt is verified by the seller, the official verified invoice is issued.'}
-              </p>
+              <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
+                <p>
+                  {isFa
+                    ? 'این سند پیش‌فاکتور سیستمی است و بلافاصله پس از تایید رسید کارت‌به‌کارت توسط فروشنده، مهر تایید و نسخه رسمی آن صادر می‌شود.'
+                    : 'This is an instant proforma invoice. Once your payment receipt is verified by the seller, the official verified invoice is issued.'}
+                </p>
+                <p
+                  className={`typo-calligraphy text-amber-950 ${
+                    isFa ? 'text-base' : 'text-lg'
+                  }`}
+                >
+                  {isFa ? 'پارسا وکیلی' : 'Parsa Vakili'}
+                </p>
+              </div>
             )}
           </div>
 

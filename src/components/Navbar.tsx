@@ -62,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           <a
             href="#about"
-            className="lg-item inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
+            className="lg-item typo-display inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
           >
             <span className="truncate">{profile.name}</span>
           </a>
@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           variant="adaptive"
           bezel={12}
           scale={26}
-          className="hidden h-9.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
+          className="typo-hud hidden h-9.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
         >
           {visibleLinks.map((link) =>
             link.href === '#shop' ? (
@@ -89,7 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
                 <span>{link.label}</span>
                 {cartCount > 0 && (
-                  <span className="inline-flex min-w-[17px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums dark:bg-emerald-400 dark:text-[#02040a]">
+                  <span className="typo-telemetry inline-flex min-w-[17px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white tabular-nums dark:bg-emerald-400 dark:text-[#02040a]">
                     {cartCount}
                   </span>
                 )}
@@ -114,7 +114,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
+            className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
           >
             <button
               type="button"
@@ -219,7 +219,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <a
               href={profile.cvUrl}
               download={profile.cvFilename}
-              className="lg-pill-btn inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold"
+              className="lg-pill-btn typo-hud inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               {t.navbar.downloadCv}
@@ -236,7 +236,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           bezel={16}
           scale={24}
           data-allow-scroll="true"
-          className="mx-auto mt-2 max-h-[75dvh] max-w-5xl overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-2xl p-3 lg:hidden"
+          className="typo-hud mx-auto mt-2 max-h-[75dvh] max-w-5xl overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-2xl p-3 lg:hidden"
         >
           <nav aria-label={t.navbar.mobileAria} className="flex flex-col gap-1">
             {visibleLinks.map((link) =>

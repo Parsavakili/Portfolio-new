@@ -64,7 +64,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="inline-flex h-10 min-w-0 max-w-[48%] items-center gap-0.5 rounded-full p-1 sm:h-9.5 sm:max-w-none"
+            className="typo-hud inline-flex h-10 min-w-0 max-w-[48%] items-center gap-0.5 rounded-full p-1 sm:h-9.5 sm:max-w-none"
           >
             <button
               type="button"
@@ -116,13 +116,13 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             scale={22}
             className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
           >
-            <p className="truncate text-sm font-bold text-slate-950 dark:text-white">
+            <p className="typo-display truncate text-sm font-bold text-slate-950 dark:text-white">
               {data.profile.name}
             </p>
             <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
               ·
             </span>
-            <span className="text-[11px] font-semibold text-emerald-700 dark:text-[#10B981]">
+            <span className="typo-hud text-[11px] font-semibold text-emerald-700 dark:text-[#10B981]">
               {t.shop.storefrontBadge}
             </span>
           </LiquidGlassSurface>
@@ -134,7 +134,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               variant="adaptive"
               bezel={11}
               scale={24}
-              className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
+              className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
             >
               <button
                 type="button"
@@ -180,11 +180,11 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="lg-pill-btn relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold sm:h-9.5 sm:px-3.5 sm:text-[14px]"
+                className="lg-pill-btn typo-hud relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold sm:h-9.5 sm:px-3.5 sm:text-[14px]"
               >
                 <ShoppingBag className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
-                <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-950/15 px-1 font-mono text-[10px] font-bold tabular-nums sm:min-w-[16px] sm:text-[9px] dark:bg-white/20">
+                <span className="typo-telemetry inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-950/15 px-1 text-[10px] font-bold tabular-nums sm:min-w-[16px] sm:text-[9px] dark:bg-white/20">
                   {cartCount}
                 </span>
               </button>

@@ -1365,7 +1365,7 @@ export function createArchiveMonolithModel(
 
       // Wrapped title lines
       ctx.fillStyle = '#F8FAFC';
-      ctx.font = 'bold 34px "Manrope", sans-serif';
+      ctx.font = 'bold 34px "Outfit", sans-serif';
       const words = title.split(' ');
       let line = '';
       let y = 152;

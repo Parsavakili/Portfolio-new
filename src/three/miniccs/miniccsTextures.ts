@@ -309,7 +309,7 @@ function drawSilkText(
   ctx.translate(px, py);
   if (rotDeg !== 0) ctx.rotate((rotDeg * Math.PI) / 180);
   ctx.fillStyle = '#f3f6f0';
-  ctx.font = `${bold ? '700' : '600'} ${Math.round(mmToPx(sizeMm))}px "Manrope", "Segoe UI", sans-serif`;
+  ctx.font = `${bold ? '700' : '600'} ${Math.round(mmToPx(sizeMm))}px "Outfit", "Segoe UI", sans-serif`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 0, 0);
@@ -658,7 +658,7 @@ function buildBottomPcbCanvases(): {
     ctx.scale(-1, 1);
     if (rotDeg !== 0) ctx.rotate((rotDeg * Math.PI) / 180);
     ctx.fillStyle = '#f3f6f0';
-    ctx.font = `600 ${Math.round(mmToPx(sizeMm))}px "Manrope", "Segoe UI", sans-serif`;
+    ctx.font = `600 ${Math.round(mmToPx(sizeMm))}px "Outfit", "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 0, 0);

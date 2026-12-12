@@ -224,7 +224,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
           >
             {/* Left Editorial Brand & Storefront Action Controls */}
             <div className={featuredProduct ? 'lg:col-span-7' : 'max-w-3xl'}>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 sm:text-xs dark:text-[#10B981]">
+              <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 sm:text-xs dark:text-[#10B981]">
                 {t.shop.kicker}
               </p>
 
@@ -251,12 +251,12 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   variant="adaptive"
                   bezel={10}
                   scale={22}
-                  className="inline-flex items-center gap-0.5 rounded-full p-1"
+                  className="typo-hud inline-flex items-center gap-0.5 rounded-full p-1"
                 >
                   <button
                     type="button"
                     onClick={() => setCurrency('TOMAN')}
-                    className={`lg-item px-3.5 py-1.5 font-mono text-xs font-semibold ${
+                    className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
                       currency === 'TOMAN' ? 'lg-item--active' : ''
                     }`}
                   >
@@ -265,7 +265,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setCurrency('USD')}
-                    className={`lg-item px-3.5 py-1.5 font-mono text-xs font-semibold ${
+                    className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
                       currency === 'USD' ? 'lg-item--active' : ''
                     }`}
                   >
@@ -283,7 +283,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => openDrawer('track')}
-                    className="lg-pill-btn inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                    className="lg-pill-btn typo-hud inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold text-slate-800 dark:text-slate-100"
                   >
                     <PackageSearch className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
                     <span>{t.shop.trackOrderBtn}</span>
@@ -303,11 +303,11 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       type="button"
                       onClick={() => openDrawer('cart')}
                       data-testid="shop-open-cart"
-                      className="lg-pill-btn inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold"
+                      className="lg-pill-btn typo-hud inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold"
                     >
                       <ShoppingBag className="h-4 w-4 shrink-0" />
                       <span>{t.shop.cartBtn}</span>
-                      <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-slate-950/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums dark:bg-white/20">
+                      <span className="typo-telemetry inline-flex min-w-[20px] items-center justify-center rounded-full bg-slate-950/15 px-1.5 py-0.5 text-[11px] tabular-nums dark:bg-white/20">
                         {cartItemCount}
                       </span>
                     </button>
@@ -315,8 +315,31 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 )}
               </div>
 
+              {/* Bespoke Lab Signature & Handwritten Craftsmanship Seal */}
+              <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700 dark:text-slate-200">
+                <span
+                  className={`typo-handwritten text-emerald-700 dark:text-emerald-300 ${
+                    isFa ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
+                  }`}
+                >
+                  {isFa
+                    ? 'ساخت دست‌ساز و کالیبره‌شده در آزمایشگاه'
+                    : 'Hand-assembled & lab-calibrated'}
+                </span>
+                <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+                  —
+                </span>
+                <span
+                  className={`typo-calligraphy text-slate-900 dark:text-white ${
+                    isFa ? 'text-lg sm:text-xl' : 'text-2xl sm:text-[26px]'
+                  }`}
+                >
+                  {isFa ? 'پارسا وکیلی' : 'Parsa Vakili'}
+                </span>
+              </div>
+
               {/* Clean Hairline-Separated Engineering Guarantees Strip (Zero Pill Spam) */}
-              <div className="mt-7 grid grid-cols-1 gap-4 border-t border-slate-200/70 pt-5 sm:grid-cols-3 dark:border-white/10">
+              <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200/70 pt-5 sm:grid-cols-3 dark:border-white/10">
                 {guarantees.map((g) => {
                   const Icon = g.icon;
                   return (
@@ -344,10 +367,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               <div className="lg:col-span-5">
                 <div className="lg-tile--adaptive overflow-hidden rounded-2xl p-3.5 sm:p-4">
                   <div className="mb-2.5 flex items-center justify-between gap-2 px-1 text-[11px]">
-                    <span className="font-semibold text-emerald-700 dark:text-[#10B981]">
+                    <span className="typo-ui font-semibold text-emerald-700 dark:text-[#10B981]">
                       {isFa ? 'انتخاب ویژه مهندسی' : 'Featured Hardware'}
                     </span>
-                    <span dir="ltr" className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span dir="ltr" className="typo-spec tabular-nums text-slate-500 dark:text-slate-400">
                       {featuredProduct.sku}
                     </span>
                   </div>
@@ -364,7 +387,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   </div>
 
                   <div className="mt-3.5 px-1">
-                    <h3 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
+                    <h3 className="typo-card text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
                       <button
                         type="button"
                         onClick={() => openProductModal(featuredProduct.id)}
@@ -379,7 +402,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
                     <div className="mt-3.5 flex items-baseline justify-between gap-2 border-t border-slate-200/60 pt-3 dark:border-white/10">
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="font-mono text-xl font-bold tabular-nums text-slate-950 sm:text-2xl dark:text-white">
+                        <span className="typo-telemetry text-xl font-bold tabular-nums text-slate-950 sm:text-2xl dark:text-white">
                           {formatShopPrice(
                             featuredPrices.unitToman,
                             featuredPrices.unitUsd,
@@ -388,13 +411,13 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           )}
                         </span>
                         {featuredDiscount && (
-                          <span className="text-xs font-bold tabular-nums text-emerald-700 dark:text-[#10B981]">
+                          <span className="typo-telemetry text-xs font-bold tabular-nums text-emerald-700 dark:text-[#10B981]">
                             {isFa ? `${featuredDiscount}٪ تخفیف` : `${featuredDiscount}% off`}
                           </span>
                         )}
                       </div>
                       <span
-                        className={`font-mono text-[11px] font-semibold tabular-nums ${
+                        className={`typo-spec text-[11px] font-semibold tabular-nums ${
                           featuredProduct.stockCount <= 0
                             ? 'text-rose-600 dark:text-rose-400'
                             : 'text-emerald-700 dark:text-[#10B981]'
@@ -406,7 +429,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       </span>
                     </div>
 
-                    <div className="mt-3.5 flex items-center gap-2">
+                    <div className="typo-hud mt-3.5 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => openProductModal(featuredProduct.id)}
@@ -458,7 +481,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-[#10B981]">
               <ShoppingBag className="h-7 w-7" />
             </div>
-            <h2 className="mt-5 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
+            <h2 className="typo-heading mt-5 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
               {productsLoaded ? t.shop.emptyStoreTitle : t.shop.loadingStoreTitle}
             </h2>
             <p className="mx-auto mt-2.5 max-w-lg text-base text-slate-600 dark:text-slate-400">
@@ -478,7 +501,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 variant="adaptive"
                 bezel={12}
                 scale={24}
-                className="inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1"
+                className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1"
               >
                 {SHOP_CATEGORIES.map((cat) => {
                   const selected = category === cat;
@@ -697,14 +720,14 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         <div className="flex flex-1 flex-col p-4 sm:p-5">
                           {/* 1. Quiet 1-line Category · SKU + Stock */}
                           <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="truncate font-medium text-cyan-700 dark:text-cyan-400">
+                            <span className="typo-ui truncate font-medium text-cyan-700 dark:text-cyan-400">
                               {SHOP_CATEGORY_LABELS[language][product.category]} ·{' '}
-                              <span dir="ltr" className="font-mono tabular-nums">
+                              <span dir="ltr" className="typo-spec tabular-nums">
                                 {product.sku}
                               </span>
                             </span>
                             <span
-                              className={`shrink-0 font-mono font-semibold tabular-nums ${
+                              className={`typo-spec shrink-0 font-semibold tabular-nums ${
                                 outOfStock
                                   ? 'text-rose-600 dark:text-rose-400'
                                   : 'text-emerald-700 dark:text-[#10B981]'
@@ -717,7 +740,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           </div>
 
                           {/* 2. Product Title & Subtitle */}
-                          <h3 className="mt-2.5 text-[17px] font-bold text-slate-950 dark:text-white">
+                          <h3 className="typo-card mt-2.5 text-[17px] font-bold text-slate-950 dark:text-white">
                             <button
                               type="button"
                               onClick={() => openProductModal(product.id)}
@@ -777,14 +800,14 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           <div className="mt-auto pt-4">
                             <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-slate-200/70 pt-3.5 dark:border-white/10">
                               <div className="flex flex-wrap items-baseline gap-2">
-                                <span className="font-mono text-xl font-bold tabular-nums text-slate-950 sm:text-[22px] dark:text-white">
+                                <span className="typo-telemetry text-xl font-bold tabular-nums text-slate-950 sm:text-[22px] dark:text-white">
                                   {formatShopPrice(unitToman, unitUsd, currency, language)}
                                 </span>
                                 {product.compareAtToman &&
                                   product.compareAtToman > product.priceToman &&
                                   (product.variants.length === 0 ||
                                     activeVariantId === product.variants[0]?.id) && (
-                                    <span className="font-mono text-xs tabular-nums text-slate-400 line-through">
+                                    <span className="typo-spec text-xs tabular-nums text-slate-400 line-through">
                                       {formatShopPrice(
                                         product.compareAtToman,
                                         product.compareAtUsd ?? product.priceUsd,
@@ -796,13 +819,13 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               </div>
 
                               {discountPct && (
-                                <span className="text-[11px] font-bold tabular-nums text-emerald-700 dark:text-[#10B981]">
+                                <span className="typo-telemetry text-[11px] font-bold tabular-nums text-emerald-700 dark:text-[#10B981]">
                                   {isFa ? `${discountPct}٪ تخفیف` : `${discountPct}% off`}
                                 </span>
                               )}
                             </div>
 
-                            <div className="mt-3 flex items-center gap-2">
+                            <div className="typo-hud mt-3 flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => openProductModal(product.id)}

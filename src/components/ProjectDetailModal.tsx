@@ -95,13 +95,13 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
         {/* Sticky Header */}
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-slate-200/70 bg-white/75 px-4 py-3.5 backdrop-blur-md sm:gap-4 sm:px-6 sm:py-4 dark:border-white/12 dark:bg-[#091122]/75">
           <div className="min-w-0">
-            <p className="truncate font-mono text-[11px] text-cyan-700 sm:text-xs dark:text-cyan-400">
+            <p className="typo-ui truncate text-[11px] text-cyan-700 sm:text-xs dark:text-cyan-400">
               {t.projects.modalPrefix} {getCategoryLabel(project.category)} ·{' '}
               {project.organization}
             </p>
             <h3
               id="project-modal-title"
-              className="mt-1 text-base font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white"
+              className="typo-heading mt-1 text-base font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white"
             >
               {project.title}
             </h3>
@@ -139,7 +139,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMediaView('3d')}
-                  className={`lg-item inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 font-mono text-xs ${
+                  className={`lg-item typo-hud inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 text-xs ${
                     mediaView === '3d' ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
@@ -149,7 +149,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMediaView('gallery')}
-                  className={`lg-item inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 font-mono text-xs ${
+                  className={`lg-item typo-hud inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap px-3.5 py-1 text-xs ${
                     mediaView === 'gallery' ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
@@ -233,7 +233,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                         key={img.src}
                         type="button"
                         onClick={() => setActiveImageIndex(i)}
-                        className={`lg-item inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1 font-mono text-xs ${
+                        className={`lg-item typo-hud inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs ${
                           i === activeImageIndex ? 'lg-item--active font-semibold' : ''
                         }`}
                       >
@@ -260,7 +260,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenLightbox(project.images, activeImageIndex)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 font-mono text-xs font-medium text-cyan-700 transition-all hover:border-cyan-500/60 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-cyan-300"
+                  className="typo-hud inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 text-xs font-medium text-cyan-700 transition-all hover:border-cyan-500/60 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-cyan-300"
                 >
                   <Expand className="h-3.5 w-3.5" />
                   {t.projects.openFullscreen}
@@ -276,7 +276,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
           {/* Key Engineering Highlights */}
           <div>
-            <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
+            <h4 className="typo-ui text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
               {t.projects.highlightsTitle}
             </h4>
             <ul className="mt-3 space-y-3">
@@ -301,12 +301,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
           {/* Technical Stack */}
           <div className="border-t border-slate-200/70 pt-4 dark:border-white/10">
-            <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
+            <h4 className="typo-ui text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
               {t.projects.stackTitle}
             </h4>
             <p
               dir="ltr"
-              className="mt-2 font-mono text-xs leading-6 text-slate-700 dark:text-slate-300"
+              className="typo-spec mt-2 text-xs leading-6 text-slate-700 dark:text-slate-300"
             >
               {project.techStack.join(' · ')}
             </p>

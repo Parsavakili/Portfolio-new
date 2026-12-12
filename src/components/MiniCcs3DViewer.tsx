@@ -385,7 +385,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
         <div className="min-w-0 max-w-[70%] rounded-xl border border-white/14 bg-[#091120]/84 px-2.5 py-1.5 text-white shadow-lg sm:max-w-[72%] sm:px-3 sm:py-2">
           {inspectedPart ? (
             <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 sm:text-xs">
+              <div className="typo-hud flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 sm:text-xs">
                 <Cpu className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span className="truncate">{isFa ? inspectedPart.titleFa : inspectedPart.titleEn}</span>
               </div>
@@ -397,7 +397,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold text-white sm:text-xs">
+                <p className="typo-telemetry truncate text-[11px] font-semibold text-white sm:text-xs">
                   {isFa ? 'MINICCS V.1 · رابط CAN' : 'MINICCS V.1 · CAN Interface'}
                 </p>
                 <p className="hidden text-[11px] text-slate-300 sm:block">
@@ -415,7 +415,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
         </div>
 
         {/* Static State Indicator Badge (No pulsing dot) */}
-        <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/14 bg-[#091120]/84 px-2 py-1 font-mono text-[10px] font-medium text-slate-200 shadow-lg sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-[11px]">
+        <div className="typo-hud inline-flex shrink-0 items-center gap-1 rounded-full border border-white/14 bg-[#091120]/84 px-2 py-1 text-[10px] font-medium text-slate-200 shadow-lg sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-[11px]">
           <Hand className="h-3 w-3 text-cyan-400 sm:h-3.5 sm:w-3.5" />
           <span>
             {explodedActive

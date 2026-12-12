@@ -14,7 +14,7 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { t, data } = usePortfolioI18n();
+  const { t, data, isRtl } = usePortfolioI18n();
 
   return (
     <section
@@ -23,10 +23,10 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+          <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
             {t.certifications.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.certifications.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -52,21 +52,28 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                 </div>
 
                 <div className="flex flex-1 flex-col p-5">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+                  <div className="typo-spec flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span className="text-cyan-700 dark:text-cyan-400">{cert.issuer}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{cert.issued}</span>
                   </div>
 
-                  <h3 className="mt-2 text-base font-bold text-slate-950 dark:text-white">
+                  <h3 className="typo-card mt-2 text-base font-bold text-slate-950 dark:text-white">
                     {cert.title}
                   </h3>
 
                   {(cert.instructor || cert.credentialId) && (
-                    <div className="mt-3 space-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                    <div className="typo-spec mt-3 space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
                       {cert.instructor && (
-                        <p>
-                          {t.certifications.instructor} {cert.instructor}
+                        <p className="flex flex-wrap items-baseline gap-1.5">
+                          <span>{t.certifications.instructor}</span>
+                          <span
+                            className={`typo-handwritten text-slate-800 dark:text-slate-100 ${
+                              isRtl ? 'text-[13px] sm:text-[15px]' : 'text-[17px] sm:text-[19px]'
+                            }`}
+                          >
+                            {cert.instructor}
+                          </span>
                         </p>
                       )}
                       {cert.credentialId && (
@@ -87,7 +94,7 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenLightbox([cert.image], 0)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 font-mono text-xs font-medium text-slate-800 transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                      className="typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 text-xs font-medium text-slate-800 transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                     >
                       <Expand className="h-3.5 w-3.5" />
                       {t.certifications.preview}
@@ -98,7 +105,7 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                         href={cert.verifyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs font-medium text-emerald-700 transition-colors hover:underline dark:text-[#10B981]"
+                        className="typo-hud inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-emerald-700 transition-colors hover:underline dark:text-[#10B981]"
                       >
                         {t.certifications.verifyCredential}
                         <ExternalLink className="h-3.5 w-3.5" />

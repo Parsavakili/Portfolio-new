@@ -13,7 +13,7 @@ export const EducationSkillsSection: React.FC = () => {
         {/* Technical Skills */}
         <div>
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+            <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.skillsEdu.skillsKicker}
             </p>
             <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
@@ -41,7 +41,7 @@ export const EducationSkillsSection: React.FC = () => {
                   {group.skills.map((skill, idx) => (
                     <li
                       key={skill}
-                      className="flex items-baseline justify-between gap-3 py-2 font-mono text-xs text-slate-800 transition-colors hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-400"
+                      className="typo-spec flex items-baseline justify-between gap-3 py-2 text-xs text-slate-800 transition-colors hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-400"
                     >
                       <span>{skill}</span>
                       <span
@@ -62,10 +62,10 @@ export const EducationSkillsSection: React.FC = () => {
         <div className="grid grid-cols-1 gap-10 border-t border-slate-200/70 pt-14 lg:grid-cols-12 dark:border-slate-800/70">
           {/* Education */}
           <div className="lg:col-span-7">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+            <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.skillsEdu.eduKicker}
             </p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
+            <h2 className="typo-heading mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
               {t.skillsEdu.eduTitle}
             </h2>
 
@@ -76,10 +76,10 @@ export const EducationSkillsSection: React.FC = () => {
                   className="lg-card-2d lg-card-2d--interactive rounded-2xl p-6"
                 >
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
-                    <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                    <h3 className="typo-card text-base font-bold text-slate-950 dark:text-white">
                       {edu.institution}
                     </h3>
-                    <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-emerald-700 dark:text-[#10B981]">
+                    <span className="typo-spec shrink-0 text-xs font-medium tabular-nums text-emerald-700 dark:text-[#10B981]">
                       {edu.timeline}
                     </span>
                   </div>
@@ -101,10 +101,10 @@ export const EducationSkillsSection: React.FC = () => {
 
           {/* Languages */}
           <div className="lg:col-span-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
+            <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
               {t.skillsEdu.langKicker}
             </p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
+            <h2 className="typo-heading mt-2 text-2xl font-bold text-slate-950 sm:text-3xl dark:text-white">
               {t.skillsEdu.langTitle}
             </h2>
 
@@ -116,10 +116,10 @@ export const EducationSkillsSection: React.FC = () => {
                     className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-950 dark:text-white">
+                      <p className="typo-ui text-sm font-semibold text-slate-950 dark:text-white">
                         {lang.name}
                       </p>
-                      <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      <p className="typo-spec text-xs text-slate-500 dark:text-slate-400">
                         {lang.proficiency}
                       </p>
                     </div>

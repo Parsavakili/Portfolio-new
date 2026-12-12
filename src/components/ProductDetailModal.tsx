@@ -127,9 +127,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white/75 px-4 py-3.5 backdrop-blur-md sm:gap-4 sm:px-6 sm:py-4 dark:border-white/12 dark:bg-[#091122]/75">
           <div className="min-w-0">
-            <p className="truncate text-[11px] font-medium text-cyan-700 sm:text-xs dark:text-cyan-300">
+            <p className="typo-ui truncate text-[11px] font-medium text-cyan-700 sm:text-xs dark:text-cyan-300">
               {SHOP_CATEGORY_LABELS[language][product.category]} ·{' '}
-              <span dir="ltr" className="font-mono">
+              <span dir="ltr" className="typo-spec">
                 {product.sku}
               </span>
             </p>
@@ -230,7 +230,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {/* Price & Stock */}
             <div className="mt-5 flex flex-wrap items-baseline justify-between gap-3 border-y border-slate-200 py-4 dark:border-slate-800">
               <div className="flex items-baseline gap-3">
-                <span className="font-mono text-2xl font-bold tabular-nums text-slate-950 sm:text-3xl dark:text-white">
+                <span className="typo-telemetry text-2xl font-bold tabular-nums text-slate-950 sm:text-3xl dark:text-white">
                   {formatShopPrice(unitToman, unitUsd, currency, language)}
                 </span>
                 {product.compareAtToman &&
@@ -314,7 +314,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex flex-1 items-center gap-2">
+              <div className="typo-hud flex flex-1 items-center gap-2">
                 <button
                   type="button"
                   disabled={outOfStock}

@@ -14,7 +14,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { t, data } = usePortfolioI18n();
+  const { t, data, isRtl } = usePortfolioI18n();
   const workshops = data.workshops;
 
   return (
@@ -24,10 +24,10 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
+          <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
             {t.workshops.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.workshops.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -53,17 +53,23 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                 </div>
 
                 <div className="flex flex-1 flex-col p-6">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                    <span className="text-emerald-700 dark:text-[#10B981]">{workshop.role}</span>
+                  <div className="typo-spec flex flex-wrap items-baseline gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span
+                      className={`typo-handwritten text-emerald-700 dark:text-[#10B981] ${
+                        isRtl ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
+                      }`}
+                    >
+                      {workshop.role}
+                    </span>
                     <span aria-hidden="true">·</span>
                     <span>{workshop.host}</span>
                   </div>
 
-                  <h3 className="mt-2 text-xl font-bold text-slate-950 dark:text-white">
+                  <h3 className="typo-card mt-2 text-xl font-bold text-slate-950 dark:text-white">
                     {workshop.title}
                   </h3>
 
-                  <p className="mt-2 font-mono text-xs text-cyan-700 dark:text-cyan-400">
+                  <p className="typo-spec mt-2 text-xs text-cyan-700 dark:text-cyan-400">
                     {workshop.format}
                   </p>
 
@@ -75,7 +81,7 @@ export const WorkshopsSection: React.FC<WorkshopsSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenLightbox([workshop.image], 0)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 font-mono text-xs font-medium text-slate-800 transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                      className="typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-3 py-1 text-xs font-medium text-slate-800 transition-all hover:border-cyan-500/60 hover:bg-white hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                     >
                       <Expand className="h-3.5 w-3.5" />
                       {t.workshops.inspectPoster}

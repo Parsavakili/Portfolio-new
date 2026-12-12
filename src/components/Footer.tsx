@@ -22,7 +22,7 @@ export const Footer: React.FC = () => {
           {footerCopyright}
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-semibold">
+        <div className="typo-hud flex flex-wrap items-center justify-center gap-1 text-xs font-semibold">
           <a
             href={profile.linkedin}
             target="_blank"
@@ -64,7 +64,7 @@ export const Footer: React.FC = () => {
           <a
             href={`tel:${profile.phone}`}
             dir="ltr"
-            className="lg-item px-2.5 py-1 font-mono tabular-nums"
+            className="lg-item typo-spec px-2.5 py-1 tabular-nums"
           >
             {profile.phoneDisplay}
           </a>

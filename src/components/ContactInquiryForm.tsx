@@ -201,8 +201,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
             <h3
               className={
                 is3D
-                  ? 'text-sm font-bold text-white'
-                  : 'text-lg font-bold text-slate-950 dark:text-white'
+                  ? 'typo-card text-sm font-bold text-white'
+                  : 'typo-card text-lg font-bold text-slate-950 dark:text-white'
               }
             >
               {isFa
@@ -243,8 +243,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                   data-testid={`contact-ref-code-${variant}`}
                   className={
                     is3D
-                      ? 'font-mono text-sm font-bold tabular-nums text-emerald-300'
-                      : 'font-mono text-base font-bold tabular-nums text-cyan-700 dark:text-cyan-300'
+                      ? 'typo-spec text-sm font-bold tabular-nums text-emerald-300'
+                      : 'typo-spec text-base font-bold tabular-nums text-cyan-700 dark:text-cyan-300'
                   }
                 >
                   {success.referenceCode}
@@ -255,8 +255,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={handleCopyRef}
                 className={
                   is3D
-                    ? 'lg-chip inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px]'
-                    : 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:border-cyan-400'
+                    ? 'lg-chip typo-hud inline-flex items-center gap-1 px-2.5 py-1 text-[10px]'
+                    : 'typo-hud inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:border-cyan-400'
                 }
               >
                 {copiedCode ? (
@@ -298,8 +298,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={handleReset}
                 className={
                   is3D
-                    ? 'lg-btn lg-btn--accent inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-[11px] font-semibold'
-                    : 'inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-100 dark:hover:border-cyan-400'
+                    ? 'lg-btn lg-btn--accent typo-hud inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold'
+                    : 'typo-hud inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-100 dark:hover:border-cyan-400'
                 }
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -325,7 +325,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
     >
       {!is3D && (
         <div className="mb-5 border-b border-slate-200/70 pb-4 dark:border-white/10">
-          <h3 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
+          <h3 className="typo-card text-lg font-bold tracking-tight text-slate-950 dark:text-white">
             {isFa ? 'ارسال پیام و درخواست پروژه' : 'Send a Message or Project Inquiry'}
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
@@ -369,10 +369,10 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={() => updateField('inquiryType', type)}
                 className={
                   is3D
-                    ? `lg-chip whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold ${
+                    ? `lg-chip typo-hud whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold ${
                         active ? 'lg-chip--active font-bold' : ''
                       }`
-                    : `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    : `typo-hud whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-white text-slate-950 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-200'
                           : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-200'
@@ -594,8 +594,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           data-testid={`contact-submit-btn-${variant}`}
           className={
             is3D
-              ? 'lg-btn--prominent inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold'
-              : 'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-cyan-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
+              ? 'lg-btn--prominent typo-hud inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold'
+              : 'typo-hud inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-cyan-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
           }
         >
           {submitting ? (

@@ -18,7 +18,7 @@ import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { ContactInquiryForm } from './ContactInquiryForm';
 
 export const ContactSection: React.FC = () => {
-  const { t, data } = usePortfolioI18n();
+  const { t, data, isRtl } = usePortfolioI18n();
   const profile = data.profile;
   const [copied, setCopied] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -65,10 +65,10 @@ export const ContactSection: React.FC = () => {
     <section id="contact" className="py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+          <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
             {t.contact.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.contact.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -88,14 +88,14 @@ export const ContactSection: React.FC = () => {
             <div className="lg-card-2d divide-y divide-slate-200/60 overflow-hidden rounded-2xl dark:divide-white/10">
               <div className="p-4.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+                  <span className="typo-ui inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <Mail className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                     {t.contact.email}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyEmail}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                    className="typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-all hover:border-cyan-500/60 hover:text-cyan-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                   >
                     {copied ? (
                       <>
@@ -113,7 +113,7 @@ export const ContactSection: React.FC = () => {
                 <a
                   href={`mailto:${profile.email}`}
                   dir="ltr"
-                  className="mt-1.5 inline-block break-all font-mono text-sm font-semibold text-slate-950 transition-colors hover:text-cyan-700 dark:text-white dark:hover:text-cyan-400"
+                  className="typo-spec mt-1.5 inline-block break-all text-sm font-semibold text-slate-950 transition-colors hover:text-cyan-700 dark:text-white dark:hover:text-cyan-400"
                 >
                   {profile.email}
                 </a>
@@ -121,14 +121,14 @@ export const ContactSection: React.FC = () => {
 
               <div className="p-4.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+                  <span className="typo-ui inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <Phone className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
                     {t.contact.phone}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyPhone}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-700 transition-all hover:border-emerald-500/60 hover:text-emerald-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-[#10B981]/60 dark:hover:text-[#10B981]"
+                    className="typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-all hover:border-emerald-500/60 hover:text-emerald-700 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-[#10B981]/60 dark:hover:text-[#10B981]"
                   >
                     {copiedPhone ? (
                       <>
@@ -146,7 +146,7 @@ export const ContactSection: React.FC = () => {
                 <a
                   href={`tel:${profile.phone}`}
                   dir="ltr"
-                  className="mt-1.5 inline-block font-mono text-sm font-semibold tabular-nums text-slate-950 transition-colors hover:text-emerald-700 dark:text-white dark:hover:text-[#10B981]"
+                  className="typo-spec mt-1.5 inline-block text-sm font-semibold tabular-nums text-slate-950 transition-colors hover:text-emerald-700 dark:text-white dark:hover:text-[#10B981]"
                 >
                   {profile.phoneDisplay}
                 </a>
@@ -159,7 +159,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-xs font-semibold text-slate-900 dark:text-white">
                       {t.contact.location}
                     </p>
-                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p className="typo-spec text-xs text-slate-500 dark:text-slate-400">
                       {profile.location}
                     </p>
                   </div>
@@ -174,12 +174,29 @@ export const ContactSection: React.FC = () => {
                   <a
                     href={profile.cvUrl}
                     download={profile.cvFilename}
-                    className="lg-pill-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                    className="lg-pill-btn typo-hud inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100"
                   >
                     <Download className="h-3.5 w-3.5" />
                     {t.contact.downloadCv}
                   </a>
                 </LiquidGlassSurface>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/[0.025] px-4.5 py-2.5 dark:bg-white/[0.025]">
+                <span
+                  className={`typo-handwritten text-cyan-800 dark:text-cyan-300 ${
+                    isRtl ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
+                  }`}
+                >
+                  {isRtl ? 'پاسخ‌گویی مستقیم مهندسی' : 'Direct from the engineering bench'}
+                </span>
+                <span
+                  className={`typo-calligraphy text-slate-900 dark:text-white ${
+                    isRtl ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
+                  }`}
+                >
+                  {profile.name}
+                </span>
               </div>
             </div>
 
@@ -197,7 +214,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.telegram}
                     </p>
-                    <p dir="ltr" className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p dir="ltr" className="typo-spec truncate text-xs text-slate-500 dark:text-slate-400">
                       {profile.telegramDisplay || profile.telegram.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
@@ -217,7 +234,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.instagram}
                     </p>
-                    <p dir="ltr" className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p dir="ltr" className="typo-spec truncate text-xs text-slate-500 dark:text-slate-400">
                       {profile.instagramDisplay || profile.instagram.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
@@ -237,7 +254,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.linkedin}
                     </p>
-                    <p dir="ltr" className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p dir="ltr" className="typo-spec truncate text-xs text-slate-500 dark:text-slate-400">
                       {profile.linkedin.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
@@ -257,7 +274,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.github}
                     </p>
-                    <p dir="ltr" className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p dir="ltr" className="typo-spec truncate text-xs text-slate-500 dark:text-slate-400">
                       {profile.githubDisplay || profile.github.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>
@@ -277,7 +294,7 @@ export const ContactSection: React.FC = () => {
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {t.contact.website}
                     </p>
-                    <p dir="ltr" className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p dir="ltr" className="typo-spec truncate text-xs text-slate-500 dark:text-slate-400">
                       {profile.website.replace(/^https?:\/\/(www\.)?/, '')}
                     </p>
                   </div>

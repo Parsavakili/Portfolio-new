@@ -12,10 +12,10 @@ export const ExperienceSection: React.FC = () => {
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
+          <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
             {t.experience.kicker}
           </p>
-          <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+          <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
             {t.experience.title}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-400">
@@ -47,7 +47,7 @@ export const ExperienceSection: React.FC = () => {
                 <div className="lg-card-2d lg-card-2d--interactive rounded-2xl p-6">
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
                     <div>
-                      <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                      <h3 className="typo-card text-lg font-bold text-slate-950 dark:text-white">
                         {exp.company}
                       </h3>
                       <p className="mt-0.5 text-sm font-medium text-cyan-700 dark:text-cyan-400">
@@ -55,7 +55,7 @@ export const ExperienceSection: React.FC = () => {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-slate-500 sm:text-end dark:text-slate-400">
+                    <div className="typo-spec flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-slate-500 sm:text-end dark:text-slate-400">
                       <span>{exp.duration}</span>
                       <span aria-hidden="true">·</span>
                       <span>{exp.location}</span>
@@ -86,7 +86,7 @@ export const ExperienceSection: React.FC = () => {
                             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                               {course.course}
                             </p>
-                            <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                            <p className="typo-spec text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                               {course.instructor} · {course.period}
                             </p>
                           </div>
@@ -98,7 +98,7 @@ export const ExperienceSection: React.FC = () => {
                   {/* Unboxed Monospace Focus Line */}
                   <p
                     dir="ltr"
-                    className="mt-4 border-t border-slate-200/60 pt-3 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400"
+                    className="typo-spec mt-4 border-t border-slate-200/60 pt-3 text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400"
                   >
                     {exp.tags.join(' · ')}
                   </p>

@@ -28,12 +28,12 @@ export const TelemetryPreloader: React.FC = () => {
         bootComplete ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="flex items-center gap-2.5 rounded-full border border-cyan-500/35 bg-[#050914]/90 px-4 py-2 shadow-lg backdrop-blur-md">
+      <div className="typo-hud flex items-center gap-2.5 rounded-full border border-cyan-500/35 bg-[#050914]/90 px-4 py-2 shadow-lg backdrop-blur-md">
         <span className="h-2 w-2 rounded-full bg-cyan-400" />
         <span className="text-[11px] font-medium text-slate-200">
           {t.loading3DScene}
         </span>
-        <span dir="ltr" className="typo-telemetry text-[11px] font-semibold text-cyan-300">
+        <span dir="ltr" className="typo-telemetry text-[11px] font-bold text-cyan-300">
           {Math.min(100, Math.round(bootProgress))}%
         </span>
       </div>
