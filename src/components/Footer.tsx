@@ -10,7 +10,7 @@ export const Footer: React.FC = () => {
   const profile = data.profile;
 
   return (
-    <footer className="px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+    <footer className="px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
       <LiquidGlassSurface
         as="div"
         variant="adaptive"

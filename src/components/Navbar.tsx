@@ -61,13 +61,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           variant="adaptive"
           bezel={11}
           scale={22}
-          className="inline-flex h-9.5 shrink-0 items-center rounded-full p-1"
+          className="inline-flex h-10 min-w-0 max-w-[120px] items-center rounded-full p-1 sm:h-9.5 sm:max-w-none sm:shrink-0"
         >
           <a
             href="#about"
-            className="lg-item inline-flex h-7.5 items-center truncate whitespace-nowrap px-3 text-xs font-bold tracking-tight sm:text-sm"
+            className="lg-item inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-sm"
           >
-            {profile.name}
+            <span className="truncate">{profile.name}</span>
           </a>
         </LiquidGlassSurface>
 
@@ -110,23 +110,23 @@ export const Navbar: React.FC<NavbarProps> = ({
         </LiquidGlassSurface>
 
         {/* Right Side: Utilities Capsule + Separate Prominent CTA Capsule */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {/* Capsule 3: Shared Utilities Toolbar Group (zero nested backdrop-filter) */}
           <LiquidGlassSurface
             as="div"
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+            className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
           >
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
               title={t.switchLangTitle}
-              className="lg-item inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:px-2.5"
+              className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
             >
-              <LanguagesIcon className="h-3 w-3 shrink-0" />
+              <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
               <span>{t.switchLangShort}</span>
             </button>
 
@@ -136,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onLaunchSpace3D}
                 aria-label={t.navbar.view3D}
                 title={t.navbar.view3D}
-                className="lg-item inline-flex h-7.5 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold"
+                className="lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
               >
                 <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span className="hidden sm:inline">{t.navbar.view3D}</span>
@@ -148,12 +148,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
                 aria-pressed={effects3D}
                 title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
-                className={`lg-item inline-flex h-7.5 items-center gap-1 whitespace-nowrap px-2.5 font-mono text-[11px] font-medium ${
+                className={`lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 font-mono text-[11px] font-medium sm:h-7.5 sm:px-2.5 ${
                   effects3D ? 'lg-item--active' : ''
                 }`}
               >
                 <Box className="h-3.5 w-3.5" />
-                <span>3D</span>
+                <span className="hidden sm:inline">3D</span>
               </button>
             )}
 
@@ -166,7 +166,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title={
                 theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
               }
-              className="lg-item inline-flex h-7.5 w-7.5 items-center justify-center"
+              className="lg-item inline-flex h-8 w-8 items-center justify-center sm:h-7.5 sm:w-7.5"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5" />
@@ -181,9 +181,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={openStoreView}
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-xs font-bold text-emerald-800 shadow-[0_0_12px_rgba(16,185,129,0.2)] transition-transform hover:scale-105 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
+                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2 text-[11px] font-bold text-emerald-800 shadow-[0_0_12px_rgba(16,185,129,0.2)] transition-transform hover:scale-105 sm:gap-1.5 sm:px-2.5 sm:text-xs dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
               >
-                <ShoppingBag className="h-4.5 w-4.5 shrink-0" />
+                <ShoppingBag className="h-4 w-4 shrink-0 sm:h-4.5 sm:w-4.5" />
                 <span>{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
                   <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-emerald-400 dark:text-[#0A0E17]">
@@ -208,7 +208,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-label={t.navbar.toggleMenu}
               aria-expanded={mobileOpen}
-              className={`lg-item inline-flex h-7.5 w-7.5 items-center justify-center lg:hidden ${
+              className={`lg-item inline-flex h-8 w-8 items-center justify-center sm:h-7.5 sm:w-7.5 lg:hidden ${
                 mobileOpen ? 'lg-item--active' : ''
               }`}
             >
@@ -249,7 +249,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           bezel={16}
           scale={24}
           data-allow-scroll="true"
-          className="mx-auto mt-2 max-h-[75vh] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl p-3 lg:hidden"
+          className="mx-auto mt-2 max-h-[75dvh] max-w-5xl overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-2xl p-3 lg:hidden"
         >
           <nav aria-label={t.navbar.mobileAria} className="flex flex-col gap-1">
             {visibleLinks.map((link) =>
@@ -261,7 +261,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     setMobileOpen(false);
                     openStoreView();
                   }}
-                  className="lg-item flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-3 text-start text-base font-bold text-emerald-700 dark:text-emerald-300"
+                  className="lg-item flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-start text-base font-bold text-emerald-700 dark:text-emerald-300"
                 >
                   <ShoppingBag className="h-5 w-5 shrink-0" />
                   <span>{link.label}</span>
@@ -271,7 +271,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={link.href}
                   href={link.href}
                   onClick={() => setMobileOpen(false)}
-                  className="lg-item rounded-xl px-3 py-2.5 text-sm font-medium"
+                  className="lg-item flex min-h-[42px] items-center rounded-xl px-3 py-2 text-sm font-medium"
                 >
                   {link.label}
                 </a>
@@ -284,7 +284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               href={profile.cvUrl}
               download={profile.cvFilename}
               onClick={() => setMobileOpen(false)}
-              className="lg-item lg-item--active inline-flex h-9.5 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
+              className="lg-item lg-item--active inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
             >
               <Download className="h-4 w-4" />
               {t.navbar.downloadCv}
@@ -296,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 openAdminModal();
               }}
               aria-label={t.adminAria}
-              className="lg-item inline-flex h-9.5 w-9.5 items-center justify-center"
+              className="lg-item inline-flex h-11 w-11 items-center justify-center"
             >
               <Settings className="h-4 w-4" />
             </button>

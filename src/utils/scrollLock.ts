@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 let lockCount = 0;
+let savedHtmlOverflow = '';
 let savedBodyOverflow = '';
 let savedBodyPaddingRight = '';
 let savedHtmlOverscroll = '';
@@ -19,19 +20,22 @@ export function acquireBodyScrollLock(): () => void {
   if (lockCount === 0) {
     const docEl = document.documentElement;
     const body = document.body;
+    savedHtmlOverflow = docEl.style.overflow;
     savedBodyOverflow = body.style.overflow;
     savedBodyPaddingRight = body.style.paddingRight;
     savedHtmlOverscroll = docEl.style.overscrollBehavior;
     savedBodyOverscroll = body.style.overscrollBehavior;
 
+    const vvScale = window.visualViewport?.scale ?? 1;
     const scrollbarWidth = window.innerWidth - docEl.clientWidth;
-    if (scrollbarWidth > 0) {
+    if (vvScale <= 1.01 && scrollbarWidth > 0 && scrollbarWidth < 32) {
       const computedPad = Number.parseFloat(
         window.getComputedStyle(body).paddingRight || '0'
       );
       body.style.paddingRight = `${computedPad + scrollbarWidth}px`;
     }
 
+    docEl.style.overflow = 'hidden';
     body.style.overflow = 'hidden';
     docEl.style.overscrollBehavior = 'none';
     body.style.overscrollBehavior = 'none';
@@ -47,6 +51,7 @@ export function acquireBodyScrollLock(): () => void {
     if (lockCount === 0) {
       const docEl = document.documentElement;
       const body = document.body;
+      docEl.style.overflow = savedHtmlOverflow;
       body.style.overflow = savedBodyOverflow;
       body.style.paddingRight = savedBodyPaddingRight;
       docEl.style.overscrollBehavior = savedHtmlOverscroll;

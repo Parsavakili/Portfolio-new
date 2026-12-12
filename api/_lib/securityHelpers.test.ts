@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildSecurityHeaders,
+  decryptSecretDetailed,
   decryptSecretValue,
   encryptSecretValue,
   isAllowedPublicSmtpHost,
@@ -14,6 +15,7 @@ import {
   resolveSmtpTlsOptions,
   resolveTrustedClientIp,
   sanitizeEmailHeaderValue,
+  sanitizeSmtpErrorDetail,
 } from './securityHelpers';
 
 test('resolveTrustedClientIp uses Express req.ip and ignores spoofed headers', () => {
@@ -196,4 +198,43 @@ test('isAllowedPublicSmtpHost and resolveAndValidateSmtpHost block private/loopb
   assert.equal(safe.ok, true);
   assert.equal(safe.host, 'smtp.mailgun.org');
 });
+
+test('decryptSecretDetailed distinguishes decryption failure from empty or plaintext values', () => {
+  const key = 'master-secret-key-for-detailed-decryption-test';
+  const encrypted = encryptSecretValue('app-pass-1234', key);
+
+  assert.deepEqual(decryptSecretDetailed(encrypted, key), {
+    value: 'app-pass-1234',
+    failed: false,
+  });
+  assert.deepEqual(decryptSecretDetailed(encrypted, 'wrong-master-key-value-99999999'), {
+    value: '',
+    failed: true,
+  });
+  assert.deepEqual(decryptSecretDetailed('enc:v1:corrupted-payload', key), {
+    value: '',
+    failed: true,
+  });
+  assert.deepEqual(decryptSecretDetailed('legacy-plaintext', key), {
+    value: 'legacy-plaintext',
+    failed: false,
+  });
+  assert.deepEqual(decryptSecretDetailed('', key), {
+    value: '',
+    failed: false,
+  });
+});
+
+test('sanitizeSmtpErrorDetail redacts Bearer/Basic/Resend tokens and flattens control chars', () => {
+  const raw =
+    '535 5.7.8 Auth failed\r\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9.secret\nBasic dXNlcjpwYXNz key re_AbCdEf1234567890';
+  const sanitized = sanitizeSmtpErrorDetail(raw, 200);
+  assert.ok(!sanitized.includes('eyJhbGciOiJIUzI1NiJ9'));
+  assert.ok(!sanitized.includes('dXNlcjpwYXNz'));
+  assert.ok(!sanitized.includes('re_AbCdEf1234567890'));
+  assert.ok(!sanitized.includes('\r'));
+  assert.ok(!sanitized.includes('\n'));
+  assert.ok(sanitized.includes('535 5.7.8 Auth failed'));
+});
+
 

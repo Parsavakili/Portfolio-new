@@ -9,6 +9,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  KeyRound,
   Mail,
   MessageCircle,
   MessageSquare,
@@ -18,6 +19,7 @@ import {
   Phone,
   Plus,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   X,
@@ -36,6 +38,7 @@ import {
   resolveShippingPricing,
   formatBankCardNumber,
   formatShopPrice,
+  normalizeDigitsForPhone,
   resolveInvoiceNumber,
   validateCheckoutForm,
 } from '../shop/shopLogic';
@@ -88,6 +91,8 @@ export const CartCheckoutDrawer: React.FC = () => {
   const setShippingMethod = useShopStore((s) => s.setShippingMethod);
   const updateCartQty = useShopStore((s) => s.updateCartQty);
   const removeFromCart = useShopStore((s) => s.removeFromCart);
+  const sendCheckoutEmailOtp = useShopStore((s) => s.sendCheckoutEmailOtp);
+  const verifyCheckoutEmailOtp = useShopStore((s) => s.verifyCheckoutEmailOtp);
   const submitOrder = useShopStore((s) => s.submitOrder);
   const trackOrder = useShopStore((s) => s.trackOrder);
   const submitPaymentProof = useShopStore((s) => s.submitPaymentProof);
@@ -108,6 +113,16 @@ export const CartCheckoutDrawer: React.FC = () => {
     Partial<Record<keyof CheckoutFormInput, string>>
   >({});
 
+  const [otpChallengeToken, setOtpChallengeToken] = useState('');
+  const [otpCodeInput, setOtpCodeInput] = useState('');
+  const [otpVerifiedToken, setOtpVerifiedToken] = useState('');
+  const [otpVerifiedEmail, setOtpVerifiedEmail] = useState('');
+  const [otpSendBusy, setOtpSendBusy] = useState(false);
+  const [otpVerifyBusy, setOtpVerifyBusy] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [otpCooldownSec, setOtpCooldownSec] = useState(0);
+
   const [trackCodeInput, setTrackCodeInput] = useState('');
   const [trackPhoneInput, setTrackPhoneInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -120,6 +135,14 @@ export const CartCheckoutDrawer: React.FC = () => {
   useEffect(() => {
     setForm((prev) => ({ ...prev, shippingMethod }));
   }, [shippingMethod]);
+
+  useEffect(() => {
+    if (otpCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCooldownSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldownSec]);
 
   useBodyScrollLock(drawerOpen);
 
@@ -178,13 +201,106 @@ export const CartCheckoutDrawer: React.FC = () => {
     shippingPricing
   );
 
+  const normalizedFormEmail = form.email.trim().toLowerCase();
+  const isEmailVerified = Boolean(
+    otpVerifiedToken &&
+      otpVerifiedEmail &&
+      otpVerifiedEmail === normalizedFormEmail
+  );
+
+  const handleSendEmailOtp = async () => {
+    const emailTrimmed = form.email.trim();
+    if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        email: isFa
+          ? 'ابتدا یک ایمیل معتبر وارد کنید.'
+          : 'Please enter a valid email address first.',
+      }));
+      return;
+    }
+    setOtpSendBusy(true);
+    setOtpError(null);
+    setOtpNotice(null);
+    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+
+    const result = await sendCheckoutEmailOtp(emailTrimmed, isFa);
+    setOtpSendBusy(false);
+    if (!result.ok || !result.challengeToken) {
+      setOtpError(result.error ?? null);
+      if (result.cooldownSeconds && result.cooldownSeconds > 0) {
+        setOtpCooldownSec(result.cooldownSeconds);
+      }
+      return;
+    }
+    setOtpChallengeToken(result.challengeToken);
+    setOtpCodeInput('');
+    setOtpCooldownSec(result.cooldownSeconds ?? 45);
+    setOtpNotice(
+      isFa
+        ? `کد ورود ۶ رقمی به ${emailTrimmed} ارسال شد. صندوق ورودی (و پوشه Spam) را بررسی کنید.`
+        : `A 6-digit verification code was sent to ${emailTrimmed}. Check your inbox (and spam folder).`
+    );
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const emailTrimmed = form.email.trim();
+    const digits = normalizeDigitsForPhone(otpCodeInput);
+    if (digits.length !== 6) {
+      setOtpError(
+        isFa
+          ? 'لطفاً کد ۶ رقمی ارسال‌شده به ایمیل را کامل وارد کنید.'
+          : 'Please enter the full 6-digit code sent to your email.'
+      );
+      return;
+    }
+    if (!otpChallengeToken) {
+      setOtpError(
+        isFa
+          ? 'ابتدا دکمه «ارسال کد ورود» را بزنید.'
+          : 'Please request a verification code first.'
+      );
+      return;
+    }
+
+    setOtpVerifyBusy(true);
+    setOtpError(null);
+    const result = await verifyCheckoutEmailOtp(
+      emailTrimmed,
+      digits,
+      otpChallengeToken,
+      isFa
+    );
+    setOtpVerifyBusy(false);
+    if (!result.ok || !result.verificationToken) {
+      setOtpError(result.error ?? null);
+      return;
+    }
+    setOtpVerifiedToken(result.verificationToken);
+    setOtpVerifiedEmail(emailTrimmed.toLowerCase());
+    setOtpChallengeToken('');
+    setOtpCodeInput('');
+    setOtpNotice(null);
+    setOtpError(null);
+    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+  };
+
   const handleCheckoutSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const check = validateCheckoutForm(form, language);
-    setFieldErrors(check.errors);
-    if (!check.valid) return;
+    const nextErrors = { ...check.errors };
+    if (!nextErrors.email && !isEmailVerified) {
+      nextErrors.email = isFa
+        ? 'ابتدا کد ورود ارسال‌شده به ایمیل خود را دریافت و تأیید کنید تا اجازه ادامه و ثبت سفارش داده شود.'
+        : 'Please verify the 6-digit code sent to your email before continuing.';
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
-    const order = await submitOrder(form, isFa);
+    const order = await submitOrder(
+      { ...form, emailVerificationToken: otpVerifiedToken },
+      isFa
+    );
     if (order) {
       setTrackCodeInput(order.orderCode);
       setTrackPhoneInput(order.phone);
@@ -192,6 +308,13 @@ export const CartCheckoutDrawer: React.FC = () => {
       setPaymentSavedNotice(false);
       setChatDraft('');
       setFieldErrors({});
+      setOtpChallengeToken('');
+      setOtpCodeInput('');
+      setOtpVerifiedToken('');
+      setOtpVerifiedEmail('');
+      setOtpError(null);
+      setOtpNotice(null);
+      setOtpCooldownSec(0);
     }
   };
 
@@ -298,10 +421,10 @@ export const CartCheckoutDrawer: React.FC = () => {
     return (
       <div className="space-y-4">
         {/* 1. PAYMENT INSTRUCTIONS & RECEIPT REF */}
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-[#0B1221]">
+        <div className="lg-tile--adaptive space-y-3 p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-slate-950 dark:text-white">
-              <CreditCard className="h-4 w-4 text-cyan-700 dark:text-cyan-500" />
+              <CreditCard className="h-4 w-4 text-cyan-700 dark:text-cyan-300" />
               <span>
                 {isFa ? 'پرداخت هزینه سفارش' : 'Order Payment'}
               </span>
@@ -309,11 +432,11 @@ export const CartCheckoutDrawer: React.FC = () => {
             {renderPaymentStatusPill(paymentStatus)}
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#060B16]">
-            <span className="text-slate-500 dark:text-slate-400">
+          <div className="lg-tile--adaptive flex items-center justify-between rounded-xl px-3 py-2">
+            <span className="text-slate-600 dark:text-slate-300">
               {isFa ? 'مبلغ قابل پرداخت' : 'Amount Due'}
             </span>
-            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-cyan-500">
+            <span className="font-mono text-sm font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
               {formatShopPrice(
                 order.totalToman,
                 order.totalUsd,
@@ -330,7 +453,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="button"
                 onClick={openPaymentPortal}
                 data-testid="open-payment-portal-btn"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-700 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-cyan-600 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                className="lg-btn--prominent inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
               >
                 <CreditCard className="h-3.5 w-3.5" />
                 <span>
@@ -344,7 +467,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(order)}
               data-testid="open-invoice-modal-btn"
-              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#060B16] dark:text-slate-100 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
+              className="lg-btn--adaptive inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -725,17 +848,17 @@ export const CartCheckoutDrawer: React.FC = () => {
       data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeDrawer}
-      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-[#02040a]/75 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-[#02040a]/70 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-lg flex-col border-s border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#060B16] dark:text-slate-100"
+        className="lg-modal-adaptive flex h-dvh w-full max-w-lg flex-col rounded-s-3xl text-slate-900 dark:text-slate-100"
       >
         {/* Drawer Header + Mode Switcher */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <ShoppingBag className="h-5 w-5 text-cyan-700 dark:text-cyan-500" />
-            <h3 className="text-base font-bold text-slate-950 dark:text-white">
+        <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
+          <div className="flex min-w-0 items-center gap-2">
+            <ShoppingBag className="h-5 w-5 shrink-0 text-cyan-700 dark:text-cyan-300" />
+            <h3 className="truncate text-sm font-bold text-slate-950 sm:text-base dark:text-white">
               {drawerMode === 'cart'
                 ? t.shop.cartTitle
                 : drawerMode === 'checkout'
@@ -746,14 +869,14 @@ export const CartCheckoutDrawer: React.FC = () => {
             </h3>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {drawerMode !== 'track' && (
               <button
                 type="button"
                 onClick={() => setDrawerMode('track')}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
+                className="lg-btn--adaptive inline-flex h-9 items-center gap-1 rounded-full px-3 text-[11px] font-medium sm:h-8"
               >
-                <PackageSearch className="h-3.5 w-3.5" />
+                <PackageSearch className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.shop.trackOrderBtn}</span>
               </button>
             )}
@@ -761,7 +884,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={closeDrawer}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
+              className="lg-btn--adaptive inline-flex h-9 w-9 items-center justify-center rounded-full sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" />
             </button>
@@ -771,21 +894,21 @@ export const CartCheckoutDrawer: React.FC = () => {
         {/* Scrollable Body */}
         <div
           data-allow-scroll="true"
-          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-5"
+          className="flex-1 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] p-4 sm:p-5"
         >
           {/* ==================== CART VIEW ==================== */}
           {drawerMode === 'cart' && (
             <>
               {totals.resolvedItems.length === 0 ? (
                 <div className="py-16 text-center">
-                  <ShoppingBag className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-700" />
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                  <ShoppingBag className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
                     {t.shop.emptyCart}
                   </p>
                   <button
                     type="button"
                     onClick={closeDrawer}
-                    className="mt-5 inline-flex h-9 items-center rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-[#0A0E17]"
+                    className="lg-btn--prominent mt-5 inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
                   >
                     {t.shop.browseStore}
                   </button>
@@ -793,7 +916,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               ) : (
                 <div className="space-y-4">
                   {/* Free Shipping Progress Notice */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#0B1221] dark:text-slate-300">
+                  <div className="lg-tile--adaptive px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
                     {totals.freeShippingQualified
                       ? t.shop.freeShippingUnlocked
                       : t.shop.freeShippingRemaining(
@@ -807,7 +930,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   </div>
 
                   {/* Line Items */}
-                  <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                  <div className="lg-tile--adaptive divide-y divide-slate-200/70 dark:divide-white/10">
                     {totals.resolvedItems.map((line) => (
                       <div key={line.cartKey} className="flex gap-3 p-3.5">
                         <img
@@ -839,7 +962,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                           )}
 
                           <div className="mt-2.5 flex items-center justify-between gap-2">
-                            <div className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-[#090F1E]">
+                            <div className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-slate-50 sm:h-7 dark:border-slate-700 dark:bg-[#090F1E]">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -850,7 +973,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                                   )
                                 }
                                 aria-label="Decrease quantity"
-                                className="inline-flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-950 dark:text-slate-300"
+                                className="inline-flex h-full w-8 items-center justify-center text-slate-600 hover:text-slate-950 sm:w-7 dark:text-slate-300"
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
@@ -868,7 +991,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                                   )
                                 }
                                 aria-label="Increase quantity"
-                                className="inline-flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 dark:text-slate-300"
+                                className="inline-flex h-full w-8 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-7 dark:text-slate-300"
                               >
                                 <Plus className="h-3 w-3" />
                               </button>
@@ -1000,37 +1123,172 @@ export const CartCheckoutDrawer: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="checkout-email"
-                  className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.shop.email} *
-                </label>
-                <input
-                  id="checkout-email"
-                  data-testid="checkout-email-input"
-                  type="email"
-                  dir="ltr"
-                  required
-                  placeholder="name@example.com"
-                  value={form.email}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, email: e.target.value }))
-                  }
-                  className={INPUT_CLASS}
-                />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {isFa
-                    ? 'تأیید ثبت سفارش، فاکتور رسمی، وضعیت ارسال و پاسخ پشتیبانی به این ایمیل ارسال می‌شود.'
-                    : 'Order confirmation, official invoices, shipping updates, and admin replies are sent here.'}
-                </p>
+              <div className="lg-tile--adaptive space-y-2.5 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="checkout-email"
+                    className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    {t.shop.email} *
+                  </label>
+                  {isEmailVerified && (
+                    <span
+                      data-testid="checkout-email-verified-badge"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>{isFa ? 'ایمیل تأیید شد' : 'Verified'}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="checkout-email"
+                    data-testid="checkout-email-input"
+                    type="email"
+                    dir="ltr"
+                    required
+                    placeholder="name@example.com"
+                    value={form.email}
+                    onChange={(e) => {
+                      const nextEmail = e.target.value;
+                      setForm((prev) => ({ ...prev, email: nextEmail }));
+                      if (nextEmail.trim().toLowerCase() !== otpVerifiedEmail) {
+                        setOtpVerifiedToken('');
+                        setOtpVerifiedEmail('');
+                      }
+                      setOtpChallengeToken('');
+                      setOtpCodeInput('');
+                      setOtpError(null);
+                      setOtpNotice(null);
+                      setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                    }}
+                    className={`${INPUT_CLASS} flex-1`}
+                  />
+
+                  {!isEmailVerified && (
+                    <button
+                      type="button"
+                      disabled={otpSendBusy || otpCooldownSec > 0 || !form.email.trim()}
+                      onClick={() => void handleSendEmailOtp()}
+                      data-testid="checkout-send-otp-btn"
+                      className="lg-btn--prominent inline-flex h-9.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {otpSendBusy
+                          ? isFa
+                            ? 'در حال ارسال...'
+                            : 'Sending...'
+                          : otpCooldownSec > 0
+                            ? isFa
+                              ? `ارسال مجدد (${otpCooldownSec}s)`
+                              : `Resend (${otpCooldownSec}s)`
+                            : otpChallengeToken
+                              ? isFa
+                                ? 'ارسال مجدد کد'
+                                : 'Resend Code'
+                              : isFa
+                                ? 'ارسال کد ورود'
+                                : 'Send Code'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {!isEmailVerified && (
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                    {isFa
+                      ? 'برای ادامه خرید و اطمینان از ارسال فاکتور رسمی، ابتدا کد ورود ۶ رقمی به این ایمیل ارسال و بررسی می‌شود.'
+                      : 'A 6-digit verification code will be sent to this email and checked before you can proceed.'}
+                  </p>
+                )}
+
+                {otpNotice && !isEmailVerified && (
+                  <p className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-800 dark:text-cyan-200">
+                    {otpNotice}
+                  </p>
+                )}
+
+                {!isEmailVerified && otpChallengeToken && (
+                  <div className="space-y-2 border-t border-slate-200/70 pt-2.5 dark:border-white/10">
+                    <label
+                      htmlFor="checkout-otp-code"
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>
+                        {isFa
+                          ? 'کد ورود ۶ رقمی ارسال‌شده به ایمیل را وارد کنید:'
+                          : 'Enter the 6-digit code sent to your email:'}
+                      </span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="checkout-otp-code"
+                        data-testid="checkout-otp-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        dir="ltr"
+                        maxLength={6}
+                        placeholder="123456"
+                        value={otpCodeInput}
+                        onChange={(e) => {
+                          const clean = normalizeDigitsForPhone(e.target.value).slice(0, 6);
+                          setOtpCodeInput(clean);
+                          setOtpError(null);
+                        }}
+                        className={`${INPUT_CLASS} flex-1 text-center font-mono text-sm font-bold tracking-[0.35em]`}
+                      />
+                      <button
+                        type="button"
+                        disabled={otpVerifyBusy || otpCodeInput.length !== 6}
+                        onClick={() => void handleVerifyEmailOtp()}
+                        data-testid="checkout-verify-otp-btn"
+                        className="lg-btn--prominent inline-flex h-9.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-xs font-semibold disabled:opacity-50"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {otpVerifyBusy
+                            ? isFa
+                              ? 'بررسی...'
+                              : 'Checking...'
+                            : isFa
+                              ? 'تأیید و ورود'
+                              : 'Verify'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isEmailVerified && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    {isFa
+                      ? 'هویت ایمیل شما با موفقیت تأیید شد. فاکتور و وضعیت سفارش به همین ایمیل ارسال می‌شود.'
+                      : 'Your email is verified. Order confirmation and invoices will be sent here.'}
+                  </p>
+                )}
+
+                {otpError && (
+                  <p
+                    data-testid="checkout-otp-error"
+                    className="flex items-center gap-1.5 text-[11px] text-rose-500"
+                  >
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{otpError}</span>
+                  </p>
+                )}
+
                 {fieldErrors.email && (
                   <p
                     data-testid="checkout-email-error"
-                    className="mt-1 text-[11px] text-rose-500"
+                    className="flex items-center gap-1.5 text-[11px] text-rose-500"
                   >
-                    {fieldErrors.email}
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{fieldErrors.email}</span>
                   </p>
                 )}
               </div>
@@ -1102,20 +1360,28 @@ export const CartCheckoutDrawer: React.FC = () => {
                         htmlFor="checkout-postal"
                         className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
                       >
-                        {t.shop.postalCode}
+                        {t.shop.postalCode} *
                       </label>
                       <input
                         id="checkout-postal"
+                        data-testid="checkout-postal-input"
                         type="text"
+                        inputMode="numeric"
                         dir="ltr"
+                        required
+                        placeholder={isFa ? 'مثلاً 1456789012' : 'e.g. 1456789012'}
                         value={form.postalCode}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, postalCode: e.target.value }))
-                        }
+                        onChange={(e) => {
+                          setForm((prev) => ({ ...prev, postalCode: e.target.value }));
+                          setFieldErrors((prev) => ({ ...prev, postalCode: undefined }));
+                        }}
                         className={INPUT_CLASS}
                       />
                       {fieldErrors.postalCode && (
-                        <p className="mt-1 text-[11px] text-rose-500">
+                        <p
+                          data-testid="checkout-postal-error"
+                          className="mt-1 text-[11px] text-rose-500"
+                        >
                           {fieldErrors.postalCode}
                         </p>
                       )}
@@ -1536,9 +1802,9 @@ export const CartCheckoutDrawer: React.FC = () => {
         {/* Sticky Footer Totals & Action for Cart / Checkout */}
         {(drawerMode === 'cart' || drawerMode === 'checkout') &&
           totals.resolvedItems.length > 0 && (
-            <footer className="shrink-0 space-y-3 border-t border-slate-200 bg-slate-50/90 px-5 py-4 dark:border-slate-800 dark:bg-[#050914]">
+            <footer className="shrink-0 space-y-3 border-t border-slate-200/70 bg-white/55 px-4 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
               <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.subtotal}</span>
                   <span className="font-mono tabular-nums">
                     {formatShopPrice(
@@ -1549,7 +1815,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     )}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.shipping}</span>
                   <span className="font-mono tabular-nums">
                     {totals.shippingToman === 0 && totals.shippingUsd === 0
@@ -1562,9 +1828,9 @@ export const CartCheckoutDrawer: React.FC = () => {
                         )}
                   </span>
                 </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-950 dark:border-slate-800 dark:text-white">
+                <div className="flex justify-between border-t border-slate-200/70 pt-2 text-sm font-bold text-slate-950 dark:border-white/12 dark:text-white">
                   <span>{t.shop.total}</span>
-                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-500">
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
                     {formatShopPrice(
                       totals.totalToman,
                       totals.totalUsd,
@@ -1580,7 +1846,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   type="button"
                   onClick={() => setDrawerMode('checkout')}
                   data-testid="proceed-checkout-btn"
-                  className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="lg-btn--prominent inline-flex h-11 w-full items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
                 >
                   {t.shop.proceedCheckout}
                 </button>
@@ -1589,7 +1855,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setDrawerMode('cart')}
-                    className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 px-3.5 text-xs font-semibold text-slate-700 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white"
+                    className="lg-btn--adaptive inline-flex h-11 items-center justify-center rounded-xl px-3.5 text-xs font-semibold sm:h-10"
                   >
                     {t.shop.backToCart}
                   </button>
@@ -1598,7 +1864,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     disabled={checkoutBusy}
                     onClick={() => void handleCheckoutSubmit()}
                     data-testid="place-order-submit"
-                    className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                    className="lg-btn--prominent inline-flex h-11 flex-1 items-center justify-center rounded-xl text-xs font-semibold sm:h-10"
                   >
                     {checkoutBusy ? t.shop.placingOrder : t.shop.placeOrder}
                   </button>

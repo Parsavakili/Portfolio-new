@@ -27,14 +27,14 @@ export const GuestbookModal: React.FC<{
       aria-modal="true"
       aria-label={isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
       data-allow-scroll="true"
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative my-auto w-full max-w-4xl overflow-hidden border border-slate-800 bg-[#060B16] text-slate-100 shadow-2xl shadow-black/60"
+        className="lg-panel-readable relative my-auto w-full max-w-4xl overflow-hidden rounded-3xl text-slate-100"
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-white/12 px-4 py-3">
           <h2 className="text-sm font-semibold">
             {isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
           </h2>
@@ -42,14 +42,14 @@ export const GuestbookModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
+            className="lg-item inline-flex h-8 w-8 items-center justify-center"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <div
           data-allow-scroll="true"
-          className="max-h-[80vh] overflow-y-auto overscroll-contain touch-pan-y"
+          className="max-h-[82dvh] overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom]"
         >
           <GuestbookSection />
         </div>

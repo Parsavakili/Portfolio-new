@@ -84,6 +84,7 @@ export interface CheckoutFormInput {
   customerName: string;
   phone: string;
   email: string;
+  emailVerificationToken?: string;
   city: string;
   postalCode: string;
   address: string;
@@ -103,6 +104,22 @@ export interface ShopOrderItem {
   quantity: number;
   unitPriceToman: number;
   unitPriceUsd: number;
+}
+
+export type OrderEmailDeliveryKind =
+  | 'confirmation'
+  | 'payment_proof'
+  | 'status'
+  | 'invoice'
+  | 'reply';
+
+export interface OrderEmailDelivery {
+  status: 'sent' | 'failed';
+  kind: OrderEmailDeliveryKind;
+  channel: 'gmail' | 'smtp' | 'resend' | null;
+  errorCode: string | null;
+  errorDetail: string | null;
+  updatedAt: string;
 }
 
 export interface ShopOrder {
@@ -134,6 +151,7 @@ export interface ShopOrder {
   notes: string;
   adminNote: string;
   messages?: OrderMessage[];
+  emailDelivery?: OrderEmailDelivery;
   createdAt: string;
   updatedAt: string;
 }

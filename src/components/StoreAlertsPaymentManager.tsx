@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Bell,
   Check,
+  CheckCircle2,
   CreditCard,
   Mail,
   Save,
   Send,
   Server,
+  Trash2,
   Webhook,
+  XCircle,
 } from 'lucide-react';
 import {
   SITE_SETTINGS_LIMITS,
@@ -27,6 +31,7 @@ const INPUT_CLASS =
   'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
 type SmtpSecureMode = 'auto' | 'ssl' | 'starttls';
+type EmailPrimaryProvider = 'auto' | 'gmail' | 'smtp' | 'resend';
 
 interface NotificationStatusResponse {
   telegramConfigured: boolean;
@@ -42,10 +47,21 @@ interface NotificationStatusResponse {
   smtpHasPassword?: boolean;
   smtpFromEmail?: string;
   smtpFromName?: string;
+  smtpMissingPassword?: boolean;
+  smtpResendHost?: boolean;
+  smtpWebmailFromMismatch?: boolean;
   gmailConfigured?: boolean;
   gmailUser?: string;
   resendConfigured?: boolean;
   resendSandboxOnly?: boolean;
+  emailPrimaryProvider?: EmailPrimaryProvider;
+  providerOrder?: Array<'gmail' | 'smtp' | 'resend'>;
+  decryptionWarnings?: {
+    telegram: boolean;
+    resend: boolean;
+    gmail: boolean;
+    smtp: boolean;
+  };
   emailConfigured: boolean;
   notifyEmail: string;
   envOverrides?: {
@@ -56,6 +72,116 @@ interface NotificationStatusResponse {
     email?: boolean;
   };
   updatedAt?: string | null;
+}
+
+interface VerifyProvidersResponse {
+  providerOrder: Array<'gmail' | 'smtp' | 'resend'>;
+  decryptionWarnings: {
+    telegram: boolean;
+    resend: boolean;
+    gmail: boolean;
+    smtp: boolean;
+  };
+  channels: {
+    gmail: {
+      configured: boolean;
+      ok: boolean;
+      port?: number;
+      durationMs: number;
+      errorCode?: string;
+      errorDetail?: string;
+      user?: string;
+    };
+    smtp: {
+      configured: boolean;
+      ok: boolean;
+      host?: string;
+      port?: number;
+      durationMs: number;
+      errorCode?: string;
+      errorDetail?: string;
+      warnings: string[];
+    };
+    resend: {
+      configured: boolean;
+      ok: boolean;
+      sandboxOnly: boolean;
+      from: string;
+    };
+  };
+}
+
+interface CustomerTestResponse {
+  mode?: string;
+  recipient?: string;
+  sent: boolean;
+  channel: 'gmail' | 'smtp' | 'resend' | null;
+  senderUsed?: string | null;
+  errorCode?: string | null;
+  errorDetail?: string | null;
+  attemptedChannels?: string[];
+  resendSandboxOnly?: boolean;
+  error?: string;
+}
+
+function formatDiagnosticError(code: string | null | undefined, isFa: boolean): string {
+  switch (code) {
+    case 'secret_decrypt_failed':
+      return isFa
+        ? 'رمز ذخیره‌شده قابل رمزگشایی نیست (احتمالاً کلید سرور تغییر کرده). رمز را مجدداً وارد و ذخیره کنید.'
+        : 'Stored credential could not be decrypted. Please re-enter and save it.';
+    case 'no_email_provider':
+      return isFa
+        ? 'هیچ سرویس ایمیلی فعال نیست. آدرس جیمیل و رمز ۱۶ رقمی App Password را وارد و ذخیره کنید.'
+        : 'No email provider is active. Enter your Gmail address and 16-character App Password and save.';
+    case 'invalid_customer_email':
+      return isFa ? 'آدرس ایمیل واردشده معتبر نیست.' : 'The recipient email address is invalid.';
+    case 'gmail_auth_failed':
+      return isFa
+        ? 'جیمیل احراز هویت را رد کرد. مطمئن شوید از رمز ۱۶ کاراکتری App Password استفاده کرده‌اید (نه رمز اصلی جیمیل) و تایید دومرحله‌ای گوگل فعال است.'
+        : 'Gmail rejected login. Ensure 2-Step Verification is enabled and you entered a 16-character Google App Password (not your main password).';
+    case 'smtp_auth_failed':
+      return isFa
+        ? 'نام کاربری یا رمز سرور SMTP اختصاصی اشتباه است.'
+        : 'Custom SMTP username or password was rejected.';
+    case 'relay_denied':
+      return isFa
+        ? 'سرور SMTP ارسال به ایمیل‌های خارجی (مشتریان) را مسدود کرده است (Relay Denied). از جیمیل شخصی استفاده کنید.'
+        : 'SMTP server blocked relaying to external customer addresses (Relay Denied). Switch to Personal Gmail.';
+    case 'sender_mismatch':
+      return isFa
+        ? 'آدرس فرستنده (From Email) با حساب SMTP شما همخوانی ندارد و توسط سرور رد شد.'
+        : 'The From Email address does not match your SMTP account and was rejected by the server.';
+    case 'recipient_rejected':
+      return isFa
+        ? 'سرور ایمیل گیرنده را نپذیرفت. آدرس ایمیل مشتری یا محدودیت سرور SMTP را بررسی کنید.'
+        : 'Recipient address was rejected by the mail server.';
+    case 'resend_domain_unverified':
+      return isFa
+        ? 'سرویس Resend بدون دامنه تأییدشده فقط به ایمیل خودتان ارسال می‌کند و ایمیل مشتریان را مسدود می‌کند. جیمیل شخصی را فعال کنید.'
+        : 'Resend sandbox blocks external customer emails until a domain is verified. Use Personal Gmail instead.';
+    case 'resend_invalid_key':
+      return isFa ? 'کلید API سرویس Resend نامعتبر است.' : 'Resend API key is invalid.';
+    case 'smtp_timeout':
+      return isFa
+        ? 'اتصال به سرور ایمیل بیش از حد طول کشید (Timeout). پورت ۴۶۵ یا ۵۸۷ را بررسی کنید.'
+        : 'Connection to the mail server timed out. Check port 465/587.';
+    case 'smtp_connection_failed':
+      return isFa
+        ? 'برقراری اتصال به سرور ایمیل ناموفق بود (خطای شبکه یا نام میزبان).'
+        : 'Could not connect to the mail server (network or hostname error).';
+    default:
+      return isFa
+        ? 'ارسال ایمیل ناموفق بود. جزئیات فنی خطا را در زیر بررسی کنید.'
+        : 'Email delivery failed. Check the server diagnostic detail below.';
+  }
+}
+
+function channelDisplayName(ch: string, isFa: boolean): string {
+  if (ch === 'gmail') return isFa ? 'جیمیل' : 'Gmail';
+  if (ch === 'smtp') return isFa ? 'SMTP اختصاصی' : 'Custom SMTP';
+  if (ch === 'resend') return 'Resend';
+  return ch;
 }
 
 interface StoreAlertsPaymentManagerProps {
@@ -139,10 +265,19 @@ export const StoreAlertsPaymentManager: React.FC<
   const [gmailUser, setGmailUser] = useState('');
   const [gmailAppPassword, setGmailAppPassword] = useState('');
   const [resendApiKey, setResendApiKey] = useState('');
+  const [emailPrimaryProvider, setEmailPrimaryProvider] =
+    useState<EmailPrimaryProvider>('gmail');
   const [notifyEmail, setNotifyEmail] = useState('');
 
   const [alertsBusy, setAlertsBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyReport, setVerifyReport] =
+    useState<VerifyProvidersResponse | null>(null);
+  const [customerTestEmail, setCustomerTestEmail] = useState('');
+  const [customerTestBusy, setCustomerTestBusy] = useState(false);
+  const [customerTestResult, setCustomerTestResult] =
+    useState<CustomerTestResponse | null>(null);
   const [alertsNotice, setAlertsNotice] = useState<string | null>(null);
   const [alertsError, setAlertsError] = useState<string | null>(null);
 
@@ -164,6 +299,7 @@ export const StoreAlertsPaymentManager: React.FC<
       setSmtpFromEmail(data.smtpFromEmail || '');
       setSmtpFromName(data.smtpFromName || 'Parsa Vakili Store');
       setGmailUser(data.gmailUser || '');
+      setEmailPrimaryProvider(data.emailPrimaryProvider || 'auto');
       setNotifyEmail(data.notifyEmail || '');
     } catch {
       // Ignore network hiccup on initial load
@@ -270,6 +406,7 @@ export const StoreAlertsPaymentManager: React.FC<
           ...(resendApiKey.trim()
             ? { resendApiKey: resendApiKey.trim() }
             : {}),
+          emailPrimaryProvider,
           notifyEmail: notifyEmail.trim(),
         }),
       });
@@ -287,14 +424,17 @@ export const StoreAlertsPaymentManager: React.FC<
         return;
       }
       setNotifyStatus(data);
+      setEmailPrimaryProvider(data.emailPrimaryProvider || emailPrimaryProvider);
       setTelegramBotToken('');
       setSmtpPass('');
       setGmailAppPassword('');
       setResendApiKey('');
+      setVerifyReport(null);
+      setCustomerTestResult(null);
       setAlertsNotice(
         isFa
-          ? 'تنظیمات SMTP و اطلاع‌رسانی با موفقیت روی سرور ذخیره شد.'
-          : 'Server SMTP & alert channels updated successfully.'
+          ? 'تنظیمات ایمیل و اطلاع‌رسانی با موفقیت روی سرور ذخیره شد. اکنون می‌توانید اتصال و ایمیل آزمایشی مشتری را بررسی کنید.'
+          : 'Server email & alert channels saved. You can now verify connections and send a customer test email.'
       );
     } catch {
       setAlertsError(
@@ -334,6 +474,7 @@ export const StoreAlertsPaymentManager: React.FC<
       if (res.ok) {
         const data = (await res.json()) as NotificationStatusResponse;
         setNotifyStatus(data);
+        setVerifyReport(null);
         setAlertsNotice(
           isFa ? 'کلید/رمز قبلی پاک شد.' : 'Stored secret credential cleared.'
         );
@@ -342,6 +483,131 @@ export const StoreAlertsPaymentManager: React.FC<
       setAlertsError(isFa ? 'خطای شبکه.' : 'Network error.');
     } finally {
       setAlertsBusy(false);
+    }
+  };
+
+  const handleClearSmtpConfig = async () => {
+    if (!sessionToken) return;
+    setAlertsBusy(true);
+    setAlertsNotice(null);
+    setAlertsError(null);
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          clearSmtpConfig: true,
+          emailPrimaryProvider: 'gmail',
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as NotificationStatusResponse;
+        setNotifyStatus(data);
+        setSmtpHost('');
+        setSmtpPort('587');
+        setSmtpSecure('auto');
+        setSmtpUser('');
+        setSmtpPass('');
+        setSmtpFromEmail('');
+        setEmailPrimaryProvider(data.emailPrimaryProvider || 'gmail');
+        setVerifyReport(null);
+        setCustomerTestResult(null);
+        setAlertsNotice(
+          isFa
+            ? 'تنظیمات SMTP اختصاصی پاک‌سازی و غیرفعال شد و اولویت ارسال روی جیمیل قرار گرفت.'
+            : 'Custom SMTP cleared & disabled; primary email provider switched to Gmail.'
+        );
+      } else {
+        setAlertsError(
+          isFa ? 'پاک‌سازی SMTP انجام نشد.' : 'Could not clear Custom SMTP.'
+        );
+      }
+    } catch {
+      setAlertsError(isFa ? 'خطای شبکه.' : 'Network error.');
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleVerifyProviders = async () => {
+    if (!sessionToken) return;
+    setVerifyBusy(true);
+    setAlertsError(null);
+    try {
+      const res = await fetch('/api/admin/notifications/verify', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = (await res.json()) as VerifyProvidersResponse & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setAlertsError(
+          data?.error ??
+            (isFa ? 'بررسی اتصال ناموفق بود.' : 'Connection check failed.')
+        );
+        return;
+      }
+      setVerifyReport(data);
+    } catch {
+      setAlertsError(
+        isFa ? 'خطای شبکه در بررسی اتصال سرور ایمیل.' : 'Network error verifying mail servers.'
+      );
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleSendCustomerTest = async () => {
+    if (!sessionToken) return;
+    const targetEmail = customerTestEmail.trim();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setCustomerTestResult({
+        sent: false,
+        channel: null,
+        errorCode: 'invalid_customer_email',
+      });
+      return;
+    }
+    setCustomerTestBusy(true);
+    setCustomerTestResult(null);
+    try {
+      const res = await fetch('/api/admin/notifications/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          mode: 'customer',
+          testRecipientEmail: targetEmail,
+        }),
+      });
+      const data = (await res.json()) as CustomerTestResponse;
+      if (!res.ok) {
+        setCustomerTestResult({
+          sent: false,
+          channel: null,
+          recipient: targetEmail,
+          errorCode: data?.errorCode || 'email_delivery_failed',
+          errorDetail: data?.errorDetail || data?.error || null,
+        });
+        return;
+      }
+      setCustomerTestResult(data);
+    } catch {
+      setCustomerTestResult({
+        sent: false,
+        channel: null,
+        recipient: targetEmail,
+        errorCode: 'smtp_connection_failed',
+        errorDetail: isFa ? 'خطای شبکه در ارتباط با سرور' : 'Network error contacting API',
+      });
+    } finally {
+      setCustomerTestBusy(false);
     }
   };
 
@@ -365,15 +631,15 @@ export const StoreAlertsPaymentManager: React.FC<
       if (sent.length > 0) {
         const sandboxWarn = data?.resendSandboxOnly
           ? isFa
-            ? ' هشدار: Resend در حالت تستی است و فقط به ایمیل خودتان ارسال می‌کند؛ برای ارسال به ایمیل مشتریان، SMTP یا جیمیل App Password را ذخیره کنید.'
-            : ' Note: Resend is in sandbox mode (owner email only); configure SMTP or Gmail App Password to deliver emails to customers.'
+            ? ' هشدار: Resend در حالت تستی است و فقط به ایمیل خودتان ارسال می‌کند؛ برای ارسال به ایمیل مشتریان، جیمیل شخصی با App Password را ذخیره کنید.'
+            : ' Note: Resend is in sandbox mode (owner email only); configure Personal Gmail App Password to deliver emails to customers.'
           : '';
         setAlertsNotice(
           isFa
-            ? `پیام تست با موفقیت از طریق (${sent.join('، ')}) ارسال شد.${sandboxWarn}${
+            ? `پیام تست ادمین با موفقیت از طریق (${sent.join('، ')}) ارسال شد.${sandboxWarn}${
                 errs.length > 0 ? ` خطاها: ${errs.join('، ')}` : ''
               }`
-            : `Test alert delivered via: ${sent.join(', ')}.${sandboxWarn}${
+            : `Admin test alert delivered via: ${sent.join(', ')}.${sandboxWarn}${
                 errs.length > 0 ? ` Errors: ${errs.join(', ')}` : ''
               }`
         );
@@ -381,11 +647,11 @@ export const StoreAlertsPaymentManager: React.FC<
         setAlertsError(
           errs.length > 0
             ? isFa
-              ? `ارسال ناموفق (${errs.join('، ')}). توکن/چت‌آیدی یا لینک وب‌هوک را بررسی کنید.`
-              : `Test alert failed (${errs.join(', ')}). Check your tokens or webhook URL.`
+              ? `ارسال ناموفق (${errs.join('، ')}). تنظیمات ایمیل، توکن تلگرام یا وب‌هوک را بررسی کنید.`
+              : `Test alert failed (${errs.join(', ')}). Check your email, Telegram, or webhook config.`
             : isFa
-              ? 'هنوز هیچ کانال اطلاع‌رسانی فعالی تنظیم نشده است. ابتدا توکن و Chat ID تلگرام یا وب‌هوک را ذخیره کنید.'
-              : 'No active alert channel configured yet. Save Telegram, Webhook, or Resend credentials first.'
+              ? 'هنوز هیچ کانال اطلاع‌رسانی فعالی تنظیم نشده است. ابتدا جیمیل شخصی یا تلگرام را ذخیره کنید.'
+              : 'No active alert channel configured yet. Save Gmail, Telegram, or Webhook credentials first.'
         );
       }
     } catch {
@@ -747,8 +1013,34 @@ export const StoreAlertsPaymentManager: React.FC<
           </button>
         </div>
 
-        {/* Channel Status Summary */}
+        {/* Channel Status Summary (Gmail-first) */}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
+            <p className="font-semibold text-slate-300">
+              {isFa ? 'جیمیل شخصی' : 'Personal Gmail'}
+            </p>
+            <p
+              data-testid="admin-gmail-status-text"
+              className={`mt-0.5 truncate font-mono tabular-nums ${
+                notifyStatus?.decryptionWarnings?.gmail
+                  ? 'text-amber-400'
+                  : notifyStatus?.gmailConfigured
+                    ? 'text-emerald-400'
+                    : 'text-slate-500'
+              }`}
+            >
+              {notifyStatus?.decryptionWarnings?.gmail
+                ? isFa
+                  ? 'نیاز به ثبت مجدد رمز'
+                  : 'Re-enter App Password'
+                : notifyStatus?.gmailConfigured
+                  ? notifyStatus.gmailUser || (isFa ? 'فعال' : 'Active')
+                  : isFa
+                    ? 'تنظیم نشده'
+                    : 'Not set'}
+              {notifyStatus?.envOverrides?.gmail ? ' (ENV)' : ''}
+            </p>
+          </div>
           <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
             <p className="font-semibold text-slate-300">
               {isFa ? 'سرور SMTP اختصاصی' : 'Custom SMTP'}
@@ -756,38 +1048,28 @@ export const StoreAlertsPaymentManager: React.FC<
             <p
               data-testid="admin-smtp-status-text"
               className={`mt-0.5 truncate font-mono tabular-nums ${
-                notifyStatus?.smtpConfigured
-                  ? 'text-emerald-400'
-                  : 'text-slate-500'
+                notifyStatus?.decryptionWarnings?.smtp ||
+                notifyStatus?.smtpMissingPassword
+                  ? 'text-amber-400'
+                  : notifyStatus?.smtpConfigured
+                    ? 'text-emerald-400'
+                    : 'text-slate-500'
               }`}
             >
-              {notifyStatus?.smtpConfigured
-                ? `${notifyStatus.smtpHost || 'SMTP'}:${notifyStatus.smtpPort || 587}`
-                : isFa
-                  ? 'تنظیم نشده'
-                  : 'Not set'}
-              {notifyStatus?.envOverrides?.smtp ? ' (ENV)' : ''}
-            </p>
-          </div>
-          <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
-            <p className="font-semibold text-slate-300">
-              {isFa ? 'جیمیل شخصی' : 'Gmail SMTP'}
-            </p>
-            <p
-              className={`mt-0.5 font-mono ${
-                notifyStatus?.gmailConfigured
-                  ? 'text-emerald-400'
-                  : 'text-slate-500'
-              }`}
-            >
-              {notifyStatus?.gmailConfigured
+              {notifyStatus?.decryptionWarnings?.smtp
                 ? isFa
-                  ? 'فعال'
-                  : 'Active'
-                : isFa
-                  ? 'تنظیم نشده'
-                  : 'Not set'}
-              {notifyStatus?.envOverrides?.gmail ? ' (ENV)' : ''}
+                  ? 'نیاز به ثبت مجدد رمز'
+                  : 'Re-enter password'
+                : notifyStatus?.smtpMissingPassword
+                  ? isFa
+                    ? 'رمز SMTP وارد نشده'
+                    : 'Password missing'
+                  : notifyStatus?.smtpConfigured
+                    ? `${notifyStatus.smtpHost || 'SMTP'}:${notifyStatus.smtpPort || 587}`
+                    : isFa
+                      ? 'غیرفعال'
+                      : 'Inactive'}
+              {notifyStatus?.envOverrides?.smtp ? ' (ENV)' : ''}
             </p>
           </div>
           <div className="border border-slate-800 bg-[#090F1E] px-3 py-2 text-[11px]">
@@ -796,18 +1078,24 @@ export const StoreAlertsPaymentManager: React.FC<
             </p>
             <p
               className={`mt-0.5 font-mono ${
-                notifyStatus?.resendConfigured
-                  ? 'text-emerald-400'
-                  : 'text-slate-500'
+                notifyStatus?.resendSandboxOnly
+                  ? 'text-amber-400'
+                  : notifyStatus?.resendConfigured
+                    ? 'text-emerald-400'
+                    : 'text-slate-500'
               }`}
             >
-              {notifyStatus?.resendConfigured
+              {notifyStatus?.resendSandboxOnly
                 ? isFa
-                  ? 'فعال'
-                  : 'Active'
-                : isFa
-                  ? 'تنظیم نشده'
-                  : 'Not set'}
+                  ? 'حالت تستی (فقط ادمین)'
+                  : 'Sandbox (admin only)'
+                : notifyStatus?.resendConfigured
+                  ? isFa
+                    ? 'فعال'
+                    : 'Active'
+                  : isFa
+                    ? 'تنظیم نشده'
+                    : 'Not set'}
               {notifyStatus?.envOverrides?.email && !notifyStatus?.envOverrides?.smtp && !notifyStatus?.envOverrides?.gmail ? ' (ENV)' : ''}
             </p>
           </div>
@@ -945,24 +1233,148 @@ export const StoreAlertsPaymentManager: React.FC<
           />
         </div>
 
-        {/* Email Engine: Custom SMTP -> Gmail SMTP -> Resend API */}
+        {/* Email Engine: Gmail Primary -> Custom SMTP -> Resend API + Live Diagnostics */}
         <div className="space-y-4 border border-slate-800/80 bg-[#090F1E]/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-white">
               <Mail className="h-3.5 w-3.5 text-emerald-400" />
               <span>
                 {isFa
-                  ? '۳. ارسال ایمیل برای خریدار و ادمین (SMTP اختصاصی / جیمیل / Resend)'
-                  : '3. Customer & Admin Email Engine (Custom SMTP / Gmail / Resend)'}
+                  ? '۳. ارسال ایمیل خرید و فاکتور به مشتری و ادمین (جیمیل / SMTP / Resend)'
+                  : '3. Customer & Admin Email Engine (Gmail / Custom SMTP / Resend)'}
               </span>
             </div>
+            {notifyStatus?.providerOrder && (
+              <span className="font-mono text-[11px] text-slate-400">
+                {isFa ? 'ترتیب ارسال:' : 'Fallback order:'}{' '}
+                {notifyStatus.providerOrder
+                  .map((p) => channelDisplayName(p, isFa))
+                  .join(' → ')}
+              </span>
+            )}
           </div>
 
           <p className="text-[11px] leading-relaxed text-slate-400">
             {isFa
-              ? 'ایمیل‌های دوزبانه (فارسی + انگلیسی) در تمام مراحل خرید (ثبت سفارش، ثبت رسید، تأیید و فاکتور رسمی، تغییر وضعیت ارسال و پاسخ ادمین) برای خریدار و هشدارهای سفارش برای ادمین ارسال می‌شوند. اولویت ارسال: SMTP اختصاصی ← جیمیل ← Resend.'
-              : 'Bilingual (Persian + English) emails are sent to customers at every stage (order placed, payment receipt, verified invoice, shipping updates, admin replies) and to the admin on store events. Priority: Custom SMTP → Gmail → Resend.'}
+              ? 'ایمیل‌های دوزبانه (فارسی + انگلیسی) در تمام مراحل خرید (ثبت سفارش، ثبت رسید، تأیید و فاکتور رسمی، تغییر وضعیت ارسال و پاسخ ادمین) برای خریدار ارسال می‌شوند. در صورت خطا در سرویس اصلی، سیستم به‌طور خودکار سراغ سرویس پشتیبان می‌رود.'
+              : 'Bilingual (Persian + English) emails are sent to customers at every stage (order placed, payment receipt, verified invoice, shipping updates, admin replies). If the primary provider rejects or fails, the server automatically falls back to the next configured provider.'}
           </p>
+
+          {/* Primary Email Provider Selector */}
+          <div className="space-y-1.5 border border-slate-800 bg-[#050914] p-2.5">
+            <p className="text-[11px] font-semibold text-slate-200">
+              {isFa ? 'سرویس اصلی ارسال ایمیل:' : 'Primary Email Provider:'}
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {(
+                [
+                  {
+                    id: 'gmail',
+                    labelFa: 'جیمیل شخصی (پیشنهادی)',
+                    labelEn: 'Gmail (Recommended)',
+                  },
+                  {
+                    id: 'smtp',
+                    labelFa: 'SMTP اختصاصی',
+                    labelEn: 'Custom SMTP',
+                  },
+                  {
+                    id: 'resend',
+                    labelFa: 'Resend API',
+                    labelEn: 'Resend API',
+                  },
+                  {
+                    id: 'auto',
+                    labelFa: 'خودکار (جیمیل ← SMTP)',
+                    labelEn: 'Auto (Gmail → SMTP)',
+                  },
+                ] as Array<{ id: EmailPrimaryProvider; labelFa: string; labelEn: string }>
+              ).map((opt) => {
+                const active = emailPrimaryProvider === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`admin-email-primary-${opt.id}`}
+                    onClick={() => setEmailPrimaryProvider(opt.id)}
+                    className={`border px-2.5 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300'
+                        : 'border-slate-800 bg-[#090F1E] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    {isFa ? opt.labelFa : opt.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Diagnostic Alerts for Misconfigurations */}
+          {(notifyStatus?.decryptionWarnings?.gmail ||
+            notifyStatus?.decryptionWarnings?.smtp ||
+            notifyStatus?.decryptionWarnings?.resend) && (
+            <div
+              data-testid="admin-decrypt-warning"
+              className="flex items-start gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                {isFa
+                  ? 'هشدار امنیتی رمز ذخیره‌شده: رمز عبور ذخیره‌شده ایمیل قابل رمزگشایی نیست (معمولاً پس از تغییر کلید محیطی سرور رخ می‌دهد). لطفاً رمز App Password جیمیل یا رمز SMTP را یک‌بار دیگر وارد و ذخیره کنید.'
+                  : 'Stored email credential could not be decrypted (usually after a server key change). Re-enter your Gmail App Password or SMTP password below and click Save.'}
+              </span>
+            </div>
+          )}
+
+          {(notifyStatus?.smtpResendHost ||
+            notifyStatus?.smtpWebmailFromMismatch ||
+            notifyStatus?.smtpMissingPassword) && (
+            <div
+              data-testid="admin-smtp-config-warning"
+              className="flex flex-wrap items-start justify-between gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <div className="space-y-1">
+                  {notifyStatus?.smtpResendHost && (
+                    <p>
+                      {isFa
+                        ? 'هاست SMTP شما روی smtp.resend.com تنظیم شده است؛ بدون دامنه تأییدشده، Resend فقط به ایمیل ادمین ارسال می‌کند و ایمیل مشتریان را رد می‌کند.'
+                        : 'Your Custom SMTP points to smtp.resend.com, which blocks external customer recipients unless your domain is verified.'}
+                    </p>
+                  )}
+                  {notifyStatus?.smtpWebmailFromMismatch && (
+                    <p>
+                      {isFa
+                        ? 'ایمیل فرستنده (From Email) در SMTP اختصاصی از دامنه عمومی (مثل gmail/yahoo) است که روی سرور SMTP غیرجیمیل باعث رد شدن ایمیل مشتریان (Relay/SPF) می‌شود.'
+                        : 'Your Custom SMTP From Email uses a consumer webmail domain on a non-Gmail SMTP host, which causes external customer rejections.'}
+                    </p>
+                  )}
+                  {notifyStatus?.smtpMissingPassword && (
+                    <p>
+                      {isFa
+                        ? 'آدرس سرور SMTP ثبت شده ولی رمز عبور SMTP ذخیره نشده است.'
+                        : 'Custom SMTP host is set, but no SMTP password is saved.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {!notifyStatus?.envOverrides?.smtp && (
+                <button
+                  type="button"
+                  disabled={alertsBusy}
+                  onClick={() => void handleClearSmtpConfig()}
+                  className="inline-flex h-7 items-center gap-1 border border-amber-400/50 bg-amber-400/15 px-2.5 text-[11px] font-semibold text-amber-200 whitespace-nowrap hover:bg-amber-400/25 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>
+                    {isFa ? 'پاک‌سازی SMTP و سوییچ به جیمیل' : 'Clear SMTP & Use Gmail'}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
 
           {notifyStatus?.resendSandboxOnly && (
             <div
@@ -972,57 +1384,468 @@ export const StoreAlertsPaymentManager: React.FC<
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <span>
                 {isFa
-                  ? 'هشدار مهم ایمیل مشتریان: اکنون فقط Resend با آدرس تستی (onboarding@resend.dev) فعال است. Resend پیام تست را به ایمیل خودتان می‌فرستد، اما ارسال ایمیل خرید و فاکتور به ایمیل مشتریان را مسدود می‌کند! برای ارسال قطعی ایمیل به مشتریان، همین پایین «روش الف (SMTP اختصاصی)» یا «روش ب (جیمیل با رمز ۱۶ رقمی App Password)» را ذخیره کنید.'
-                  : 'Important: Resend is running in sandbox mode (onboarding@resend.dev), which delivers test alerts to your admin email only and blocks customer purchase/invoice emails. Configure Custom SMTP (Option A) or Gmail App Password (Option B) below so customers receive order and invoice emails.'}
+                  ? 'هشدار: اکنون فقط Resend در حالت تستی (onboarding@resend.dev) فعال است و فقط به ایمیل ادمین می‌فرستد. برای ارسال قطعی ایمیل خرید و فاکتور به مشتریان، «روش ۱: جیمیل شخصی با App Password» را در زیر تنظیم و ذخیره کنید.'
+                  : 'Warning: Only Resend sandbox mode (onboarding@resend.dev) is active, which blocks customer emails. Configure Option 1 (Personal Gmail App Password) below.'}
               </span>
             </div>
           )}
 
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-300">
-              {isFa
-                ? 'ایمیل دریافت‌کننده هشدارهای ادمین (سفارش جدید، رسید و پیام مشتری)'
-                : 'Admin Alert Recipient Email'}
-            </label>
-            <input
-              type="email"
-              dir="ltr"
-              data-testid="admin-notify-email-input"
-              placeholder="parsa.vakili84@gmail.com"
-              value={notifyEmail}
-              onChange={(e) => setNotifyEmail(e.target.value)}
-              className={INPUT_CLASS}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                {isFa
+                  ? 'ایمیل دریافت‌کننده هشدارهای ادمین'
+                  : 'Admin Alert Recipient Email'}
+              </label>
+              <input
+                type="email"
+                dir="ltr"
+                data-testid="admin-notify-email-input"
+                placeholder="parsa.vakili84@gmail.com"
+                value={notifyEmail}
+                onChange={(e) => setNotifyEmail(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                {isFa ? 'نام نمایشی فرستنده (From Name)' : 'Sender Display Name (From Name)'}
+              </label>
+              <input
+                type="text"
+                data-testid="admin-smtp-from-name-input"
+                placeholder="Parsa Vakili Store"
+                value={smtpFromName}
+                onChange={(e) => setSmtpFromName(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
           </div>
 
-          {/* 3A: Custom SMTP Server (Primary) */}
+          {/* 3A: Personal Gmail with 16-char App Password (Option 1 — Recommended) */}
           <div className="space-y-3 border-t border-slate-800 pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
-                <Server className="h-3.5 w-3.5" />
-                <span>
-                  {isFa
-                    ? 'روش الف: سرور SMTP اختصاصی (پیشنهادی — دامنه شخصی، Mailgun، Brevo، Zoho، cPanel)'
-                    : 'Option A: Custom SMTP Server (Recommended — Domain Mail, Mailgun, Brevo, Zoho, cPanel)'}
-                </span>
-              </div>
-              {notifyStatus?.smtpHasPassword &&
-                !notifyStatus?.envOverrides?.smtp && (
+              <p className="text-[11px] font-bold text-emerald-300">
+                {isFa
+                  ? 'روش ۱: جیمیل شخصی با رمز ۱۶ رقمی App Password (پیشنهادی — مطمئن‌ترین ارسال به مشتریان)'
+                  : 'Option 1: Personal Gmail with 16-Char App Password (Recommended — Reliable Customer Delivery)'}
+              </p>
+              {notifyStatus?.gmailConfigured &&
+                !notifyStatus?.envOverrides?.gmail && (
                   <button
                     type="button"
-                    onClick={() => void handleClearSecret('smtp')}
+                    onClick={() => void handleClearSecret('gmail')}
                     className="text-[11px] text-rose-400 hover:underline"
                   >
-                    {isFa ? 'حذف رمز SMTP' : 'Clear SMTP Password'}
+                    {isFa ? 'حذف رمز جیمیل' : 'Clear Gmail App Password'}
                   </button>
                 )}
+            </div>
+
+            <div className="space-y-1 border border-slate-800/90 bg-[#050914] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+              {isFa ? (
+                <>
+                  <p className="font-semibold text-slate-200">
+                    راهنمای سریع ساخت App Password جیمیل (۱ دقیقه):
+                  </p>
+                  <p>
+                    ۱) در حساب گوگل <span className="font-mono text-cyan-400" dir="ltr">myaccount.google.com/security</span> تایید دومرحله‌ای (2-Step Verification) را روشن کنید.
+                  </p>
+                  <p>
+                    ۲) وارد بخش <span className="font-mono text-cyan-400" dir="ltr">myaccount.google.com/apppasswords</span> شوید، نام دلخواه (مثلاً Store) بنویسید و رمز ۱۶ حرفی ساخته‌شده را کپی و اینجا وارد کنید (فاصله‌ها خودکار حذف می‌شوند — رمز اصلی جیمیل را وارد نکنید).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-slate-200">
+                    Quick Gmail App Password Setup (1 minute):
+                  </p>
+                  <p>
+                    1) Enable 2-Step Verification in{' '}
+                    <span className="font-mono text-cyan-400">myaccount.google.com/security</span>.
+                  </p>
+                  <p>
+                    2) Open{' '}
+                    <span className="font-mono text-cyan-400">myaccount.google.com/apppasswords</span>,
+                    generate a 16-character App Password, and paste it below (spaces are stripped automatically; never use your main Google password).
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-300">
+                  {isFa ? 'آدرس جیمیل فرستنده' : 'Gmail Address'}
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  data-testid="admin-gmail-user-input"
+                  placeholder="parsa.vakili84@gmail.com"
+                  value={gmailUser}
+                  onChange={(e) => setGmailUser(e.target.value)}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-300">
+                  {isFa ? 'رمز ۱۶ کاراکتری App Password' : '16-Character App Password'}
+                </label>
+                <input
+                  type="password"
+                  dir="ltr"
+                  autoComplete="new-password"
+                  data-testid="admin-gmail-pass-input"
+                  placeholder={
+                    notifyStatus?.gmailConfigured
+                      ? isFa
+                        ? '•••••••••••• (ذخیره شده — برای تغییر وارد کنید)'
+                        : '•••••••••••• (stored — enter to replace)'
+                      : 'xxxx xxxx xxxx xxxx'
+                  }
+                  value={gmailAppPassword}
+                  onChange={(e) => setGmailAppPassword(e.target.value)}
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* LIVE DIAGNOSTICS & CUSTOMER TEST EMAIL TOOL */}
+          <div
+            data-testid="admin-email-diagnostics-box"
+            className="space-y-3 border border-cyan-500/30 bg-[#050914] p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+                <Activity className="h-3.5 w-3.5" />
+                <span>
+                  {isFa
+                    ? 'عیب‌یاب زنده اتصال و تست ارسال ایمیل به مشتری'
+                    : 'Live Mail Diagnostics & Customer Delivery Test'}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={verifyBusy || alertsBusy}
+                data-testid="admin-verify-mail-btn"
+                onClick={() => void handleVerifyProviders()}
+                className="inline-flex h-7 items-center gap-1.5 border border-cyan-500/50 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-300 whitespace-nowrap hover:bg-cyan-500/20 disabled:opacity-50"
+              >
+                <Activity className={`h-3 w-3 ${verifyBusy ? 'animate-pulse' : ''}`} />
+                <span>
+                  {verifyBusy
+                    ? isFa
+                      ? 'در حال بررسی...'
+                      : 'Checking...'
+                    : isFa
+                      ? 'بررسی اتصال سرورها'
+                      : 'Verify Connections'}
+                </span>
+              </button>
+            </div>
+
+            {verifyReport && (
+              <div
+                data-testid="admin-verify-report"
+                className="space-y-1.5 text-[11px]"
+              >
+                {/* Gmail row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {verifyReport.channels.gmail.ok ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : verifyReport.channels.gmail.configured ||
+                      verifyReport.decryptionWarnings.gmail ? (
+                      <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                    )}
+                    <span className="font-semibold text-slate-200">
+                      {isFa ? 'جیمیل شخصی' : 'Personal Gmail'}
+                    </span>
+                    {verifyReport.channels.gmail.user && (
+                      <span dir="ltr" className="font-mono text-slate-400">
+                        · {verifyReport.channels.gmail.user}
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono tabular-nums">
+                    {verifyReport.channels.gmail.ok ? (
+                      <span className="text-emerald-400">
+                        {isFa
+                          ? `متصل · پورت ${verifyReport.channels.gmail.port} · ${verifyReport.channels.gmail.durationMs}ms`
+                          : `Connected · port ${verifyReport.channels.gmail.port} · ${verifyReport.channels.gmail.durationMs}ms`}
+                      </span>
+                    ) : verifyReport.channels.gmail.configured ||
+                      verifyReport.decryptionWarnings.gmail ? (
+                      <span className="text-rose-300">
+                        {verifyReport.channels.gmail.errorCode || 'failed'}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">
+                        {isFa ? 'تنظیم نشده' : 'Not configured'}
+                      </span>
+                    )}
+                  </div>
+                  {!verifyReport.channels.gmail.ok &&
+                    (verifyReport.channels.gmail.errorCode ||
+                      verifyReport.channels.gmail.errorDetail) && (
+                      <div className="w-full space-y-0.5 border-t border-slate-800/80 pt-1 text-[10px]">
+                        <p className="text-amber-200">
+                          {formatDiagnosticError(
+                            verifyReport.channels.gmail.errorCode,
+                            isFa
+                          )}
+                        </p>
+                        {verifyReport.channels.gmail.errorDetail && (
+                          <p dir="ltr" className="font-mono text-slate-400">
+                            {verifyReport.channels.gmail.errorDetail}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                </div>
+
+                {/* Custom SMTP row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {verifyReport.channels.smtp.ok ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : verifyReport.channels.smtp.configured ||
+                      verifyReport.decryptionWarnings.smtp ? (
+                      <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                    )}
+                    <span className="font-semibold text-slate-200">
+                      {isFa ? 'SMTP اختصاصی' : 'Custom SMTP'}
+                    </span>
+                    {verifyReport.channels.smtp.host && (
+                      <span dir="ltr" className="font-mono text-slate-400">
+                        · {verifyReport.channels.smtp.host}:
+                        {verifyReport.channels.smtp.port}
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono tabular-nums">
+                    {verifyReport.channels.smtp.ok ? (
+                      <span className="text-emerald-400">
+                        {isFa
+                          ? `متصل · ${verifyReport.channels.smtp.durationMs}ms`
+                          : `Connected · ${verifyReport.channels.smtp.durationMs}ms`}
+                      </span>
+                    ) : verifyReport.channels.smtp.configured ||
+                      verifyReport.decryptionWarnings.smtp ? (
+                      <span className="text-rose-300">
+                        {verifyReport.channels.smtp.errorCode || 'failed'}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">
+                        {isFa ? 'غیرفعال' : 'Inactive'}
+                      </span>
+                    )}
+                  </div>
+                  {!verifyReport.channels.smtp.ok &&
+                    (verifyReport.channels.smtp.errorCode ||
+                      verifyReport.channels.smtp.errorDetail) && (
+                      <div className="w-full space-y-0.5 border-t border-slate-800/80 pt-1 text-[10px]">
+                        <p className="text-amber-200">
+                          {formatDiagnosticError(
+                            verifyReport.channels.smtp.errorCode,
+                            isFa
+                          )}
+                        </p>
+                        {verifyReport.channels.smtp.errorDetail && (
+                          <p dir="ltr" className="font-mono text-slate-400">
+                            {verifyReport.channels.smtp.errorDetail}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                </div>
+
+                {/* Resend row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {verifyReport.channels.resend.configured &&
+                    !verifyReport.channels.resend.sandboxOnly ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : verifyReport.channels.resend.configured ? (
+                      <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                    )}
+                    <span className="font-semibold text-slate-200">Resend API</span>
+                  </div>
+                  <div className="font-mono text-[10px]">
+                    {verifyReport.channels.resend.configured ? (
+                      verifyReport.channels.resend.sandboxOnly ? (
+                        <span className="text-amber-300">
+                          {isFa
+                            ? 'حالت تستی (فقط ایمیل ادمین)'
+                            : 'Sandbox (admin only)'}
+                        </span>
+                      ) : (
+                        <span className="text-emerald-400">
+                          {verifyReport.channels.resend.from}
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-slate-500">
+                        {isFa ? 'تنظیم نشده' : 'Not configured'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Send Live Test Email to an External Customer Address */}
+            <div className="space-y-2 pt-1">
+              <label className="block text-[11px] font-medium text-slate-300">
+                {isFa
+                  ? 'ارسال ایمیل آزمایشی خرید و پیش‌فاکتور به یک آدرس ایمیل مشتری (غیر از ایمیل ادمین):'
+                  : 'Send a sample Customer Order & Proforma Invoice email to a customer address:'}
+              </label>
+              <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <input
+                  type="email"
+                  dir="ltr"
+                  data-testid="admin-customer-test-email-input"
+                  placeholder="customer@example.com"
+                  value={customerTestEmail}
+                  onChange={(e) => setCustomerTestEmail(e.target.value)}
+                  className={`${INPUT_CLASS} flex-1 font-mono`}
+                />
+                <button
+                  type="button"
+                  disabled={customerTestBusy || alertsBusy}
+                  data-testid="admin-customer-test-btn"
+                  onClick={() => void handleSendCustomerTest()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-emerald-500/50 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 whitespace-nowrap hover:bg-emerald-500/25 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>
+                    {customerTestBusy
+                      ? isFa
+                        ? 'در حال ارسال...'
+                        : 'Sending...'
+                      : isFa
+                        ? 'ارسال تست مشتری'
+                        : 'Send Customer Test'}
+                  </span>
+                </button>
+              </div>
+
+              {customerTestResult && (
+                <div
+                  data-testid="admin-customer-test-result"
+                  className={`space-y-1 border px-3 py-2 text-[11px] ${
+                    customerTestResult.sent
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                      : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                  }`}
+                >
+                  {customerTestResult.sent ? (
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold">
+                          {isFa
+                            ? `ایمیل نمونه خرید و پیش‌فاکتور با موفقیت به ${customerTestResult.recipient} ارسال شد.`
+                            : `Sample customer order & proforma invoice delivered to ${customerTestResult.recipient}.`}
+                        </p>
+                        <p className="font-mono text-[10px] text-emerald-300/90">
+                          {isFa ? 'سرویس:' : 'Channel:'}{' '}
+                          {channelDisplayName(customerTestResult.channel || '', isFa)}
+                          {customerTestResult.senderUsed
+                            ? ` · ${isFa ? 'فرستنده:' : 'From:'} ${customerTestResult.senderUsed}`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-2">
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                      <div className="space-y-1">
+                        <p className="font-semibold">
+                          {formatDiagnosticError(customerTestResult.errorCode, isFa)}
+                        </p>
+                        {customerTestResult.attemptedChannels &&
+                          customerTestResult.attemptedChannels.length > 0 && (
+                            <p className="font-mono text-[10px] text-rose-300/90">
+                              {isFa ? 'سرویس‌های بررسی‌شده:' : 'Attempted:'}{' '}
+                              {customerTestResult.attemptedChannels
+                                .map((c) => channelDisplayName(c, isFa))
+                                .join(' → ')}
+                            </p>
+                          )}
+                        {customerTestResult.errorDetail && (
+                          <p
+                            dir="ltr"
+                            className="border border-rose-500/30 bg-[#050914] px-2 py-1 font-mono text-[10px] text-rose-200"
+                          >
+                            {customerTestResult.errorDetail}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3B: Custom SMTP Server (Option 2 — Optional / Advanced) */}
+          <div className="space-y-3 border-t border-slate-800 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                <Server className="h-3.5 w-3.5 text-cyan-400" />
+                <span>
+                  {isFa
+                    ? 'روش ۲: سرور SMTP اختصاصی (اختیاری — دامنه شخصی، Mailgun، Brevo، Zoho، cPanel)'
+                    : 'Option 2: Custom SMTP Server (Optional — Domain Mail, Mailgun, Brevo, Zoho, cPanel)'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {(smtpHost || smtpUser || notifyStatus?.smtpHasPassword) &&
+                  !notifyStatus?.envOverrides?.smtp && (
+                    <button
+                      type="button"
+                      disabled={alertsBusy}
+                      data-testid="admin-clear-smtp-config-btn"
+                      onClick={() => void handleClearSmtpConfig()}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 hover:underline disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>
+                        {isFa
+                          ? 'پاک‌سازی و غیرفعال‌کردن SMTP اختصاصی'
+                          : 'Clear & Disable Custom SMTP'}
+                      </span>
+                    </button>
+                  )}
+                {notifyStatus?.smtpHasPassword &&
+                  !notifyStatus?.envOverrides?.smtp && (
+                    <button
+                      type="button"
+                      onClick={() => void handleClearSecret('smtp')}
+                      className="text-[11px] text-rose-400 hover:underline"
+                    >
+                      {isFa ? 'حذف رمز SMTP' : 'Clear Password'}
+                    </button>
+                  )}
+              </div>
             </div>
 
             {notifyStatus?.envOverrides?.smtp && (
               <p className="border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300">
                 {isFa
-                  ? 'متغیرهای محیطی Vercel (SMTP_HOST و ...) فعال هستند و بر مقادیر ذخیره شده در پنل اولویت دارند.'
-                  : 'Vercel environment variables (SMTP_HOST, etc.) are active and take priority over panel values.'}
+                  ? 'متغیرهای محیطی سرور (SMTP_HOST و ...) فعال هستند و بر مقادیر پنل اولویت دارند.'
+                  : 'Server environment variables (SMTP_HOST, etc.) are active and override panel values.'}
               </p>
             )}
 
@@ -1100,7 +1923,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 </select>
               </div>
 
-              <div className="sm:col-span-6">
+              <div className="sm:col-span-4">
                 <label className="mb-1 block text-[11px] text-slate-300">
                   {isFa ? 'نام کاربری SMTP (Username)' : 'SMTP Username'}
                 </label>
@@ -1116,7 +1939,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 />
               </div>
 
-              <div className="sm:col-span-6">
+              <div className="sm:col-span-4">
                 <label className="mb-1 block text-[11px] text-slate-300">
                   {isFa ? 'رمز عبور SMTP (Password)' : 'SMTP Password'}
                 </label>
@@ -1128,8 +1951,8 @@ export const StoreAlertsPaymentManager: React.FC<
                   placeholder={
                     notifyStatus?.smtpHasPassword
                       ? isFa
-                        ? '•••••••••••• (ذخیره شده — برای تغییر وارد کنید)'
-                        : '•••••••••••• (stored — enter to replace)'
+                        ? '•••••••••••• (ذخیره شده)'
+                        : '•••••••••••• (stored)'
                       : 'SMTP password / secret'
                   }
                   value={smtpPass}
@@ -1138,7 +1961,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 />
               </div>
 
-              <div className="sm:col-span-6">
+              <div className="sm:col-span-4">
                 <label className="mb-1 block text-[11px] text-slate-300">
                   {isFa ? 'ایمیل فرستنده (From Email)' : 'From Email'}
                 </label>
@@ -1152,79 +1975,6 @@ export const StoreAlertsPaymentManager: React.FC<
                   className={INPUT_CLASS}
                 />
               </div>
-
-              <div className="sm:col-span-6">
-                <label className="mb-1 block text-[11px] text-slate-300">
-                  {isFa ? 'نام نمایشی فرستنده (From Name)' : 'From Name'}
-                </label>
-                <input
-                  type="text"
-                  data-testid="admin-smtp-from-name-input"
-                  placeholder="Parsa Vakili Store"
-                  value={smtpFromName}
-                  onChange={(e) => setSmtpFromName(e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </div>
-            </div>
-
-            <p className="text-[11px] leading-relaxed text-slate-400">
-              {isFa
-                ? 'در Vercel می‌توانید همین مقادیر را با متغیرهای SMTP_HOST، SMTP_PORT، SMTP_SECURE، SMTP_USER، SMTP_PASS، SMTP_FROM_EMAIL و SMTP_FROM_NAME تنظیم کنید تا اولویت داشته باشند.'
-                : 'In Vercel, you can also set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM_EMAIL, and SMTP_FROM_NAME to override panel values.'}
-            </p>
-          </div>
-
-          {/* 3B: Personal Gmail SMTP */}
-          <div className="space-y-2 border-t border-slate-800 pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-bold text-cyan-300">
-                {isFa
-                  ? 'روش ب: جیمیل شخصی (پشتیبان — ارسال همراه با عکس پیوست رسید مشتری)'
-                  : 'Option B: Personal Gmail SMTP (Fallback — includes receipt photo attachment)'}
-              </p>
-              {notifyStatus?.gmailConfigured &&
-                !notifyStatus?.envOverrides?.gmail && (
-                  <button
-                    type="button"
-                    onClick={() => void handleClearSecret('gmail')}
-                    className="text-[11px] text-rose-400 hover:underline"
-                  >
-                    {isFa ? 'حذف رمز جیمیل' : 'Clear Gmail App Password'}
-                  </button>
-                )}
-            </div>
-            <p className="text-[11px] leading-relaxed text-slate-400">
-              {isFa
-                ? 'در حساب گوگل وارد بخش Security ← 2-Step Verification ← App Passwords شوید و یک رمز ۱۶ کاراکتری بسازید. (رمز اصلی اکانت گوگل را وارد نکنید)'
-                : 'In Google Account → Security → 2-Step Verification → App Passwords, generate a 16-character App Password (never enter your main Google password).'}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="email"
-                dir="ltr"
-                data-testid="admin-gmail-user-input"
-                placeholder="parsa.vakili84@gmail.com"
-                value={gmailUser}
-                onChange={(e) => setGmailUser(e.target.value)}
-                className={INPUT_CLASS}
-              />
-              <input
-                type="password"
-                dir="ltr"
-                autoComplete="off"
-                data-testid="admin-gmail-pass-input"
-                placeholder={
-                  notifyStatus?.gmailConfigured
-                    ? isFa
-                      ? '•••••••••••• (ذخیره شده — برای تغییر وارد کنید)'
-                      : '•••••••••••• (stored — enter to replace)'
-                    : 'Gmail App Password (16 chars)'
-                }
-                value={gmailAppPassword}
-                onChange={(e) => setGmailAppPassword(e.target.value)}
-                className={`${INPUT_CLASS} font-mono`}
-              />
             </div>
           </div>
 
@@ -1233,8 +1983,8 @@ export const StoreAlertsPaymentManager: React.FC<
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] font-bold text-slate-300">
                 {isFa
-                  ? 'روش ج: سرویس Resend API (گزینه پشتیبان HTTPS)'
-                  : 'Option C: Resend HTTPS API (Fallback)'}
+                  ? 'روش ۳: سرویس Resend API (گزینه پشتیبان HTTPS — نیازمند دامنه تأییدشده برای مشتریان)'
+                  : 'Option 3: Resend HTTPS API (Fallback — requires verified domain for customer emails)'}
               </p>
               {notifyStatus?.resendConfigured &&
                 !notifyStatus?.envOverrides?.email && (

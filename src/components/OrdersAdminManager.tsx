@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Copy,
@@ -23,7 +24,12 @@ import {
   formatShopPrice,
   resolveInvoiceNumber,
 } from '../shop/shopLogic';
-import type { OrderStatus, PaymentStatus, ShopOrder } from '../shop/shopTypes';
+import type {
+  OrderEmailDeliveryKind,
+  OrderStatus,
+  PaymentStatus,
+  ShopOrder,
+} from '../shop/shopTypes';
 import { useShopStore } from '../store/useShopStore';
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -42,38 +48,98 @@ const ALL_PAYMENT_STATUSES: PaymentStatus[] = [
   'cod',
 ];
 
-function formatCustomerEmailError(
-  code: string | null | undefined,
+function formatEmailKindLabel(
+  kind: OrderEmailDeliveryKind,
   isFa: boolean
 ): string {
+  switch (kind) {
+    case 'confirmation':
+      return isFa ? 'تأیید خرید' : 'Order confirmation';
+    case 'payment_proof':
+      return isFa ? 'دریافت رسید' : 'Payment proof';
+    case 'invoice':
+      return isFa ? 'فاکتور رسمی' : 'Official invoice';
+    case 'status':
+      return isFa ? 'وضعیت سفارش' : 'Status update';
+    case 'reply':
+      return isFa ? 'پاسخ ادمین' : 'Admin reply';
+  }
+}
+
+function formatCustomerEmailError(
+  code: string | null | undefined,
+  isFa: boolean,
+  detail?: string | null
+): string {
+  let base: string;
   switch (code) {
     case 'resend_domain_unverified':
-      return isFa
-        ? 'ایمیل به مشتری ارسال نشد: سرویس Resend بدون دامنه تأییدشده فقط به ایمیل ادمین می‌فرستد. از تب «پرداخت و هشدارها» گزینه SMTP اختصاصی یا جیمیل را فعال کنید.'
-        : 'Customer email blocked by Resend sandbox. Configure Custom SMTP, Gmail App Password, or verify your domain in Resend.';
+      base = isFa
+        ? 'ایمیل به مشتری ارسال نشد: سرویس Resend بدون دامنه تأییدشده فقط به ایمیل ادمین می‌فرستد. از تب «پرداخت و هشدارها» جیمیل شخصی را فعال کنید.'
+        : 'Customer email blocked by Resend sandbox. Enable Personal Gmail App Password in Store Alerts & Payment.';
+      break;
+    case 'resend_invalid_key':
+      base = isFa
+        ? 'کلید API سرویس Resend نامعتبر است.'
+        : 'Resend API key is invalid.';
+      break;
     case 'no_email_provider':
-      return isFa
-        ? 'هیچ سرویس ایمیلی (SMTP یا جیمیل) در تب «پرداخت و هشدارها» تنظیم نشده است.'
+      base = isFa
+        ? 'هیچ سرویس ایمیلی (جیمیل یا SMTP) در تب «پرداخت و هشدارها» تنظیم نشده است.'
         : 'No email provider configured in Store Alerts & Payment tab.';
+      break;
+    case 'secret_decrypt_failed':
+      base = isFa
+        ? 'رمز ایمیل ذخیره‌شده قابل رمزگشایی نیست؛ از تب «پرداخت و هشدارها» رمز را مجدداً ذخیره کنید.'
+        : 'Stored email password could not be decrypted; re-save it in Store Alerts & Payment.';
+      break;
+    case 'relay_denied':
+      base = isFa
+        ? 'سرور SMTP ارسال به ایمیل مشتریان خارجی را مسدود کرده است (Relay Denied). در تب «پرداخت و هشدارها» روی جیمیل شخصی قرار دهید.'
+        : 'SMTP server rejected external customer relay. Switch primary email to Personal Gmail in Store Alerts & Payment.';
+      break;
+    case 'sender_mismatch':
+      base = isFa
+        ? 'آدرس فرستنده (From Email) با حساب SMTP همخوانی ندارد و توسط سرور رد شد.'
+        : 'SMTP From address mismatch rejected by mail server.';
+      break;
+    case 'recipient_rejected':
+      base = isFa
+        ? 'سرور ایمیل آدرس گیرنده مشتری را نپذیرفت.'
+        : 'Mail server rejected the customer recipient address.';
+      break;
     case 'smtp_auth_failed':
-      return isFa
+      base = isFa
         ? 'احراز هویت سرور SMTP رد شد (نام کاربری یا رمز SMTP نادرست است).'
         : 'SMTP authentication failed. Check SMTP username/password.';
+      break;
     case 'gmail_auth_failed':
-      return isFa
-        ? 'احراز هویت جیمیل رد شد (App Password جیمیل را بررسی کنید).'
+      base = isFa
+        ? 'احراز هویت جیمیل رد شد (رمز ۱۶ رقمی App Password جیمیل را بررسی کنید).'
         : 'Gmail App Password authentication failed.';
+      break;
     case 'smtp_timeout':
-      return isFa
+      base = isFa
         ? 'اتصال به سرور ایمیل با تایم‌اوت مواجه شد.'
         : 'Email server connection timed out.';
+      break;
+    case 'smtp_connection_failed':
+      base = isFa
+        ? 'برقراری اتصال با سرور ایمیل ناموفق بود.'
+        : 'Could not connect to the email server.';
+      break;
     case 'invalid_customer_email':
-      return isFa ? 'آدرس ایمیل مشتری نامعتبر است.' : 'Customer email address is invalid.';
+      base = isFa
+        ? 'آدرس ایمیل مشتری نامعتبر است.'
+        : 'Customer email address is invalid.';
+      break;
     default:
-      return isFa
-        ? 'ارسال ایمیل به مشتری ناموفق بود. تنظیمات ایمیل را بررسی کنید.'
-        : 'Could not deliver email to customer. Check email settings.';
+      base = isFa
+        ? 'ارسال ایمیل به مشتری ناموفق بود. در تب «پرداخت و هشدارها» عیب‌یاب را اجرا کنید.'
+        : 'Could not deliver email to customer. Run diagnostics in Store Alerts & Payment.';
+      break;
   }
+  return detail ? `${base} [${detail}]` : base;
 }
 
 interface OrdersAdminManagerProps {
@@ -87,6 +153,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const lastInvoiceEmailSent = useShopStore((s) => s.lastInvoiceEmailSent);
   const lastCustomerEmailSent = useShopStore((s) => s.lastCustomerEmailSent);
   const lastCustomerEmailError = useShopStore((s) => s.lastCustomerEmailError);
+  const lastCustomerEmailDetail = useShopStore((s) => s.lastCustomerEmailDetail);
   const loadOrders = useShopStore((s) => s.loadOrders);
   const updateOrderStatus = useShopStore((s) => s.updateOrderStatus);
   const sendAdminOrderMessage = useShopStore((s) => s.sendAdminOrderMessage);
@@ -103,7 +170,10 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [verifiedBannerCode, setVerifiedBannerCode] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{
+    text: string;
+    tone: 'success' | 'error' | 'info';
+  } | null>(null);
   const [receiptZoomUrl, setReceiptZoomUrl] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -132,22 +202,34 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       nextPaymentStatus
     );
     if (ok) {
-      const { lastCustomerEmailSent: mailed, lastCustomerEmailError: mailErr } =
-        useShopStore.getState();
+      const {
+        lastCustomerEmailSent: mailed,
+        lastCustomerEmailError: mailErr,
+        lastCustomerEmailDetail: mailDetail,
+      } = useShopStore.getState();
       setActionNotice(
         mailed
-          ? isFa
-            ? `تغییرات سفارش ${order.orderCode} ذخیره شد و ایمیل اطلاع‌رسانی برای خریدار ارسال گردید.`
-            : `Order ${order.orderCode} updated and customer notification email sent.`
+          ? {
+              tone: 'success',
+              text: isFa
+                ? `تغییرات سفارش ${order.orderCode} ذخیره شد و ایمیل اطلاع‌رسانی برای خریدار ارسال گردید.`
+                : `Order ${order.orderCode} updated and customer notification email sent.`,
+            }
           : order.email && mailErr
-            ? `${
-                isFa
-                  ? `تغییرات سفارش ${order.orderCode} ذخیره شد، اما `
-                  : `Order ${order.orderCode} saved, but `
-              }${formatCustomerEmailError(mailErr, isFa)}`
-            : isFa
-              ? `تغییرات سفارش ${order.orderCode} ذخیره شد.`
-              : `Order ${order.orderCode} updated.`
+            ? {
+                tone: 'error',
+                text: `${
+                  isFa
+                    ? `تغییرات سفارش ${order.orderCode} ذخیره شد، اما `
+                    : `Order ${order.orderCode} saved, but `
+                }${formatCustomerEmailError(mailErr, isFa, mailDetail)}`,
+              }
+            : {
+                tone: 'info',
+                text: isFa
+                  ? `تغییرات سفارش ${order.orderCode} ذخیره شد.`
+                  : `Order ${order.orderCode} updated.`,
+              }
       );
     }
   };
@@ -175,13 +257,21 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
     const kind = order.paymentStatus === 'verified' ? 'invoice' : 'confirmation';
     const result = await resendOrderEmail(order.id, kind);
     if (result.ok && result.sent) {
-      setActionNotice(
-        isFa
-          ? `ایمیل ${kind === 'invoice' ? 'فاکتور رسمی' : 'تأیید خرید و پیش‌فاکتور'} با موفقیت به ${order.email} ارسال شد.`
-          : `${kind === 'invoice' ? 'Official invoice' : 'Order confirmation'} email sent to ${order.email}.`
-      );
-    } else if (result.error) {
-      setActionNotice(formatCustomerEmailError(result.error, isFa));
+      setActionNotice({
+        tone: 'success',
+        text: isFa
+          ? `ایمیل ${kind === 'invoice' ? 'فاکتور رسمی' : 'تأیید خرید و پیش‌فاکتور'} با موفقیت به ${order.email} ارسال شد${result.channel ? ` (${result.channel})` : ''}.`
+          : `${kind === 'invoice' ? 'Official invoice' : 'Order confirmation'} email sent to ${order.email}${result.channel ? ` via ${result.channel}` : ''}.`,
+      });
+    } else {
+      setActionNotice({
+        tone: 'error',
+        text: formatCustomerEmailError(
+          result.error || 'email_delivery_failed',
+          isFa,
+          result.detail
+        ),
+      });
     }
   };
 
@@ -273,14 +363,14 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                   lastInvoiceEmailSent || lastCustomerEmailSent
                     ? ' (ایمیل فاکتور برای مشتری ارسال گردید)'
                     : lastCustomerEmailError
-                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, true)})`
+                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, true, lastCustomerEmailDetail)})`
                       : ''
                 }`
               : `Payment verified & official invoice issued for ${verifiedBannerCode}.${
                   lastInvoiceEmailSent || lastCustomerEmailSent
                     ? ' (Customer invoice email sent)'
                     : lastCustomerEmailError
-                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, false)})`
+                      ? ` (${formatCustomerEmailError(lastCustomerEmailError, false, lastCustomerEmailDetail)})`
                       : ''
                 }`}
           </span>
@@ -297,13 +387,19 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       {actionNotice && (
         <div
           data-testid="admin-order-action-notice"
-          className="flex items-center justify-between gap-2 border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200"
+          className={`flex items-center justify-between gap-2 border px-3 py-2 text-xs ${
+            actionNotice.tone === 'error'
+              ? 'border-rose-500/45 bg-rose-500/10 text-rose-200'
+              : actionNotice.tone === 'success'
+                ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-200'
+                : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
+          }`}
         >
-          <span>{actionNotice}</span>
+          <span>{actionNotice.text}</span>
           <button
             type="button"
             onClick={() => setActionNotice(null)}
-            className="text-cyan-300 hover:text-white"
+            className="text-current opacity-75 hover:opacity-100"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -390,6 +486,49 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                         ? `${SHIPPING_RATES[order.shippingMethod].labelFa} · ${PAYMENT_METHOD_LABELS[order.paymentMethod].labelFa}`
                         : `${SHIPPING_RATES[order.shippingMethod].labelEn} · ${PAYMENT_METHOD_LABELS[order.paymentMethod].labelEn}`}
                     </p>
+
+                    {order.email && order.emailDelivery && (
+                      <p
+                        data-testid={`admin-order-email-status-${order.orderCode}`}
+                        className={`flex flex-wrap items-center gap-1.5 text-[11px] ${
+                          order.emailDelivery.status === 'sent'
+                            ? 'text-emerald-300'
+                            : 'text-amber-300'
+                        }`}
+                      >
+                        {order.emailDelivery.status === 'sent' ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        ) : (
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        )}
+                        {order.emailDelivery.status === 'sent' ? (
+                          <span>
+                            {isFa
+                              ? `ایمیل ${formatEmailKindLabel(order.emailDelivery.kind, true)} ارسال شد`
+                              : `${formatEmailKindLabel(order.emailDelivery.kind, false)} emailed`}
+                            {order.emailDelivery.channel
+                              ? ` · ${order.emailDelivery.channel.toUpperCase()}`
+                              : ''}
+                            {' · '}
+                            <span dir="ltr" className="font-mono text-[10px] tabular-nums text-slate-400">
+                              {new Date(order.emailDelivery.updatedAt).toLocaleTimeString()}
+                            </span>
+                          </span>
+                        ) : (
+                          <span>
+                            {isFa
+                              ? `ارسال ایمیل ${formatEmailKindLabel(order.emailDelivery.kind, true)} ناموفق`
+                              : `${formatEmailKindLabel(order.emailDelivery.kind, false)} email failed`}
+                            {' · '}
+                            {formatCustomerEmailError(
+                              order.emailDelivery.errorCode,
+                              isFa,
+                              order.emailDelivery.errorDetail
+                            )}
+                          </span>
+                        )}
+                      </p>
+                    )}
 
                     {order.paymentRef && (
                       <p className="inline-block border border-cyan-500/35 bg-cyan-500/10 px-2 py-1 text-[11px] text-cyan-200">
@@ -629,21 +768,31 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           const {
                             lastCustomerEmailSent: mailed,
                             lastCustomerEmailError: mailErr,
+                            lastCustomerEmailDetail: mailDetail,
                           } = useShopStore.getState();
                           setActionNotice(
                             mailed
-                              ? isFa
-                                ? `پاسخ برای سفارش ${order.orderCode} ثبت و به ایمیل خریدار ارسال شد.`
-                                : `Reply saved and emailed to customer (${order.orderCode}).`
+                              ? {
+                                  tone: 'success',
+                                  text: isFa
+                                    ? `پاسخ برای سفارش ${order.orderCode} ثبت و به ایمیل خریدار ارسال شد.`
+                                    : `Reply saved and emailed to customer (${order.orderCode}).`,
+                                }
                               : order.email && mailErr
-                                ? `${
-                                    isFa
-                                      ? `پاسخ ثبت شد، اما `
-                                      : 'Reply saved, but '
-                                  }${formatCustomerEmailError(mailErr, isFa)}`
-                                : isFa
-                                  ? `پاسخ برای سفارش ${order.orderCode} ثبت شد.`
-                                  : `Reply saved on order ${order.orderCode}.`
+                                ? {
+                                    tone: 'error',
+                                    text: `${
+                                      isFa
+                                        ? `پاسخ ثبت شد، اما `
+                                        : 'Reply saved, but '
+                                    }${formatCustomerEmailError(mailErr, isFa, mailDetail)}`,
+                                  }
+                                : {
+                                    tone: 'info',
+                                    text: isFa
+                                      ? `پاسخ برای سفارش ${order.orderCode} ثبت شد.`
+                                      : `Reply saved on order ${order.orderCode}.`,
+                                  }
                           );
                         }
                       }}
@@ -780,20 +929,20 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[90vh] max-w-2xl border border-slate-700 bg-[#050914] p-3"
+            className="relative max-h-[92dvh] w-full max-w-2xl border border-slate-700 bg-[#050914] p-3"
           >
             <button
               type="button"
               onClick={() => setReceiptZoomUrl(null)}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="mb-2 inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-white"
+              className="mb-2 inline-flex h-9 w-9 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
             <img
               src={receiptZoomUrl}
               alt={isFa ? 'رسید کامل پرداخت' : 'Full receipt preview'}
-              className="max-h-[78vh] w-auto object-contain"
+              className="mx-auto max-h-[78dvh] w-auto max-w-full object-contain"
             />
           </div>
         </div>

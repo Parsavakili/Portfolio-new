@@ -159,6 +159,7 @@ interface ShopState {
   lastCustomerEmailSent: boolean;
   lastOrderEmailSent: boolean | null;
   lastCustomerEmailError: string | null;
+  lastCustomerEmailDetail: string | null;
   paymentInstructions: ShopPaymentInstructions | null;
 
   setCurrency: (currency: ShopCurrency) => void;
@@ -183,6 +184,25 @@ interface ShopState {
   deleteProduct: (id: string) => Promise<boolean>;
   resetDefaultProducts: () => Promise<boolean>;
 
+  sendCheckoutEmailOtp: (
+    email: string,
+    isFa?: boolean
+  ) => Promise<{
+    ok: boolean;
+    challengeToken?: string;
+    cooldownSeconds?: number;
+    error?: string;
+  }>;
+  verifyCheckoutEmailOtp: (
+    email: string,
+    code: string,
+    challengeToken: string,
+    isFa?: boolean
+  ) => Promise<{
+    ok: boolean;
+    verificationToken?: string;
+    error?: string;
+  }>;
   submitOrder: (form: CheckoutFormInput, isFa?: boolean) => Promise<ShopOrder | null>;
   trackOrder: (orderCode: string, phone: string, isFa?: boolean) => Promise<boolean>;
   submitPaymentProof: (
@@ -211,7 +231,14 @@ interface ShopState {
   resendOrderEmail: (
     id: string,
     kind?: 'auto' | 'confirmation' | 'invoice'
-  ) => Promise<{ ok: boolean; sent: boolean; kind?: string; error?: string }>;
+  ) => Promise<{
+    ok: boolean;
+    sent: boolean;
+    kind?: string;
+    channel?: string | null;
+    error?: string;
+    detail?: string | null;
+  }>;
   deleteOrder: (id: string) => Promise<boolean>;
 }
 
@@ -257,6 +284,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
   lastCustomerEmailSent: false,
   lastOrderEmailSent: null,
   lastCustomerEmailError: null,
+  lastCustomerEmailDetail: null,
   paymentInstructions: null,
 
   setCurrency: (currency) => {
@@ -467,6 +495,121 @@ export const useShopStore = create<ShopState>((set, get) => ({
     }
   },
 
+  sendCheckoutEmailOtp: async (email, isFa = false) => {
+    try {
+      const res = await fetch('/api/shop/email-otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await parseJsonSafe<{
+        ok?: boolean;
+        challengeToken?: string;
+        cooldownSeconds?: number;
+        retryAfterSeconds?: number;
+        errorCode?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.challengeToken) {
+        let errorMsg = data?.error;
+        if (data?.errorCode === 'cooldown_active') {
+          const secs = data.retryAfterSeconds ?? 45;
+          errorMsg = isFa
+            ? `لطفاً ${secs} ثانیه صبر کنید و سپس دوباره درخواست کد دهید.`
+            : `Please wait ${secs} seconds before requesting another code.`;
+        } else if (data?.errorCode === 'rate_limited') {
+          errorMsg = isFa
+            ? 'تعداد درخواست‌های کد تأیید بیش از حد مجاز است. لطفاً چند دقیقه بعد تلاش کنید.'
+            : 'Too many code requests. Please try again in a few minutes.';
+        } else if (data?.errorCode === 'invalid_email') {
+          errorMsg = isFa
+            ? 'فرمت ایمیل معتبر نیست.'
+            : 'Please enter a valid email address.';
+        } else if (res.status === 503 || data?.errorCode === 'email_delivery_failed' || data?.errorCode === 'no_email_provider_configured') {
+          errorMsg = isFa
+            ? 'ارسال ایمیل کد ورود انجام نشد. لطفاً تنظیمات سرویس ایمیل فروشگاه را بررسی کنید یا دقایقی بعد دوباره تلاش کنید.'
+            : 'Could not deliver the verification email right now. Please check email server settings or try again shortly.';
+        }
+        return {
+          ok: false,
+          cooldownSeconds: data?.retryAfterSeconds,
+          error:
+            errorMsg ??
+            (isFa ? 'ارسال کد تأیید ایمیل ناموفق بود.' : 'Could not send verification code.'),
+        };
+      }
+      return {
+        ok: true,
+        challengeToken: data.challengeToken,
+        cooldownSeconds: data.cooldownSeconds ?? 45,
+      };
+    } catch {
+      return {
+        ok: false,
+        error: isFa
+          ? 'خطای ارتباط با سرور هنگام ارسال کد تأیید ایمیل.'
+          : 'Network error while sending verification code.',
+      };
+    }
+  },
+
+  verifyCheckoutEmailOtp: async (email, code, challengeToken, isFa = false) => {
+    try {
+      const res = await fetch('/api/shop/email-otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          code: code.trim(),
+          challengeToken,
+        }),
+      });
+      const data = await parseJsonSafe<{
+        ok?: boolean;
+        verificationToken?: string;
+        errorCode?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.verificationToken) {
+        let errorMsg = data?.error;
+        if (data?.errorCode === 'incorrect_code') {
+          errorMsg = isFa
+            ? 'کد واردشده اشتباه است. لطفاً کد ۶ رقمی داخل ایمیل را دقیق وارد کنید.'
+            : 'Incorrect verification code. Please check your inbox and try again.';
+        } else if (data?.errorCode === 'code_expired') {
+          errorMsg = isFa
+            ? 'اعتبار این کد تمام شده است. لطفاً کد جدید درخواست کنید.'
+            : 'This verification code has expired. Please request a new code.';
+        } else if (data?.errorCode === 'too_many_attempts') {
+          errorMsg = isFa
+            ? 'تعداد تلاش‌های ناموفق زیاد بود. لطفاً کد جدید دریافت کنید.'
+            : 'Too many failed attempts. Please request a new verification code.';
+        } else if (data?.errorCode === 'email_mismatch') {
+          errorMsg = isFa
+            ? 'ایمیل تغییر کرده است. لطفاً برای ایمیل جدید کد تأیید بگیرید.'
+            : 'Email address changed. Please request a code for the current email.';
+        }
+        return {
+          ok: false,
+          error:
+            errorMsg ??
+            (isFa ? 'تأیید کد ایمیل ناموفق بود.' : 'Could not verify the email code.'),
+        };
+      }
+      return {
+        ok: true,
+        verificationToken: data.verificationToken,
+      };
+    } catch {
+      return {
+        ok: false,
+        error: isFa
+          ? 'خطای ارتباط با سرور هنگام بررسی کد تأیید.'
+          : 'Network error while verifying code.',
+      };
+    }
+  },
+
   submitOrder: async (form, isFa = false) => {
     const cart = get().cart;
     if (cart.length === 0) return null;
@@ -486,15 +629,22 @@ export const useShopStore = create<ShopState>((set, get) => ({
         order?: ShopOrder;
         customerEmailSent?: boolean;
         customerEmailError?: string | null;
+        customerEmailDetail?: string | null;
         paymentInstructions?: ShopPaymentInstructions;
+        errorCode?: string;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
+        const localizedError =
+          data?.errorCode === 'email_not_verified'
+            ? isFa
+              ? 'لطفاً ابتدا ایمیل خود را با کد ۶ رقمی ارسال‌شده تأیید کنید تا بتوانید ادامه دهید.'
+              : 'Please verify your email with the 6-digit code sent to your inbox before placing your order.'
+            : data?.error ??
+              (isFa ? 'ثبت سفارش انجام نشد. لطفاً دوباره تلاش کنید.' : 'Could not place order.');
         set({
           checkoutBusy: false,
-          checkoutError:
-            data?.error ??
-            (isFa ? 'ثبت سفارش انجام نشد. لطفاً دوباره تلاش کنید.' : 'Could not place order.'),
+          checkoutError: localizedError,
         });
         void get().loadProducts(useSiteSettingsStore.getState().isAdmin);
         return null;
@@ -509,6 +659,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         paymentInstructions: data.paymentInstructions ?? get().paymentInstructions,
         lastOrderEmailSent: Boolean(data.customerEmailSent),
         lastCustomerEmailError: data.customerEmailError ?? null,
+        lastCustomerEmailDetail: data.customerEmailDetail ?? null,
         drawerMode: 'receipt',
         drawerOpen: !shouldOpenCardPortal,
         paymentPortalOpen: shouldOpenCardPortal,
@@ -603,6 +754,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         paymentInstructions?: ShopPaymentInstructions;
         customerEmailSent?: boolean;
         customerEmailError?: string | null;
+        customerEmailDetail?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.summary) {
@@ -620,6 +772,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         paymentProofError: null,
         paymentInstructions: data.paymentInstructions ?? state.paymentInstructions,
         lastCustomerEmailError: data.customerEmailError ?? null,
+        lastCustomerEmailDetail: data.customerEmailDetail ?? null,
         lastOrder:
           state.lastOrder?.orderCode === summary.orderCode
             ? {
@@ -754,6 +907,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         customerInvoiceEmailSent?: boolean;
         customerEmailSent?: boolean;
         customerEmailError?: string | null;
+        customerEmailDetail?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
@@ -771,6 +925,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
           data.customerEmailSent || data.customerInvoiceEmailSent
         ),
         lastCustomerEmailError: data.customerEmailError ?? null,
+        lastCustomerEmailDetail: data.customerEmailDetail ?? null,
         lastOrder:
           state.lastOrder?.orderCode === data.order!.orderCode
             ? data.order!
@@ -798,6 +953,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         order?: ShopOrder;
         customerEmailSent?: boolean;
         customerEmailError?: string | null;
+        customerEmailDetail?: string | null;
         error?: string;
       }>(res);
       if (!res.ok || !data?.order) {
@@ -812,6 +968,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         ordersBusy: false,
         lastCustomerEmailSent: Boolean(data.customerEmailSent),
         lastCustomerEmailError: data.customerEmailError ?? null,
+        lastCustomerEmailDetail: data.customerEmailDetail ?? null,
       }));
       return true;
     } catch {
@@ -836,38 +993,52 @@ export const useShopStore = create<ShopState>((set, get) => ({
         ok?: boolean;
         sent?: boolean;
         kind?: string;
+        channel?: string | null;
+        order?: ShopOrder;
         error?: string;
         customerEmailError?: string | null;
+        customerEmailDetail?: string | null;
       }>(res);
       if (!res.ok) {
-        const errCode = data?.error ?? data?.customerEmailError ?? 'email_delivery_failed';
+        const errCode = data?.customerEmailError ?? data?.error ?? 'email_delivery_failed';
+        const errDetail = data?.customerEmailDetail ?? null;
         set({
           ordersBusy: false,
           lastCustomerEmailSent: false,
           lastCustomerEmailError: errCode,
+          lastCustomerEmailDetail: errDetail,
           adminError: errCode,
         });
-        return { ok: false, sent: false, error: errCode };
+        return { ok: false, sent: false, error: errCode, detail: errDetail };
       }
       const sent = Boolean(data?.sent);
-      const errCode = data?.customerEmailError ?? null;
-      set({
+      const errCode = sent
+        ? null
+        : (data?.customerEmailError ?? data?.error ?? 'email_delivery_failed');
+      const errDetail = sent ? null : (data?.customerEmailDetail ?? null);
+      set((state) => ({
         ordersBusy: false,
+        orders: data?.order
+          ? state.orders.map((o) => (o.id === id ? data.order! : o))
+          : state.orders,
         lastCustomerEmailSent: sent,
         lastCustomerEmailError: errCode,
-      });
+        lastCustomerEmailDetail: errDetail,
+      }));
       return {
         ok: true,
         sent,
         kind: data?.kind,
+        channel: data?.channel ?? null,
         error: errCode ?? undefined,
+        detail: errDetail,
       };
     } catch {
       set({
         ordersBusy: false,
         adminError: 'Network error sending order email.',
       });
-      return { ok: false, sent: false, error: 'network_error' };
+      return { ok: false, sent: false, error: 'network_error', detail: null };
     }
   },
 

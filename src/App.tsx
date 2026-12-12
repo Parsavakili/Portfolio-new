@@ -566,6 +566,12 @@ export function App() {
 
   useBodyScrollLock(viewMode === '3D');
 
+  useEffect(() => {
+    if (viewMode === 'STORE' && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [viewMode]);
+
   const handleSelectProject = (project: ProjectItem) => {
     setSelectedProjectId(project.id);
   };

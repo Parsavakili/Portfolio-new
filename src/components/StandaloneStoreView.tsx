@@ -46,7 +46,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
   return (
     <div
       data-testid="standalone-store-view"
-      className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100"
+      className="flex min-h-dvh flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100"
     >
       {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
       <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
@@ -57,16 +57,19 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="inline-flex h-9.5 min-w-0 items-center gap-0.5 rounded-full p-1"
+            className="inline-flex h-10 min-w-0 max-w-[48%] items-center gap-0.5 rounded-full p-1 sm:h-9.5 sm:max-w-none"
           >
             <button
               type="button"
               onClick={() => exitStoreView(preferredTarget)}
               data-testid="store-back-btn"
-              className="lg-item inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold sm:px-3"
+              className="lg-item inline-flex h-8 min-w-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-3"
             >
               <BackIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>
+              <span className="truncate sm:hidden">
+                {isRtl ? 'بازگشت' : 'Back'}
+              </span>
+              <span className="hidden sm:inline">
                 {preferredTarget === '3D'
                   ? t.shop.backToUniverse
                   : t.shop.backToPortfolio}
@@ -115,22 +118,22 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
           </LiquidGlassSurface>
 
           {/* Right Side: Utilities Capsule + Separate Prominent Cart CTA Capsule */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <LiquidGlassSurface
               as="div"
               variant="adaptive"
               bezel={11}
               scale={24}
-              className="inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+              className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
             >
               <button
                 type="button"
                 onClick={toggleLanguage}
                 aria-label={t.switchLangAria}
                 title={t.switchLangTitle}
-                className="lg-item inline-flex h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:px-2.5"
+                className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
               >
-                <LanguagesIcon className="h-3 w-3 shrink-0" />
+                <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
                 <span>{t.switchLangShort}</span>
               </button>
 
@@ -143,7 +146,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 title={
                   theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
                 }
-                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center"
+                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center sm:h-7.5 sm:w-7.5"
               >
                 {theme === 'dark' ? (
                   <Sun className="h-3.5 w-3.5" />
@@ -157,7 +160,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 onClick={openAdminModal}
                 aria-label={t.adminAria}
                 title={t.adminTitle}
-                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center"
+                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center sm:h-7.5 sm:w-7.5"
               >
                 <Settings className="h-3.5 w-3.5" />
               </button>
@@ -170,18 +173,18 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               prominent
               bezel={11}
               scale={22}
-              className="inline-flex rounded-full"
+              className="inline-flex shrink-0 rounded-full"
             >
               <button
                 type="button"
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="lg-pill-btn relative inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold"
+                className="lg-pill-btn relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold sm:h-9.5 sm:px-3"
               >
-                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <ShoppingBag className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
-                <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-slate-950/15 px-1 font-mono text-[9px] font-bold tabular-nums dark:bg-white/20">
+                <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-950/15 px-1 font-mono text-[10px] font-bold tabular-nums sm:min-w-[16px] sm:text-[9px] dark:bg-white/20">
                   {cartCount}
                 </span>
               </button>
@@ -196,20 +199,20 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       </main>
 
       {/* Minimal Store Footer (Floating Liquid Glass Capsule) */}
-      <footer className="px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+      <footer className="px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
         <LiquidGlassSurface
           as="div"
           variant="adaptive"
           bezel={12}
           scale={22}
-          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-full px-5 py-2.5 text-xs text-slate-600 dark:text-slate-300"
+          className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2.5 rounded-2xl px-4 py-3.5 text-center text-xs text-slate-600 sm:flex-row sm:rounded-full sm:px-5 sm:py-2.5 sm:text-start dark:text-slate-300"
         >
           <p>{footerCopyright}</p>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"
               onClick={() => exitStoreView('2D')}
-              className="lg-item px-3 py-1 font-medium"
+              className="lg-item px-3 py-1.5 font-medium"
             >
               {t.shop.backToPortfolio}
             </button>
@@ -217,7 +220,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               <button
                 type="button"
                 onClick={() => exitStoreView('3D')}
-                className="lg-item px-3 py-1 font-medium"
+                className="lg-item px-3 py-1.5 font-medium"
               >
                 {t.shop.backToUniverse}
               </button>

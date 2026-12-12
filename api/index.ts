@@ -36,10 +36,12 @@ const {
   buildCustomerOrderPlacedEmail,
   buildCustomerOrderStatusEmail,
   buildCustomerPaymentProofEmail,
+  buildEmailOtpVerificationEmail,
   buildGuestbookAdminAlertEmail,
   buildSecurityHeaders,
   createFirestoreAdapter,
   createFirestoreDocStoreDetailed,
+  decryptSecretDetailed,
   decryptSecretValue,
   encryptSecretValue,
   isAllowedPublicSmtpHost,
@@ -52,6 +54,7 @@ const {
   resolveSmtpTlsOptions,
   resolveTrustedClientIp,
   sanitizeEmailHeaderValue,
+  sanitizeSmtpErrorDetail,
   withinDocLimit,
 } = (() => {
   // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
@@ -501,29 +504,51 @@ const {
    * legacy unencrypted values unchanged so pre-existing configs keep working
    * until the admin next saves.
    */
-  function decryptSecretValue(stored: string | undefined | null, masterSecret: string): string {
-    if (!stored || typeof stored !== 'string') return '';
+  function decryptSecretDetailed(
+    stored: string | undefined | null,
+    masterSecret: string
+  ): { value: string; failed: boolean } {
+    if (!stored || typeof stored !== 'string') return { value: '', failed: false };
     const trimmed = stored.trim();
-    if (!trimmed) return '';
-    if (!trimmed.startsWith(ENC_PREFIX)) return trimmed;
+    if (!trimmed) return { value: '', failed: false };
+    if (!trimmed.startsWith(ENC_PREFIX)) return { value: trimmed, failed: false };
 
     const rest = trimmed.slice(ENC_PREFIX.length);
     const parts = rest.split(':');
-    if (parts.length !== 3) return '';
+    if (parts.length !== 3) return { value: '', failed: true };
     try {
       const [ivB64, tagB64, cipherB64] = parts;
       const key = deriveEncryptionKey(masterSecret);
       const iv = Buffer.from(ivB64, 'base64url');
       const tag = Buffer.from(tagB64, 'base64url');
       const ciphertext = Buffer.from(cipherB64, 'base64url');
-      if (iv.length !== 12 || tag.length !== 16) return '';
+      if (iv.length !== 12 || tag.length !== 16) return { value: '', failed: true };
       const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
       decipher.setAuthTag(tag);
       const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-      return plain.toString('utf8');
+      return { value: plain.toString('utf8'), failed: false };
     } catch {
-      return '';
+      return { value: '', failed: true };
     }
+  }
+
+  function decryptSecretValue(stored: string | undefined | null, masterSecret: string): string {
+    return decryptSecretDetailed(stored, masterSecret).value;
+  }
+
+  /**
+   * Strips credentials, control characters, and excessive length from an SMTP
+   * or mail provider error message so it can be safely shown in admin diagnostics.
+   */
+  function sanitizeSmtpErrorDetail(raw: unknown, maxLen = 180): string {
+    if (typeof raw !== 'string') return '';
+    return raw
+      .replace(/[\r\n\0\u0001-\u001f\u007f]+/g, ' ')
+      .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+      .replace(/\bre_[A-Za-z0-9_]{8,}\b/g, 're_[redacted]')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen);
   }
 
   // ---------------------------------------------------------------------------
@@ -1577,6 +1602,78 @@ const {
         bodyHtml,
         footerFa: 'پورتفولیو و پروژه‌های پارسا وکیلی',
         footerEn: 'Parsa Vakili Portfolio & Studio',
+      }),
+    };
+  }
+
+  /** 11. Bilingual 6-digit email verification / entry OTP code for store checkout. */
+  function buildEmailOtpVerificationEmail(opts: {
+    code: string;
+    email: string;
+    expiresMinutes: number;
+    storeNameFa?: string;
+    storeNameEn?: string;
+  }): RenderedEmailPayload {
+    const safeCode = normalizeEmailDigits(opts.code).slice(0, 8) || '000000';
+    const mins = Math.max(1, Math.min(60, Math.round(opts.expiresMinutes || 10)));
+    const storeFa = sanitizeEmailHeaderValue(
+      opts.storeNameFa || 'فروشگاه مهندسی پارسا وکیلی',
+      80
+    );
+    const storeEn = sanitizeEmailHeaderValue(
+      opts.storeNameEn || 'Parsa Vakili Hardware Store',
+      80
+    );
+
+    const bodyHtml = `
+      <p style="margin:0 0 10px;">
+        برای تأیید ایمیل و ادامه ورود به ثبت سفارش در <strong>${escapeEmailHtml(storeFa)}</strong>، کد ۶ رقمی زیر را در فرم فروشگاه وارد کنید:
+      </p>
+      <p style="margin:0 0 16px;direction:ltr;text-align:left;color:#475569;font-size:12px;">
+        Enter the 6-digit verification code below in <strong>${escapeEmailHtml(storeEn)}</strong> to verify your email and continue checkout:
+      </p>
+      <div style="margin:16px 0;padding:18px 16px;background:#0f172a;border:2px solid #06b6d4;text-align:center;">
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">کد ورود و تأیید ایمیل · Verification Code</div>
+        <div style="direction:ltr;display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.32em;color:#22d3ee;padding-left:0.32em;">${escapeEmailHtml(safeCode)}</div>
+        <div style="margin-top:8px;font-size:11px;color:#cbd5e1;">
+          اعتبار کد: ${mins} دقیقه &nbsp;·&nbsp; <span style="direction:ltr;display:inline-block;">Valid for ${mins} minutes</span>
+        </div>
+      </div>
+      <p style="margin:10px 0 0;font-size:12px;color:#64748b;">
+        اگر شما درخواست این کد را نداده‌اید، این ایمیل را نادیده بگیرید. کد خود را در اختیار دیگران قرار ندهید.
+      </p>
+      <p style="margin:4px 0 0;direction:ltr;text-align:left;font-size:11px;color:#64748b;">
+        If you did not request this code, you can safely ignore this email. Never share your verification code.
+      </p>
+    `;
+
+    const subject = sanitizeEmailHeaderValue(
+      `کد تأیید ایمیل: ${safeCode} | Verification Code: ${safeCode}`
+    );
+    const text = [
+      `${storeFa}`,
+      `کد ورود و تأیید ایمیل شما: ${safeCode}`,
+      `این کد تا ${mins} دقیقه معتبر است.`,
+      '',
+      '---',
+      `${storeEn}`,
+      `Your email verification code: ${safeCode}`,
+      `This code expires in ${mins} minutes.`,
+      'If you did not request this code, please ignore this email.',
+    ].join('\n');
+
+    return {
+      subject,
+      text,
+      html: wrapBilingualShell({
+        badgeFa: 'کد ورود و تأیید ایمیل',
+        badgeEn: 'EMAIL VERIFICATION CODE',
+        titleFa: 'تأیید آدرس ایمیل برای ادامه خرید',
+        titleEn: 'Verify Your Email to Continue Checkout',
+        codeLabel: `Code expires in ${mins} min`,
+        bodyHtml,
+        footerFa: storeFa,
+        footerEn: storeEn,
       }),
     };
   }
@@ -3022,6 +3119,41 @@ const {
         return { ok: false, status: 404, error: 'Order not found.' };
       },
 
+      recordOrderEmailDelivery(
+        idOrCode: string,
+        delivery: Record<string, unknown>
+      ): DecodedOrder | null {
+        const target = idOrCode.trim();
+        const targetUpper = target.toUpperCase();
+        for (const [id, row] of Object.entries(state.shopOrders)) {
+          if (id !== target && row.order_code.toUpperCase() !== targetUpper) {
+            continue;
+          }
+          try {
+            const order = JSON.parse(row.payload_json) as Record<string, unknown>;
+            const nowIso = new Date().toISOString();
+            const nextOrder = {
+              ...order,
+              emailDelivery: delivery,
+            };
+            const nextRow: ShopOrderRow = {
+              ...row,
+              payload_json: JSON.stringify(nextOrder),
+              updated_at: nowIso,
+            };
+            if (!withinDocLimit(nextRow)) {
+              return nextOrder;
+            }
+            state.shopOrders[id] = nextRow;
+            persistDoc(COLLECTIONS.shopOrders, id, { ...nextRow });
+            return nextOrder;
+          } catch {
+            return null;
+          }
+        }
+        return null;
+      },
+
       deleteShopOrder(id: string): void {
         delete state.shopOrders[id];
         persistDoc(COLLECTIONS.shopOrders, id, null);
@@ -3144,10 +3276,12 @@ const {
     buildCustomerOrderPlacedEmail,
     buildCustomerOrderStatusEmail,
     buildCustomerPaymentProofEmail,
+    buildEmailOtpVerificationEmail,
     buildGuestbookAdminAlertEmail,
     buildSecurityHeaders,
     createFirestoreAdapter,
     createFirestoreDocStoreDetailed,
+    decryptSecretDetailed,
     decryptSecretValue,
     encryptSecretValue,
     isAllowedPublicSmtpHost,
@@ -3160,6 +3294,7 @@ const {
     resolveSmtpTlsOptions,
     resolveTrustedClientIp,
     sanitizeEmailHeaderValue,
+    sanitizeSmtpErrorDetail,
     withinDocLimit,
   };
 })();
@@ -3531,6 +3666,24 @@ interface OrderMessageRecord {
   createdAt: string;
 }
 
+type EmailPrimaryProvider = 'auto' | 'gmail' | 'smtp' | 'resend';
+
+type OrderEmailDeliveryKind =
+  | 'confirmation'
+  | 'payment_proof'
+  | 'invoice'
+  | 'status'
+  | 'reply';
+
+interface OrderEmailDeliveryRecord {
+  status: 'sent' | 'failed';
+  kind: OrderEmailDeliveryKind;
+  channel?: string | null;
+  errorCode?: string;
+  errorDetail?: string;
+  updatedAt: string;
+}
+
 interface AdminNotificationConfig {
   telegramBotToken: string;
   telegramChatId: string;
@@ -3545,6 +3698,7 @@ interface AdminNotificationConfig {
   smtpPass?: string;
   smtpFromEmail?: string;
   smtpFromName?: string;
+  emailPrimaryProvider?: EmailPrimaryProvider;
   notifyEmail: string;
   updatedAt: string;
 }
@@ -3648,6 +3802,7 @@ interface ShopOrderRecord {
   notes: string;
   adminNote: string;
   messages?: OrderMessageRecord[];
+  emailDelivery?: OrderEmailDeliveryRecord;
   createdAt: string;
   updatedAt: string;
 }
@@ -3788,6 +3943,10 @@ interface StorageAdapter {
     body: string;
     verifyPhoneSuffix?: string;
   }): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
+  recordOrderEmailDelivery(
+    idOrCode: string,
+    delivery: OrderEmailDeliveryRecord
+  ): ShopOrderRecord | null;
   deleteShopOrder(id: string): void;
   getAdminNotificationConfig(): AdminNotificationConfig | null;
   setAdminNotificationConfig(cfg: AdminNotificationConfig): void;
@@ -4240,6 +4399,33 @@ function createJsonFileStore(filePath: string): StorageAdapter {
         }
       }
       return { ok: false, status: 404, error: 'Order not found.' };
+    },
+    recordOrderEmailDelivery(idOrCode, delivery) {
+      const state = load();
+      const target = idOrCode.trim();
+      const targetUpper = target.toUpperCase();
+      for (const [id, row] of Object.entries(state.shopOrders)) {
+        if (id === target || row.order_code.toUpperCase() === targetUpper) {
+          try {
+            const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+            const nowIso = new Date().toISOString();
+            const nextOrder: ShopOrderRecord = {
+              ...order,
+              emailDelivery: delivery,
+            };
+            state.shopOrders[id] = {
+              ...row,
+              payload_json: JSON.stringify(nextOrder),
+              updated_at: nowIso,
+            };
+            persist(state);
+            return nextOrder;
+          } catch {
+            return null;
+          }
+        }
+      }
+      return null;
     },
     deleteShopOrder(id) {
       const state = load();
@@ -4877,6 +5063,28 @@ function tryCreateSqliteStore(): StorageAdapter | null {
           ).run(JSON.stringify(order), nowIso, row.id);
           return { ok: true as const, order };
         })();
+      },
+      recordOrderEmailDelivery(idOrCode, delivery) {
+        const target = idOrCode.trim();
+        const targetUpper = target.toUpperCase();
+        const row = db
+          .prepare('SELECT * FROM shop_orders WHERE id = ? OR UPPER(order_code) = ?')
+          .get(target, targetUpper) as ShopOrderRow | undefined;
+        if (!row) return null;
+        try {
+          const order = JSON.parse(row.payload_json) as ShopOrderRecord;
+          const nowIso = new Date().toISOString();
+          const nextOrder: ShopOrderRecord = {
+            ...order,
+            emailDelivery: delivery,
+          };
+          db.prepare(
+            `UPDATE shop_orders SET payload_json = ?, updated_at = ? WHERE id = ?`
+          ).run(JSON.stringify(nextOrder), nowIso, row.id);
+          return nextOrder;
+        } catch {
+          return null;
+        }
       },
       deleteShopOrder(id) {
         db.prepare('DELETE FROM shop_orders WHERE id = ?').run(id);
@@ -6373,6 +6581,23 @@ function sanitizeReceiptImageDataUrl(raw: unknown): {
   return { valid: true, value: clean };
 }
 
+function normalizeEmailPrimaryProvider(raw: unknown): EmailPrimaryProvider {
+  if (raw === 'gmail' || raw === 'smtp' || raw === 'resend' || raw === 'auto') {
+    return raw;
+  }
+  return 'auto';
+}
+
+function resolveEmailProviderOrder(
+  primary: EmailPrimaryProvider
+): Array<'gmail' | 'smtp' | 'resend'> {
+  if (primary === 'smtp') return ['smtp', 'gmail', 'resend'];
+  if (primary === 'resend') return ['resend', 'gmail', 'smtp'];
+  // Both 'gmail' and 'auto' prefer Gmail App Password first when configured,
+  // avoiding relay-restricted Custom SMTP hosts blocking external customer emails.
+  return ['gmail', 'smtp', 'resend'];
+}
+
 function resolveEffectiveNotificationConfig(): {
   telegramBotToken: string;
   telegramChatId: string;
@@ -6388,6 +6613,17 @@ function resolveEffectiveNotificationConfig(): {
   smtpFromEmail: string;
   smtpFromName: string;
   smtpConfigured: boolean;
+  smtpMissingPassword: boolean;
+  smtpResendHost: boolean;
+  smtpWebmailFromMismatch: boolean;
+  emailPrimaryProvider: EmailPrimaryProvider;
+  providerOrder: Array<'gmail' | 'smtp' | 'resend'>;
+  decryptionWarnings: {
+    telegram: boolean;
+    resend: boolean;
+    gmail: boolean;
+    smtp: boolean;
+  };
   notifyEmail: string;
   envFlags: {
     telegram: boolean;
@@ -6404,7 +6640,7 @@ function resolveEffectiveNotificationConfig(): {
   const envWebhook = process.env.ORDER_WEBHOOK_URL?.trim() ?? '';
   const envResend = process.env.RESEND_API_KEY?.trim() ?? '';
   const envGmailUser = process.env.GMAIL_USER?.trim() ?? '';
-  const envGmailPass = process.env.GMAIL_APP_PASSWORD?.trim() ?? '';
+  const envGmailPass = (process.env.GMAIL_APP_PASSWORD?.trim() ?? '').replace(/\s+/g, '');
   const envSmtpHost = (
     process.env.SMTP_HOST?.trim() ||
     process.env.EMAIL_HOST?.trim() ||
@@ -6434,16 +6670,16 @@ function resolveEffectiveNotificationConfig(): {
   const envSmtpFromName = process.env.SMTP_FROM_NAME?.trim() ?? '';
   const envEmail = process.env.NOTIFY_EMAIL?.trim() ?? '';
 
-  const storedTgToken = decryptSecretValue(stored?.telegramBotToken, masterKey);
-  const storedResendKey = decryptSecretValue(stored?.resendApiKey, masterKey);
-  const storedGmailPass = decryptSecretValue(stored?.gmailAppPassword, masterKey);
-  const storedSmtpPass = decryptSecretValue(stored?.smtpPass, masterKey);
+  const storedTgDec = decryptSecretDetailed(stored?.telegramBotToken, masterKey);
+  const storedResendDec = decryptSecretDetailed(stored?.resendApiKey, masterKey);
+  const storedGmailDec = decryptSecretDetailed(stored?.gmailAppPassword, masterKey);
+  const storedSmtpDec = decryptSecretDetailed(stored?.smtpPass, masterKey);
 
   const smtpHost = envSmtpHost || stored?.smtpHost?.trim().toLowerCase() || '';
   const smtpPort = normalizeSmtpPort(envSmtpPort || stored?.smtpPort, 587);
   const smtpSecure = normalizeSmtpSecure(envSmtpSecure || stored?.smtpSecure);
   const smtpUser = envSmtpUser || stored?.smtpUser?.trim() || '';
-  const smtpPass = envSmtpPass || storedSmtpPass || '';
+  const smtpPass = envSmtpPass || storedSmtpDec.value || '';
   const smtpFromEmail =
     envSmtpFromEmail ||
     stored?.smtpFromEmail?.trim() ||
@@ -6459,19 +6695,40 @@ function resolveEffectiveNotificationConfig(): {
       isAllowedPublicSmtpHost(smtpHost) &&
       (smtpFromEmail || smtpUser)
   );
+  const smtpMissingPassword = Boolean(smtpHost && smtpUser && !smtpPass);
+  const smtpResendHost = smtpHost === 'smtp.resend.com';
+  const fromDomain = smtpFromEmail.split('@')[1]?.toLowerCase() ?? '';
+  const smtpWebmailFromMismatch = Boolean(
+    smtpHost &&
+      smtpHost !== 'smtp.gmail.com' &&
+      fromDomain &&
+      FREE_WEBMAIL_DOMAINS.has(fromDomain)
+  );
 
-  const gmailUser = envGmailUser || stored?.gmailUser || '';
-  const gmailAppPassword = envGmailPass || storedGmailPass || '';
-  const resendApiKey = envResend || storedResendKey || '';
+  const gmailUser = envGmailUser || stored?.gmailUser?.trim() || '';
+  const gmailAppPassword = (envGmailPass || storedGmailDec.value || '').replace(/\s+/g, '');
+  const resendApiKey = envResend || storedResendDec.value || '';
+  const emailPrimaryProvider = normalizeEmailPrimaryProvider(
+    stored?.emailPrimaryProvider
+  );
+  const providerOrder = resolveEmailProviderOrder(emailPrimaryProvider);
+
+  const decryptionWarnings = {
+    telegram: !envTgToken && storedTgDec.failed,
+    resend: !envResend && storedResendDec.failed,
+    gmail: !envGmailPass && storedGmailDec.failed,
+    smtp: !envSmtpPass && storedSmtpDec.failed,
+  };
+
   const notifyEmail =
     envEmail ||
     stored?.notifyEmail ||
-    smtpFromEmail ||
     gmailUser ||
+    smtpFromEmail ||
     AUTHORIZED_GOOGLE_ADMIN_EMAIL;
 
   return {
-    telegramBotToken: envTgToken || storedTgToken || '',
+    telegramBotToken: envTgToken || storedTgDec.value || '',
     telegramChatId: envTgChat || stored?.telegramChatId || '',
     webhookUrl: envWebhook || stored?.webhookUrl || '',
     resendApiKey,
@@ -6485,6 +6742,12 @@ function resolveEffectiveNotificationConfig(): {
     smtpFromEmail,
     smtpFromName,
     smtpConfigured,
+    smtpMissingPassword,
+    smtpResendHost,
+    smtpWebmailFromMismatch,
+    emailPrimaryProvider,
+    providerOrder,
+    decryptionWarnings,
     notifyEmail,
     envFlags: {
       telegram: Boolean(envTgToken && envTgChat),
@@ -6612,21 +6875,110 @@ function resolveResendFromAddress(cfg: {
 function sanitizeEmailErrorCode(errors: string[]): string | undefined {
   if (!errors || errors.length === 0) return undefined;
   const joined = errors.join(' | ').toLowerCase();
+  if (joined.includes('secret_decrypt_failed')) return 'secret_decrypt_failed';
   if (joined.includes('no_provider')) return 'no_email_provider';
   if (joined.includes('invalid_recipient')) return 'invalid_customer_email';
-  if (joined.includes('resend_domain_unverified')) return 'resend_domain_unverified';
-  if (joined.includes('smtp:') && (joined.includes('auth') || joined.includes('535') || joined.includes('login'))) {
-    return 'smtp_auth_failed';
+  if (
+    joined.includes('resend_domain_unverified') ||
+    joined.includes('testing emails') ||
+    joined.includes('verify a domain')
+  ) {
+    return 'resend_domain_unverified';
   }
-  if (joined.includes('gmail:') && (joined.includes('auth') || joined.includes('535') || joined.includes('username and password'))) {
+  if (
+    joined.includes('relay') ||
+    joined.includes('550 5.7.1') ||
+    joined.includes('not permitted') ||
+    joined.includes('cannot relay')
+  ) {
+    return 'relay_denied';
+  }
+  if (
+    joined.includes('sender_mismatch') ||
+    joined.includes('553') ||
+    joined.includes('sender address rejected') ||
+    joined.includes('not owned by user') ||
+    joined.includes('from address')
+  ) {
+    return 'sender_mismatch';
+  }
+  if (
+    joined.includes('recipient_rejected') ||
+    joined.includes('550') ||
+    joined.includes('mailbox unavailable') ||
+    joined.includes('user unknown')
+  ) {
+    return 'recipient_rejected';
+  }
+  if (
+    joined.includes('gmail:') &&
+    (joined.includes('auth') ||
+      joined.includes('535') ||
+      joined.includes('534') ||
+      joined.includes('username and password') ||
+      joined.includes('application-specific password'))
+  ) {
     return 'gmail_auth_failed';
   }
-  if (joined.includes('timeout') || joined.includes('timed out') || joined.includes('etimedout')) {
+  if (
+    joined.includes('smtp:') &&
+    (joined.includes('auth') ||
+      joined.includes('535') ||
+      joined.includes('530') ||
+      joined.includes('login') ||
+      joined.includes('credentials'))
+  ) {
+    return 'smtp_auth_failed';
+  }
+  if (
+    joined.includes('timeout') ||
+    joined.includes('timed out') ||
+    joined.includes('etimedout')
+  ) {
     return 'smtp_timeout';
+  }
+  if (
+    joined.includes('econnrefused') ||
+    joined.includes('enotfound') ||
+    joined.includes('econnreset') ||
+    joined.includes('esocket') ||
+    joined.includes('tls') ||
+    joined.includes('certificate')
+  ) {
+    return 'smtp_connection_failed';
   }
   if (joined.includes('resend:403')) return 'resend_domain_unverified';
   if (joined.includes('resend:401')) return 'resend_invalid_key';
   return 'email_delivery_failed';
+}
+
+function isNetworkOrTimeoutSmtpError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const combined = `${code} ${msg}`;
+  if (
+    combined.includes('535') ||
+    combined.includes('534') ||
+    combined.includes('eauth') ||
+    combined.includes('username and password') ||
+    combined.includes('invalid login')
+  ) {
+    return false;
+  }
+  return (
+    combined.includes('timeout') ||
+    combined.includes('etimedout') ||
+    combined.includes('econnrefused') ||
+    combined.includes('econnreset') ||
+    combined.includes('esocket') ||
+    combined.includes('enetunreach') ||
+    combined.includes('ehostunreach') ||
+    combined.includes('socket') ||
+    combined.includes('greeting never received')
+  );
 }
 
 function formatNotificationPrice(order: ShopOrderRecord): string {
@@ -6655,6 +7007,91 @@ function buildReceiptAttachments(receiptDataUrl?: string): Array<{
   ];
 }
 
+interface EmailSendOutcome {
+  deliveredChannel: string | null;
+  errors: string[];
+  errorCode?: string;
+  errorDetail?: string;
+  attemptedChannels: string[];
+  senderUsed?: string;
+}
+
+async function sendViaGmailTransport(opts: {
+  gmailUser: string;
+  gmailAppPassword: string;
+  senderName: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html?: string;
+  attachments: ReturnType<typeof buildReceiptAttachments>;
+}): Promise<{ ok: true; port: number; senderUsed: string } | { ok: false; error: string }> {
+  const safeUser = sanitizeEmailHeaderValue(opts.gmailUser, 180);
+  const attempts: Array<{ port: number; secure: boolean; requireTLS: boolean }> = [
+    { port: 465, secure: true, requireTLS: false },
+    { port: 587, secure: false, requireTLS: true },
+  ];
+  let lastError = 'gmail:smtp_error';
+
+  for (let i = 0; i < attempts.length; i += 1) {
+    const attempt = attempts[i];
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: attempt.port,
+      secure: attempt.secure,
+      requireTLS: attempt.requireTLS,
+      auth: {
+        user: safeUser,
+        pass: opts.gmailAppPassword,
+      },
+      connectionTimeout: 7500,
+      greetingTimeout: 7500,
+      socketTimeout: 10000,
+    });
+
+    try {
+      const info = await transporter.sendMail({
+        from: { name: opts.senderName, address: safeUser },
+        to: opts.to,
+        ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+        subject: opts.subject,
+        text: opts.text,
+        html: opts.html,
+        attachments: opts.attachments,
+      });
+
+      const accepted = Array.isArray(info.accepted) ? info.accepted : [];
+      const rejected = Array.isArray(info.rejected) ? info.rejected : [];
+      if (rejected.length > 0 || accepted.length === 0) {
+        const respDetail = sanitizeSmtpErrorDetail(
+          typeof info.response === 'string' ? info.response : 'Recipient rejected by Gmail',
+          140
+        );
+        return {
+          ok: false,
+          error: `gmail:recipient_rejected:${respDetail}`,
+        };
+      }
+      return { ok: true, port: attempt.port, senderUsed: safeUser };
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'smtp_error';
+      lastError = `gmail:${sanitizeSmtpErrorDetail(rawMsg, 140) || 'smtp_error'}`;
+      if (i === 0 && isNetworkOrTimeoutSmtpError(err)) {
+        continue;
+      }
+      return { ok: false, error: lastError };
+    } finally {
+      try {
+        transporter.close();
+      } catch {
+        // Ignore close error
+      }
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 async function sendEmailViaProviders(opts: {
   to: string;
   subject: string;
@@ -6662,9 +7099,10 @@ async function sendEmailViaProviders(opts: {
   html?: string;
   replyTo?: string;
   receiptDataUrl?: string;
-}): Promise<{ deliveredChannel: string | null; errors: string[] }> {
+}): Promise<EmailSendOutcome> {
   const cfg = resolveEffectiveNotificationConfig();
   const errors: string[] = [];
+  const attemptedChannels: string[] = [];
   const safeTo = sanitizeEmailHeaderValue(opts.to, 180);
   const safeSubject = sanitizeEmailHeaderValue(opts.subject, 240);
   const rawReplyTo = opts.replyTo ? sanitizeEmailHeaderValue(opts.replyTo, 180) : '';
@@ -6673,17 +7111,57 @@ async function sendEmailViaProviders(opts: {
       ? rawReplyTo
       : undefined;
   if (!safeTo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeTo)) {
-    return { deliveredChannel: null, errors: ['email:invalid_recipient'] };
+    return {
+      deliveredChannel: null,
+      errors: ['email:invalid_recipient'],
+      errorCode: 'invalid_customer_email',
+      errorDetail: 'Invalid recipient email format.',
+      attemptedChannels,
+    };
   }
   const attachments = buildReceiptAttachments(opts.receiptDataUrl);
+  const senderName =
+    sanitizeEmailHeaderValue(cfg.smtpFromName || 'Parsa Vakili Store', 80).replace(
+      /"/g,
+      ''
+    ) || 'Parsa Vakili Store';
 
-  // 1. Prefer Custom SMTP server when configured (full domain branding + attachments)
-  if (cfg.smtpConfigured) {
-    try {
-      const checkedHost = await resolveAndValidateSmtpHost(cfg.smtpHost);
-      if (!checkedHost.ok) {
-        errors.push('smtp:blocked_host');
-      } else {
+  const gmailReady = Boolean(cfg.gmailUser && cfg.gmailAppPassword);
+
+  for (const provider of cfg.providerOrder) {
+    if (provider === 'gmail' && gmailReady) {
+      attemptedChannels.push('gmail');
+      const res = await sendViaGmailTransport({
+        gmailUser: cfg.gmailUser,
+        gmailAppPassword: cfg.gmailAppPassword,
+        senderName,
+        to: safeTo,
+        replyTo: safeReplyTo,
+        subject: safeSubject,
+        text: opts.text,
+        html: opts.html,
+        attachments,
+      });
+      if (res.ok) {
+        return {
+          deliveredChannel: 'gmail',
+          errors,
+          attemptedChannels,
+          senderUsed: res.senderUsed,
+        };
+      }
+      errors.push(res.error);
+      continue;
+    }
+
+    if (provider === 'smtp' && cfg.smtpConfigured) {
+      attemptedChannels.push('smtp');
+      try {
+        const checkedHost = await resolveAndValidateSmtpHost(cfg.smtpHost);
+        if (!checkedHost.ok) {
+          errors.push('smtp:blocked_host');
+          continue;
+        }
         const tls = resolveSmtpTlsOptions(cfg.smtpPort, cfg.smtpSecure);
         const transporter = nodemailer.createTransport({
           host: checkedHost.host,
@@ -6703,116 +7181,330 @@ async function sendEmailViaProviders(opts: {
           socketTimeout: 10000,
         });
 
-        const senderEmail = sanitizeEmailHeaderValue(
-          cfg.smtpFromEmail || cfg.smtpUser,
-          180
-        );
-        const senderName = sanitizeEmailHeaderValue(
-          cfg.smtpFromName || 'Parsa Vakili Store',
-          80
-        ).replace(/"/g, '');
-        const fromHeader = senderEmail
-          ? `"${senderName}" <${senderEmail}>`
-          : undefined;
+        try {
+          const senderEmail = sanitizeEmailHeaderValue(
+            cfg.smtpFromEmail || cfg.smtpUser,
+            180
+          );
+          const fromField = senderEmail
+            ? { name: senderName, address: senderEmail }
+            : undefined;
 
-        await transporter.sendMail({
-          from: fromHeader,
-          to: safeTo,
-          ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
-          subject: safeSubject,
-          text: opts.text,
-          html: opts.html,
-          attachments,
-        });
-        return { deliveredChannel: 'smtp', errors };
+          const info = await transporter.sendMail({
+            from: fromField,
+            to: safeTo,
+            ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
+            subject: safeSubject,
+            text: opts.text,
+            html: opts.html,
+            attachments,
+          });
+          const accepted = Array.isArray(info.accepted) ? info.accepted : [];
+          const rejected = Array.isArray(info.rejected) ? info.rejected : [];
+          if (rejected.length > 0 || accepted.length === 0) {
+            const respDetail = sanitizeSmtpErrorDetail(
+              typeof info.response === 'string'
+                ? info.response
+                : 'Recipient rejected by SMTP server',
+              140
+            );
+            errors.push(`smtp:recipient_rejected:${respDetail}`);
+            continue;
+          }
+          return {
+            deliveredChannel: 'smtp',
+            errors,
+            attemptedChannels,
+            senderUsed: senderEmail || cfg.smtpUser,
+          };
+        } finally {
+          try {
+            transporter.close();
+          } catch {
+            // Ignore close error
+          }
+        }
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : 'smtp_error';
+        errors.push(`smtp:${sanitizeSmtpErrorDetail(rawMsg, 140) || 'smtp_error'}`);
       }
-    } catch (err) {
-      errors.push(
-        `smtp:${err instanceof Error ? err.message.slice(0, 80) : 'smtp_error'}`
-      );
+      continue;
+    }
+
+    if (provider === 'resend' && cfg.resendApiKey) {
+      attemptedChannels.push('resend');
+      try {
+        const resendFrom = resolveResendFromAddress(cfg);
+        const resp = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${cfg.resendApiKey}`,
+          },
+          body: JSON.stringify({
+            from: resendFrom.from,
+            to: [safeTo],
+            ...(safeReplyTo ? { reply_to: safeReplyTo } : {}),
+            subject: safeSubject,
+            text: opts.text,
+            ...(opts.html ? { html: opts.html } : {}),
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (resp.ok) {
+          return {
+            deliveredChannel: 'resend',
+            errors,
+            attemptedChannels,
+            senderUsed: resendFrom.from,
+          };
+        }
+        const errBody = await resp.text().catch(() => '');
+        let parsedMsg = '';
+        try {
+          const parsed = JSON.parse(errBody) as { message?: string };
+          parsedMsg = typeof parsed?.message === 'string' ? parsed.message : '';
+        } catch {
+          parsedMsg = errBody;
+        }
+        const safeDetail = sanitizeSmtpErrorDetail(parsedMsg, 140);
+        if (
+          resp.status === 403 &&
+          (errBody.toLowerCase().includes('testing emails') ||
+            errBody.toLowerCase().includes('verify a domain'))
+        ) {
+          errors.push(
+            `resend:resend_domain_unverified:${safeDetail || 'Verify a domain in Resend'}`
+          );
+        } else {
+          errors.push(`resend:${resp.status}${safeDetail ? `:${safeDetail}` : ''}`);
+        }
+      } catch {
+        errors.push('resend:network');
+      }
     }
   }
 
-  // 2. Fallback to direct Gmail SMTP when configured
-  if (cfg.gmailUser && cfg.gmailAppPassword) {
-    try {
+  if (!cfg.smtpConfigured && !gmailReady && !cfg.resendApiKey) {
+    if (
+      cfg.decryptionWarnings.gmail ||
+      cfg.decryptionWarnings.smtp ||
+      cfg.decryptionWarnings.resend
+    ) {
+      errors.push('email:secret_decrypt_failed');
+    } else {
+      errors.push('email:no_provider');
+    }
+  }
+
+  const errorCode = sanitizeEmailErrorCode(errors);
+  const errorDetail = sanitizeSmtpErrorDetail(errors[errors.length - 1] ?? '', 180);
+  if (errors.length > 0) {
+    console.warn(
+      `[api:email] Delivery failed (code=${errorCode ?? 'unknown'}, attempted=${attemptedChannels.join(',') || 'none'}): ${errorDetail}`
+    );
+  }
+
+  return {
+    deliveredChannel: null,
+    errors,
+    errorCode,
+    errorDetail: errorDetail || undefined,
+    attemptedChannels,
+  };
+}
+
+async function verifyEmailProvidersLive(): Promise<{
+  providerOrder: Array<'gmail' | 'smtp' | 'resend'>;
+  decryptionWarnings: {
+    telegram: boolean;
+    resend: boolean;
+    gmail: boolean;
+    smtp: boolean;
+  };
+  channels: {
+    gmail: {
+      configured: boolean;
+      ok: boolean;
+      port?: number;
+      durationMs: number;
+      errorCode?: string;
+      errorDetail?: string;
+      user?: string;
+    };
+    smtp: {
+      configured: boolean;
+      ok: boolean;
+      host?: string;
+      port?: number;
+      durationMs: number;
+      errorCode?: string;
+      errorDetail?: string;
+      warnings: string[];
+    };
+    resend: {
+      configured: boolean;
+      ok: boolean;
+      sandboxOnly: boolean;
+      from: string;
+    };
+  };
+}> {
+  const cfg = resolveEffectiveNotificationConfig();
+
+  // Verify Gmail (try 465 SSL, fallback 587 STARTTLS)
+  const gmailResult: {
+    configured: boolean;
+    ok: boolean;
+    port?: number;
+    durationMs: number;
+    errorCode?: string;
+    errorDetail?: string;
+    user?: string;
+  } = {
+    configured: Boolean(cfg.gmailUser && cfg.gmailAppPassword),
+    ok: false,
+    durationMs: 0,
+    user: cfg.gmailUser || undefined,
+  };
+
+  if (gmailResult.configured) {
+    const start = Date.now();
+    const attempts = [
+      { port: 465, secure: true, requireTLS: false },
+      { port: 587, secure: false, requireTLS: true },
+    ];
+    for (let i = 0; i < attempts.length; i += 1) {
+      const a = attempts[i];
       const transporter = nodemailer.createTransport({
         host: 'smtp.gmail.com',
-        port: 465,
-        secure: true,
+        port: a.port,
+        secure: a.secure,
+        requireTLS: a.requireTLS,
         auth: {
           user: cfg.gmailUser,
           pass: cfg.gmailAppPassword,
         },
-        connectionTimeout: 8000,
-        greetingTimeout: 8000,
-        socketTimeout: 10000,
+        connectionTimeout: 7000,
+        greetingTimeout: 7000,
+        socketTimeout: 8000,
       });
-
-      await transporter.sendMail({
-        from: `"Parsa Vakili Store" <${sanitizeEmailHeaderValue(cfg.gmailUser, 180)}>`,
-        to: safeTo,
-        ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
-        subject: safeSubject,
-        text: opts.text,
-        html: opts.html,
-        attachments,
-      });
-      return { deliveredChannel: 'gmail', errors };
-    } catch (err) {
-      errors.push(
-        `gmail:${err instanceof Error ? err.message.slice(0, 80) : 'smtp_error'}`
-      );
-    }
-  }
-
-  // 3. Resend HTTPS API fallback
-  if (cfg.resendApiKey) {
-    try {
-      const resendFrom = resolveResendFromAddress(cfg);
-      const resp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.resendApiKey}`,
-        },
-        body: JSON.stringify({
-          from: resendFrom.from,
-          to: [safeTo],
-          ...(safeReplyTo ? { reply_to: safeReplyTo } : {}),
-          subject: safeSubject,
-          text: opts.text,
-          ...(opts.html ? { html: opts.html } : {}),
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (resp.ok) {
-        return { deliveredChannel: 'resend', errors };
+      try {
+        await transporter.verify();
+        gmailResult.ok = true;
+        gmailResult.port = a.port;
+        gmailResult.durationMs = Date.now() - start;
+        break;
+      } catch (err) {
+        const msg = sanitizeSmtpErrorDetail(
+          err instanceof Error ? err.message : 'smtp_error',
+          150
+        );
+        gmailResult.errorDetail = msg;
+        gmailResult.errorCode = sanitizeEmailErrorCode([`gmail:${msg}`]);
+        gmailResult.durationMs = Date.now() - start;
+        if (i === 0 && isNetworkOrTimeoutSmtpError(err)) {
+          continue;
+        }
+        break;
+      } finally {
+        try {
+          transporter.close();
+        } catch {
+          // ignore
+        }
       }
-      const errBody = await resp.text().catch(() => '');
-      if (
-        resp.status === 403 &&
-        (errBody.toLowerCase().includes('testing emails') ||
-          errBody.toLowerCase().includes('verify a domain'))
-      ) {
-        errors.push('resend:resend_domain_unverified');
-      } else {
-        errors.push(`resend:${resp.status}`);
-      }
-    } catch {
-      errors.push('resend:network');
     }
+  } else if (cfg.decryptionWarnings.gmail) {
+    gmailResult.errorCode = 'secret_decrypt_failed';
+    gmailResult.errorDetail = 'Stored Gmail App Password could not be decrypted. Please re-enter and save it.';
   }
 
-  if (
-    !cfg.smtpConfigured &&
-    !(cfg.gmailUser && cfg.gmailAppPassword) &&
-    !cfg.resendApiKey
-  ) {
-    errors.push('email:no_provider');
+  // Verify Custom SMTP
+  const smtpWarnings: string[] = [];
+  if (cfg.smtpMissingPassword) smtpWarnings.push('missing_password');
+  if (cfg.smtpResendHost) smtpWarnings.push('resend_smtp_host');
+  if (cfg.smtpWebmailFromMismatch) smtpWarnings.push('webmail_from_mismatch');
+
+  const smtpResult: {
+    configured: boolean;
+    ok: boolean;
+    host?: string;
+    port?: number;
+    durationMs: number;
+    errorCode?: string;
+    errorDetail?: string;
+    warnings: string[];
+  } = {
+    configured: cfg.smtpConfigured,
+    ok: false,
+    host: cfg.smtpHost || undefined,
+    port: cfg.smtpHost ? cfg.smtpPort : undefined,
+    durationMs: 0,
+    warnings: smtpWarnings,
+  };
+
+  if (cfg.smtpConfigured) {
+    const start = Date.now();
+    const checkedHost = await resolveAndValidateSmtpHost(cfg.smtpHost);
+    if (!checkedHost.ok) {
+      smtpResult.errorCode = 'smtp_connection_failed';
+      smtpResult.errorDetail = checkedHost.reason;
+      smtpResult.durationMs = Date.now() - start;
+    } else {
+      const tls = resolveSmtpTlsOptions(cfg.smtpPort, cfg.smtpSecure);
+      const transporter = nodemailer.createTransport({
+        host: checkedHost.host,
+        port: cfg.smtpPort,
+        secure: tls.secure,
+        requireTLS: tls.requireTLS,
+        ...(cfg.smtpUser
+          ? { auth: { user: cfg.smtpUser, pass: cfg.smtpPass } }
+          : {}),
+        connectionTimeout: 7000,
+        greetingTimeout: 7000,
+        socketTimeout: 8000,
+      });
+      try {
+        await transporter.verify();
+        smtpResult.ok = true;
+        smtpResult.durationMs = Date.now() - start;
+      } catch (err) {
+        const msg = sanitizeSmtpErrorDetail(
+          err instanceof Error ? err.message : 'smtp_error',
+          150
+        );
+        smtpResult.errorDetail = msg;
+        smtpResult.errorCode = sanitizeEmailErrorCode([`smtp:${msg}`]);
+        smtpResult.durationMs = Date.now() - start;
+      } finally {
+        try {
+          transporter.close();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  } else if (cfg.decryptionWarnings.smtp) {
+    smtpResult.errorCode = 'secret_decrypt_failed';
+    smtpResult.errorDetail = 'Stored SMTP password could not be decrypted. Please re-enter and save it.';
   }
 
-  return { deliveredChannel: null, errors };
+  const resendFrom = resolveResendFromAddress(cfg);
+  return {
+    providerOrder: cfg.providerOrder,
+    decryptionWarnings: cfg.decryptionWarnings,
+    channels: {
+      gmail: gmailResult,
+      smtp: smtpResult,
+      resend: {
+        configured: Boolean(cfg.resendApiKey),
+        ok: Boolean(cfg.resendApiKey && !resendFrom.isSandbox),
+        sandboxOnly: Boolean(cfg.resendApiKey && resendFrom.isSandbox),
+        from: resendFrom.from,
+      },
+    },
+  };
 }
 
 async function dispatchSellerNotification(opts: {
@@ -6946,11 +7638,44 @@ function hasValidCustomerEmail(order: ShopOrderRecord): boolean {
   return Boolean(order.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.email));
 }
 
+interface CustomerEmailDispatchResult {
+  sent: boolean;
+  channel: string | null;
+  error?: string;
+  detail?: string;
+  senderUsed?: string;
+}
+
+async function persistOrderEmailDelivery(
+  orderId: string,
+  kind: OrderEmailDeliveryKind,
+  res: CustomerEmailDispatchResult
+): Promise<ShopOrderRecord | null> {
+  const delivery: OrderEmailDeliveryRecord = {
+    status: res.sent ? 'sent' : 'failed',
+    kind,
+    channel: res.channel ?? null,
+    ...(res.error ? { errorCode: res.error } : {}),
+    ...(res.detail && !res.sent ? { errorDetail: res.detail.slice(0, 180) } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  const updated = getStore().recordOrderEmailDelivery(orderId, delivery);
+  if (updated) {
+    await flushStorage().catch(() => undefined);
+  }
+  return updated;
+}
+
 async function dispatchCustomerOrderPlacedEmail(
   order: ShopOrderRecord
-): Promise<{ sent: boolean; channel: string | null; error?: string }> {
+): Promise<CustomerEmailDispatchResult> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null, error: 'invalid_customer_email' };
+    return {
+      sent: false,
+      channel: null,
+      error: 'invalid_customer_email',
+      detail: 'Order does not contain a valid customer email address.',
+    };
   }
   const rendered = buildCustomerOrderPlacedEmail(
     order,
@@ -6967,15 +7692,22 @@ async function dispatchCustomerOrderPlacedEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: sanitizeEmailErrorCode(res.errors),
+    error: res.errorCode ?? sanitizeEmailErrorCode(res.errors),
+    detail: res.errorDetail,
+    senderUsed: res.senderUsed,
   };
 }
 
 async function dispatchCustomerPaymentProofEmail(
   order: ShopOrderRecord
-): Promise<{ sent: boolean; channel: string | null; error?: string }> {
+): Promise<CustomerEmailDispatchResult> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null, error: 'invalid_customer_email' };
+    return {
+      sent: false,
+      channel: null,
+      error: 'invalid_customer_email',
+      detail: 'Order does not contain a valid customer email address.',
+    };
   }
   const rendered = buildCustomerPaymentProofEmail(order);
   const res = await sendEmailViaProviders({
@@ -6988,16 +7720,23 @@ async function dispatchCustomerPaymentProofEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: sanitizeEmailErrorCode(res.errors),
+    error: res.errorCode ?? sanitizeEmailErrorCode(res.errors),
+    detail: res.errorDetail,
+    senderUsed: res.senderUsed,
   };
 }
 
 async function dispatchCustomerOrderStatusEmail(
   order: ShopOrderRecord,
   isPaidOfficial: boolean
-): Promise<{ sent: boolean; channel: string | null; error?: string }> {
+): Promise<CustomerEmailDispatchResult> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null, error: 'invalid_customer_email' };
+    return {
+      sent: false,
+      channel: null,
+      error: 'invalid_customer_email',
+      detail: 'Order does not contain a valid customer email address.',
+    };
   }
   const seller = resolveSellerDetailsForEmail();
   const rendered = buildCustomerOrderStatusEmail(
@@ -7015,7 +7754,9 @@ async function dispatchCustomerOrderStatusEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: sanitizeEmailErrorCode(res.errors),
+    error: res.errorCode ?? sanitizeEmailErrorCode(res.errors),
+    detail: res.errorDetail,
+    senderUsed: res.senderUsed,
   };
 }
 
@@ -7023,9 +7764,14 @@ async function dispatchCustomerAdminReplyEmail(
   order: ShopOrderRecord,
   replyBody: string,
   senderName: string
-): Promise<{ sent: boolean; channel: string | null; error?: string }> {
+): Promise<CustomerEmailDispatchResult> {
   if (!hasValidCustomerEmail(order)) {
-    return { sent: false, channel: null, error: 'invalid_customer_email' };
+    return {
+      sent: false,
+      channel: null,
+      error: 'invalid_customer_email',
+      detail: 'Order does not contain a valid customer email address.',
+    };
   }
   const rendered = buildCustomerAdminReplyEmail(order, replyBody, senderName);
   const res = await sendEmailViaProviders({
@@ -7038,7 +7784,9 @@ async function dispatchCustomerAdminReplyEmail(
   return {
     sent: Boolean(res.deliveredChannel),
     channel: res.deliveredChannel,
-    error: sanitizeEmailErrorCode(res.errors),
+    error: res.errorCode ?? sanitizeEmailErrorCode(res.errors),
+    detail: res.errorDetail,
+    senderUsed: res.senderUsed,
   };
 }
 
@@ -7072,6 +7820,9 @@ function buildNotificationStatusPayload(
     smtpHasPassword: Boolean(effective.smtpPass),
     smtpFromEmail: stored?.smtpFromEmail || effective.smtpFromEmail,
     smtpFromName: stored?.smtpFromName || effective.smtpFromName,
+    smtpMissingPassword: effective.smtpMissingPassword,
+    smtpResendHost: effective.smtpResendHost,
+    smtpWebmailFromMismatch: effective.smtpWebmailFromMismatch,
     gmailConfigured: Boolean(effective.gmailUser && effective.gmailAppPassword),
     gmailUser: stored?.gmailUser || effective.gmailUser,
     resendConfigured: Boolean(effective.resendApiKey),
@@ -7081,6 +7832,9 @@ function buildNotificationStatusPayload(
         !(effective.gmailUser && effective.gmailAppPassword) &&
         resolveResendFromAddress(effective).isSandbox
     ),
+    emailPrimaryProvider: effective.emailPrimaryProvider,
+    providerOrder: effective.providerOrder,
+    decryptionWarnings: effective.decryptionWarnings,
     emailConfigured: Boolean(
       (effective.smtpConfigured ||
         (effective.gmailUser && effective.gmailAppPassword) ||
@@ -8423,6 +9177,321 @@ export function createApiApp(): Express {
     return false;
   }
 
+  // ---------------------------------------------------------------------------
+  // Customer Email OTP Verification (6-digit code sent via configured mailer)
+  // ---------------------------------------------------------------------------
+  const EMAIL_OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+  const EMAIL_OTP_COOLDOWN_MS = 45 * 1000; // 45 seconds between resends
+  const EMAIL_OTP_MAX_ATTEMPTS = 5;
+  const EMAIL_VERIFIED_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
+  const EMAIL_OTP_MAX_TRACKED = 1500;
+
+  interface EmailOtpChallengeRecord {
+    email: string;
+    expiresAt: number;
+    attempts: number;
+    used: boolean;
+  }
+
+  interface SignedOtpChallengePayload {
+    purpose: 'shop_email_otp';
+    cid: string;
+    email: string;
+    salt: string;
+    hash: string;
+    exp: number;
+  }
+
+  interface SignedEmailVerifiedPayload {
+    purpose: 'shop_checkout_email_verified';
+    email: string;
+    nonce: string;
+    exp: number;
+  }
+
+  const emailOtpChallenges = new Map<string, EmailOtpChallengeRecord>();
+  const emailOtpLastSentAt = new Map<string, number>();
+
+  function pruneEmailOtpMaps(): void {
+    const now = Date.now();
+    if (emailOtpChallenges.size > EMAIL_OTP_MAX_TRACKED) {
+      for (const [key, rec] of emailOtpChallenges.entries()) {
+        if (rec.expiresAt <= now || rec.used) {
+          emailOtpChallenges.delete(key);
+        }
+      }
+      while (emailOtpChallenges.size > EMAIL_OTP_MAX_TRACKED) {
+        const oldestKey = emailOtpChallenges.keys().next().value;
+        if (!oldestKey) break;
+        emailOtpChallenges.delete(oldestKey);
+      }
+    }
+    if (emailOtpLastSentAt.size > EMAIL_OTP_MAX_TRACKED) {
+      for (const [key, ts] of emailOtpLastSentAt.entries()) {
+        if (now - ts > EMAIL_OTP_TTL_MS) {
+          emailOtpLastSentAt.delete(key);
+        }
+      }
+    }
+  }
+
+  function signOtpToken(payload: object): string {
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`otp:${encoded}`)
+      .digest('base64url');
+    return `${encoded}.${sig}`;
+  }
+
+  function verifySignedOtpToken<T>(token: string): T | null {
+    if (typeof token !== 'string') return null;
+    const trimmed = token.trim();
+    const dotIdx = trimmed.indexOf('.');
+    if (dotIdx <= 0 || dotIdx === trimmed.length - 1) return null;
+    const encoded = trimmed.slice(0, dotIdx);
+    const providedSig = trimmed.slice(dotIdx + 1);
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`otp:${encoded}`)
+      .digest('base64url');
+    const sigA = Buffer.from(providedSig, 'utf8');
+    const sigB = Buffer.from(expectedSig, 'utf8');
+    if (sigA.length !== sigB.length || !crypto.timingSafeEqual(sigA, sigB)) {
+      return null;
+    }
+    try {
+      return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  function computeOtpCodeHash(salt: string, normalizedEmail: string, code: string): string {
+    return crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(`shop-otp-code:${salt}:${normalizedEmail}:${code}`)
+      .digest('base64url');
+  }
+
+  function verifyCheckoutEmailToken(token: string, expectedEmail: string): boolean {
+    const parsed = verifySignedOtpToken<Partial<SignedEmailVerifiedPayload>>(token);
+    if (
+      !parsed ||
+      parsed.purpose !== 'shop_checkout_email_verified' ||
+      typeof parsed.email !== 'string' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return false;
+    }
+    if (parsed.exp <= Date.now()) return false;
+    return parsed.email === expectedEmail.trim().toLowerCase();
+  }
+
+  app.post('/api/shop/email-otp/send', async (req: Request, res: Response) => {
+    pruneEmailOtpMaps();
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`otp-send-ip:${clientIp}`, 10, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many verification code requests. Please wait a few minutes.',
+        errorCode: 'rate_limited',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawEmail = clampString(body.email, '', 0, 160).trim();
+    const emailNorm = rawEmail.toLowerCase();
+    if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+      res.status(400).json({
+        error: 'Please enter a valid email address.',
+        errorCode: 'invalid_email',
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const lastSent = emailOtpLastSentAt.get(emailNorm) ?? 0;
+    const elapsed = now - lastSent;
+    if (elapsed < EMAIL_OTP_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.ceil((EMAIL_OTP_COOLDOWN_MS - elapsed) / 1000);
+      res.status(429).json({
+        error: `Please wait ${retryAfterSeconds} seconds before requesting another code.`,
+        errorCode: 'cooldown_active',
+        retryAfterSeconds,
+      });
+      return;
+    }
+
+    if (isOrderRateLimited(`otp-send-email:${emailNorm}`, 6, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many codes sent to this email. Please try again later.',
+        errorCode: 'rate_limited',
+      });
+      return;
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const seller = resolveSellerDetailsForEmail();
+    const rendered = buildEmailOtpVerificationEmail({
+      code: otpCode,
+      email: emailNorm,
+      expiresMinutes: Math.round(EMAIL_OTP_TTL_MS / 60000),
+      storeNameFa: seller.storeNameFa,
+      storeNameEn: seller.storeNameEn,
+    });
+
+    const mailOutcome = await sendEmailViaProviders({
+      to: emailNorm,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      replyTo: seller.email || undefined,
+    });
+
+    if (!mailOutcome.deliveredChannel) {
+      res.status(503).json({
+        error:
+          'Could not send the verification email. Please check email server configuration or try again shortly.',
+        errorCode: mailOutcome.errorCode ?? 'email_delivery_failed',
+        detail: mailOutcome.errorDetail ?? null,
+      });
+      return;
+    }
+
+    const cid = crypto.randomBytes(12).toString('base64url');
+    const salt = crypto.randomBytes(12).toString('base64url');
+    const expiresAt = now + EMAIL_OTP_TTL_MS;
+    emailOtpChallenges.set(cid, {
+      email: emailNorm,
+      expiresAt,
+      attempts: 0,
+      used: false,
+    });
+    emailOtpLastSentAt.set(emailNorm, now);
+
+    const challengeToken = signOtpToken({
+      purpose: 'shop_email_otp',
+      cid,
+      email: emailNorm,
+      salt,
+      hash: computeOtpCodeHash(salt, emailNorm, otpCode),
+      exp: expiresAt,
+    } satisfies SignedOtpChallengePayload);
+
+    res.json({
+      ok: true,
+      challengeToken,
+      expiresInSeconds: Math.round(EMAIL_OTP_TTL_MS / 1000),
+      cooldownSeconds: Math.round(EMAIL_OTP_COOLDOWN_MS / 1000),
+      channel: mailOutcome.deliveredChannel,
+    });
+  });
+
+  app.post('/api/shop/email-otp/verify', (req: Request, res: Response) => {
+    pruneEmailOtpMaps();
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`otp-verify-ip:${clientIp}`, 20, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many verification attempts. Please wait a few minutes.',
+        errorCode: 'rate_limited',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const emailNorm = clampString(body.email, '', 0, 160).trim().toLowerCase();
+    const codeDigits = normalizePhoneDigits(clampString(body.code, '', 0, 16));
+    const challengeToken = typeof body.challengeToken === 'string' ? body.challengeToken.trim() : '';
+
+    if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+      res.status(400).json({ error: 'Valid email address is required.', errorCode: 'invalid_email' });
+      return;
+    }
+    if (codeDigits.length !== 6) {
+      res.status(400).json({ error: 'Enter the 6-digit verification code.', errorCode: 'invalid_code_format' });
+      return;
+    }
+    if (!challengeToken) {
+      res.status(400).json({ error: 'Please request a verification code first.', errorCode: 'missing_challenge' });
+      return;
+    }
+
+    const challenge = verifySignedOtpToken<Partial<SignedOtpChallengePayload>>(challengeToken);
+    if (
+      !challenge ||
+      challenge.purpose !== 'shop_email_otp' ||
+      typeof challenge.cid !== 'string' ||
+      typeof challenge.email !== 'string' ||
+      typeof challenge.salt !== 'string' ||
+      typeof challenge.hash !== 'string' ||
+      typeof challenge.exp !== 'number'
+    ) {
+      res.status(400).json({ error: 'Invalid verification session. Please request a new code.', errorCode: 'invalid_challenge' });
+      return;
+    }
+
+    const now = Date.now();
+    if (challenge.exp <= now) {
+      emailOtpChallenges.delete(challenge.cid);
+      res.status(400).json({ error: 'Verification code has expired. Please request a new code.', errorCode: 'code_expired' });
+      return;
+    }
+    if (challenge.email !== emailNorm) {
+      res.status(400).json({ error: 'Email does not match the verification code.', errorCode: 'email_mismatch' });
+      return;
+    }
+
+    const tracked = emailOtpChallenges.get(challenge.cid);
+    if (tracked) {
+      if (tracked.used) {
+        res.status(400).json({ error: 'This code was already used. Please request a new one if needed.', errorCode: 'code_used' });
+        return;
+      }
+      if (tracked.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+        emailOtpChallenges.delete(challenge.cid);
+        res.status(429).json({ error: 'Too many failed attempts. Please request a new verification code.', errorCode: 'too_many_attempts' });
+        return;
+      }
+    }
+
+    const candidateHash = computeOtpCodeHash(challenge.salt, emailNorm, codeDigits);
+    const bufA = Buffer.from(candidateHash, 'utf8');
+    const bufB = Buffer.from(challenge.hash, 'utf8');
+    const matches = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+
+    if (!matches) {
+      if (tracked) {
+        tracked.attempts += 1;
+        if (tracked.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+          emailOtpChallenges.delete(challenge.cid);
+          res.status(429).json({ error: 'Too many failed attempts. Please request a new verification code.', errorCode: 'too_many_attempts' });
+          return;
+        }
+      }
+      res.status(400).json({ error: 'Incorrect verification code.', errorCode: 'incorrect_code' });
+      return;
+    }
+
+    if (tracked) {
+      tracked.used = true;
+    }
+
+    const verificationToken = signOtpToken({
+      purpose: 'shop_checkout_email_verified',
+      email: emailNorm,
+      nonce: crypto.randomBytes(12).toString('base64url'),
+      exp: now + EMAIL_VERIFIED_TOKEN_TTL_MS,
+    } satisfies SignedEmailVerifiedPayload);
+
+    res.json({
+      ok: true,
+      email: emailNorm,
+      verificationToken,
+      expiresInSeconds: Math.round(EMAIL_VERIFIED_TOKEN_TTL_MS / 1000),
+    });
+  });
+
   app.post('/api/shop/orders', async (req: Request, res: Response) => {
     const clientIp = getClientIp(req);
     if (isOrderRateLimited(`create:${clientIp}`, 12, 10 * 60 * 1000)) {
@@ -8436,9 +9505,14 @@ export function createApiApp(): Express {
     const customerName = clampString(body.customerName, '', 0, 120);
     const phone = clampString(body.phone, '', 0, 40);
     const phoneDigits = normalizePhoneDigits(phone);
-    const email = clampString(body.email, '', 0, 160);
+    const email = clampString(body.email, '', 0, 160).trim();
+    const emailVerificationToken =
+      typeof body.emailVerificationToken === 'string'
+        ? body.emailVerificationToken.trim()
+        : '';
     const city = clampString(body.city, '', 0, 80);
     const postalCode = clampString(body.postalCode, '', 0, 24);
+    const postalDigits = normalizePhoneDigits(postalCode);
     const address = clampString(body.address, '', 0, 400);
     const notes = clampString(body.notes, '', 0, 600);
 
@@ -8466,11 +9540,24 @@ export function createApiApp(): Express {
       });
       return;
     }
+    if (!emailVerificationToken || !verifyCheckoutEmailToken(emailVerificationToken, email)) {
+      res.status(403).json({
+        error: 'Email verification is required before placing an order. Please verify the 6-digit code sent to your email.',
+        errorCode: 'email_not_verified',
+      });
+      return;
+    }
     if (shippingMethod !== 'pickup') {
       if (city.length < 2 || address.length < 8) {
         res
           .status(400)
           .json({ error: 'City and full delivery address are required for shipping.' });
+        return;
+      }
+      if (postalDigits.length < 5 || postalDigits.length > 12) {
+        res.status(400).json({
+          error: 'A valid postal code (5–12 digits) is required for shipping.',
+        });
         return;
       }
     }
@@ -8525,15 +9612,21 @@ export function createApiApp(): Express {
       });
       return;
     }
-    const customerMailResult = await dispatchCustomerOrderPlacedEmail(ord).catch(
-      () => ({ sent: false, channel: null, error: 'email_delivery_failed' })
-    );
+    const customerMailResult: CustomerEmailDispatchResult =
+      await dispatchCustomerOrderPlacedEmail(ord).catch(() => ({
+        sent: false,
+        channel: null,
+        error: 'email_delivery_failed',
+      }));
+    const ordWithDelivery =
+      (await persistOrderEmailDelivery(ord.id, 'confirmation', customerMailResult)) ??
+      ord;
 
     await dispatchSellerNotification({
       eventType: 'new_order',
       title: `سفارش جدید فروشگاه: ${ord.orderCode}`,
       titleEn: `New Store Order: ${ord.orderCode}`,
-      order: ord,
+      order: ordWithDelivery,
       lines: [
         `مشتری: ${ord.customerName}`,
         `شماره تماس: ${ord.phone}`,
@@ -8547,8 +9640,9 @@ export function createApiApp(): Express {
     }).catch(() => undefined);
 
     res.status(201).json({
-      order: ord,
+      order: ordWithDelivery,
       customerEmailSent: Boolean(customerMailResult.sent),
+      customerEmailChannel: customerMailResult.channel,
       customerEmailError: customerMailResult.error,
       paymentInstructions: resolvePaymentInstructionsForEmail(),
     });
@@ -8655,15 +9749,24 @@ export function createApiApp(): Express {
       return;
     }
 
-    const customerProofMail = await dispatchCustomerPaymentProofEmail(
-      updated.order
-    ).catch(() => ({ sent: false, channel: null, error: 'email_delivery_failed' }));
+    const customerProofMail: CustomerEmailDispatchResult =
+      await dispatchCustomerPaymentProofEmail(updated.order).catch(() => ({
+        sent: false,
+        channel: null,
+        error: 'email_delivery_failed',
+      }));
+    const updatedWithDelivery =
+      (await persistOrderEmailDelivery(
+        updated.order.id,
+        'payment_proof',
+        customerProofMail
+      )) ?? updated.order;
 
     await dispatchSellerNotification({
       eventType: 'payment_proof',
       title: `رسید کارت‌به‌کارت جدید ثبت شد: ${updated.order.orderCode}`,
       titleEn: `Payment Receipt Submitted: ${updated.order.orderCode}`,
-      order: updated.order,
+      order: updatedWithDelivery,
       lines: [
         `مشتری: ${updated.order.customerName} (${updated.order.phone})`,
         `شماره فاکتور: ${updated.order.invoiceNumber || updated.order.orderCode}`,
@@ -8675,8 +9778,9 @@ export function createApiApp(): Express {
 
     // Never expose full street address, postal code, email, or phone on public tracking endpoints
     res.json({
-      summary: toTrackedOrderSummary(updated.order),
+      summary: toTrackedOrderSummary(updatedWithDelivery),
       customerEmailSent: Boolean(customerProofMail.sent),
+      customerEmailChannel: customerProofMail.channel,
       customerEmailError: customerProofMail.error,
       paymentInstructions: resolvePaymentInstructionsForEmail(),
     });
@@ -8859,23 +9963,38 @@ export function createApiApp(): Express {
 
       let customerInvoiceEmailSent = false;
       let customerEmailSent = false;
+      let customerEmailChannel: string | null = null;
       let customerEmailError: string | undefined;
+      let customerEmailDetail: string | undefined;
+      let finalOrder = updated.order;
       if (becameVerified) {
         const mailRes = await dispatchCustomerOrderStatusEmail(updated.order, true);
         customerInvoiceEmailSent = mailRes.sent;
         customerEmailSent = mailRes.sent;
+        customerEmailChannel = mailRes.channel;
         customerEmailError = mailRes.error;
+        customerEmailDetail = mailRes.detail;
+        finalOrder =
+          (await persistOrderEmailDelivery(updated.order.id, 'invoice', mailRes)) ??
+          updated.order;
       } else if (statusChanged || noteChanged) {
         const mailRes = await dispatchCustomerOrderStatusEmail(updated.order, false);
         customerEmailSent = mailRes.sent;
+        customerEmailChannel = mailRes.channel;
         customerEmailError = mailRes.error;
+        customerEmailDetail = mailRes.detail;
+        finalOrder =
+          (await persistOrderEmailDelivery(updated.order.id, 'status', mailRes)) ??
+          updated.order;
       }
 
       res.json({
-        order: updated.order,
+        order: finalOrder,
         customerInvoiceEmailSent,
         customerEmailSent,
+        customerEmailChannel,
         ...(customerEmailError ? { customerEmailError } : {}),
+        ...(customerEmailDetail ? { customerEmailDetail } : {}),
       });
     }
   );
@@ -8917,17 +10036,27 @@ export function createApiApp(): Express {
       const sendOfficialInvoice =
         requestedKind === 'invoice' ||
         (requestedKind === 'auto' && targetOrder.paymentStatus === 'verified');
+      const kind: OrderEmailDeliveryKind = sendOfficialInvoice
+        ? 'invoice'
+        : 'confirmation';
 
       const mailRes = sendOfficialInvoice
         ? await dispatchCustomerOrderStatusEmail(targetOrder, true)
         : await dispatchCustomerOrderPlacedEmail(targetOrder);
+      const updatedOrder =
+        (await persistOrderEmailDelivery(targetOrder.id, kind, mailRes)) ??
+        targetOrder;
 
       res.json({
         ok: true,
-        kind: sendOfficialInvoice ? 'invoice' : 'confirmation',
+        kind,
         sent: mailRes.sent,
         channel: mailRes.channel,
-        ...(mailRes.error ? { error: mailRes.error } : {}),
+        order: updatedOrder,
+        ...(mailRes.error
+          ? { error: mailRes.error, customerEmailError: mailRes.error }
+          : {}),
+        ...(mailRes.detail ? { customerEmailDetail: mailRes.detail } : {}),
       });
     }
   );
@@ -8968,10 +10097,15 @@ export function createApiApp(): Express {
         messageText,
         senderName
       );
+      const updatedOrder =
+        (await persistOrderEmailDelivery(appended.order.id, 'reply', mailRes)) ??
+        appended.order;
       res.json({
-        order: appended.order,
+        order: updatedOrder,
         customerEmailSent: mailRes.sent,
+        customerEmailChannel: mailRes.channel,
         ...(mailRes.error ? { customerEmailError: mailRes.error } : {}),
+        ...(mailRes.detail ? { customerEmailDetail: mailRes.detail } : {}),
       });
     }
   );
@@ -9020,8 +10154,10 @@ export function createApiApp(): Express {
         smtpUser?: unknown;
         smtpPass?: unknown;
         clearSmtpPassword?: unknown;
+        clearSmtpConfig?: unknown;
         smtpFromEmail?: unknown;
         smtpFromName?: unknown;
+        emailPrimaryProvider?: unknown;
         notifyEmail?: unknown;
       };
       const prev = getStore().getAdminNotificationConfig();
@@ -9079,8 +10215,10 @@ export function createApiApp(): Express {
               ? encryptSecretValue(decryptSecretValue(prev.gmailAppPassword, masterKey), masterKey)
               : '';
 
-      const nextSmtpHost =
-        typeof body.smtpHost === 'string'
+      const clearingSmtp = body.clearSmtpConfig === true;
+      const nextSmtpHost = clearingSmtp
+        ? ''
+        : typeof body.smtpHost === 'string'
           ? body.smtpHost.trim().toLowerCase().slice(0, 200)
           : prev?.smtpHost ?? '';
       if (nextSmtpHost) {
@@ -9091,8 +10229,8 @@ export function createApiApp(): Express {
         }
       }
 
-      let nextSmtpPort = prev?.smtpPort ?? 587;
-      if (body.smtpPort !== undefined && body.smtpPort !== '') {
+      let nextSmtpPort = clearingSmtp ? 587 : (prev?.smtpPort ?? 587);
+      if (!clearingSmtp && body.smtpPort !== undefined && body.smtpPort !== '') {
         const parsedPort =
           typeof body.smtpPort === 'number'
             ? body.smtpPort
@@ -9104,18 +10242,20 @@ export function createApiApp(): Express {
         nextSmtpPort = parsedPort;
       }
 
-      const nextSmtpSecure =
-        body.smtpSecure !== undefined
+      const nextSmtpSecure = clearingSmtp
+        ? 'auto'
+        : body.smtpSecure !== undefined
           ? normalizeSmtpSecure(body.smtpSecure)
           : normalizeSmtpSecure(prev?.smtpSecure);
 
-      const nextSmtpUser =
-        typeof body.smtpUser === 'string'
+      const nextSmtpUser = clearingSmtp
+        ? ''
+        : typeof body.smtpUser === 'string'
           ? sanitizeEmailHeaderValue(body.smtpUser, 160)
           : prev?.smtpUser ?? '';
 
       const nextSmtpPass =
-        body.clearSmtpPassword === true
+        clearingSmtp || body.clearSmtpPassword === true
           ? ''
           : typeof body.smtpPass === 'string' && body.smtpPass.trim()
             ? encryptSecretValue(body.smtpPass.trim().slice(0, 256), masterKey)
@@ -9123,8 +10263,9 @@ export function createApiApp(): Express {
               ? encryptSecretValue(decryptSecretValue(prev.smtpPass, masterKey), masterKey)
               : '';
 
-      const nextSmtpFromEmail =
-        typeof body.smtpFromEmail === 'string'
+      const nextSmtpFromEmail = clearingSmtp
+        ? ''
+        : typeof body.smtpFromEmail === 'string'
           ? body.smtpFromEmail.trim().slice(0, 160)
           : prev?.smtpFromEmail ?? '';
       if (nextSmtpFromEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextSmtpFromEmail)) {
@@ -9136,6 +10277,13 @@ export function createApiApp(): Express {
         typeof body.smtpFromName === 'string'
           ? sanitizeEmailHeaderValue(body.smtpFromName, 80)
           : prev?.smtpFromName ?? '';
+
+      const nextPrimaryProvider =
+        body.emailPrimaryProvider !== undefined
+          ? normalizeEmailPrimaryProvider(body.emailPrimaryProvider)
+          : clearingSmtp && prev?.emailPrimaryProvider === 'smtp'
+            ? 'gmail'
+            : normalizeEmailPrimaryProvider(prev?.emailPrimaryProvider);
 
       const nextEmail =
         typeof body.notifyEmail === 'string'
@@ -9160,6 +10308,7 @@ export function createApiApp(): Express {
         smtpPass: nextSmtpPass,
         smtpFromEmail: nextSmtpFromEmail,
         smtpFromName: nextSmtpFromName,
+        emailPrimaryProvider: nextPrimaryProvider,
         notifyEmail: nextEmail,
         updatedAt: new Date().toISOString(),
       };
@@ -9178,9 +10327,32 @@ export function createApiApp(): Express {
   );
 
   app.post(
+    '/api/admin/notifications/verify',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const clientIp = getClientIp(req);
+      if (isOrderRateLimited(`admin-verify-mail:${clientIp}`, 12, 5 * 60 * 1000)) {
+        res.status(429).json({ error: 'Too many verification attempts. Wait a moment.' });
+        return;
+      }
+      const report = await verifyEmailProvidersLive();
+      res.json(report);
+    }
+  );
+
+  app.post(
     '/api/admin/notifications/test',
     requireAdmin,
-    async (_req: AuthenticatedRequest, res: Response) => {
+    async (req: AuthenticatedRequest, res: Response) => {
+      const clientIp = getClientIp(req);
+      if (isOrderRateLimited(`admin-test-mail:${clientIp}`, 12, 5 * 60 * 1000)) {
+        res.status(429).json({ error: 'Too many test emails sent. Please wait briefly.' });
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        testRecipientEmail?: unknown;
+        mode?: unknown;
+      };
       const effective = resolveEffectiveNotificationConfig();
       const resendSandboxOnly = Boolean(
         effective.resendApiKey &&
@@ -9188,17 +10360,102 @@ export function createApiApp(): Express {
           !(effective.gmailUser && effective.gmailAppPassword) &&
           resolveResendFromAddress(effective).isSandbox
       );
+
+      const rawCustomerEmail =
+        typeof body.testRecipientEmail === 'string'
+          ? sanitizeEmailHeaderValue(body.testRecipientEmail, 160)
+          : '';
+
+      if (body.mode === 'customer' || rawCustomerEmail) {
+        if (!rawCustomerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawCustomerEmail)) {
+          res.status(400).json({
+            error: 'Please enter a valid customer email address to run the customer test.',
+          });
+          return;
+        }
+        const sampleOrder: ShopOrderRecord = {
+          id: 'ord-test-sample',
+          orderCode: 'PV-TEST01',
+          status: 'pending',
+          paymentStatus: 'unpaid',
+          invoiceNumber: 'INV-TEST01',
+          currency: 'TOMAN',
+          items: [
+            {
+              productId: 'sample-item',
+              sku: 'PV-CAN-01',
+              titleEn: 'Diagnostic Test Hardware Kit (Sample)',
+              titleFa: 'کیت سخت‌افزاری نمونه (تست ایمیل مشتری)',
+              quantity: 1,
+              unitPriceToman: 1_250_000,
+              unitPriceUsd: 25,
+            },
+          ],
+          subtotalToman: 1_250_000,
+          shippingToman: 0,
+          totalToman: 1_250_000,
+          subtotalUsd: 25,
+          shippingUsd: 0,
+          totalUsd: 25,
+          customerName: 'مشتری آزمایشی / Test Customer',
+          phone: '09120000000',
+          email: rawCustomerEmail,
+          city: 'تهران / Tehran',
+          postalCode: '16846-13114',
+          address: 'آدرس آزمایشی جهت بررسی ارسال ایمیل خرید و پیش‌فاکتور',
+          shippingMethod: 'post',
+          paymentMethod: 'card_to_card',
+          notes: 'Diagnostic customer delivery test',
+          adminNote: '',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        const rendered = buildCustomerOrderPlacedEmail(
+          sampleOrder,
+          resolvePaymentInstructionsForEmail(),
+          resolveSellerDetailsForEmail()
+        );
+        const mailOut = await sendEmailViaProviders({
+          to: rawCustomerEmail,
+          replyTo: resolveSellerDetailsForEmail().email || undefined,
+          subject: `[TEST] ${rendered.subject}`,
+          text: rendered.text,
+          html: rendered.html,
+        });
+        res.json({
+          mode: 'customer',
+          recipient: rawCustomerEmail,
+          sent: Boolean(mailOut.deliveredChannel),
+          channel: mailOut.deliveredChannel,
+          senderUsed: mailOut.senderUsed ?? null,
+          errorCode: mailOut.errorCode ?? null,
+          errorDetail: mailOut.errorDetail ?? null,
+          attemptedChannels: mailOut.attemptedChannels,
+          sentChannels: mailOut.deliveredChannel
+            ? [`email(${mailOut.deliveredChannel})`]
+            : [],
+          errors: mailOut.errors,
+          resendSandboxOnly,
+        });
+        return;
+      }
+
       const result = await dispatchSellerNotification({
         eventType: 'test',
         title: 'پیام آزمایشی SMTP و اطلاع‌رسانی فروشگاه پارسا وکیلی',
         titleEn: 'Parsa Vakili Store — SMTP & Alert Test',
         lines: [
-          'اتصال سیستم ارسال ایمیل (SMTP) و اطلاع‌رسانی سفارش‌ها با موفقیت برقرار است.',
-          'Your store SMTP & seller notification pipeline is connected and operational.',
+          'اتصال سیستم ارسال ایمیل و اطلاع‌رسانی سفارش‌ها با موفقیت برقرار است.',
+          'Your store email & seller notification pipeline is connected and operational.',
           `Timestamp: ${new Date().toISOString()}`,
         ],
       });
-      res.json({ ...result, resendSandboxOnly });
+      res.json({
+        mode: 'admin',
+        recipient: effective.notifyEmail,
+        ...result,
+        resendSandboxOnly,
+      });
     }
   );
 

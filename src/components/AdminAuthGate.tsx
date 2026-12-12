@@ -22,7 +22,7 @@ interface AdminAuthGateProps {
 }
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-slate-700/80 bg-[#050914] px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 transition-colors focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500/40';
+  'lg-input w-full px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-400/75';
 
 function formatCountdown(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -305,7 +305,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             <button
               type="submit"
               disabled={authBusy || !setupReady}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+              className="lg-btn--prominent inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap px-4 text-xs font-semibold"
             >
               <KeyRound className="h-4 w-4" />
               <span>
@@ -372,7 +372,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             <button
               type="submit"
               disabled={authBusy || isLockedOut}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+              className="lg-btn--prominent inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap px-4 text-xs font-semibold"
             >
               <LogIn className="h-4 w-4" />
               <span>
@@ -389,10 +389,10 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
         )}
 
         {/* Divider */}
-        <div className="my-5 flex items-center gap-3 text-[11px] text-slate-500">
-          <div className="h-px flex-1 bg-slate-800" />
+        <div className="my-5 flex items-center gap-3 text-[11px] text-slate-400">
+          <div className="h-px flex-1 bg-white/12" />
           <span>{isFa ? 'یا' : 'or'}</span>
-          <div className="h-px flex-1 bg-slate-800" />
+          <div className="h-px flex-1 bg-white/12" />
         </div>
 
         {/* Google Sign-In */}
@@ -400,7 +400,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           type="button"
           disabled={authBusy}
           onClick={() => void signInWithGoogle(isFa)}
-          className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-700/90 bg-[#090F1E] px-4 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/70 hover:text-white disabled:opacity-60"
+          className="lg-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap px-4 text-xs font-medium"
         >
           <svg
             aria-hidden="true"

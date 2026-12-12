@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Expand,
   Minus,
   Plus,
@@ -116,21 +118,21 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeProductModal}
-      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#02040a]/85 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#02040a]/75 p-2.5 backdrop-blur-sm sm:p-6"
     >
       <div
         data-allow-scroll="true"
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto overscroll-contain touch-pan-y rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-cyan-500/35 dark:bg-[#050914]"
+        className="lg-modal-adaptive relative max-h-[92dvh] w-full max-w-4xl overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-3xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-[#050914]">
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white/75 px-4 py-3.5 backdrop-blur-md sm:gap-4 sm:px-6 sm:py-4 dark:border-white/12 dark:bg-[#091122]/75">
           <div className="min-w-0">
-            <p className="font-mono text-xs text-cyan-700 dark:text-cyan-500">
+            <p className="truncate font-mono text-[11px] text-cyan-700 sm:text-xs dark:text-cyan-300">
               {SHOP_CATEGORY_LABELS[language][product.category]} · {product.sku}
             </p>
             <h3
               id="shop-product-modal-title"
-              className="mt-0.5 truncate text-lg font-bold text-slate-950 dark:text-white"
+              className="mt-0.5 truncate text-base font-bold text-slate-950 sm:text-lg dark:text-white"
             >
               {title}
             </h3>
@@ -139,21 +141,50 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             type="button"
             onClick={closeProductModal}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-cyan-600 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
+            className="lg-btn--adaptive inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full sm:h-9 sm:w-9"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4.5 w-4.5 sm:h-4 sm:w-4" />
           </button>
         </div>
 
-        <div className="grid gap-8 p-6 lg:grid-cols-12">
+        <div className="grid gap-5 p-4 sm:gap-8 sm:p-6 lg:grid-cols-12">
           {/* Left Sticky Media Gallery */}
           <div className="space-y-3 lg:col-span-6">
-            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+            <div
+              dir="ltr"
+              className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800"
+            >
               <PortfolioImage
                 asset={currentAsset}
                 aspectClass="aspect-[4/3]"
                 onOpenLightbox={() => onOpenLightbox(imageAssets, activeImageIdx)}
               />
+              {imageAssets.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={t.lightbox.prevImage}
+                    onClick={() =>
+                      setActiveImageIdx(
+                        (prev) => (prev - 1 + imageAssets.length) % imageAssets.length
+                      )
+                    }
+                    className="absolute left-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                  >
+                    <ChevronLeft className="h-5 w-5 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t.lightbox.nextImage}
+                    onClick={() =>
+                      setActiveImageIdx((prev) => (prev + 1) % imageAssets.length)
+                    }
+                    className="absolute right-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                  >
+                    <ChevronRight className="h-5 w-5 shrink-0" />
+                  </button>
+                </>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,7 +260,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {/* Variants */}
             {product.variants.length > 0 && (
               <div className="mt-4">
-                <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {t.shop.variantTitle}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -240,10 +271,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         key={v.id}
                         type="button"
                         onClick={() => setVariantId(v.id)}
-                        className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                        className={`lg-btn--adaptive rounded-xl px-3 py-2 text-xs font-medium ${
                           selected
-                            ? 'border-cyan-600 bg-cyan-50 text-cyan-950 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-500'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1221] dark:text-slate-300'
+                            ? 'ring-2 ring-cyan-500/70 text-cyan-900 dark:text-cyan-200'
+                            : ''
                         }`}
                       >
                         {isFa ? v.labelFa : v.labelEn}
@@ -255,14 +286,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             )}
 
             {/* Quantity Stepper + Buy CTAs */}
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <div className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-[#0B1221]">
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+              <div className="lg-tile--adaptive inline-flex h-11 self-start items-center rounded-xl sm:h-10 sm:self-auto">
                 <button
                   type="button"
                   disabled={outOfStock || qty <= 1}
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  className="inline-flex h-full w-9 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 dark:text-slate-300 dark:hover:text-white"
+                  className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-9 dark:text-slate-300 dark:hover:text-white"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
@@ -274,53 +305,55 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   disabled={outOfStock || qty >= product.stockCount}
                   onClick={() => setQty((q) => Math.min(product.stockCount, q + 1))}
                   aria-label="Increase quantity"
-                  className="inline-flex h-full w-9 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 dark:text-slate-300 dark:hover:text-white"
+                  className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-9 dark:text-slate-300 dark:hover:text-white"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <button
-                type="button"
-                disabled={outOfStock}
-                onClick={() => handleAddAndOpenCart(false)}
-                className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors disabled:opacity-40 ${
-                  added
-                    ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
-                    : 'border border-slate-300 bg-white text-slate-900 hover:border-cyan-600 dark:border-slate-700 dark:bg-[#0B1221] dark:text-white dark:hover:border-cyan-500'
-                }`}
-              >
-                {added ? (
-                  <>
-                    <Check className="h-4 w-4" />
-                    <span>{t.shop.addedFeedback}</span>
-                  </>
-                ) : (
-                  <span>{t.shop.addToCart}</span>
-                )}
-              </button>
+              <div className="flex flex-1 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={outOfStock}
+                  onClick={() => handleAddAndOpenCart(false)}
+                  className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-all disabled:opacity-40 sm:h-10 ${
+                    added
+                      ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
+                      : 'lg-btn--adaptive'
+                  }`}
+                >
+                  {added ? (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>{t.shop.addedFeedback}</span>
+                    </>
+                  ) : (
+                    <span>{t.shop.addToCart}</span>
+                  )}
+                </button>
 
-              <button
-                type="button"
-                disabled={outOfStock}
-                onClick={() => handleAddAndOpenCart(true)}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-40 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                <span>{t.shop.proceedCheckout}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={outOfStock}
+                  onClick={() => handleAddAndOpenCart(true)}
+                  className="lg-btn--prominent inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold sm:h-10"
+                >
+                  <ShoppingBag className="h-4 w-4 shrink-0" />
+                  <span>{t.shop.proceedCheckout}</span>
+                </button>
+              </div>
             </div>
 
             {/* Dispatch & Warranty */}
-            <div className="mt-5 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-[#0B1221]">
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <Truck className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-500" />
+            <div className="lg-tile--adaptive mt-5 grid grid-cols-1 gap-2 p-3.5 text-xs">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                <Truck className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" />
                 <span>
                   <strong className="font-semibold">{t.shop.leadTimeLabel}:</strong>{' '}
                   {leadTime}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-[#10B981]" />
                 <span>
                   <strong className="font-semibold">{t.shop.warrantyLabel}:</strong>{' '}
@@ -333,7 +366,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
         {/* Specifications List */}
         {specs.length > 0 && (
-          <div className="border-t border-slate-200 px-6 py-5 dark:border-slate-800">
+          <div className="border-t border-slate-200 px-4 py-4 sm:px-6 sm:py-5 dark:border-slate-800">
             <h4 className="font-mono text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">
               {t.shop.specsTitle}
             </h4>

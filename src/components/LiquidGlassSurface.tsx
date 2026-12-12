@@ -97,6 +97,13 @@ function canRenderSvgBackdropRefraction(): boolean {
   if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
     return false;
   }
+  // Keep mobile & touch viewports on crisp Tier 1 CSS glass (no SVG displacement warp or GPU jank)
+  if (
+    window.innerWidth < 768 ||
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches
+  ) {
+    return false;
+  }
   const uaData = (navigator as Navigator & { userAgentData?: NavigatorUADataLike })
     .userAgentData;
   return uaData?.brands?.some((b) => b.brand === 'Chromium') ?? false;
@@ -159,7 +166,11 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       }
 
       const rect = el.getBoundingClientRect();
-      if (rect.width < 12 || rect.height < 12) return;
+      if (rect.width < 56 || rect.height < 28) {
+        el.classList.remove('lg-is-refracting');
+        el.style.removeProperty('--lg-filter');
+        return;
+      }
 
       const effectiveRadius = Math.min(
         radius,

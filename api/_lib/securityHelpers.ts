@@ -448,29 +448,51 @@ export function encryptSecretValue(plaintext: string, masterSecret: string): str
  * legacy unencrypted values unchanged so pre-existing configs keep working
  * until the admin next saves.
  */
-export function decryptSecretValue(stored: string | undefined | null, masterSecret: string): string {
-  if (!stored || typeof stored !== 'string') return '';
+export function decryptSecretDetailed(
+  stored: string | undefined | null,
+  masterSecret: string
+): { value: string; failed: boolean } {
+  if (!stored || typeof stored !== 'string') return { value: '', failed: false };
   const trimmed = stored.trim();
-  if (!trimmed) return '';
-  if (!trimmed.startsWith(ENC_PREFIX)) return trimmed;
+  if (!trimmed) return { value: '', failed: false };
+  if (!trimmed.startsWith(ENC_PREFIX)) return { value: trimmed, failed: false };
 
   const rest = trimmed.slice(ENC_PREFIX.length);
   const parts = rest.split(':');
-  if (parts.length !== 3) return '';
+  if (parts.length !== 3) return { value: '', failed: true };
   try {
     const [ivB64, tagB64, cipherB64] = parts;
     const key = deriveEncryptionKey(masterSecret);
     const iv = Buffer.from(ivB64, 'base64url');
     const tag = Buffer.from(tagB64, 'base64url');
     const ciphertext = Buffer.from(cipherB64, 'base64url');
-    if (iv.length !== 12 || tag.length !== 16) return '';
+    if (iv.length !== 12 || tag.length !== 16) return { value: '', failed: true };
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return plain.toString('utf8');
+    return { value: plain.toString('utf8'), failed: false };
   } catch {
-    return '';
+    return { value: '', failed: true };
   }
+}
+
+export function decryptSecretValue(stored: string | undefined | null, masterSecret: string): string {
+  return decryptSecretDetailed(stored, masterSecret).value;
+}
+
+/**
+ * Strips credentials, control characters, and excessive length from an SMTP
+ * or mail provider error message so it can be safely shown in admin diagnostics.
+ */
+export function sanitizeSmtpErrorDetail(raw: unknown, maxLen = 180): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\r\n\0\u0001-\u001f\u007f]+/g, ' ')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+    .replace(/\bre_[A-Za-z0-9_]{8,}\b/g, 're_[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
 }
 
 // ---------------------------------------------------------------------------

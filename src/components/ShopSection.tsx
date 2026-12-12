@@ -95,8 +95,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
       id={standalone ? undefined : 'shop'}
       className={
         standalone
-          ? 'py-10 sm:py-14'
-          : 'border-b border-slate-200/70 py-20 dark:border-slate-800/70'
+          ? 'py-6 sm:py-14'
+          : 'border-b border-slate-200/70 py-14 sm:py-20 dark:border-slate-800/70'
       }
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -213,7 +213,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
         ) : (
           <>
             {/* Search + Category Filter Strip (Liquid Glass Capsules) */}
-            <div className="mt-8 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="mt-6 flex flex-col gap-3 sm:mt-8 xl:flex-row xl:items-center xl:justify-between">
               <LiquidGlassSurface
                 as="div"
                 role="tablist"
@@ -221,7 +221,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 variant="adaptive"
                 bezel={12}
                 scale={24}
-                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full p-1 xl:flex-nowrap"
+                className="inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1"
               >
                 {SHOP_CATEGORIES.map((cat) => {
                   const selected = category === cat;
@@ -232,7 +232,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       type="button"
                       aria-selected={selected}
                       onClick={() => setCategory(cat)}
-                      className={`lg-item whitespace-nowrap px-2.5 py-1.5 text-[11px] font-medium sm:text-xs ${
+                      className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
                         selected ? 'lg-item--active font-semibold' : ''
                       }`}
                     >
@@ -245,16 +245,16 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 })}
               </LiquidGlassSurface>
 
-              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="lg-card-2d relative min-w-0 flex-1 rounded-full sm:w-56 sm:flex-initial">
-                  <Search className="pointer-events-none absolute start-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:h-3.5 sm:w-3.5" />
                   <input
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t.shop.searchPlaceholder}
                     aria-label={t.shop.searchPlaceholder}
-                    className="h-9.5 w-full rounded-full bg-transparent pe-3.5 ps-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+                    className="min-h-[42px] w-full rounded-full bg-transparent pe-3.5 ps-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-[38px] sm:ps-9 sm:text-xs dark:text-slate-100"
                   />
                 </div>
 
@@ -263,13 +263,13 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   variant="adaptive"
                   bezel={10}
                   scale={20}
-                  className="inline-flex shrink-0 rounded-full p-0.5"
+                  className="inline-flex shrink-0 self-start rounded-full p-0.5 sm:self-auto"
                 >
                   <button
                     type="button"
                     aria-pressed={inStockOnly}
                     onClick={() => setInStockOnly((v) => !v)}
-                    className={`lg-item inline-flex h-8.5 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium ${
+                    className={`lg-item inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
                       inStockOnly ? 'lg-item--active text-emerald-700 dark:text-[#10B981]' : ''
                     }`}
                   >
@@ -340,7 +340,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   </div>
 
                   {/* Card Body — Clean 4-part rhythm */}
-                  <div className="flex flex-1 flex-col p-5">
+                  <div className="flex flex-1 flex-col p-4 sm:p-5">
                     {/* 1. Quiet 1-line Category + Stock */}
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                       <span className="truncate text-cyan-700 dark:text-cyan-500">
@@ -425,7 +425,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openProductModal(product.id)}
-                          className="inline-flex h-9 flex-1 items-center justify-center rounded-full border border-slate-300/80 bg-white/70 px-3 text-xs font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 active:scale-[0.97] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
+                          className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-full border border-slate-300/80 bg-white/70 px-3 text-xs font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 active:scale-[0.97] sm:min-h-[36px] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
                         >
                           {t.shop.quickView}
                         </button>
@@ -434,7 +434,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           disabled={outOfStock}
                           onClick={() => handleQuickAdd(product)}
                           data-testid={`add-to-cart-${product.id}`}
-                          className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 ${
+                          className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[36px] ${
                             isAdded
                               ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
                               : 'border border-cyan-500/50 bg-cyan-500/25 text-slate-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.65)] hover:bg-cyan-500/38 dark:border-cyan-400/55 dark:bg-cyan-500/30 dark:text-white dark:hover:bg-cyan-500/42'

@@ -792,6 +792,41 @@ export function createFirestoreAdapter<
       return { ok: false, status: 404, error: 'Order not found.' };
     },
 
+    recordOrderEmailDelivery(
+      idOrCode: string,
+      delivery: Record<string, unknown>
+    ): DecodedOrder | null {
+      const target = idOrCode.trim();
+      const targetUpper = target.toUpperCase();
+      for (const [id, row] of Object.entries(state.shopOrders)) {
+        if (id !== target && row.order_code.toUpperCase() !== targetUpper) {
+          continue;
+        }
+        try {
+          const order = JSON.parse(row.payload_json) as Record<string, unknown>;
+          const nowIso = new Date().toISOString();
+          const nextOrder = {
+            ...order,
+            emailDelivery: delivery,
+          };
+          const nextRow: ShopOrderRow = {
+            ...row,
+            payload_json: JSON.stringify(nextOrder),
+            updated_at: nowIso,
+          };
+          if (!withinDocLimit(nextRow)) {
+            return nextOrder;
+          }
+          state.shopOrders[id] = nextRow;
+          persistDoc(COLLECTIONS.shopOrders, id, { ...nextRow });
+          return nextOrder;
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    },
+
     deleteShopOrder(id: string): void {
       delete state.shopOrders[id];
       persistDoc(COLLECTIONS.shopOrders, id, null);

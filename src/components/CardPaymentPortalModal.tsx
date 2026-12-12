@@ -213,21 +213,21 @@ export const CardPaymentPortalModal: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="my-auto flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[#F8FAFC] text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#0A0E17] dark:text-slate-100"
+        className="lg-modal-adaptive my-auto flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100"
       >
         {/* Modal Header */}
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-[#060B16]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-600/30 bg-cyan-500/10 text-cyan-700 dark:border-cyan-500/30 dark:text-cyan-500">
-              <CreditCard className="h-5 w-5" />
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/55 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="lg-tile--adaptive flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-cyan-700 sm:h-10 sm:w-10 dark:text-cyan-300">
+              <CreditCard className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-950 dark:text-white">
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold text-slate-950 sm:text-base dark:text-white">
                 {isFa ? 'درگاه اختصاصی کارت‌به‌کارت و ثبت رسید' : 'Card-to-Card Payment Portal'}
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-300/80">
                 {isFa ? 'سفارش' : 'Order'}{' '}
-                <span dir="ltr" className="font-mono font-semibold text-cyan-700 dark:text-cyan-500">
+                <span dir="ltr" className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
                   {activeOrder.orderCode}
                 </span>{' '}
                 ·{' '}
@@ -243,7 +243,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(activeOrder)}
               data-testid="portal-open-invoice-btn"
-              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-600 hover:text-cyan-700 dark:border-slate-700 dark:bg-[#0B1221] dark:text-slate-200 dark:hover:border-cyan-500 dark:hover:text-cyan-500"
+              className="lg-btn--adaptive inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -260,7 +260,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={closePaymentPortal}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-cyan-600 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:border-cyan-500 dark:hover:text-white"
+              className="lg-btn--adaptive inline-flex h-9 w-9 items-center justify-center rounded-full"
             >
               <X className="h-4 w-4" />
             </button>
@@ -270,11 +270,11 @@ export const CardPaymentPortalModal: React.FC = () => {
         {/* Scrollable Two-Column Content */}
         <div
           data-allow-scroll="true"
-          className="grid flex-1 gap-5 overflow-y-auto overscroll-contain touch-pan-y p-5 lg:grid-cols-12"
+          className="grid flex-1 gap-4 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] p-4 sm:gap-5 sm:p-5 lg:grid-cols-12"
         >
           {/* LEFT / TOP: BANK CARD & AMOUNT SUMMARY */}
           <div className="space-y-4 lg:col-span-5">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#060B16]">
+            <div className="lg-tile--adaptive p-4">
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {isFa ? 'مبلغ قابل واریز' : 'Exact Amount Due'}
@@ -318,7 +318,7 @@ export const CardPaymentPortalModal: React.FC = () => {
             </div>
 
             {/* Bank Card Block */}
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#060B16]">
+            <div className="lg-tile--adaptive space-y-3 p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold text-slate-950 dark:text-white">
                   {isFa ? '۱. اطلاعات کارت جهت واریز' : '1. Destination Bank Card'}
@@ -331,22 +331,22 @@ export const CardPaymentPortalModal: React.FC = () => {
               </div>
 
               {formattedCard ? (
-                <div className="rounded-xl border border-cyan-600/25 bg-slate-950 p-4 text-white dark:border-cyan-500/30 dark:bg-[#0B1221]">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="lg-tile p-4 text-white ring-1 ring-cyan-400/35 bg-slate-950/85">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
                     <span>{bankName || (isFa ? 'کارت بانکی فروشنده' : 'Seller Bank Card')}</span>
                     <span>{cardHolder || 'Parsa Vakili'}</span>
                   </div>
                   <p
                     dir="ltr"
                     data-testid="portal-card-number"
-                    className="mt-3 font-mono text-lg font-bold tracking-wider tabular-nums text-cyan-500"
+                    className="mt-3 font-mono text-lg font-bold tracking-wider tabular-nums text-cyan-300"
                   >
                     {formattedCard}
                   </p>
                   <button
                     type="button"
                     onClick={() => void handleCopy(formattedCard.replace(/-/g, ''), 'card')}
-                    className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 text-xs font-semibold text-slate-100 hover:border-cyan-500 hover:text-cyan-500"
+                    className="lg-btn mt-3 inline-flex h-8.5 w-full items-center justify-center gap-1.5 text-xs font-semibold"
                   >
                     {copiedCard ? (
                       <>
@@ -407,7 +407,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3.5 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-[#060B16] dark:text-slate-300">
+            <div className="lg-tile--adaptive flex items-start gap-2 p-3.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-200">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-[#10B981]" />
               <span>
                 {isFa
@@ -418,7 +418,7 @@ export const CardPaymentPortalModal: React.FC = () => {
           </div>
 
           {/* RIGHT / BOTTOM: RECEIPT IMAGE UPLOAD + TRACKING NUMBER */}
-          <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#060B16] lg:col-span-7">
+          <div className="lg-tile--adaptive flex flex-col justify-between p-5 lg:col-span-7">
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-950 dark:text-white">
@@ -585,7 +585,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                   type="submit"
                   disabled={paymentProofBusy || compressing}
                   data-testid="portal-submit-receipt-btn"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-xs font-bold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="lg-btn--prominent inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-xs font-bold"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span>
@@ -606,14 +606,14 @@ export const CardPaymentPortalModal: React.FC = () => {
             </form>
 
             {/* Bottom Navigation Actions */}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-4 dark:border-white/12">
               <button
                 type="button"
                 onClick={() => {
                   closePaymentPortal();
                   openDrawer('track');
                 }}
-                className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 px-3.5 text-xs font-semibold text-slate-700 hover:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                className="lg-btn--adaptive inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold"
               >
                 <PackageSearch className="h-4 w-4" />
                 <span>{isFa ? 'پیگیری سفارش و گفتگو' : 'Order Tracking & Chat'}</span>

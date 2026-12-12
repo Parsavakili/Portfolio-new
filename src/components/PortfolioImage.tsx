@@ -410,7 +410,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
       {interactive && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/85 text-slate-100 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute top-2.5 right-2.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-950/75 text-slate-100 opacity-85 transition-opacity duration-200 sm:top-3 sm:right-3 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"
         >
           <Expand className="h-4 w-4" />
         </span>

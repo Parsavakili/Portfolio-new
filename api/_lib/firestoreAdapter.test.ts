@@ -341,3 +341,39 @@ test('submitOrderPaymentProof rejects oversized receipt BEFORE mutating order st
   assert.ok(!stored?.payload_json.includes('REF-123'));
 });
 
+test('recordOrderEmailDelivery persists delivery status and survives cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+
+  const placed = first.placeShopOrder({
+    items: [{ productId: 'pcb-1', quantity: 1 }],
+    phoneDigits: '0912',
+  } as never);
+  assert.equal(placed.ok, true);
+
+  const updated = first.recordOrderEmailDelivery('PV-AAAA', {
+    status: 'failed',
+    kind: 'confirmation',
+    channel: null,
+    errorCode: 'relay_denied',
+    errorDetail: '550 Relay not permitted',
+    updatedAt: '2026-01-01T10:00:00Z',
+  });
+  assert.ok(updated);
+  assert.equal((updated as { emailDelivery?: { errorCode?: string } }).emailDelivery?.errorCode, 'relay_denied');
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  const row = second.listShopOrders().find((o) => o.order_code === 'PV-AAAA');
+  assert.ok(row);
+  const parsed = JSON.parse(row.payload_json) as {
+    emailDelivery?: { status: string; errorCode: string; errorDetail: string };
+  };
+  assert.equal(parsed.emailDelivery?.status, 'failed');
+  assert.equal(parsed.emailDelivery?.errorCode, 'relay_denied');
+  assert.equal(parsed.emailDelivery?.errorDetail, '550 Relay not permitted');
+});
+
+

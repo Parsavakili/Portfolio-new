@@ -140,7 +140,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#F8FAFC] pcb-grid-bg text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
+    <div className="relative min-h-dvh overflow-x-clip bg-[#F8FAFC] pcb-grid-bg text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
       {/* Ambient optical glow orbs so Liquid Glass surfaces & refracting rims have rich gradients to bend */}
       <div
         aria-hidden="true"

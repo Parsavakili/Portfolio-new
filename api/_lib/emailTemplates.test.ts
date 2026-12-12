@@ -9,6 +9,7 @@ import {
   buildCustomerOrderPlacedEmail,
   buildCustomerOrderStatusEmail,
   buildCustomerPaymentProofEmail,
+  buildEmailOtpVerificationEmail,
   buildGuestbookAdminAlertEmail,
   type EmailOrderView,
 } from './emailTemplates.ts';
@@ -176,3 +177,20 @@ test('guestbook admin alert email includes author, moderation status, and escape
   assert.ok(gbMail.html.includes('https://amir.dev'));
   assert.ok(!gbMail.html.includes('<b>Bold</b>'));
 });
+
+test('email OTP verification template renders 6-digit code bilingually and escapes store names', () => {
+  const otpMail = buildEmailOtpVerificationEmail({
+    code: '۴۸۲۹۱۵',
+    email: 'buyer@example.com',
+    expiresMinutes: 10,
+    storeNameFa: 'فروشگاه <script>bad</script>',
+    storeNameEn: 'Parsa Store\r\nInjected: no',
+  });
+  assert.ok(otpMail.subject.includes('482915'));
+  assert.ok(!otpMail.subject.includes('\n'));
+  assert.ok(otpMail.html.includes('482915'));
+  assert.ok(otpMail.html.includes('EMAIL VERIFICATION CODE'));
+  assert.ok(otpMail.text.includes('482915'));
+  assert.ok(!otpMail.html.includes('<script>'));
+});
+

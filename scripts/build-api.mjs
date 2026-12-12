@@ -57,10 +57,12 @@ const NEEDED = [
   'buildCustomerOrderPlacedEmail',
   'buildCustomerOrderStatusEmail',
   'buildCustomerPaymentProofEmail',
+  'buildEmailOtpVerificationEmail',
   'buildGuestbookAdminAlertEmail',
   'buildSecurityHeaders',
   'createFirestoreAdapter',
   'createFirestoreDocStoreDetailed',
+  'decryptSecretDetailed',
   'decryptSecretValue',
   'encryptSecretValue',
   'isAllowedPublicSmtpHost',
@@ -73,6 +75,7 @@ const NEEDED = [
   'resolveSmtpTlsOptions',
   'resolveTrustedClientIp',
   'sanitizeEmailHeaderValue',
+  'sanitizeSmtpErrorDetail',
   'withinDocLimit',
 ];
 

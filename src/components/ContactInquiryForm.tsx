@@ -168,11 +168,11 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
   };
 
   const inputBase = is3D
-    ? 'w-full border border-slate-700/90 bg-[#050a17] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 transition-colors focus:border-cyan-400 focus:outline-none'
+    ? 'lg-input w-full px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400/75'
     : 'w-full rounded-xl border border-slate-300/80 bg-white/80 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 dark:border-white/15 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400';
 
   const labelBase = is3D
-    ? 'mb-1 block font-mono text-[10px] font-medium text-slate-300'
+    ? 'mb-1 block font-mono text-[10px] font-medium text-slate-200/90'
     : 'mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200';
 
   const errorTextClass = is3D
@@ -185,7 +185,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
         data-testid={`contact-form-success-${variant}`}
         className={
           is3D
-            ? 'space-y-3 border border-emerald-500/40 bg-[#07131e] p-4'
+            ? 'lg-tile space-y-3 p-4 ring-1 ring-emerald-400/40'
             : 'lg-card-2d rounded-2xl p-6 sm:p-7'
         }
       >
@@ -224,7 +224,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
             <div
               className={
                 is3D
-                  ? 'flex flex-wrap items-center justify-between gap-2 border border-slate-700/80 bg-[#040914] px-3 py-2'
+                  ? 'lg-tile flex flex-wrap items-center justify-between gap-2 px-3 py-2'
                   : 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 dark:border-white/12 dark:bg-slate-950/60'
               }
             >
@@ -232,7 +232,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 <p
                   className={
                     is3D
-                      ? 'font-mono text-[10px] text-slate-400'
+                      ? 'font-mono text-[10px] text-slate-300'
                       : 'text-[11px] font-medium text-slate-500 dark:text-slate-400'
                   }
                 >
@@ -255,7 +255,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={handleCopyRef}
                 className={
                   is3D
-                    ? 'inline-flex items-center gap-1 border border-slate-700 px-2.5 py-1 font-mono text-[10px] text-slate-200 hover:border-cyan-400 hover:text-cyan-300'
+                    ? 'lg-chip inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px]'
                     : 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:border-cyan-400'
                 }
               >
@@ -298,7 +298,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={handleReset}
                 className={
                   is3D
-                    ? 'inline-flex items-center gap-1.5 border border-cyan-500/50 bg-cyan-500/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/20'
+                    ? 'lg-btn lg-btn--accent inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-[11px] font-semibold'
                     : 'inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-cyan-500 hover:text-cyan-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-100 dark:hover:border-cyan-400'
                 }
               >
@@ -319,8 +319,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       data-testid={`contact-inquiry-form-${variant}`}
       className={
         is3D
-          ? 'space-y-3 border border-slate-800 bg-[#070d1d] p-3.5'
-          : 'lg-card-2d rounded-2xl p-6 sm:p-7'
+          ? 'lg-tile space-y-3 p-3.5'
+          : 'lg-card-2d rounded-2xl p-4 sm:p-7'
       }
     >
       {!is3D && (
@@ -346,7 +346,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           aria-label={isFa ? 'نوع درخواست' : 'Inquiry Type'}
           className={
             is3D
-              ? 'flex flex-wrap gap-1'
+              ? 'flex flex-wrap gap-1.5'
               : 'flex flex-wrap gap-1.5 rounded-xl bg-slate-100/90 p-1 dark:bg-slate-950/70'
           }
         >
@@ -369,10 +369,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 onClick={() => updateField('inquiryType', type)}
                 className={
                   is3D
-                    ? `whitespace-nowrap border px-2 py-1 font-mono text-[10px] font-medium transition-colors ${
-                        active
-                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                          : 'border-slate-800 bg-[#050a17] text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                    ? `lg-chip whitespace-nowrap px-2.5 py-1 font-mono text-[10px] font-medium ${
+                        active ? 'lg-chip--active font-semibold' : ''
                       }`
                     : `whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                         active
@@ -497,7 +495,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
 
       {/* Conditional Project / Consultation Details */}
       {showProjectFields && (
-        <div className={is3D ? 'grid grid-cols-2 gap-2' : 'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2'}>
+        <div className={is3D ? 'grid grid-cols-1 gap-2 sm:grid-cols-2' : 'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2'}>
           <div>
             <label htmlFor={`${uid}-budget`} className={labelBase}>
               {isFa ? 'بودجه تخمینی (اختیاری)' : 'Estimated Budget (Optional)'}
@@ -596,7 +594,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           data-testid={`contact-submit-btn-${variant}`}
           className={
             is3D
-              ? 'inline-flex w-full items-center justify-center gap-1.5 bg-cyan-500 px-3.5 py-2 font-mono text-[11px] font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60'
+              ? 'lg-btn--prominent inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 font-mono text-[11px] font-semibold'
               : 'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-cyan-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
           }
         >

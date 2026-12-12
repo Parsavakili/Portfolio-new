@@ -1014,3 +1014,76 @@ export function buildGuestbookAdminAlertEmail(entry: {
     }),
   };
 }
+
+/** 11. Bilingual 6-digit email verification / entry OTP code for store checkout. */
+export function buildEmailOtpVerificationEmail(opts: {
+  code: string;
+  email: string;
+  expiresMinutes: number;
+  storeNameFa?: string;
+  storeNameEn?: string;
+}): RenderedEmailPayload {
+  const safeCode = normalizeEmailDigits(opts.code).slice(0, 8) || '000000';
+  const mins = Math.max(1, Math.min(60, Math.round(opts.expiresMinutes || 10)));
+  const storeFa = sanitizeEmailHeaderValue(
+    opts.storeNameFa || 'فروشگاه مهندسی پارسا وکیلی',
+    80
+  );
+  const storeEn = sanitizeEmailHeaderValue(
+    opts.storeNameEn || 'Parsa Vakili Hardware Store',
+    80
+  );
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">
+      برای تأیید ایمیل و ادامه ورود به ثبت سفارش در <strong>${escapeEmailHtml(storeFa)}</strong>، کد ۶ رقمی زیر را در فرم فروشگاه وارد کنید:
+    </p>
+    <p style="margin:0 0 16px;direction:ltr;text-align:left;color:#475569;font-size:12px;">
+      Enter the 6-digit verification code below in <strong>${escapeEmailHtml(storeEn)}</strong> to verify your email and continue checkout:
+    </p>
+    <div style="margin:16px 0;padding:18px 16px;background:#0f172a;border:2px solid #06b6d4;text-align:center;">
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">کد ورود و تأیید ایمیل · Verification Code</div>
+      <div style="direction:ltr;display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.32em;color:#22d3ee;padding-left:0.32em;">${escapeEmailHtml(safeCode)}</div>
+      <div style="margin-top:8px;font-size:11px;color:#cbd5e1;">
+        اعتبار کد: ${mins} دقیقه &nbsp;·&nbsp; <span style="direction:ltr;display:inline-block;">Valid for ${mins} minutes</span>
+      </div>
+    </div>
+    <p style="margin:10px 0 0;font-size:12px;color:#64748b;">
+      اگر شما درخواست این کد را نداده‌اید، این ایمیل را نادیده بگیرید. کد خود را در اختیار دیگران قرار ندهید.
+    </p>
+    <p style="margin:4px 0 0;direction:ltr;text-align:left;font-size:11px;color:#64748b;">
+      If you did not request this code, you can safely ignore this email. Never share your verification code.
+    </p>
+  `;
+
+  const subject = sanitizeEmailHeaderValue(
+    `کد تأیید ایمیل: ${safeCode} | Verification Code: ${safeCode}`
+  );
+  const text = [
+    `${storeFa}`,
+    `کد ورود و تأیید ایمیل شما: ${safeCode}`,
+    `این کد تا ${mins} دقیقه معتبر است.`,
+    '',
+    '---',
+    `${storeEn}`,
+    `Your email verification code: ${safeCode}`,
+    `This code expires in ${mins} minutes.`,
+    'If you did not request this code, please ignore this email.',
+  ].join('\n');
+
+  return {
+    subject,
+    text,
+    html: wrapBilingualShell({
+      badgeFa: 'کد ورود و تأیید ایمیل',
+      badgeEn: 'EMAIL VERIFICATION CODE',
+      titleFa: 'تأیید آدرس ایمیل برای ادامه خرید',
+      titleEn: 'Verify Your Email to Continue Checkout',
+      codeLabel: `Code expires in ${mins} min`,
+      bodyHtml,
+      footerFa: storeFa,
+      footerEn: storeEn,
+    }),
+  };
+}
+

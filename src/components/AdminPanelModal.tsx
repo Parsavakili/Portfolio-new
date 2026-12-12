@@ -95,7 +95,7 @@ const ACCENT_PRESETS = [
 ] as const;
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
+  'lg-input w-full px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400/75';
 
 const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = {
   profile: [
@@ -932,17 +932,17 @@ export const AdminPanelModal: React.FC = () => {
         data-allow-scroll="true"
         dir={isRtl ? 'rtl' : 'ltr'}
         onClick={handleClose}
-        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/80 p-4 backdrop-blur-xs"
+        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-4 backdrop-blur-sm"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-md overflow-hidden rounded-xl border border-slate-800/90 bg-[#060B16] text-slate-100 shadow-2xl shadow-black/60"
+          className="lg-panel-readable relative w-full max-w-md overflow-hidden rounded-3xl text-slate-100"
         >
           <button
             type="button"
             onClick={handleClose}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090F1E] text-slate-400 transition-colors hover:border-cyan-500 hover:text-white"
+            className="lg-item absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 items-center justify-center"
           >
             <X className="h-4 w-4" />
           </button>
@@ -983,48 +983,48 @@ export const AdminPanelModal: React.FC = () => {
       data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={requestClose}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/80 p-2 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/75 p-2 backdrop-blur-sm sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden border border-slate-700/80 bg-[#090F1E] text-slate-100 shadow-2xl"
+        className="lg-panel-readable relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl text-slate-100 sm:h-[92dvh]"
       >
         {/* Top SaaS Breadcrumb & Session Bar */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#060B16] px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="shrink-0 font-mono text-[11px] font-bold tracking-wide text-cyan-400">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/12 bg-white/[0.03] px-3 py-2.5 sm:gap-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs sm:gap-2">
+            <span className="shrink-0 font-mono text-[11px] font-bold tracking-wide text-cyan-300">
               {isFa ? 'پنل مدیریت' : 'ADMIN CONSOLE'}
             </span>
-            <span className="text-slate-600" aria-hidden="true">
+            <span className="text-white/30" aria-hidden="true">
               /
             </span>
-            <span className="hidden truncate text-slate-400 sm:inline">
+            <span className="hidden truncate text-slate-300/80 sm:inline">
               {activeGroupMeta.title}
             </span>
-            <span className="hidden text-slate-600 sm:inline" aria-hidden="true">
+            <span className="hidden text-white/30 sm:inline" aria-hidden="true">
               /
             </span>
             <span className="truncate font-semibold text-white">
               {activeTabMeta.label}
             </span>
             {hasUnsavedChanges && (
-              <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-300 md:inline-flex">
+              <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-200 md:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                 {isFa ? 'ذخیره‌نشده' : 'Unsaved'}
               </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {adminIdentity && (
-              <div className="flex items-center gap-2 border border-slate-800 bg-[#090F1E] px-2.5 py-1 text-[11px]">
-                <span dir="ltr" className="max-w-[140px] truncate font-mono text-slate-300">
+              <div className="lg-tile flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] sm:px-3">
+                <span dir="ltr" className="hidden max-w-[140px] truncate font-mono text-slate-200 sm:inline">
                   {adminIdentity}
                 </span>
-                <span className="hidden text-slate-600 sm:inline" aria-hidden="true">
+                <span className="hidden text-white/30 sm:inline" aria-hidden="true">
                   ·
                 </span>
-                <span className="hidden whitespace-nowrap text-slate-400 sm:inline">
+                <span className="hidden whitespace-nowrap text-slate-300/80 sm:inline">
                   {authMethod === 'manual'
                     ? isFa
                       ? 'ورود دستی'
@@ -1037,7 +1037,7 @@ export const AdminPanelModal: React.FC = () => {
                   type="button"
                   disabled={authBusy}
                   onClick={signOutAdmin}
-                  className="inline-flex items-center gap-1 whitespace-nowrap text-rose-400 hover:text-rose-300"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-rose-300 hover:text-rose-200"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{isFa ? 'خروج' : 'Sign out'}</span>
@@ -1049,7 +1049,7 @@ export const AdminPanelModal: React.FC = () => {
               type="button"
               onClick={requestClose}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 transition-colors hover:border-cyan-500 hover:text-white"
+              className="lg-item inline-flex h-9 w-9 shrink-0 items-center justify-center sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1075,15 +1075,15 @@ export const AdminPanelModal: React.FC = () => {
         )}
 
         {/* Compact Mobile Navigation Trigger + Collapsible Drawer */}
-        <div className="shrink-0 border-b border-slate-800 bg-[#060B16] px-3 py-2 md:hidden">
+        <div className="shrink-0 border-b border-white/12 bg-white/[0.02] px-3 py-2 md:hidden">
           <button
             type="button"
             onClick={() => setMobileNavOpen((prev) => !prev)}
             aria-expanded={mobileNavOpen}
-            className="flex w-full items-center justify-between gap-2 border border-slate-700/80 bg-[#090F1E] px-3 py-2 text-xs font-medium text-white"
+            className="lg-btn flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-white"
           >
             <span className="flex min-w-0 items-center gap-2">
-              <span className="text-cyan-400">{activeTabMeta.icon}</span>
+              <span className="text-cyan-300">{activeTabMeta.icon}</span>
               <span className="truncate">{activeTabMeta.label}</span>
               {activeTabMeta.badge !== undefined && (
                 <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#02040a]">
@@ -1095,7 +1095,7 @@ export const AdminPanelModal: React.FC = () => {
               )}
             </span>
             <ChevronDown
-              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              className={`h-4 w-4 shrink-0 text-slate-300 transition-transform ${
                 mobileNavOpen ? 'rotate-180' : ''
               }`}
             />
@@ -1104,11 +1104,11 @@ export const AdminPanelModal: React.FC = () => {
           {mobileNavOpen && (
             <div
               data-allow-scroll="true"
-              className="mt-2 max-h-[52vh] space-y-3 overflow-y-auto overscroll-contain border border-slate-800 bg-[#050914] p-2.5"
+              className="lg-tile mt-2 max-h-[52dvh] space-y-3 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] p-2.5"
             >
               {tabGroups.map((group) => (
                 <div key={group.id}>
-                  <p className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                  <p className="mb-1 px-2 text-[10px] font-semibold tracking-wider text-slate-400">
                     {group.title}
                   </p>
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -1116,21 +1116,15 @@ export const AdminPanelModal: React.FC = () => {
                       const active = tab === item.id;
                       const dirty = tabHasDirtyChanges(item.id);
                       const badge = 'badge' in item ? item.badge : undefined;
-                      const activeCls =
-                        group.accent === 'cyan'
-                          ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-400'
-                          : group.accent === 'emerald'
-                            ? 'border-s-2 border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
-                            : 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300';
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => selectTab(item.id)}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
                             active
-                              ? activeCls
-                              : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                              ? 'lg-item--active font-semibold text-white'
+                              : 'text-slate-200/85 hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -1165,7 +1159,7 @@ export const AdminPanelModal: React.FC = () => {
           {/* Desktop Left Sidebar Navigation */}
           <aside
             data-allow-scroll="true"
-            className="hidden shrink-0 overflow-y-auto overscroll-contain border-e border-slate-800 bg-[#060B16] p-3 md:block md:w-60"
+            className="hidden shrink-0 overflow-y-auto overscroll-contain border-e border-white/12 bg-white/[0.025] p-3 md:block md:w-60"
           >
             <div className="space-y-4">
               {tabGroups.map((group) => (
@@ -1178,22 +1172,16 @@ export const AdminPanelModal: React.FC = () => {
                       const active = tab === item.id;
                       const dirty = tabHasDirtyChanges(item.id);
                       const badge = 'badge' in item ? item.badge : undefined;
-                      const activeCls =
-                        group.accent === 'cyan'
-                          ? 'border-s-2 border-cyan-500 bg-cyan-500/10 text-cyan-400'
-                          : group.accent === 'emerald'
-                            ? 'border-s-2 border-[#10B981] bg-[#10B981]/10 text-[#10B981]'
-                            : 'border-s-2 border-amber-400 bg-amber-400/10 text-amber-300';
                       return (
                         <button
                           key={item.id}
                           type="button"
                           data-testid={`admin-tab-${item.id}`}
                           onClick={() => selectTab(item.id)}
-                          className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
                             active
-                              ? activeCls
-                              : 'text-slate-300 hover:bg-[#0D1528] hover:text-white'
+                              ? 'lg-item--active font-semibold text-white'
+                              : 'text-slate-200/85 hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -1227,7 +1215,7 @@ export const AdminPanelModal: React.FC = () => {
             <div
               ref={mainScrollRef}
               data-allow-scroll="true"
-              className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6"
+              className="flex-1 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] p-4 sm:p-6"
             >
               {savedNotice && (
                 <div
@@ -3142,8 +3130,8 @@ export const AdminPanelModal: React.FC = () => {
 
               {/* Sticky Footer for Site Settings Tabs (or whenever unsaved draft changes exist) */}
               {(isSettingsTab || hasUnsavedChanges) && (
-                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#060B16] px-4 py-3">
-                  <div className="text-[11px] text-slate-400">
+                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/12 bg-white/[0.03] px-4 py-3">
+                  <div className="text-[11px] text-slate-300/85">
                     {hasUnsavedChanges
                       ? isFa
                         ? 'تغییرات ذخیره‌نشده دارید.'
@@ -3165,7 +3153,7 @@ export const AdminPanelModal: React.FC = () => {
                           setSavedNotice(null);
                           restoreSavedPreview();
                         }}
-                        className="h-8 border border-slate-700 bg-[#090F1E] px-3 text-xs text-slate-300 hover:text-white"
+                        className="lg-btn h-8 rounded-xl px-3 text-xs"
                       >
                         {isFa ? 'لغو تغییرات' : 'Discard'}
                       </button>
@@ -3174,7 +3162,7 @@ export const AdminPanelModal: React.FC = () => {
                       type="button"
                       disabled={saveBusy || !hasUnsavedChanges}
                       onClick={handleSaveSettings}
-                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] transition-colors hover:bg-cyan-300 disabled:opacity-45"
+                      className="lg-btn--prominent inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
                     >
                       <Save className="h-3.5 w-3.5" />
                       {saveBusy
@@ -3198,11 +3186,11 @@ export const AdminPanelModal: React.FC = () => {
             aria-modal="true"
             aria-label={isFa ? 'تغییرات ذخیره‌نشده' : 'Unsaved Changes'}
             onClick={() => setConfirmCloseOpen(false)}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md border border-slate-700 bg-[#060B16] p-5 text-slate-100 shadow-2xl"
+              className="lg-panel-readable w-full max-w-md rounded-2xl p-5 text-slate-100"
             >
               <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
@@ -3212,7 +3200,7 @@ export const AdminPanelModal: React.FC = () => {
                       ? 'تغییرات ذخیره‌نشده دارید'
                       : 'You have unsaved changes'}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-200/90">
                     {isFa
                       ? 'قبل از بستن پنل مدیریت، تغییرات ویرایش‌شده را ذخیره کنید یا بدون ذخیره ببندید.'
                       : 'Choose whether to save your pending edits before closing the admin console or discard them.'}
@@ -3224,14 +3212,14 @@ export const AdminPanelModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setConfirmCloseOpen(false)}
-                  className="h-8 border border-slate-700 bg-[#090F1E] px-3 text-xs font-medium text-slate-200 hover:border-slate-500 hover:text-white"
+                  className="lg-btn h-8 rounded-xl px-3 text-xs font-medium"
                 >
                   {isFa ? 'ادامه ویرایش' : 'Keep Editing'}
                 </button>
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="h-8 border border-rose-500/45 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                  className="lg-btn h-8 rounded-xl px-3 text-xs font-semibold text-rose-300 ring-1 ring-rose-400/40"
                 >
                   {isFa ? 'بستن بدون ذخیره' : 'Discard & Close'}
                 </button>
@@ -3243,7 +3231,7 @@ export const AdminPanelModal: React.FC = () => {
                       if (ok) handleClose();
                     });
                   }}
-                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
+                  className="lg-btn--prominent inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>

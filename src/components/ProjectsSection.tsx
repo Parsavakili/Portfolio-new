@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Images, Play } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Images, Play } from 'lucide-react';
 import {
   type ImageAsset,
   type ProjectCategory,
@@ -47,7 +47,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   return (
     <section
       id="projects"
-      className="border-b border-slate-200/70 py-20 dark:border-slate-800/70"
+      className="border-b border-slate-200/70 py-14 sm:py-20 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Section Heading + Interactive Liquid Glass Segmented Filter */}
@@ -72,7 +72,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             variant="adaptive"
             bezel={12}
             scale={24}
-            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full p-1"
+            className="inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
           >
             {categoryFilters.map((category) => {
               const selected = activeCategory === category;
@@ -83,7 +83,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   type="button"
                   aria-selected={selected}
                   onClick={() => setActiveCategory(category)}
-                  className={`lg-item whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
+                  className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
                     selected ? 'lg-item--active font-semibold' : ''
                   }`}
                 >
@@ -119,23 +119,62 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 >
                   <article className="flex h-full flex-col">
                     {/* Media Container */}
-                    <div className="relative border-b border-slate-200/70 dark:border-white/10">
+                    <div
+                      dir="ltr"
+                      className="relative border-b border-slate-200/70 dark:border-white/10"
+                    >
                       <PortfolioImage
                         asset={activeAsset}
                         aspectClass="aspect-[16/10]"
                         onOpenLightbox={() => onOpenLightbox(project.images, activeImgIdx)}
                       />
 
+                      {project.images.length > 1 && activeAsset?.mediaType !== 'video' && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={t.lightbox.prevImage}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCardImageIndex((prev) => ({
+                                ...prev,
+                                [project.id]:
+                                  (activeImgIdx - 1 + project.images.length) %
+                                  project.images.length,
+                              }));
+                            }}
+                            className="absolute left-2.5 top-1/2 z-20 inline-flex h-9 w-9 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/70 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/90 active:scale-95"
+                          >
+                            <ChevronLeft className="h-4.5 w-4.5 shrink-0" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={t.lightbox.nextImage}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCardImageIndex((prev) => ({
+                                ...prev,
+                                [project.id]:
+                                  (activeImgIdx + 1) % project.images.length,
+                              }));
+                            }}
+                            className="absolute right-2.5 top-1/2 z-20 inline-flex h-9 w-9 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/70 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/90 active:scale-95"
+                          >
+                            <ChevronRight className="h-4.5 w-4.5 shrink-0" />
+                          </button>
+                        </>
+                      )}
+
                       {project.images.length > 1 && (
                         <div
                           dir="ltr"
-                          className={`absolute z-20 flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 shadow-lg ${
+                          className={`absolute z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto scrollbar-none rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 shadow-lg ${
                             activeAsset?.mediaType === 'video'
                               ? 'top-3 left-3'
-                              : 'bottom-3 right-3'
+                              : 'bottom-2.5 right-2.5 sm:bottom-3 sm:right-3'
                           }`}
                         >
-                          <Images className="ml-0.5 h-3.5 w-3.5 text-slate-200" aria-hidden="true" />
+                          <Images className="ml-0.5 h-3.5 w-3.5 shrink-0 text-slate-200" aria-hidden="true" />
                           {project.images.map((img, i) => (
                             <button
                               key={img.src}
@@ -144,7 +183,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                               onClick={() =>
                                 setCardImageIndex((prev) => ({ ...prev, [project.id]: i }))
                               }
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                              className={`inline-flex min-h-[28px] min-w-[28px] shrink-0 items-center justify-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors ${
                                 i === activeImgIdx
                                   ? 'bg-cyan-400 font-semibold text-[#020617]'
                                   : 'text-slate-200 hover:bg-white/12 hover:text-white'
@@ -152,7 +191,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                             >
                               {img.mediaType === 'video' ? (
                                 <>
-                                  <Play className="h-2.5 w-2.5 fill-current" />
+                                  <Play className="h-2.5 w-2.5 shrink-0 fill-current" />
                                   <span>{t.projects.demo}</span>
                                 </>
                               ) : (
@@ -165,7 +204,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     </div>
 
                     {/* Card Content */}
-                    <div className="flex flex-1 flex-col p-6">
+                    <div className="flex flex-1 flex-col p-4 sm:p-6">
                       {/* Quiet 1-line unboxed metadata kicker */}
                       <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                         <span className="text-cyan-700 dark:text-cyan-400">

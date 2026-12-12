@@ -243,6 +243,14 @@ test('validateCheckoutForm accepts valid Persian/English input and rejects inval
   assert.equal(missingEmail.valid, false);
   assert.ok(missingEmail.errors.email);
 
+  const missingPostal = validateCheckoutForm({ ...validPost, postalCode: '' }, 'fa');
+  assert.equal(missingPostal.valid, false);
+  assert.ok(missingPostal.errors.postalCode);
+
+  const shortPostal = validateCheckoutForm({ ...validPost, postalCode: '123' }, 'en');
+  assert.equal(shortPostal.valid, false);
+  assert.ok(shortPostal.errors.postalCode);
+
   const invalid = validateCheckoutForm(
     {
       ...validPost,

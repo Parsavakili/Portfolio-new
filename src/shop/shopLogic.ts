@@ -498,9 +498,13 @@ export function validateCheckoutForm(
         : 'Please provide a complete delivery address.';
     }
     const postalDigits = normalizeDigitsForPhone(input.postalCode);
-    if (input.postalCode.trim() && (postalDigits.length < 5 || postalDigits.length > 12)) {
+    if (!input.postalCode.trim()) {
       errors.postalCode = isFa
-        ? 'کد پستی باید بین ۵ تا ۱۲ رقم باشد.'
+        ? 'وارد کردن کد پستی الزامی است.'
+        : 'Postal code is required for shipping.';
+    } else if (postalDigits.length < 5 || postalDigits.length > 12) {
+      errors.postalCode = isFa
+        ? 'کد پستی باید بین ۵ تا ۱۲ رقم (معمولاً ۱۰ رقم) باشد.'
         : 'Postal code must be 5–12 digits.';
     }
   }

@@ -35,16 +35,16 @@ export const TargetingReticle: React.FC = () => {
       {/* Target Callout Label */}
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="absolute left-16 top-1/2 w-56 -translate-y-1/2 border border-cyan-500/45 bg-[#050914]/95 px-3 py-2 shadow-lg"
+        className="lg-surface absolute left-16 top-1/2 w-56 -translate-y-1/2 rounded-2xl px-3.5 py-2.5"
       >
-        <p className="truncate font-mono text-[10px] tracking-wider text-cyan-500">
+        <p className="truncate font-mono text-[10px] tracking-wider text-cyan-300">
           {t.reticle.lockText}
         </p>
         <p className="mt-0.5 truncate text-xs font-semibold text-white">
           {localized.label}
         </p>
         {localized.subtitle && (
-          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
+          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-300/85">
             {localized.subtitle}
           </p>
         )}
