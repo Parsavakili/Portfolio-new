@@ -147,13 +147,13 @@ export const AdminProjectsLayoutControls: React.FC<AdminProjectsLayoutControlsPr
             onChange={(e) =>
               updateField('projectsDefaultCategory', e.target.value)
             }
-            className={ADMIN_INPUT_CLASS}
+            className="lg-select w-full py-2 text-xs"
           >
-            <option value="All" className="bg-slate-950">
+            <option value="All">
               {isFa ? 'همه پروژه‌ها (All)' : 'All Projects'}
             </option>
             {draft.projectCategories.map((cat) => (
-              <option key={cat.name} value={cat.name} className="bg-slate-950">
+              <option key={cat.name} value={cat.name}>
                 {isFa ? cat.labelFa : cat.labelEn}
               </option>
             ))}
@@ -329,6 +329,18 @@ export const AdminShopBehaviorControls: React.FC<AdminShopBehaviorControlsProps>
             label={isFa ? 'فعال بودن گزینه ارسال اکسپرس در تسویه حساب' : 'Enable Express Shipping at Checkout'}
             checked={draft.shopEnableExpressShipping}
             onChange={(v) => updateField('shopEnableExpressShipping', v)}
+          />
+          <AdminToggleRow
+            isFa={isFa}
+            label={isFa ? 'فعال‌سازی نظرات و امتیازدهی ستاره‌ای مشتریان روی محصولات' : 'Enable Customer Reviews & Star Ratings'}
+            checked={draft.shopEnableReviews}
+            onChange={(v) => updateField('shopEnableReviews', v)}
+          />
+          <AdminToggleRow
+            isFa={isFa}
+            label={isFa ? 'انتشار خودکار نظرات ثبت‌شده بدون نیاز به تأیید دستی' : 'Auto-Approve Customer Reviews Immediately'}
+            checked={draft.shopAutoApproveReviews}
+            onChange={(v) => updateField('shopAutoApproveReviews', v)}
           />
         </div>
       </div>

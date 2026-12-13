@@ -49,6 +49,8 @@ import {
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   hasOpenBlockingModal,
   isInteractiveScrollTarget,
@@ -141,7 +143,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     yPercent: number;
   } | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const stepperNavRef = useRef<HTMLElement | null>(null);
+  const hudProjectsFilterRef = useRef<HTMLDivElement | null>(null);
+  const archiveTabsRef = useRef<HTMLDivElement | null>(null);
   const waveTurbulenceRef = useRef<SVGFETurbulenceElement | null>(null);
+  const waveOffsetRef = useRef<SVGFEOffsetElement | null>(null);
   const waveDisplacementRef = useRef<SVGFEDisplacementMapElement | null>(null);
 
   // Keep Sector 04 sub-tab pointed at an enabled archive category
@@ -227,12 +235,18 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
     const displacementEl = waveDisplacementRef.current;
     const turbulenceEl = waveTurbulenceRef.current;
+    const offsetEl = waveOffsetRef.current;
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
     const startTime = performance.now();
+
+    const intensity = Math.max(
+      0.35,
+      Math.min(2.2, siteSettings.liquidWaveIntensity ?? 1.0)
+    );
 
     if (!reducedMotion && displacementEl && turbulenceEl) {
       const tick = (now: number) => {
@@ -242,7 +256,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           'baseFrequency',
           `${frame.baseFreqX} ${frame.baseFreqY}`
         );
-        displacementEl.setAttribute('scale', `${frame.displacementScale}`);
+        displacementEl.setAttribute(
+          'scale',
+          `${(frame.displacementScale * intensity).toFixed(2)}`
+        );
+        if (offsetEl) {
+          offsetEl.setAttribute('dx', `${frame.offsetX}`);
+          offsetEl.setAttribute('dy', `${frame.offsetY}`);
+        }
         if (progress < 1) {
           rafId = window.requestAnimationFrame(tick);
         }
@@ -254,6 +275,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       if (waveDisplacementRef.current) {
         waveDisplacementRef.current.setAttribute('scale', '0');
       }
+      if (waveOffsetRef.current) {
+        waveOffsetRef.current.setAttribute('dx', '0');
+        waveOffsetRef.current.setAttribute('dy', '0');
+      }
       setLiquidWave((current) =>
         current?.epoch === liquidWave.epoch ? null : current
       );
@@ -264,6 +289,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       window.clearTimeout(clearTimer);
       if (waveDisplacementRef.current) {
         waveDisplacementRef.current.setAttribute('scale', '0');
+      }
+      if (waveOffsetRef.current) {
+        waveOffsetRef.current.setAttribute('dx', '0');
+        waveOffsetRef.current.setAttribute('dy', '0');
       }
     };
   }, [liquidWave]);
@@ -423,13 +452,14 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           key={sectorId}
           type="button"
           data-liquid-nav="true"
+          data-liquid-active={isActive ? 'true' : undefined}
           onClick={(e) => handleNavSectorClick(sectorId, e)}
           style={clickStyle}
           className={`lg-item lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
             isMobile
               ? 'inline-flex h-8 items-center justify-center px-3 text-[12px]'
               : 'px-3 py-1.5 text-[12px] xl:px-3.5 xl:text-[12.5px]'
-          } ${isActive ? 'lg-item--active text-white' : ''}`}
+          } ${isActive ? 'lg-item--slid-active font-semibold text-white' : ''}`}
         >
           {isWaving && (
             <>
@@ -437,6 +467,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 key={`ripple-${waveEpoch}`}
                 aria-hidden="true"
                 className="lg-nav-ripple-burst"
+              />
+              <span
+                key={`ripple-echo-${waveEpoch}`}
+                aria-hidden="true"
+                className="lg-nav-ripple-burst lg-nav-ripple-burst--echo"
               />
               <span
                 key={`sheen-${waveEpoch}`}
@@ -485,24 +520,31 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       >
         <filter
           id="hud-nav-liquid-wave"
-          x="-20%"
-          y="-50%"
-          width="140%"
-          height="200%"
+          x="-25%"
+          y="-60%"
+          width="150%"
+          height="220%"
           colorInterpolationFilters="sRGB"
         >
           <feTurbulence
             ref={waveTurbulenceRef}
             type="fractalNoise"
-            baseFrequency="0.014 0.055"
+            baseFrequency="0.0200 0.0880"
             numOctaves={2}
             seed={3}
             result="liquidNoise"
           />
+          <feOffset
+            ref={waveOffsetRef}
+            in="liquidNoise"
+            dx={0}
+            dy={0}
+            result="liquidFlow"
+          />
           <feDisplacementMap
             ref={waveDisplacementRef}
             in="SourceGraphic"
-            in2="liquidNoise"
+            in2="liquidFlow"
             scale={0}
             xChannelSelector="R"
             yChannelSelector="G"
@@ -546,14 +588,20 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           {/* Group 2: Tab Bar Capsule — Section Navigation ONLY (HIG Rule #1) */}
           <LiquidGlassSurface
             as="nav"
+            surfaceRef={desktopNavRef}
             aria-label={t.hud.navAria}
             dir={isRtl ? 'rtl' : 'ltr'}
             bezel={12}
             scale={26}
-            className={`typo-nav-pill lg-nav-capsule pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex ${
+            className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex ${
               liquidWave ? 'lg-nav-capsule--rippling' : ''
             }`}
           >
+            <LiquidSliderIndicator
+              containerRef={desktopNavRef}
+              activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
+              variant="dark"
+            />
             {renderSectorNavTabs(false)}
           </LiquidGlassSurface>
 
@@ -647,6 +695,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   <span>{t.switchLangShort}</span>
                 </button>
               )}
+
+              <PWAInstallButton compact />
             </LiquidGlassSurface>
           )}
 
@@ -704,14 +754,21 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         {/* Mobile & Tablet (< lg): Shared Liquid Glass Tab Bar Capsule */}
         <LiquidGlassSurface
           as="nav"
+          surfaceRef={mobileNavRef}
           aria-label={t.hud.mobileNavAria}
           dir={isRtl ? 'rtl' : 'ltr'}
           bezel={10}
           scale={22}
-          className={`typo-nav-pill lg-nav-capsule pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
+          className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
             liquidWave ? 'lg-nav-capsule--rippling' : ''
           }`}
         >
+          <LiquidSliderIndicator
+            containerRef={mobileNavRef}
+            activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
+            variant="dark"
+            autoScrollActive
+          />
           {renderSectorNavTabs(true)}
         </LiquidGlassSurface>
       </div>
@@ -724,11 +781,18 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         {siteSettings.show3dStepper ? (
           <LiquidGlassSurface
             as="nav"
+            surfaceRef={stepperNavRef}
             aria-label={t.hud.stepperAria}
             bezel={8}
             scale={18}
-            className="pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
+            className="lg-has-slider pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
           >
+            <LiquidSliderIndicator
+              containerRef={stepperNavRef}
+              activeKey={displaySector}
+              axis="y"
+              variant="dark"
+            />
             {visibleSectorIds.map((sectorId, idx) => {
               const meta = sectionMeta[sectorId];
               const seqNumber = formatTwoDigits(idx + 1);
@@ -737,9 +801,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 <button
                   key={sectorId}
                   type="button"
+                  data-liquid-active={isActive ? 'true' : undefined}
                   onClick={() => goToSector(sectorId)}
                   title={`${seqNumber} · ${meta.label}`}
-                  className="group relative flex items-center justify-center p-0.5 focus:outline-none"
+                  className="group relative flex h-5 w-5 items-center justify-center rounded-full focus:outline-none"
                 >
                   <span
                     className={`block rounded-full transition-all duration-200 ${
@@ -1239,24 +1304,37 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               {/* -------- SECTION 03: PROJECTS -------- */}
               {displaySector === 2 && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div
+                    ref={hudProjectsFilterRef}
+                    className="lg-has-slider flex flex-wrap gap-1.5 rounded-2xl bg-white/[0.04] p-1"
+                  >
+                    <LiquidSliderIndicator
+                      containerRef={hudProjectsFilterRef}
+                      activeKey={`${projectCategory}-${isRtl ? 'rtl' : 'ltr'}`}
+                      axis="both"
+                      variant="dark"
+                    />
                     {([
                       'All',
                       ...projectCategories.map(
                         (c) => c.name as Exclude<ProjectCategory, 'All'>
                       ),
-                    ] as ProjectCategory[]).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setProjectCategory(cat)}
-                        className={`lg-chip px-3 py-1 text-[11px] font-medium ${
-                          projectCategory === cat ? 'lg-chip--active font-semibold' : ''
-                        }`}
-                      >
-                        {getProjectCategoryLabel(cat)}
-                      </button>
-                    ))}
+                    ] as ProjectCategory[]).map((cat) => {
+                      const isSelected = projectCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          data-liquid-active={isSelected ? 'true' : undefined}
+                          onClick={() => setProjectCategory(cat)}
+                          className={`lg-item px-3 py-1 text-[11px] font-medium ${
+                            isSelected ? 'lg-item--slid-active font-semibold' : ''
+                          }`}
+                        >
+                          {getProjectCategoryLabel(cat)}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="space-y-2.5">
@@ -1457,18 +1535,28 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                 <div className="space-y-3">
                   {availableArchiveTabs.length > 1 && (
                     <div
-                      className={`grid gap-1.5 ${
+                      ref={archiveTabsRef}
+                      className={`lg-has-slider grid gap-1.5 rounded-2xl bg-white/[0.04] p-1 ${
                         availableArchiveTabs.length === 3
                           ? 'grid-cols-3'
                           : 'grid-cols-2'
                       }`}
                     >
+                      <LiquidSliderIndicator
+                        containerRef={archiveTabsRef}
+                        activeKey={`${archiveTab}-${isRtl ? 'rtl' : 'ltr'}`}
+                        axis="both"
+                        variant="dark"
+                      />
                       {siteSettings.showCertifications && (
                         <button
                           type="button"
+                          data-liquid-active={archiveTab === 'certs' ? 'true' : undefined}
                           onClick={() => setArchiveTab('certs')}
-                          className={`lg-chip inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
-                            archiveTab === 'certs' ? 'lg-chip--active font-semibold' : ''
+                          className={`lg-item inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
+                            archiveTab === 'certs'
+                              ? 'lg-item--slid-active font-semibold'
+                              : ''
                           }`}
                         >
                           <Award className="h-3.5 w-3.5 text-cyan-300" />
@@ -1478,10 +1566,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       {siteSettings.showWorkshops && (
                         <button
                           type="button"
+                          data-liquid-active={
+                            archiveTab === 'workshops' ? 'true' : undefined
+                          }
                           onClick={() => setArchiveTab('workshops')}
-                          className={`lg-chip inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
+                          className={`lg-item inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
                             archiveTab === 'workshops'
-                              ? 'lg-chip--active font-semibold text-emerald-200'
+                              ? 'lg-item--slid-active font-semibold text-emerald-200'
                               : ''
                           }`}
                         >
@@ -1492,10 +1583,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       {siteSettings.showTestimonials && (
                         <button
                           type="button"
+                          data-liquid-active={
+                            archiveTab === 'testimonial' ? 'true' : undefined
+                          }
                           onClick={() => setArchiveTab('testimonial')}
-                          className={`lg-chip inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
+                          className={`lg-item inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium ${
                             archiveTab === 'testimonial'
-                              ? 'lg-chip--active font-semibold text-amber-200'
+                              ? 'lg-item--slid-active font-semibold text-amber-200'
                               : ''
                           }`}
                         >
@@ -1507,7 +1601,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         <button
                           type="button"
                           onClick={() => setGuestbookOpen(true)}
-                          className="lg-chip inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium"
+                          className="lg-item inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium"
                         >
                           <MessageSquarePlus className="h-3.5 w-3.5 text-cyan-300" />
                           {isRtl ? 'دفتر مهمان' : 'Guestbook'}

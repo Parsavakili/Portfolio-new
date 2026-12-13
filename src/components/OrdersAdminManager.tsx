@@ -202,6 +202,24 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       nextPaymentStatus
     );
     if (ok) {
+      setDraftStatuses((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      setDraftPaymentStatuses((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      setDraftNotes((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
       const {
         lastCustomerEmailSent: mailed,
         lastCustomerEmailError: mailErr,
@@ -246,8 +264,24 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       'verified'
     );
     if (ok) {
-      setDraftStatuses((prev) => ({ ...prev, [order.id]: nextStatus }));
-      setDraftPaymentStatuses((prev) => ({ ...prev, [order.id]: 'verified' }));
+      setDraftStatuses((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      setDraftPaymentStatuses((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      setDraftNotes((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
       setVerifiedBannerCode(order.orderCode);
     }
   };
@@ -816,7 +850,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value as OrderStatus,
                         }))
                       }
-                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
+                      className="lg-select h-8 w-full text-xs"
                     >
                       {ALL_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -837,7 +871,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                           [order.id]: e.target.value as PaymentStatus,
                         }))
                       }
-                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
+                      className="lg-select h-8 w-full text-xs"
                     >
                       {ALL_PAYMENT_STATUSES.map((pst) => (
                         <option key={pst} value={pst}>

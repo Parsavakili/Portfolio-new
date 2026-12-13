@@ -5,6 +5,7 @@ import { createApiApp } from './api/index.ts';
 
 async function startServer() {
   const app = createApiApp();
+  app.disable('x-powered-by');
 
   // Frontend serving: Vite Dev Middleware in Dev, built dist/ in Production
   const distDir = path.resolve(process.cwd(), 'dist');
@@ -22,12 +23,19 @@ async function startServer() {
       })
     );
     app.use(
+      '/fonts',
+      express.static(path.join(distDir, 'fonts'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
       express.static(distDir, {
         maxAge: '1h',
       })
     );
     app.get(/^\/(?!api(?:\/|$)).*/, (_req: Request, res: Response) => {
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(distIndex);
     });
   } else {

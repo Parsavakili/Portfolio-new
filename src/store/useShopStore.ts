@@ -1,16 +1,29 @@
 import { create } from 'zustand';
 import { DEFAULT_SHOP_PRODUCTS } from '../data/shopDefaults';
 import { clampQuantityForStock, makeCartKey } from '../shop/shopLogic';
+import {
+  applySummaryToShopOrder,
+  mergeOrderIntoList,
+  mergeUpsertedProduct,
+  reconcileCartWithProducts,
+  removeOrderById,
+  removeProductById,
+  shopOrderToTrackedSummary,
+} from '../shop/shopLiveSync';
+import { ShopRealtimeClient } from '../shop/shopRealtimeClient';
 import type {
   CartItem,
   CheckoutFormInput,
   OrderStatus,
   PaymentStatus,
+  ProductRatingSummary,
   ShippingMethod,
   ShopCurrency,
   ShopOrder,
   ShopPaymentInstructions,
   ShopProduct,
+  ShopProductReview,
+  ShopReviewStatus,
   TrackedOrderSummary,
 } from '../shop/shopTypes';
 import {
@@ -22,6 +35,36 @@ import {
 const CART_STORAGE_KEY = 'pv-shop-cart-v1';
 const CURRENCY_STORAGE_KEY = 'pv-shop-currency-v1';
 const PRODUCTS_CACHE_KEY = 'pv-shop-products-cache-v1';
+const WISHLIST_STORAGE_KEY = 'pv-shop-wishlist-v1';
+const RECENTLY_VIEWED_STORAGE_KEY = 'pv-shop-recent-v1';
+
+function readStoredIdList(key: string, maxLen = 24): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .slice(0, maxLen)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredIdList(key: string, ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
 
 function readCachedProducts(): ShopProduct[] | null {
   if (typeof window === 'undefined') return null;
@@ -162,6 +205,15 @@ interface ShopState {
   lastCustomerEmailDetail: string | null;
   paymentInstructions: ShopPaymentInstructions | null;
 
+  wishlistIds: string[];
+  recentlyViewedIds: string[];
+  reviewsByProduct: Record<string, ShopProductReview[]>;
+  ratingSummaries: Record<string, ProductRatingSummary>;
+  reviewsLoaded: boolean;
+  reviewsBusy: boolean;
+  adminReviews: ShopProductReview[];
+  adminReviewsBusy: boolean;
+
   setCurrency: (currency: ShopCurrency) => void;
   setShippingMethod: (method: ShippingMethod) => void;
   openDrawer: (mode?: ShopDrawerMode) => void;
@@ -240,9 +292,68 @@ interface ShopState {
     detail?: string | null;
   }>;
   deleteOrder: (id: string) => Promise<boolean>;
+
+  applyLiveProductUpsert: (product: ShopProduct) => void;
+  applyLiveProductDelete: (productId: string) => void;
+  applyLiveProductsSync: (products: ShopProduct[]) => void;
+  applyLivePaymentInstructions: (instructions: ShopPaymentInstructions | null) => void;
+  applyLiveOrderCreated: (order: ShopOrder) => void;
+  applyLiveOrderUpdated: (order: ShopOrder) => void;
+  applyLiveTrackedOrderSummary: (summary: TrackedOrderSummary) => void;
+  applyLiveOrderDeleted: (orderId: string, orderCode?: string) => void;
+  applyCrossTabCart: (cart: CartItem[]) => void;
+  applyCrossTabCurrency: (currency: ShopCurrency) => void;
+  refreshTrackedOrdersSilently: () => Promise<void>;
+
+  toggleWishlist: (productId: string) => void;
+  recordRecentlyViewed: (productId: string) => void;
+  loadReviews: (productId?: string) => Promise<void>;
+  submitReview: (
+    input: {
+      productId: string;
+      rating: number;
+      authorName: string;
+      title?: string;
+      comment: string;
+      orderCode?: string;
+      phone?: string;
+    },
+    isFa?: boolean
+  ) => Promise<{
+    ok: boolean;
+    status?: string;
+    verifiedPurchase?: boolean;
+    error?: string;
+  }>;
+  loadAdminReviews: (productId?: string) => Promise<void>;
+  createAdminReview: (input: {
+    productId: string;
+    rating: number;
+    authorName: string;
+    title?: string;
+    comment: string;
+    verifiedPurchase?: boolean;
+    status?: ShopReviewStatus;
+    adminReply?: string;
+  }) => Promise<boolean>;
+  moderateReview: (
+    id: string,
+    patch: Partial<
+      Pick<
+        ShopProductReview,
+        'status' | 'adminReply' | 'rating' | 'title' | 'comment' | 'verifiedPurchase'
+      >
+    >
+  ) => Promise<boolean>;
+  deleteReview: (id: string) => Promise<boolean>;
+  applyLiveReviewUpdated: (
+    productId: string,
+    summary?: ProductRatingSummary
+  ) => void;
 }
 
 let shopInitialized = false;
+let realtimeClient: ShopRealtimeClient | null = null;
 const initialCachedProducts = readCachedProducts();
 
 export const useShopStore = create<ShopState>((set, get) => ({
@@ -287,9 +398,19 @@ export const useShopStore = create<ShopState>((set, get) => ({
   lastCustomerEmailDetail: null,
   paymentInstructions: null,
 
+  wishlistIds: readStoredIdList(WISHLIST_STORAGE_KEY, 40),
+  recentlyViewedIds: readStoredIdList(RECENTLY_VIEWED_STORAGE_KEY, 8),
+  reviewsByProduct: {},
+  ratingSummaries: {},
+  reviewsLoaded: false,
+  reviewsBusy: false,
+  adminReviews: [],
+  adminReviewsBusy: false,
+
   setCurrency: (currency) => {
     writeStoredCurrency(currency);
     set({ currency });
+    realtimeClient?.broadcastCurrency(currency);
   },
   setShippingMethod: (shippingMethod) => set({ shippingMethod }),
   openDrawer: (mode = 'cart') =>
@@ -303,7 +424,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
   openInvoiceModal: (order) =>
     set({ invoiceModalOpen: true, invoiceOrder: order ?? null }),
   closeInvoiceModal: () => set({ invoiceModalOpen: false, invoiceOrder: null }),
-  openProductModal: (productId) => set({ selectedProductId: productId }),
+  openProductModal: (productId) => {
+    get().recordRecentlyViewed(productId);
+    set({ selectedProductId: productId });
+  },
   closeProductModal: () => set({ selectedProductId: null }),
 
   addToCart: (productId, variantId, qty = 1) => {
@@ -341,6 +465,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
 
     writeStoredCart(current);
     set({ cart: current });
+    realtimeClient?.broadcastCart(current);
   },
 
   updateCartQty: (productId, variantId, qty) => {
@@ -367,6 +492,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
 
     writeStoredCart(current);
     set({ cart: current });
+    realtimeClient?.broadcastCart(current);
   },
 
   removeFromCart: (productId, variantId) => {
@@ -376,25 +502,35 @@ export const useShopStore = create<ShopState>((set, get) => ({
     );
     writeStoredCart(next);
     set({ cart: next });
+    realtimeClient?.broadcastCart(next);
   },
 
   clearCart: () => {
     writeStoredCart([]);
     set({ cart: [] });
+    realtimeClient?.broadcastCart([]);
   },
 
   loadProducts: async (asAdmin = false) => {
     try {
       const token = asAdmin ? useSiteSettingsStore.getState().sessionToken : null;
       const res = await fetch('/api/shop/products', {
+        cache: 'no-store',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await parseJsonSafe<{ products?: ShopProduct[] }>(res);
       if (res.ok && Array.isArray(data?.products)) {
-        if (!asAdmin) {
-          writeCachedProducts(data.products);
+        const publicSlice = data.products.filter((p) => p.isPublic);
+        writeCachedProducts(publicSlice);
+        const reconciled = reconcileCartWithProducts(get().cart, data.products);
+        if (reconciled.changed) {
+          writeStoredCart(reconciled.cart);
         }
-        set({ products: data.products, productsLoaded: true });
+        set({
+          products: data.products,
+          productsLoaded: true,
+          ...(reconciled.changed ? { cart: reconciled.cart } : {}),
+        });
       } else {
         set({ productsLoaded: true });
       }
@@ -651,6 +787,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       }
 
       writeStoredCart([]);
+      realtimeClient?.broadcastCart([]);
       const shouldOpenCardPortal = data.order.paymentMethod !== 'cod';
       set({
         cart: [],
@@ -668,6 +805,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         paymentProofError: null,
         orderMessageError: null,
       });
+      realtimeClient?.refreshScope();
       void get().loadProducts(useSiteSettingsStore.getState().isAdmin);
       return data.order;
     } catch {
@@ -718,6 +856,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
         trackBusy: false,
         trackError: null,
       });
+      realtimeClient?.refreshScope();
       return true;
     } catch {
       set({
@@ -1065,17 +1204,553 @@ export const useShopStore = create<ShopState>((set, get) => ({
       return false;
     }
   },
+
+  applyLiveProductUpsert: (product) => {
+    const isAdmin = useSiteSettingsStore.getState().isAdmin;
+    set((state) => {
+      const nextProducts = mergeUpsertedProduct(state.products, product, isAdmin);
+      writeCachedProducts(nextProducts.filter((p) => p.isPublic));
+      const reconciled = reconcileCartWithProducts(state.cart, nextProducts);
+      if (reconciled.changed) {
+        writeStoredCart(reconciled.cart);
+      }
+      return {
+        products: nextProducts,
+        productsLoaded: true,
+        ...(reconciled.changed ? { cart: reconciled.cart } : {}),
+      };
+    });
+  },
+
+  applyLiveProductDelete: (productId) => {
+    set((state) => {
+      const nextProducts = removeProductById(state.products, productId);
+      if (nextProducts === state.products) return state;
+      writeCachedProducts(nextProducts.filter((p) => p.isPublic));
+      const reconciled = reconcileCartWithProducts(state.cart, nextProducts);
+      if (reconciled.changed) {
+        writeStoredCart(reconciled.cart);
+      }
+      return {
+        products: nextProducts,
+        ...(reconciled.changed ? { cart: reconciled.cart } : {}),
+      };
+    });
+  },
+
+  applyLiveProductsSync: (incomingProducts) => {
+    const isAdmin = useSiteSettingsStore.getState().isAdmin;
+    const filtered = isAdmin
+      ? incomingProducts
+      : incomingProducts.filter((p) => p.isPublic);
+    writeCachedProducts(filtered.filter((p) => p.isPublic));
+    set((state) => {
+      const reconciled = reconcileCartWithProducts(state.cart, filtered);
+      if (reconciled.changed) {
+        writeStoredCart(reconciled.cart);
+      }
+      return {
+        products: filtered,
+        productsLoaded: true,
+        ...(reconciled.changed ? { cart: reconciled.cart } : {}),
+      };
+    });
+  },
+
+  applyLivePaymentInstructions: (instructions) => {
+    if (!instructions) return;
+    set({ paymentInstructions: instructions });
+  },
+
+  applyLiveOrderCreated: (order) => {
+    set((state) => ({
+      orders: mergeOrderIntoList(state.orders, order),
+      ordersLoaded: true,
+    }));
+  },
+
+  applyLiveOrderUpdated: (order) => {
+    const summary = shopOrderToTrackedSummary(order);
+    const codeUpper = order.orderCode.toUpperCase();
+    set((state) => ({
+      orders: mergeOrderIntoList(state.orders, order),
+      lastOrder:
+        state.lastOrder?.orderCode.toUpperCase() === codeUpper
+          ? order
+          : state.lastOrder,
+      trackedOrder:
+        state.trackedOrder?.orderCode.toUpperCase() === codeUpper
+          ? summary
+          : state.trackedOrder,
+      invoiceOrder:
+        state.invoiceOrder?.orderCode.toUpperCase() === codeUpper
+          ? order
+          : state.invoiceOrder,
+    }));
+  },
+
+  applyLiveTrackedOrderSummary: (summary) => {
+    const codeUpper = summary.orderCode.toUpperCase();
+    set((state) => {
+      const nextLastOrder = applySummaryToShopOrder(state.lastOrder, summary);
+      const nextInvoiceOrder =
+        state.invoiceOrder?.orderCode.toUpperCase() === codeUpper
+          ? 'address' in state.invoiceOrder
+            ? applySummaryToShopOrder(state.invoiceOrder, summary)
+            : summary
+          : state.invoiceOrder;
+      return {
+        lastOrder: nextLastOrder,
+        trackedOrder:
+          state.trackedOrder?.orderCode.toUpperCase() === codeUpper
+            ? summary
+            : state.trackedOrder,
+        invoiceOrder: nextInvoiceOrder,
+      };
+    });
+  },
+
+  applyLiveOrderDeleted: (orderId, orderCode) => {
+    const codeUpper = orderCode?.toUpperCase();
+    set((state) => ({
+      orders: removeOrderById(state.orders, orderId),
+      trackedOrder:
+        codeUpper && state.trackedOrder?.orderCode.toUpperCase() === codeUpper
+          ? null
+          : state.trackedOrder,
+    }));
+  },
+
+  applyCrossTabCart: (incomingCart) => {
+    const reconciled = reconcileCartWithProducts(incomingCart, get().products);
+    set({ cart: reconciled.cart });
+  },
+
+  applyCrossTabCurrency: (currency) => {
+    set({ currency });
+  },
+
+  refreshTrackedOrdersSilently: async () => {
+    const state = get();
+    const targets: Array<{ orderCode: string; phone: string }> = [];
+    if (state.trackedOrder && state.trackedPhoneInput) {
+      targets.push({
+        orderCode: state.trackedOrder.orderCode,
+        phone: state.trackedPhoneInput,
+      });
+    }
+    if (state.lastOrder && (state.lastOrderPhone || state.lastOrder.phone)) {
+      const codeUpper = state.lastOrder.orderCode.toUpperCase();
+      if (!targets.some((t) => t.orderCode.toUpperCase() === codeUpper)) {
+        targets.push({
+          orderCode: state.lastOrder.orderCode,
+          phone: state.lastOrderPhone || state.lastOrder.phone,
+        });
+      }
+    }
+    for (const target of targets) {
+      try {
+        const res = await fetch('/api/shop/orders/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(target),
+        });
+        const data = await parseJsonSafe<{
+          summary?: TrackedOrderSummary;
+          paymentInstructions?: ShopPaymentInstructions;
+        }>(res);
+        if (res.ok && data?.summary) {
+          get().applyLiveTrackedOrderSummary(data.summary);
+          if (data.paymentInstructions) {
+            get().applyLivePaymentInstructions(data.paymentInstructions);
+          }
+        }
+      } catch {
+        // Ignore silent refresh failure
+      }
+    }
+  },
+
+  toggleWishlist: (productId) => {
+    const current = get().wishlistIds;
+    const exists = current.includes(productId);
+    const next = exists
+      ? current.filter((id) => id !== productId)
+      : [productId, ...current].slice(0, 40);
+    writeStoredIdList(WISHLIST_STORAGE_KEY, next);
+    set({ wishlistIds: next });
+  },
+
+  recordRecentlyViewed: (productId) => {
+    if (!productId) return;
+    const current = get().recentlyViewedIds;
+    const next = [productId, ...current.filter((id) => id !== productId)].slice(0, 8);
+    writeStoredIdList(RECENTLY_VIEWED_STORAGE_KEY, next);
+    set({ recentlyViewedIds: next });
+  },
+
+  loadReviews: async (productId) => {
+    try {
+      const url = productId
+        ? `/api/shop/reviews?productId=${encodeURIComponent(productId)}`
+        : '/api/shop/reviews';
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await parseJsonSafe<{
+        reviews?: ShopProductReview[];
+        summaries?: Record<string, ProductRatingSummary>;
+      }>(res);
+      if (!res.ok || !data) {
+        set({ reviewsLoaded: true });
+        return;
+      }
+      const list = Array.isArray(data.reviews) ? data.reviews : [];
+      set((state) => {
+        const nextByProduct = { ...state.reviewsByProduct };
+        if (productId) {
+          nextByProduct[productId] = list.filter((r) => r.productId === productId);
+        } else {
+          const grouped: Record<string, ShopProductReview[]> = {};
+          for (const rev of list) {
+            if (!grouped[rev.productId]) grouped[rev.productId] = [];
+            grouped[rev.productId].push(rev);
+          }
+          for (const key of Object.keys(nextByProduct)) {
+            delete nextByProduct[key];
+          }
+          Object.assign(nextByProduct, grouped);
+        }
+        return {
+          reviewsByProduct: nextByProduct,
+          ratingSummaries: productId
+            ? { ...state.ratingSummaries, ...(data.summaries ?? {}) }
+            : { ...(data.summaries ?? {}) },
+          reviewsLoaded: true,
+        };
+      });
+    } catch {
+      set({ reviewsLoaded: true });
+    }
+  },
+
+  submitReview: async (input, isFa = false) => {
+    set({ reviewsBusy: true });
+    try {
+      const res = await fetch('/api/shop/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await parseJsonSafe<{
+        ok?: boolean;
+        status?: string;
+        verifiedPurchase?: boolean;
+        review?: ShopProductReview;
+        summary?: ProductRatingSummary;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok) {
+        set({ reviewsBusy: false });
+        return {
+          ok: false,
+          error:
+            data?.error ??
+            (isFa ? 'ثبت نظر ناموفق بود. لطفاً دوباره تلاش کنید.' : 'Could not submit review.'),
+        };
+      }
+      set((state) => {
+        const nextByProduct = { ...state.reviewsByProduct };
+        if (data.status === 'approved' && data.review) {
+          const existing = nextByProduct[input.productId] ?? [];
+          if (!existing.some((r) => r.id === data.review!.id)) {
+            nextByProduct[input.productId] = [data.review, ...existing];
+          }
+        }
+        return {
+          reviewsBusy: false,
+          reviewsByProduct: nextByProduct,
+          ratingSummaries: data.summary
+            ? { ...state.ratingSummaries, [input.productId]: data.summary }
+            : state.ratingSummaries,
+        };
+      });
+      return {
+        ok: true,
+        status: data.status,
+        verifiedPurchase: data.verifiedPurchase,
+      };
+    } catch {
+      set({ reviewsBusy: false });
+      return {
+        ok: false,
+        error: isFa
+          ? 'خطای شبکه هنگام ارسال نظر.'
+          : 'Network error while submitting review.',
+      };
+    }
+  },
+
+  loadAdminReviews: async (productId) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return;
+    set({ adminReviewsBusy: true, adminError: null });
+    try {
+      const url = productId
+        ? `/api/shop/reviews/admin?productId=${encodeURIComponent(productId)}`
+        : '/api/shop/reviews/admin';
+      const res = await fetch(url, { headers: authHeaders(token), cache: 'no-store' });
+      const data = await parseJsonSafe<{ reviews?: ShopProductReview[]; error?: string }>(res);
+      if (!res.ok || !Array.isArray(data?.reviews)) {
+        set({
+          adminReviewsBusy: false,
+          adminError: data?.error ?? 'Could not load reviews.',
+        });
+        return;
+      }
+      set({ adminReviews: data.reviews, adminReviewsBusy: false });
+    } catch {
+      set({ adminReviewsBusy: false });
+    }
+  },
+
+  createAdminReview: async (input) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ adminReviewsBusy: true, adminError: null });
+    try {
+      const res = await fetch('/api/shop/reviews/admin', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify(input),
+      });
+      const data = await parseJsonSafe<{
+        review?: ShopProductReview;
+        summary?: ProductRatingSummary;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.review) {
+        set({
+          adminReviewsBusy: false,
+          adminError: data?.error ?? 'Could not add review.',
+        });
+        return false;
+      }
+      set((state) => ({
+        adminReviews: [data.review!, ...state.adminReviews],
+        adminReviewsBusy: false,
+        ratingSummaries: data.summary
+          ? { ...state.ratingSummaries, [input.productId]: data.summary }
+          : state.ratingSummaries,
+      }));
+      void get().loadReviews(input.productId);
+      return true;
+    } catch {
+      set({ adminReviewsBusy: false, adminError: 'Network error adding review.' });
+      return false;
+    }
+  },
+
+  moderateReview: async (id, patch) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ adminReviewsBusy: true, adminError: null });
+    try {
+      const res = await fetch(`/api/shop/reviews/admin/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify(patch),
+      });
+      const data = await parseJsonSafe<{
+        review?: ShopProductReview;
+        summary?: ProductRatingSummary;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.review) {
+        set({
+          adminReviewsBusy: false,
+          adminError: data?.error ?? 'Could not update review.',
+        });
+        return false;
+      }
+      const updated = data.review;
+      set((state) => ({
+        adminReviews: state.adminReviews.map((r) => (r.id === id ? updated : r)),
+        adminReviewsBusy: false,
+        ratingSummaries: data.summary
+          ? { ...state.ratingSummaries, [updated.productId]: data.summary }
+          : state.ratingSummaries,
+      }));
+      void get().loadReviews(updated.productId);
+      return true;
+    } catch {
+      set({ adminReviewsBusy: false, adminError: 'Network error moderating review.' });
+      return false;
+    }
+  },
+
+  deleteReview: async (id) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ adminReviewsBusy: true, adminError: null });
+    try {
+      const existing = get().adminReviews.find((r) => r.id === id);
+      const res = await fetch(`/api/shop/reviews/admin/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeaders(token),
+      });
+      if (!res.ok) {
+        set({ adminReviewsBusy: false, adminError: 'Could not delete review.' });
+        return false;
+      }
+      set((state) => ({
+        adminReviews: state.adminReviews.filter((r) => r.id !== id),
+        adminReviewsBusy: false,
+      }));
+      if (existing) {
+        void get().loadReviews(existing.productId);
+      } else {
+        void get().loadReviews();
+      }
+      return true;
+    } catch {
+      set({ adminReviewsBusy: false, adminError: 'Network error deleting review.' });
+      return false;
+    }
+  },
+
+  applyLiveReviewUpdated: (productId, summary) => {
+    if (summary) {
+      set((state) => ({
+        ratingSummaries: { ...state.ratingSummaries, [productId]: summary },
+      }));
+    }
+    void get().loadReviews(productId);
+    if (useSiteSettingsStore.getState().isAdmin) {
+      void get().loadAdminReviews();
+    }
+  },
 }));
 
 registerBootstrapShopConsumer((products) => {
   const typed = products as ShopProduct[];
-  writeCachedProducts(typed);
-  useShopStore.setState({ products: typed, productsLoaded: true });
+  writeCachedProducts(typed.filter((p) => p.isPublic));
+  const reconciled = reconcileCartWithProducts(useShopStore.getState().cart, typed);
+  if (reconciled.changed) {
+    writeStoredCart(reconciled.cart);
+  }
+  useShopStore.setState({
+    products: typed,
+    productsLoaded: true,
+    ...(reconciled.changed ? { cart: reconciled.cart } : {}),
+  });
 });
+
+function startShopRealtimeClient(): void {
+  if (realtimeClient || typeof window === 'undefined') return;
+  realtimeClient = new ShopRealtimeClient({
+    getAuthContext: () => {
+      const s = useSiteSettingsStore.getState();
+      return { isAdmin: s.isAdmin, sessionToken: s.sessionToken };
+    },
+    getOrderSubscriptionTargets: () => {
+      const s = useShopStore.getState();
+      const targets: Array<{ orderCode: string; phone: string }> = [];
+      if (s.trackedOrder && s.trackedPhoneInput) {
+        targets.push({
+          orderCode: s.trackedOrder.orderCode,
+          phone: s.trackedPhoneInput,
+        });
+      }
+      if (s.lastOrder && (s.lastOrderPhone || s.lastOrder.phone)) {
+        targets.push({
+          orderCode: s.lastOrder.orderCode,
+          phone: s.lastOrderPhone || s.lastOrder.phone,
+        });
+      }
+      return targets;
+    },
+    onProductUpserted: (product) => {
+      useShopStore.getState().applyLiveProductUpsert(product);
+    },
+    onProductDeleted: (productId) => {
+      useShopStore.getState().applyLiveProductDelete(productId);
+    },
+    onProductsSynced: (products) => {
+      useShopStore.getState().applyLiveProductsSync(products);
+    },
+    onSettingsUpdated: (settings, paymentInstructions, updatedAt) => {
+      useSiteSettingsStore.getState().applyRemoteSettings(settings, updatedAt);
+      useShopStore.getState().applyLivePaymentInstructions(paymentInstructions);
+    },
+    onOrderCreated: (order) => {
+      useShopStore.getState().applyLiveOrderCreated(order);
+    },
+    onOrderUpdated: (order) => {
+      useShopStore.getState().applyLiveOrderUpdated(order);
+    },
+    onTrackedOrderUpdated: (summary) => {
+      useShopStore.getState().applyLiveTrackedOrderSummary(summary);
+    },
+    onOrderDeleted: (orderId, orderCode) => {
+      useShopStore.getState().applyLiveOrderDeleted(orderId, orderCode);
+    },
+    onReviewUpdated: (productId, summary) => {
+      useShopStore.getState().applyLiveReviewUpdated(productId, summary);
+    },
+    onCrossTabCartSync: (cart) => {
+      useShopStore.getState().applyCrossTabCart(cart);
+    },
+    onCrossTabCurrencySync: (currency) => {
+      useShopStore.getState().applyCrossTabCurrency(currency);
+    },
+    onReconnectResync: async ({ products, settings, orders, reviews }) => {
+      const isAdmin = useSiteSettingsStore.getState().isAdmin;
+      const tasks: Array<Promise<unknown>> = [];
+      if (products) {
+        tasks.push(useShopStore.getState().loadProducts(isAdmin));
+      }
+      if (settings) {
+        tasks.push(useSiteSettingsStore.getState().loadSettings());
+      }
+      if (orders) {
+        if (isAdmin) {
+          tasks.push(useShopStore.getState().loadOrders());
+        }
+        tasks.push(useShopStore.getState().refreshTrackedOrdersSilently());
+      }
+      if (reviews) {
+        tasks.push(useShopStore.getState().loadReviews());
+        if (isAdmin) {
+          tasks.push(useShopStore.getState().loadAdminReviews());
+        }
+      }
+      await Promise.allSettled(tasks);
+    },
+  });
+
+  realtimeClient.start();
+
+  // Automatically upgrade/downgrade live SSE scope when admin signs in or out
+  let prevAdmin = useSiteSettingsStore.getState().isAdmin;
+  let prevToken = useSiteSettingsStore.getState().sessionToken;
+  useSiteSettingsStore.subscribe((state) => {
+    if (state.isAdmin !== prevAdmin || state.sessionToken !== prevToken) {
+      prevAdmin = state.isAdmin;
+      prevToken = state.sessionToken;
+      realtimeClient?.refreshScope();
+      void useShopStore.getState().loadProducts(state.isAdmin);
+      if (state.isAdmin && state.sessionToken) {
+        void useShopStore.getState().loadOrders();
+        void useShopStore.getState().loadAdminReviews();
+      }
+    }
+  });
+}
 
 export function initShopSync(): void {
   if (shopInitialized || typeof window === 'undefined') return;
   shopInitialized = true;
+  startShopRealtimeClient();
+  void useShopStore.getState().loadReviews();
   const pendingBootstrap = getBootstrapPromise();
   if (pendingBootstrap) {
     void pendingBootstrap.then((ok) => {

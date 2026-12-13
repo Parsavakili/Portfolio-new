@@ -119,6 +119,8 @@ export interface LiquidGlassSurfaceProps extends React.HTMLAttributes<HTMLElemen
   bezel?: number;
   /** Displacement scale in px (default 26) */
   scale?: number;
+  /** Optional external ref to the rendered surface DOM element */
+  surfaceRef?: React.RefObject<HTMLElement | null>;
 }
 
 export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
@@ -128,6 +130,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   radius = 999,
   bezel = 14,
   scale = 26,
+  surfaceRef,
   className = '',
   style,
   children,
@@ -137,6 +140,13 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const filterId = `lg-refract-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const elRef = useRef<HTMLElement | null>(null);
   const feImageRef = useRef<SVGFEImageElement | null>(null);
+
+  const assignSurfaceRef = (node: HTMLElement | null) => {
+    elRef.current = node;
+    if (surfaceRef && 'current' in surfaceRef) {
+      (surfaceRef as React.MutableRefObject<HTMLElement | null>).current = node;
+    }
+  };
 
   useEffect(() => {
     const el = elRef.current;
@@ -259,7 +269,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       {React.createElement(
         Component,
         {
-          ref: elRef,
+          ref: assignSurfaceRef,
           className: `${variantClass} ${prominentClass} ${className}`.trim(),
           style,
           ...rest,

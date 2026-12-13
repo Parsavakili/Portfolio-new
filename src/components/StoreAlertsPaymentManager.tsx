@@ -1913,7 +1913,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   data-testid="admin-smtp-secure-select"
                   value={smtpSecure}
                   onChange={(e) => setSmtpSecure(e.target.value as SmtpSecureMode)}
-                  className={INPUT_CLASS}
+                  className="lg-select w-full py-2 text-sm"
                 >
                   <option value="auto">
                     {isFa ? 'خودکار (Auto)' : 'Auto (465 SSL / 587 TLS)'}

@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeLiquidRippleDiameter,
   isEligibleLiquidButton,
+  resolveLiquidWaveMode,
   type LiquidButtonElementLike,
 } from './globalLiquidButtons.ts';
 
@@ -24,7 +26,7 @@ function makeMockEl(overrides: Partial<{
 }
 
 describe('globalLiquidButtons eligibility', () => {
-  it('accepts normal pill, icon, and action buttons', () => {
+  it('accepts normal pill, icon, action buttons, and select controls', () => {
     assert.equal(
       isEligibleLiquidButton(makeMockEl({ classes: ['lg-pill-btn'] }), {
         width: 120,
@@ -37,6 +39,13 @@ describe('globalLiquidButtons eligibility', () => {
         width: 28,
         height: 28,
       }),
+      true
+    );
+    assert.equal(
+      isEligibleLiquidButton(
+        makeMockEl({ tagName: 'SELECT', classes: ['lg-select--adaptive'] }),
+        { width: 160, height: 38 }
+      ),
       true
     );
   });
@@ -90,6 +99,42 @@ describe('globalLiquidButtons eligibility', () => {
         height: 32,
       }),
       false
+    );
+  });
+
+  it('computes proportional ripple diameters and wave modes safely', () => {
+    assert.equal(computeLiquidRippleDiameter({ width: 32, height: 32 }), 44);
+    assert.equal(computeLiquidRippleDiameter({ width: 180, height: 42 }), 166);
+    assert.equal(computeLiquidRippleDiameter({ width: 600, height: 48 }), 340);
+    assert.equal(computeLiquidRippleDiameter({ width: Number.NaN, height: 40 }), 78);
+
+    assert.equal(
+      resolveLiquidWaveMode(makeMockEl({ tagName: 'SELECT' }), {
+        width: 160,
+        height: 38,
+      }),
+      'compact'
+    );
+    assert.equal(
+      resolveLiquidWaveMode(makeMockEl({ tagName: 'BUTTON' }), {
+        width: 36,
+        height: 36,
+      }),
+      'compact'
+    );
+    assert.equal(
+      resolveLiquidWaveMode(makeMockEl({ tagName: 'BUTTON' }), {
+        width: 44,
+        height: 32,
+      }),
+      'full'
+    );
+    assert.equal(
+      resolveLiquidWaveMode(makeMockEl({ tagName: 'BUTTON' }), {
+        width: 140,
+        height: 40,
+      }),
+      'full'
     );
   });
 });

@@ -1,26 +1,56 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Check,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
   FolderKanban,
+  ImagePlus,
+  Loader2,
+  MessageSquareText,
+  Minus,
+  Package,
   PackagePlus,
+  Plus,
   Save,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { getPortfolioData } from '../i18n/translations';
-import { SHOP_CATEGORY_LABELS, formatShopPrice } from '../shop/shopLogic';
+import {
+  SHOP_CATEGORY_LABELS,
+  computeDiscountPercent,
+  formatShopPrice,
+} from '../shop/shopLogic';
 import type {
   ProductCategoryId,
   ShopProduct,
+  ShopProductReview,
   ShopProductVariant,
+  ShopReviewStatus,
 } from '../shop/shopTypes';
 import { useShopStore } from '../store/useShopStore';
+import {
+  MAX_PRODUCT_SAFE_BYTES,
+  compressProductImageFile,
+  estimateProductPayloadBytes,
+  formatBytesCompact,
+} from '../utils/imageUpload';
 
 const INPUT_CLASS =
-  'w-full border border-slate-700/80 bg-[#050914] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
+  'w-full rounded-xl border border-slate-700/80 bg-[#050914] px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none sm:text-xs';
+
+const MAX_GALLERY_PHOTOS = 6;
 
 function makeEmptyProduct(nextOrder: number): ShopProduct {
   const slug = `hw-${Date.now().toString(36)}`;
@@ -39,11 +69,16 @@ function makeEmptyProduct(nextOrder: number): ShopProduct {
     tags: [],
     priceToman: 1_500_000,
     priceUsd: 25,
+    compareAtToman: undefined,
+    compareAtUsd: undefined,
     stockCount: 5,
     leadTimeEn: 'Ships within 2–3 business days',
     leadTimeFa: 'ارسال ظرف ۲ تا ۳ روز کاری',
     warrantyEn: '6-month hardware warranty',
     warrantyFa: '۶ ماه ضمانت سخت‌افزار',
+    badgeEn: '',
+    badgeFa: '',
+    allowReviews: true,
     imageUrl: '/assets/aistudio/image.png__1__fe8edbf3.jpeg',
     galleryUrls: ['/assets/aistudio/image.png__1__fe8edbf3.jpeg'],
     blueprint: 'pcb',
@@ -54,6 +89,34 @@ function makeEmptyProduct(nextOrder: number): ShopProduct {
   };
 }
 
+function slugifyTitle(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+const BADGE_PRESETS = [
+  { en: 'New', fa: 'جدید' },
+  { en: 'Best Seller', fa: 'پرفروش' },
+  { en: 'Limited', fa: 'موجودی محدود' },
+  { en: 'Lab Edition', fa: 'نسخه آزمایشگاهی' },
+];
+
+const LEAD_TIME_PRESETS = [
+  { en: 'Ready to ship (Same day)', fa: 'آماده ارسال (ارسال فوری)' },
+  { en: 'Ships within 2–3 business days', fa: 'ارسال ظرف ۲ تا ۳ روز کاری' },
+  { en: 'Custom build: 5–7 business days', fa: 'ساخت سفارشی: ۵ تا ۷ روز کاری' },
+];
+
+const WARRANTY_PRESETS = [
+  { en: '6-month hardware warranty', fa: '۶ ماه ضمانت سخت‌افزار' },
+  { en: '1-year lab replacement warranty', fa: '۱ سال گارانتی تعویض آزمایشگاهی' },
+  { en: 'Lifetime direct engineer support', fa: 'پشتیبانی مادام‌العمر طراح' },
+];
+
 interface ShopAdminManagerProps {
   isFa: boolean;
 }
@@ -62,19 +125,52 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
   const products = useShopStore((s) => s.products);
   const productsBusy = useShopStore((s) => s.productsBusy);
   const adminError = useShopStore((s) => s.adminError);
+  const adminReviews = useShopStore((s) => s.adminReviews);
+  const adminReviewsBusy = useShopStore((s) => s.adminReviewsBusy);
+
   const loadProducts = useShopStore((s) => s.loadProducts);
   const saveProduct = useShopStore((s) => s.saveProduct);
   const deleteProduct = useShopStore((s) => s.deleteProduct);
   const resetDefaultProducts = useShopStore((s) => s.resetDefaultProducts);
+  const loadAdminReviews = useShopStore((s) => s.loadAdminReviews);
+  const createAdminReview = useShopStore((s) => s.createAdminReview);
+  const moderateReview = useShopStore((s) => s.moderateReview);
+  const deleteReview = useShopStore((s) => s.deleteReview);
 
+  const [subTab, setSubTab] = useState<'products' | 'reviews'>('products');
+
+  // Catalog search & filter controls
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategoryId>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'public' | 'hidden' | 'low-stock' | 'out-of-stock'
+  >('all');
+
+  // Product editor state
   const [editing, setEditing] = useState<ShopProduct | null>(null);
   const [specsEnText, setSpecsEnText] = useState('');
   const [specsFaText, setSpecsFaText] = useState('');
-  const [galleryText, setGalleryText] = useState('');
   const [tagsText, setTagsText] = useState('');
+  const [manualUrlInput, setManualUrlInput] = useState('');
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Reviews tab state
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | ShopReviewStatus>('all');
+  const [reviewProductFilter, setReviewProductFilter] = useState<string>('all');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [showAddReview, setShowAddReview] = useState(false);
+  const [newRevProductId, setNewRevProductId] = useState('');
+  const [newRevRating, setNewRevRating] = useState(5);
+  const [newRevAuthor, setNewRevAuthor] = useState('');
+  const [newRevTitle, setNewRevTitle] = useState('');
+  const [newRevComment, setNewRevComment] = useState('');
+  const [newRevVerified, setNewRevVerified] = useState(true);
 
   const projectTemplates = useMemo(() => {
     const enProjects = getPortfolioData('en').projects;
@@ -87,14 +183,55 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
 
   useEffect(() => {
     void loadProducts(true);
-  }, [loadProducts]);
+    void loadAdminReviews();
+  }, [loadProducts, loadAdminReviews]);
+
+  const showToast = (msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice(null), 3200);
+  };
+
+  const pendingReviewsCount = useMemo(
+    () => adminReviews.filter((r) => r.status === 'pending').length,
+    [adminReviews]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (statusFilter === 'public' && !p.isPublic) return false;
+      if (statusFilter === 'hidden' && p.isPublic) return false;
+      if (statusFilter === 'low-stock' && !(p.stockCount > 0 && p.stockCount <= 3)) {
+        return false;
+      }
+      if (statusFilter === 'out-of-stock' && p.stockCount > 0) return false;
+      if (!q) return true;
+      return (
+        p.titleEn.toLowerCase().includes(q) ||
+        p.titleFa.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [products, searchQuery, categoryFilter, statusFilter]);
 
   const startEdit = (product: ShopProduct) => {
-    setEditing(JSON.parse(JSON.stringify(product)) as ShopProduct);
-    setSpecsEnText(product.specsEn.join('\n'));
-    setSpecsFaText(product.specsFa.join('\n'));
-    setGalleryText(product.galleryUrls.join('\n'));
-    setTagsText(product.tags.join(', '));
+    const cloned = JSON.parse(JSON.stringify(product)) as ShopProduct;
+    const mergedGallery = Array.from(
+      new Set([cloned.imageUrl, ...cloned.galleryUrls].filter(Boolean))
+    ).slice(0, MAX_GALLERY_PHOTOS);
+    cloned.galleryUrls = mergedGallery;
+    cloned.imageUrl = mergedGallery[0] ?? '';
+    cloned.allowReviews = cloned.allowReviews ?? true;
+
+    setEditing(cloned);
+    setSpecsEnText(cloned.specsEn.join('\n'));
+    setSpecsFaText(cloned.specsFa.join('\n'));
+    setTagsText(cloned.tags.join(', '));
+    setManualUrlInput('');
+    setUploadError(null);
     setNotice(null);
   };
 
@@ -104,6 +241,22 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
     startEdit(fresh);
   };
 
+  const duplicateProduct = (product: ShopProduct) => {
+    const suffix = Date.now().toString(36).slice(-4);
+    const maxOrder = products.reduce((m, p) => Math.max(m, p.sortOrder), 0);
+    const copy: ShopProduct = {
+      ...(JSON.parse(JSON.stringify(product)) as ShopProduct),
+      id: `${product.id}-${suffix}`,
+      sku: `${product.sku}-${suffix.toUpperCase()}`,
+      titleEn: `${product.titleEn} (Copy)`,
+      titleFa: `${product.titleFa} (کپی)`,
+      isPublic: false,
+      featured: false,
+      sortOrder: maxOrder + 10,
+    };
+    startEdit(copy);
+  };
+
   const applyProjectTemplate = (projectId: string) => {
     if (!editing || !projectId) return;
     const match = projectTemplates.find((p) => p.en.id === projectId);
@@ -111,7 +264,8 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
     const { en, fa } = match;
     const photoUrls = en.images
       .filter((img) => img.mediaType !== 'video')
-      .map((img) => img.src);
+      .map((img) => img.src)
+      .slice(0, MAX_GALLERY_PHOTOS);
     const primaryUrl = photoUrls[0] || en.images[0]?.src || '';
     const mappedCategory: ProductCategoryId =
       en.category === 'Hardware & Automotive'
@@ -142,8 +296,120 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
     setSpecsFaText(
       fa.highlights.map((h) => (h.label ? `${h.label}: ${h.text}` : h.text)).join('\n')
     );
-    setGalleryText(photoUrls.join('\n'));
     setTagsText(en.techStack.join(', '));
+  };
+
+  const handlePhotoFiles = async (files: FileList | File[]) => {
+    if (!editing) return;
+    const list = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (list.length === 0) {
+      setUploadError(
+        isFa ? 'لطفاً فایل تصویری معتبر انتخاب کنید.' : 'Please choose valid image files.'
+      );
+      return;
+    }
+
+    const availableSlots = MAX_GALLERY_PHOTOS - editing.galleryUrls.length;
+    if (availableSlots <= 0) {
+      setUploadError(
+        isFa
+          ? `حداکثر ${MAX_GALLERY_PHOTOS} تصویر برای هر محصول مجاز است.`
+          : `Maximum ${MAX_GALLERY_PHOTOS} photos allowed per product.`
+      );
+      return;
+    }
+
+    setUploadBusy(true);
+    setUploadError(null);
+    const toProcess = list.slice(0, availableSlots);
+    const addedUrls: string[] = [];
+
+    try {
+      for (const file of toProcess) {
+        const compressed = await compressProductImageFile(file);
+        addedUrls.push(compressed);
+      }
+
+      setEditing((prev) => {
+        if (!prev) return prev;
+        const nextGallery = [...prev.galleryUrls, ...addedUrls].slice(
+          0,
+          MAX_GALLERY_PHOTOS
+        );
+        return {
+          ...prev,
+          galleryUrls: nextGallery,
+          imageUrl: prev.imageUrl && nextGallery.includes(prev.imageUrl)
+            ? prev.imageUrl
+            : (nextGallery[0] ?? ''),
+        };
+      });
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'فشرده‌سازی تصویر ناموفق بود.'
+            : 'Could not compress image file.'
+      );
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const handleAddManualUrl = () => {
+    if (!editing) return;
+    const url = manualUrlInput.trim();
+    if (!url) return;
+    if (editing.galleryUrls.length >= MAX_GALLERY_PHOTOS) {
+      setUploadError(
+        isFa
+          ? `حداکثر ${MAX_GALLERY_PHOTOS} تصویر مجاز است.`
+          : `Maximum ${MAX_GALLERY_PHOTOS} photos allowed.`
+      );
+      return;
+    }
+    if (editing.galleryUrls.includes(url)) {
+      setManualUrlInput('');
+      return;
+    }
+    const nextGallery = [...editing.galleryUrls, url];
+    setEditing({
+      ...editing,
+      galleryUrls: nextGallery,
+      imageUrl: editing.imageUrl || url,
+    });
+    setManualUrlInput('');
+    setUploadError(null);
+  };
+
+  const setCoverPhoto = (url: string) => {
+    if (!editing) return;
+    const reordered = [url, ...editing.galleryUrls.filter((u) => u !== url)];
+    setEditing({ ...editing, imageUrl: url, galleryUrls: reordered });
+  };
+
+  const movePhoto = (idx: number, dir: -1 | 1) => {
+    if (!editing) return;
+    const target = idx + dir;
+    if (target < 0 || target >= editing.galleryUrls.length) return;
+    const copy = [...editing.galleryUrls];
+    [copy[idx], copy[target]] = [copy[target], copy[idx]];
+    setEditing({
+      ...editing,
+      galleryUrls: copy,
+      imageUrl: copy[0] ?? '',
+    });
+  };
+
+  const removePhoto = (idx: number) => {
+    if (!editing) return;
+    const nextGallery = editing.galleryUrls.filter((_, i) => i !== idx);
+    setEditing({
+      ...editing,
+      galleryUrls: nextGallery,
+      imageUrl: nextGallery[0] ?? '',
+    });
   };
 
   const addVariantRow = () => {
@@ -175,25 +441,20 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editing) return;
+  const buildCandidatePayload = (draft: ShopProduct): ShopProduct => {
+    const cleanId = draft.id.trim().replace(/[^a-zA-Z0-9_-]/g, '-');
+    const galleryUrls = draft.galleryUrls.filter(Boolean).slice(0, MAX_GALLERY_PHOTOS);
+    const primaryImg = draft.imageUrl.trim() || galleryUrls[0] || '';
+    const mergedGallery =
+      primaryImg && !galleryUrls.includes(primaryImg)
+        ? [primaryImg, ...galleryUrls].slice(0, MAX_GALLERY_PHOTOS)
+        : galleryUrls;
 
-    const cleanId = editing.id.trim().replace(/[^a-zA-Z0-9_-]/g, '-');
-    const galleryUrls = galleryText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const primaryImg = editing.imageUrl.trim() || galleryUrls[0] || '';
-
-    const payload: ShopProduct = {
-      ...editing,
+    return {
+      ...draft,
       id: cleanId || `hw-${Date.now().toString(36)}`,
       imageUrl: primaryImg,
-      galleryUrls:
-        primaryImg && !galleryUrls.includes(primaryImg)
-          ? [primaryImg, ...galleryUrls]
-          : galleryUrls,
+      galleryUrls: mergedGallery,
       specsEn: specsEnText
         .split('\n')
         .map((s) => s.trim())
@@ -207,52 +468,107 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
         .map((s) => s.trim())
         .filter(Boolean),
     };
+  };
 
+  const draftPayloadBytes = useMemo(() => {
+    if (!editing) return 0;
+    return estimateProductPayloadBytes(buildCandidatePayload(editing));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, specsEnText, specsFaText, tagsText]);
+
+  const payloadOverLimit = draftPayloadBytes > MAX_PRODUCT_SAFE_BYTES;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || payloadOverLimit) return;
+
+    const payload = buildCandidatePayload(editing);
     const ok = await saveProduct(payload);
     if (ok) {
       setEditing(null);
-      setNotice(isFa ? 'محصول با موفقیت ذخیره شد.' : 'Product saved successfully.');
-      window.setTimeout(() => setNotice(null), 3000);
+      showToast(isFa ? 'محصول با موفقیت ذخیره شد.' : 'Product saved successfully.');
     }
   };
 
+  const filteredAdminReviews = useMemo(() => {
+    return adminReviews.filter((rev) => {
+      if (reviewStatusFilter !== 'all' && rev.status !== reviewStatusFilter) return false;
+      if (reviewProductFilter !== 'all' && rev.productId !== reviewProductFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [adminReviews, reviewStatusFilter, reviewProductFilter]);
+
+  const handleCreateAdminReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPid = newRevProductId || products[0]?.id;
+    if (!targetPid || !newRevAuthor.trim() || !newRevComment.trim()) return;
+    const ok = await createAdminReview({
+      productId: targetPid,
+      rating: newRevRating,
+      authorName: newRevAuthor.trim(),
+      title: newRevTitle.trim() || undefined,
+      comment: newRevComment.trim(),
+      verifiedPurchase: newRevVerified,
+      status: 'approved',
+    });
+    if (ok) {
+      setNewRevAuthor('');
+      setNewRevTitle('');
+      setNewRevComment('');
+      setNewRevRating(5);
+      setShowAddReview(false);
+      showToast(
+        isFa ? 'نظر تأییدشده با موفقیت اضافه شد.' : 'Customer review added live.'
+      );
+    }
+  };
+
+  // ==================== PRODUCT EDITOR FORM ====================
   if (editing) {
+    const discountPct = computeDiscountPercent(
+      editing.priceToman,
+      editing.compareAtToman
+    );
+    const sizePct = Math.min(
+      100,
+      Math.round((draftPayloadBytes / MAX_PRODUCT_SAFE_BYTES) * 100)
+    );
+
     return (
       <form onSubmit={handleSave} className="space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <h3 className="text-sm font-bold text-white">
             {isFa ? 'ویرایش / ثبت محصول فروشگاه' : 'Edit / Create Store Product'}
           </h3>
           <button
             type="button"
             onClick={() => setEditing(null)}
-            className="inline-flex h-8 items-center gap-1 border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-300 hover:text-white"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-700 bg-[#050914] px-3 text-xs text-slate-300 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
             <span>{isFa ? 'بازگشت' : 'Cancel'}</span>
           </button>
         </div>
 
-        {/* Optional quick-fill selector to import a chosen portfolio project */}
-        <div className="border border-cyan-500/25 bg-[#050914] p-3">
-          <label
-            htmlFor="shop-project-prefill"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-cyan-500"
-          >
+        {/* Optional quick-fill collapsed by default so standalone products come first */}
+        <details className="rounded-xl border border-slate-800 bg-[#050914] p-3">
+          <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-cyan-400">
             <FolderKanban className="h-3.5 w-3.5" />
             <span>
               {isFa
-                ? 'پر کردن سریع از روی یکی از پروژه‌های من (اختیاری)'
-                : 'Quick-fill from one of your portfolio projects (optional)'}
+                ? 'پر کردن اختیاری از روی پروژه‌های پورتفولیو'
+                : 'Optional: Quick-fill from a portfolio project'}
             </span>
-          </label>
+          </summary>
           <select
             id="shop-project-prefill"
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) applyProjectTemplate(e.target.value);
             }}
-            className={INPUT_CLASS}
+            className="lg-select mt-2.5 w-full py-2 text-base sm:text-xs"
           >
             <option value="">
               {isFa
@@ -265,13 +581,264 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               </option>
             ))}
           </select>
+        </details>
+
+        {/* Direct Photo Uploader + Visual Gallery Manager */}
+        <div className="space-y-3 rounded-xl border border-cyan-500/30 bg-[#050914] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ImagePlus className="h-4 w-4 text-cyan-400" />
+              <span className="text-xs font-bold text-white">
+                {isFa
+                  ? `تصاویر محصول (${editing.galleryUrls.length} از ${MAX_GALLERY_PHOTOS})`
+                  : `Product Photos (${editing.galleryUrls.length}/${MAX_GALLERY_PHOTOS})`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 font-mono text-[10px]">
+              <span
+                className={
+                  payloadOverLimit
+                    ? 'font-bold text-rose-400'
+                    : sizePct > 75
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                }
+              >
+                {formatBytesCompact(draftPayloadBytes, isFa)} /{' '}
+                {formatBytesCompact(MAX_PRODUCT_SAFE_BYTES, isFa)}
+              </span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all ${
+                    payloadOverLimit
+                      ? 'bg-rose-500'
+                      : sizePct > 75
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-400'
+                  }`}
+                  style={{ width: `${sizePct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (e.dataTransfer.files?.length) {
+                void handlePhotoFiles(e.dataTransfer.files);
+              }
+            }}
+            className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center transition-colors ${
+              dragOver
+                ? 'border-cyan-400 bg-cyan-500/10'
+                : 'border-slate-700/80 bg-slate-950/50 hover:border-cyan-500/60'
+            }`}
+          >
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              data-testid="admin-product-photo-input"
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  void handlePhotoFiles(e.target.files);
+                }
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploadBusy || editing.galleryUrls.length >= MAX_GALLERY_PHOTOS}
+              onClick={() => photoInputRef.current?.click()}
+              data-testid="admin-upload-photo-btn"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-cyan-500/50 bg-cyan-500/15 px-4 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+            >
+              {uploadBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              <span>
+                {uploadBusy
+                  ? isFa
+                    ? 'در حال فشرده‌سازی و ثبت...'
+                    : 'Compressing & Adding...'
+                  : isFa
+                    ? 'آپلود عکس از دستگاه (تکی یا چندتایی)'
+                    : 'Upload Photos from Device (Multi-select)'}
+              </span>
+            </button>
+            <p className="text-[11px] text-slate-400">
+              {isFa
+                ? 'فایل‌ها به‌صورت خودکار به WebP/JPEG بهینه‌سازی می‌شوند و نیاز به لینک خارجی نیست.'
+                : 'Photos are automatically resized & compressed in your browser before saving.'}
+            </p>
+          </div>
+
+          {uploadError && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>{uploadError}</span>
+            </div>
+          )}
+
+          {/* Thumbnail Strip with Reorder, Cover & Delete */}
+          {editing.galleryUrls.length > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {editing.galleryUrls.map((url, idx) => {
+                const isCover = url === editing.imageUrl || (idx === 0 && !editing.imageUrl);
+                return (
+                  <div
+                    key={`${url.slice(0, 48)}-${idx}`}
+                    data-testid={`admin-gallery-item-${idx}`}
+                    className={`relative overflow-hidden rounded-xl border bg-slate-950 p-1.5 ${
+                      isCover ? 'border-cyan-400' : 'border-slate-800'
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt={`Photo ${idx + 1}`}
+                      className="aspect-[4/3] w-full rounded-lg object-cover"
+                    />
+                    <div className="mt-1.5 flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCoverPhoto(url)}
+                        className={`inline-flex min-h-[28px] items-center gap-1 rounded-md px-1.5 text-[10px] font-semibold ${
+                          isCover
+                            ? 'bg-cyan-500/20 text-cyan-300'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Star className={`h-3 w-3 ${isCover ? 'fill-cyan-300' : ''}`} />
+                        <span>{isCover ? (isFa ? 'اصلی' : 'Cover') : isFa ? 'انتخاب' : 'Set'}</span>
+                      </button>
+
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => movePhoto(idx, -1)}
+                          aria-label="Move photo left"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === editing.galleryUrls.length - 1}
+                          onClick={() => movePhoto(idx, 1)}
+                          aria-label="Move photo right"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+                        >
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removePhoto(idx)}
+                          aria-label="Remove photo"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-rose-400 hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Optional Paste URL */}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              dir="ltr"
+              value={manualUrlInput}
+              onChange={(e) => setManualUrlInput(e.target.value)}
+              placeholder={
+                isFa
+                  ? 'یا لینک تصویر (https://... یا /assets/...) را وارد کنید'
+                  : 'Or paste image URL (https://... or /assets/...)'
+              }
+              className={INPUT_CLASS}
+            />
+            <button
+              type="button"
+              onClick={handleAddManualUrl}
+              className="min-h-[38px] shrink-0 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-slate-200 hover:border-cyan-500"
+            >
+              {isFa ? '+ افزودن لینک' : '+ Add URL'}
+            </button>
+          </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        {/* Titles */}
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'شناسه یکتا (Slug)' : 'Product ID (Slug)'}
+              {isFa ? 'نام محصول (انگلیسی) *' : 'Product Title (EN) *'}
             </label>
+            <input
+              type="text"
+              dir="ltr"
+              required
+              data-testid="admin-product-title-en"
+              value={editing.titleEn}
+              onChange={(e) => setEditing({ ...editing, titleEn: e.target.value })}
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-300">
+              {isFa ? 'نام محصول (فارسی) *' : 'Product Title (FA) *'}
+            </label>
+            <input
+              type="text"
+              dir="rtl"
+              required
+              data-testid="admin-product-title-fa"
+              value={editing.titleFa}
+              onChange={(e) => setEditing({ ...editing, titleFa: e.target.value })}
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+
+        {/* Slug, SKU & Category */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-xs text-slate-300">
+                {isFa ? 'شناسه یکتا (Slug)' : 'Product ID (Slug)'}
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const s = slugifyTitle(editing.titleEn);
+                  if (!s) return;
+                  setEditing({
+                    ...editing,
+                    id: s,
+                    sku: `PV-${s.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+                  });
+                }}
+                className="inline-flex items-center gap-1 text-[10px] text-cyan-400 hover:underline"
+              >
+                <Sparkles className="h-3 w-3" />
+                {isFa ? 'ساخت خودکار' : 'Auto'}
+              </button>
+            </div>
             <input
               type="text"
               dir="ltr"
@@ -304,7 +871,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                   category: e.target.value as ProductCategoryId,
                 })
               }
-              className={INPUT_CLASS}
+              className="lg-select w-full py-2 text-base sm:text-xs"
             >
               {(
                 [
@@ -322,35 +889,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'نام محصول (انگلیسی)' : 'Product Title (EN)'}
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              required
-              value={editing.titleEn}
-              onChange={(e) => setEditing({ ...editing, titleEn: e.target.value })}
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'نام محصول (فارسی)' : 'Product Title (FA)'}
-            </label>
-            <input
-              type="text"
-              dir="rtl"
-              required
-              value={editing.titleFa}
-              onChange={(e) => setEditing({ ...editing, titleFa: e.target.value })}
-              className={INPUT_CLASS}
-            />
-          </div>
-        </div>
-
+        {/* Short Card Spec */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">
@@ -382,85 +921,270 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'قیمت (تومان)' : 'Price (Toman)'}
-            </label>
+        {/* Pricing + Compare-At Discount + Inventory */}
+        <div className="space-y-3 rounded-xl border border-slate-800 bg-[#050914] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-white">
+              {isFa ? 'قیمت‌گذاری، تخفیف و موجودی انبار' : 'Pricing, Discount & Stock'}
+            </span>
+            {discountPct > 0 && (
+              <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
+                {isFa ? `${discountPct}٪ تخفیف فعال` : `${discountPct}% OFF active`}
+              </span>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'قیمت فروش (تومان) *' : 'Price (Toman) *'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                dir="ltr"
+                required
+                value={editing.priceToman}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    priceToman: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'قیمت قبل از تخفیف (تومان - اختیاری)' : 'Compare-at Toman (optional)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                dir="ltr"
+                value={editing.compareAtToman ?? ''}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    compareAtToman: e.target.value
+                      ? Math.max(0, Number(e.target.value) || 0)
+                      : undefined,
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'موجودی انبار *' : 'Stock Count *'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                dir="ltr"
+                required
+                value={editing.stockCount}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    stockCount: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'قیمت فروش (دلار) *' : 'Price (USD) *'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.5"
+                dir="ltr"
+                required
+                value={editing.priceUsd}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    priceUsd: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'قیمت قبل از تخفیف (دلار - اختیاری)' : 'Compare-at USD (optional)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.5"
+                dir="ltr"
+                value={editing.compareAtUsd ?? ''}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    compareAtUsd: e.target.value
+                      ? Math.max(0, Number(e.target.value) || 0)
+                      : undefined,
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">
+                {isFa ? 'ترتیب نمایش' : 'Sort Order'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                dir="ltr"
+                value={editing.sortOrder}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    sortOrder: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                  })
+                }
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Custom Highlight Badge */}
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-[#050914] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+              <Tag className="h-3.5 w-3.5 text-emerald-400" />
+              {isFa ? 'نشان ویژه روی کارت (اختیاری)' : 'Product Badge Pill (optional)'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {BADGE_PRESETS.map((b) => (
+                <button
+                  key={b.en}
+                  type="button"
+                  onClick={() =>
+                    setEditing({ ...editing, badgeEn: b.en, badgeFa: b.fa })
+                  }
+                  className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:border-cyan-500 hover:text-white"
+                >
+                  {isFa ? b.fa : b.en}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <input
-              type="number"
-              min={0}
+              type="text"
               dir="ltr"
-              required
-              value={editing.priceToman}
-              onChange={(e) =>
-                setEditing({
-                  ...editing,
-                  priceToman: Math.max(0, Number(e.target.value) || 0),
-                })
-              }
+              maxLength={40}
+              placeholder="Badge EN (e.g. New)"
+              value={editing.badgeEn ?? ''}
+              onChange={(e) => setEditing({ ...editing, badgeEn: e.target.value })}
               className={INPUT_CLASS}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'قیمت (دلار)' : 'Price (USD)'}
-            </label>
             <input
-              type="number"
-              min={0}
-              step="0.5"
-              dir="ltr"
-              required
-              value={editing.priceUsd}
-              onChange={(e) =>
-                setEditing({
-                  ...editing,
-                  priceUsd: Math.max(0, Number(e.target.value) || 0),
-                })
-              }
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'موجودی انبار' : 'Stock Count'}
-            </label>
-            <input
-              type="number"
-              min={0}
-              dir="ltr"
-              required
-              value={editing.stockCount}
-              onChange={(e) =>
-                setEditing({
-                  ...editing,
-                  stockCount: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                })
-              }
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'ترتیب نمایش' : 'Sort Order'}
-            </label>
-            <input
-              type="number"
-              min={0}
-              dir="ltr"
-              value={editing.sortOrder}
-              onChange={(e) =>
-                setEditing({
-                  ...editing,
-                  sortOrder: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                })
-              }
+              type="text"
+              dir="rtl"
+              maxLength={40}
+              placeholder="نشان فارسی (مثلاً جدید)"
+              value={editing.badgeFa ?? ''}
+              onChange={(e) => setEditing({ ...editing, badgeFa: e.target.value })}
               className={INPUT_CLASS}
             />
           </div>
         </div>
 
+        {/* Lead Time & Warranty with Quick Presets */}
+        <div className="space-y-2.5 rounded-xl border border-slate-800 bg-[#050914] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-white">
+              {isFa ? 'زمان ارسال و گارانتی' : 'Dispatch Time & Warranty'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {LEAD_TIME_PRESETS.map((lt) => (
+                <button
+                  key={lt.en}
+                  type="button"
+                  onClick={() =>
+                    setEditing({
+                      ...editing,
+                      leadTimeEn: lt.en,
+                      leadTimeFa: lt.fa,
+                    })
+                  }
+                  className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:border-cyan-500"
+                >
+                  {isFa ? lt.fa : lt.en}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              dir="ltr"
+              placeholder="Dispatch EN"
+              value={editing.leadTimeEn}
+              onChange={(e) => setEditing({ ...editing, leadTimeEn: e.target.value })}
+              className={INPUT_CLASS}
+            />
+            <input
+              type="text"
+              dir="rtl"
+              placeholder="زمان ارسال (فارسی)"
+              value={editing.leadTimeFa}
+              onChange={(e) => setEditing({ ...editing, leadTimeFa: e.target.value })}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {WARRANTY_PRESETS.map((w) => (
+              <button
+                key={w.en}
+                type="button"
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    warrantyEn: w.en,
+                    warrantyFa: w.fa,
+                  })
+                }
+                className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:border-emerald-500"
+              >
+                {isFa ? w.fa : w.en}
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              dir="ltr"
+              placeholder="Warranty EN"
+              value={editing.warrantyEn}
+              onChange={(e) => setEditing({ ...editing, warrantyEn: e.target.value })}
+              className={INPUT_CLASS}
+            />
+            <input
+              type="text"
+              dir="rtl"
+              placeholder="ضمانت و پشتیبانی (فارسی)"
+              value={editing.warrantyFa}
+              onChange={(e) => setEditing({ ...editing, warrantyFa: e.target.value })}
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+
+        {/* Full Description */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">
@@ -492,6 +1216,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
         </div>
 
+        {/* Technical Specs */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">
@@ -519,48 +1244,22 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'آدرس تصویر اصلی' : 'Primary Image URL'}
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              value={editing.imageUrl}
-              onChange={(e) => setEditing({ ...editing, imageUrl: e.target.value })}
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-slate-300">
-              {isFa ? 'برچسب‌ها (جدا شده با کاما)' : 'Search Tags (comma-separated)'}
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-              className={INPUT_CLASS}
-            />
-          </div>
-        </div>
-
         <div>
           <label className="mb-1 block text-xs text-slate-300">
-            {isFa ? 'لینک گالری تصاویر (هر خط یک لینک)' : 'Gallery URLs (one per line)'}
+            {isFa ? 'برچسب‌های جستجو (جدا شده با کاما)' : 'Search Tags (comma-separated)'}
           </label>
-          <textarea
-            rows={2}
+          <input
+            type="text"
             dir="ltr"
-            value={galleryText}
-            onChange={(e) => setGalleryText(e.target.value)}
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+            placeholder="STM32, CAN, PCB, Automotive"
             className={INPUT_CLASS}
           />
         </div>
 
         {/* Variants Editor */}
-        <div className="space-y-2 border border-slate-800 bg-[#050914] p-3">
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-[#050914] p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white">
               {isFa ? 'نسخه‌ها و مدل‌های قابل انتخاب (Variants)' : 'Product Variants / Options'}
@@ -568,7 +1267,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             <button
               type="button"
               onClick={addVariantRow}
-              className="border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-500 hover:bg-cyan-500/20"
+              className="min-h-[34px] rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
             >
               {isFa ? '+ افزودن مدل' : '+ Add Option'}
             </button>
@@ -616,7 +1315,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               <button
                 type="button"
                 onClick={() => removeVariantRow(idx)}
-                className="border border-rose-500/40 px-2 text-xs text-rose-300 hover:bg-rose-500/15"
+                className="min-h-[38px] rounded-xl border border-rose-500/40 px-2 text-xs text-rose-300 hover:bg-rose-500/15"
               >
                 {isFa ? 'حذف' : 'Remove'}
               </button>
@@ -624,25 +1323,56 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           ))}
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-slate-200">
-          <input
-            type="checkbox"
-            checked={editing.isPublic}
-            onChange={(e) => setEditing({ ...editing, isPublic: e.target.checked })}
-            className="h-4 w-4 accent-[#10B981]"
-          />
-          <span>
-            {isFa
-              ? 'محصول در فروشگاه عمومی نمایش داده شود'
-              : 'Visible in public store'}
-          </span>
-        </label>
+        {/* Toggles */}
+        <div className="grid gap-2.5 rounded-xl border border-slate-800 bg-[#050914] p-3 sm:grid-cols-3">
+          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={editing.isPublic}
+              onChange={(e) => setEditing({ ...editing, isPublic: e.target.checked })}
+              className="h-4 w-4 accent-[#10B981]"
+            />
+            <span>{isFa ? 'نمایش در فروشگاه عمومی' : 'Visible in public store'}</span>
+          </label>
+          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={editing.featured}
+              onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
+              className="h-4 w-4 accent-amber-400"
+            />
+            <span>{isFa ? 'محصول ویژه (Spotlight)' : 'Featured Spotlight'}</span>
+          </label>
+          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={editing.allowReviews !== false}
+              onChange={(e) =>
+                setEditing({ ...editing, allowReviews: e.target.checked })
+              }
+              className="h-4 w-4 accent-cyan-400"
+            />
+            <span>{isFa ? 'امکان ثبت نظر مشتریان' : 'Allow Customer Reviews'}</span>
+          </label>
+        </div>
+
+        {payloadOverLimit && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>
+              {isFa
+                ? 'حجم کل داده‌های محصول از سقف مجاز پایگاه داده بیشتر شده است. لطفاً یکی از تصاویر اضافه را حذف کنید.'
+                : 'Total product payload exceeds the 850 KB database document limit. Remove an extra photo before saving.'}
+            </span>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
           <button
             type="submit"
-            disabled={productsBusy}
-            className="inline-flex h-9 items-center gap-1.5 bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
+            disabled={productsBusy || uploadBusy || payloadOverLimit}
+            data-testid="admin-save-product-btn"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cyan-500 px-5 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             <span>{isFa ? 'ذخیره محصول' : 'Save Product'}</span>
@@ -652,187 +1382,643 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
     );
   }
 
+  // ==================== MAIN CATALOG / REVIEWS VIEW ====================
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-white">
-            {isFa ? 'محصولات فروشگاه سخت‌افزار' : 'Storefront Products'}
-          </h3>
-          <p className="text-[11px] text-slate-400">
-            {isFa
-              ? 'افزودن، قیمت‌گذاری تومانی و دلاری، کنترل موجودی انبار و مدل‌های هر محصول.'
-              : 'Manage built hardware items, dual currency pricing, variants, and inventory.'}
-          </p>
-        </div>
-
+      {/* Sub-Tabs Switcher: Products vs Customer Reviews */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
-          {products.length > 0 &&
-            (confirmReset ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await resetDefaultProducts();
-                    setConfirmReset(false);
-                  }}
-                  className="h-8 border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100"
-                >
-                  {isFa ? 'تأیید پاک‌سازی' : 'Confirm Clear'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="h-8 border border-slate-700 bg-[#050914] px-2 text-[11px] text-slate-300"
-                >
-                  {isFa ? 'انصراف' : 'Cancel'}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex h-8 items-center gap-1 border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-300 hover:border-rose-400 hover:text-rose-300"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>{isFa ? 'خالی کردن فروشگاه' : 'Clear Store'}</span>
-              </button>
-            ))}
-
           <button
             type="button"
-            onClick={startNew}
-            data-testid="admin-add-product-btn"
-            className="inline-flex h-8 items-center gap-1.5 bg-cyan-500 px-3 text-xs font-semibold text-[#02040a] hover:bg-cyan-300"
+            onClick={() => setSubTab('products')}
+            data-testid="shop-admin-subtab-products"
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+              subTab === 'products'
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300'
+                : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
+            }`}
           >
-            <PackagePlus className="h-3.5 w-3.5" />
-            <span>{isFa ? 'افزودن محصول' : 'Add Product'}</span>
+            <Package className="h-3.5 w-3.5" />
+            <span>
+              {isFa ? `محصولات (${products.length})` : `Products (${products.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('reviews')}
+            data-testid="shop-admin-subtab-reviews"
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+              subTab === 'reviews'
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300'
+                : 'border-slate-800 bg-[#050914] text-slate-400 hover:text-white'
+            }`}
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+            <span>{isFa ? 'نظرات مشتریان' : 'Customer Reviews'}</span>
+            {pendingReviewsCount > 0 && (
+              <span className="inline-flex min-w-[1.15rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#02040a]">
+                {pendingReviewsCount}
+              </span>
+            )}
           </button>
         </div>
+
+        {subTab === 'products' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {products.length > 0 &&
+              (confirmReset ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await resetDefaultProducts();
+                      setConfirmReset(false);
+                    }}
+                    className="min-h-[38px] rounded-xl border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100"
+                  >
+                    {isFa ? 'تأیید پاک‌سازی' : 'Confirm Clear'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="min-h-[38px] rounded-xl border border-slate-700 bg-[#050914] px-2 text-[11px] text-slate-300"
+                  >
+                    {isFa ? 'انصراف' : 'Cancel'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-700 bg-[#050914] px-2.5 text-xs text-slate-300 hover:border-rose-400 hover:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{isFa ? 'خالی کردن فروشگاه' : 'Clear Store'}</span>
+                </button>
+              ))}
+
+            <button
+              type="button"
+              onClick={startNew}
+              data-testid="admin-add-product-btn"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 text-xs font-semibold text-[#02040a] hover:bg-cyan-300"
+            >
+              <PackagePlus className="h-3.5 w-3.5" />
+              <span>{isFa ? 'افزودن محصول جدید' : 'Add Product'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {adminError && (
-        <div className="border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
           {adminError}
         </div>
       )}
 
       {notice && (
-        <div className="flex items-center gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-          <Check className="h-4 w-4" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+          <Check className="h-4 w-4 shrink-0" />
           <span>{notice}</span>
         </div>
       )}
 
-      <div className="space-y-2">
-        {products.length === 0 && (
-          <div className="border border-slate-800 bg-[#050914] p-6 text-center">
-            <p className="text-xs font-semibold text-slate-200">
-              {isFa
-                ? 'فروشگاه در حال حاضر خالی است.'
-                : 'Your store catalog is currently empty.'}
-            </p>
-            <p className="mt-1 text-[11px] text-slate-400">
-              {isFa
-                ? 'برای قرار دادن پروژه‌ها یا محصولات سخت‌افزاری، دکمه «افزودن محصول» را بزنید.'
-                : 'Click "Add Product" to create an item from scratch or import one of your projects.'}
-            </p>
-          </div>
-        )}
-        {products.map((p) => (
-          <div
-            key={p.id}
-            className="flex flex-wrap items-center justify-between gap-3 border border-slate-800 bg-[#050914] p-3"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <img
-                src={p.imageUrl}
-                alt={isFa ? p.titleFa : p.titleEn}
-                className="h-12 w-16 shrink-0 border border-slate-800 object-cover"
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] text-cyan-500">
-                    {p.sku}
-                  </span>
-                  {!p.isPublic && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300">
-                      <EyeOff className="h-3 w-3" />
-                      {isFa ? 'مخفی' : 'Hidden'}
-                    </span>
-                  )}
-                </div>
-                <p className="truncate text-xs font-bold text-white">
-                  {isFa ? p.titleFa : p.titleEn}
-                </p>
-                <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                  {formatShopPrice(p.priceToman, p.priceUsd, 'TOMAN', isFa ? 'fa' : 'en')} ·{' '}
-                  {formatShopPrice(p.priceToman, p.priceUsd, 'USD', 'en')} ·{' '}
-                  {isFa ? `موجودی: ${p.stockCount}` : `Stock: ${p.stockCount}`}
-                </p>
+      {/* ==================== TAB A: PRODUCTS CATALOG ==================== */}
+      {subTab === 'products' && (
+        <div className="space-y-3">
+          {/* Fast Filter Toolbar */}
+          {products.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-12">
+              <div className="relative sm:col-span-6">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={isFa ? 'جستجو در نام، SKU یا برچسب...' : 'Search title, SKU or tag...'}
+                  className={`${INPUT_CLASS} ps-8`}
+                />
               </div>
+              <select
+                value={categoryFilter}
+                onChange={(e) =>
+                  setCategoryFilter(e.target.value as 'all' | ProductCategoryId)
+                }
+                className="lg-select py-2 text-base sm:col-span-3 sm:text-xs"
+              >
+                <option value="all">{isFa ? 'همه دسته‌ها' : 'All Categories'}</option>
+                {(
+                  [
+                    'can-automotive',
+                    'pcb-modules',
+                    'robotics-kits',
+                    'software-licenses',
+                  ] as ProductCategoryId[]
+                ).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {SHOP_CATEGORY_LABELS[isFa ? 'fa' : 'en'][cat]}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(
+                    e.target.value as
+                      | 'all'
+                      | 'public'
+                      | 'hidden'
+                      | 'low-stock'
+                      | 'out-of-stock'
+                  )
+                }
+                className="lg-select py-2 text-base sm:col-span-3 sm:text-xs"
+              >
+                <option value="all">{isFa ? 'همه وضعیت‌ها' : 'All Statuses'}</option>
+                <option value="public">{isFa ? 'منتشرشده' : 'Public'}</option>
+                <option value="hidden">{isFa ? 'مخفی' : 'Hidden'}</option>
+                <option value="low-stock">{isFa ? 'موجودی کم (≤۳)' : 'Low Stock (≤3)'}</option>
+                <option value="out-of-stock">{isFa ? 'ناموجود (۰)' : 'Out of Stock'}</option>
+              </select>
+            </div>
+          )}
+
+          {products.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-[#050914] p-6 text-center">
+              <p className="text-xs font-semibold text-slate-200">
+                {isFa ? 'فروشگاه در حال حاضر خالی است.' : 'Your store catalog is currently empty.'}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                {isFa
+                  ? 'برای افزودن محصول مستقل با آپلود عکس یا ایمپورت پروژه، دکمه «افزودن محصول جدید» را بزنید.'
+                  : 'Click "Add Product" to create a standalone product with photos or prefill from a project.'}
+              </p>
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-[#050914] p-5 text-center text-xs text-slate-400">
+              {isFa ? 'محصولی با این فیلتر پیدا نشد.' : 'No products match the active filter.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {filteredProducts.map((p) => {
+                const disc = computeDiscountPercent(p.priceToman, p.compareAtToman);
+                const photoCount = Math.max(
+                  p.galleryUrls.length,
+                  p.imageUrl ? 1 : 0
+                );
+                return (
+                  <div
+                    key={p.id}
+                    data-testid={`admin-product-row-${p.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#050914] p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="relative shrink-0">
+                        <img
+                          src={p.imageUrl}
+                          alt={isFa ? p.titleFa : p.titleEn}
+                          className="h-14 w-16 rounded-lg border border-slate-800 object-cover"
+                        />
+                        {photoCount > 1 && (
+                          <span className="absolute bottom-0.5 end-0.5 rounded bg-black/75 px-1 font-mono text-[9px] text-white">
+                            {photoCount}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-cyan-400">
+                            {p.sku}
+                          </span>
+                          {p.featured && (
+                            <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                              ★ {isFa ? 'ویژه' : 'Featured'}
+                            </span>
+                          )}
+                          {disc > 0 && (
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                              -{disc}%
+                            </span>
+                          )}
+                          {!p.isPublic && (
+                            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300">
+                              <EyeOff className="h-3 w-3" />
+                              {isFa ? 'مخفی' : 'Hidden'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-xs font-bold text-white">
+                          {isFa ? p.titleFa : p.titleEn}
+                        </p>
+                        <p className="font-mono text-[11px] tabular-nums text-slate-400">
+                          {formatShopPrice(p.priceToman, p.priceUsd, 'TOMAN', isFa ? 'fa' : 'en')} ·{' '}
+                          {formatShopPrice(p.priceToman, p.priceUsd, 'USD', 'en')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {confirmDeleteId === p.id ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={productsBusy}
+                            onClick={async () => {
+                              await deleteProduct(p.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="min-h-[36px] whitespace-nowrap rounded-lg border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
+                          >
+                            {isFa ? 'تأیید حذف' : 'Confirm Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[36px] rounded-lg border border-slate-700 bg-[#050914] px-2 text-[11px] text-slate-300 hover:text-white"
+                          >
+                            {isFa ? 'انصراف' : 'Cancel'}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {/* Inline Stock Stepper */}
+                          <div
+                            dir="ltr"
+                            className="inline-flex h-9 items-center rounded-lg border border-slate-700 bg-slate-950"
+                            title={isFa ? 'تنظیم سریع موجودی' : 'Quick stock adjuster'}
+                          >
+                            <button
+                              type="button"
+                              disabled={productsBusy || p.stockCount <= 0}
+                              onClick={() =>
+                                void saveProduct({
+                                  ...p,
+                                  stockCount: Math.max(0, p.stockCount - 1),
+                                })
+                              }
+                              aria-label="Decrease stock"
+                              className="inline-flex h-full w-8 items-center justify-center text-slate-300 hover:text-white disabled:opacity-30"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="min-w-[2.1rem] text-center font-mono text-[11px] font-bold tabular-nums text-slate-200">
+                              {p.stockCount}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={productsBusy}
+                              onClick={() =>
+                                void saveProduct({
+                                  ...p,
+                                  stockCount: p.stockCount + 1,
+                                })
+                              }
+                              aria-label="Increase stock"
+                              className="inline-flex h-full w-8 items-center justify-center text-slate-300 hover:text-white disabled:opacity-30"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={productsBusy}
+                            onClick={() =>
+                              void saveProduct({ ...p, featured: !p.featured })
+                            }
+                            title={isFa ? 'تغییر وضعیت ویژه' : 'Toggle Featured'}
+                            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 ${
+                              p.featured
+                                ? 'text-amber-300'
+                                : 'text-slate-400 hover:text-amber-300'
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${p.featured ? 'fill-amber-300' : ''}`} />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={productsBusy}
+                            onClick={() =>
+                              void saveProduct({ ...p, isPublic: !p.isPublic })
+                            }
+                            title={p.isPublic ? (isFa ? 'مخفی کردن' : 'Hide') : isFa ? 'نمایش' : 'Show'}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-400"
+                          >
+                            {p.isPublic ? (
+                              <Eye className="h-3.5 w-3.5" />
+                            ) : (
+                              <EyeOff className="h-3.5 w-3.5 text-amber-300" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => duplicateProduct(p)}
+                            title={isFa ? 'کپی محصول' : 'Duplicate'}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-400"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => startEdit(p)}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-400"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>{isFa ? 'ویرایش' : 'Edit'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={productsBusy}
+                            onClick={() => setConfirmDeleteId(p.id)}
+                            aria-label={isFa ? 'حذف محصول' : 'Delete product'}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB B: CUSTOMER REVIEWS MODERATOR ==================== */}
+      {subTab === 'reviews' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid flex-1 gap-2 sm:grid-cols-2">
+              <select
+                value={reviewStatusFilter}
+                onChange={(e) =>
+                  setReviewStatusFilter(e.target.value as 'all' | ShopReviewStatus)
+                }
+                className="lg-select py-2 text-base sm:text-xs"
+              >
+                <option value="all">{isFa ? 'همه وضعیت‌ها' : 'All Review Statuses'}</option>
+                <option value="pending">{isFa ? 'در انتظار تأیید' : 'Pending Moderation'}</option>
+                <option value="approved">{isFa ? 'تأییدشده' : 'Approved'}</option>
+                <option value="rejected">{isFa ? 'ردشده' : 'Rejected'}</option>
+              </select>
+
+              <select
+                value={reviewProductFilter}
+                onChange={(e) => setReviewProductFilter(e.target.value)}
+                className="lg-select py-2 text-base sm:text-xs"
+              >
+                <option value="all">{isFa ? 'همه محصولات' : 'All Products'}</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {isFa ? p.titleFa : p.titleEn}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              {confirmDeleteId === p.id ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={productsBusy}
-                    onClick={async () => {
-                      await deleteProduct(p.id);
-                      setConfirmDeleteId(null);
-                    }}
-                    className="h-8 whitespace-nowrap border border-rose-500 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
-                  >
-                    {isFa ? 'تأیید حذف' : 'Confirm Delete'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="h-8 border border-slate-700 bg-[#050914] px-2 text-[11px] text-slate-300 hover:text-white"
-                  >
-                    {isFa ? 'انصراف' : 'Cancel'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={productsBusy}
-                    onClick={() => void saveProduct({ ...p, isPublic: !p.isPublic })}
-                    title={p.isPublic ? (isFa ? 'مخفی کردن' : 'Hide') : (isFa ? 'نمایش' : 'Show')}
-                    className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-slate-300 hover:border-cyan-500 hover:text-cyan-500"
-                  >
-                    {p.isPublic ? (
-                      <Eye className="h-3.5 w-3.5" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5 text-amber-300" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(p)}
-                    className="inline-flex h-8 items-center gap-1 border border-slate-700 px-2.5 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    <span>{isFa ? 'ویرایش' : 'Edit'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={productsBusy}
-                    onClick={() => setConfirmDeleteId(p.id)}
-                    aria-label={isFa ? 'حذف محصول' : 'Delete product'}
-                    className="inline-flex h-8 w-8 items-center justify-center border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddReview((v) => !v);
+                if (!newRevProductId && products[0]) {
+                  setNewRevProductId(products[0].id);
+                }
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/50 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isFa ? 'افزودن نظر تأییدشده' : 'Add Verified Review'}</span>
+            </button>
           </div>
-        ))}
-      </div>
+
+          {showAddReview && (
+            <form
+              onSubmit={handleCreateAdminReview}
+              className="space-y-3 rounded-xl border border-cyan-500/35 bg-[#050914] p-3.5"
+            >
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <select
+                  value={newRevProductId || products[0]?.id || ''}
+                  onChange={(e) => setNewRevProductId(e.target.value)}
+                  className="lg-select py-2 text-base sm:text-xs"
+                >
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {isFa ? p.titleFa : p.titleEn}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={newRevAuthor}
+                  onChange={(e) => setNewRevAuthor(e.target.value)}
+                  placeholder={isFa ? 'نام مشتری *' : 'Customer Name *'}
+                  className={INPUT_CLASS}
+                />
+                <select
+                  value={newRevRating}
+                  onChange={(e) => setNewRevRating(Number(e.target.value))}
+                  className="lg-select py-2 text-base sm:text-xs"
+                >
+                  {[5, 4, 3, 2, 1].map((s) => (
+                    <option key={s} value={s}>
+                      {s} ★
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="text"
+                value={newRevTitle}
+                onChange={(e) => setNewRevTitle(e.target.value)}
+                placeholder={isFa ? 'تیتر نظر (اختیاری)' : 'Headline (optional)'}
+                className={INPUT_CLASS}
+              />
+              <textarea
+                rows={2}
+                required
+                value={newRevComment}
+                onChange={(e) => setNewRevComment(e.target.value)}
+                placeholder={isFa ? 'متن نظر مشتری *' : 'Review text *'}
+                className={INPUT_CLASS}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={newRevVerified}
+                    onChange={(e) => setNewRevVerified(e.target.checked)}
+                    className="h-4 w-4 accent-[#10B981]"
+                  />
+                  <span>{isFa ? 'نشان خریدار تأییدشده' : 'Mark as Verified Purchase'}</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={adminReviewsBusy || products.length === 0}
+                  className="min-h-[38px] rounded-xl bg-cyan-500 px-4 text-xs font-semibold text-[#02040a] hover:bg-cyan-300 disabled:opacity-50"
+                >
+                  {isFa ? 'ثبت و انتشار' : 'Publish Review'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {filteredAdminReviews.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-[#050914] p-6 text-center text-xs text-slate-400">
+              {isFa
+                ? 'نظری با فیلتر انتخاب‌شده یافت نشد.'
+                : 'No customer reviews match this filter yet.'}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredAdminReviews.map((rev: ShopProductReview) => {
+                const matchedProd = products.find((p) => p.id === rev.productId);
+                const replyValue =
+                  replyDrafts[rev.id] !== undefined
+                    ? replyDrafts[rev.id]
+                    : (rev.adminReply ?? '');
+                return (
+                  <div
+                    key={rev.id}
+                    data-testid={`admin-review-row-${rev.id}`}
+                    className="space-y-2.5 rounded-xl border border-slate-800 bg-[#050914] p-3.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-white">
+                            {rev.authorName}
+                          </span>
+                          <span className="font-mono text-[11px] text-amber-300">
+                            {'★'.repeat(rev.rating)}
+                          </span>
+                          {rev.verifiedPurchase && (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              <ShieldCheck className="h-3 w-3" />
+                              {isFa ? 'خریدار' : 'Verified'}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              rev.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : rev.status === 'rejected'
+                                  ? 'bg-rose-500/15 text-rose-300'
+                                  : 'bg-amber-400/15 text-amber-300'
+                            }`}
+                          >
+                            {rev.status === 'approved'
+                              ? isFa
+                                ? 'منتشرشده'
+                                : 'Approved'
+                              : rev.status === 'rejected'
+                                ? isFa
+                                  ? 'ردشده'
+                                  : 'Rejected'
+                                : isFa
+                                  ? 'در انتظار'
+                                  : 'Pending'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-cyan-400">
+                          {matchedProd
+                            ? isFa
+                              ? matchedProd.titleFa
+                              : matchedProd.titleEn
+                            : rev.productId}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {rev.status !== 'approved' && (
+                          <button
+                            type="button"
+                            disabled={adminReviewsBusy}
+                            onClick={() =>
+                              void moderateReview(rev.id, { status: 'approved' })
+                            }
+                            className="min-h-[34px] rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                          >
+                            {isFa ? 'تأیید و انتشار' : 'Approve'}
+                          </button>
+                        )}
+                        {rev.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={adminReviewsBusy}
+                            onClick={() =>
+                              void moderateReview(rev.id, { status: 'rejected' })
+                            }
+                            className="min-h-[34px] rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                          >
+                            {isFa ? 'رد کردن' : 'Reject'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={adminReviewsBusy}
+                          onClick={() => void deleteReview(rev.id)}
+                          aria-label={isFa ? 'حذف نظر' : 'Delete review'}
+                          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-700 text-rose-400 hover:border-rose-500 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {rev.title && (
+                      <p className="text-xs font-semibold text-slate-100">{rev.title}</p>
+                    )}
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-300">
+                      {rev.comment}
+                    </p>
+
+                    <div className="flex gap-2 border-t border-slate-800/80 pt-2">
+                      <input
+                        type="text"
+                        value={replyValue}
+                        onChange={(e) =>
+                          setReplyDrafts((prev) => ({
+                            ...prev,
+                            [rev.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          isFa ? 'پاسخ فروشنده (نمایش عمومی)...' : 'Public seller reply...'
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      <button
+                        type="button"
+                        disabled={adminReviewsBusy}
+                        onClick={() =>
+                          void moderateReview(rev.id, {
+                            adminReply: replyValue.trim(),
+                          }).then((ok) => {
+                            if (ok) {
+                              showToast(isFa ? 'پاسخ ذخیره شد.' : 'Reply saved.');
+                            }
+                          })
+                        }
+                        className="min-h-[38px] shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                      >
+                        {isFa ? 'ثبت پاسخ' : 'Save Reply'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

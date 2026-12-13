@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { ContactInquiryForm } from './ContactInquiryForm';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 
 export const SubspaceUplinkForm: React.FC = () => {
   const { language, t, data } = usePortfolioI18n();
   const isFa = language === 'fa';
   const profile = data.profile;
   const [mode, setMode] = useState<'form' | 'channels'>('form');
+  const tabsRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
 
@@ -66,17 +68,24 @@ export const SubspaceUplinkForm: React.FC = () => {
     <div className="space-y-3.5">
       {/* Mode Switcher: Quick Message Form vs Direct Channels */}
       <div
+        ref={tabsRef}
         role="tablist"
         aria-label={isFa ? 'بخش‌های تماس' : 'Contact Tabs'}
-        className="lg-tile grid grid-cols-2 gap-1 rounded-full p-1"
+        className="lg-tile lg-has-slider grid grid-cols-2 gap-1 rounded-full p-1"
       >
+        <LiquidSliderIndicator
+          containerRef={tabsRef}
+          activeKey={`${mode}-${isFa ? 'fa' : 'en'}`}
+          variant="dark"
+        />
         <button
           type="button"
           role="tab"
           aria-selected={mode === 'form'}
+          data-liquid-active={mode === 'form' ? 'true' : undefined}
           onClick={() => setMode('form')}
           className={`lg-item px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
-            mode === 'form' ? 'lg-item--active text-white' : 'text-slate-300'
+            mode === 'form' ? 'lg-item--slid-active text-white' : 'text-slate-300'
           }`}
         >
           {isFa ? 'ارسال پیام سریع' : 'Send Message'}
@@ -85,9 +94,10 @@ export const SubspaceUplinkForm: React.FC = () => {
           type="button"
           role="tab"
           aria-selected={mode === 'channels'}
+          data-liquid-active={mode === 'channels' ? 'true' : undefined}
           onClick={() => setMode('channels')}
           className={`lg-item px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
-            mode === 'channels' ? 'lg-item--active text-white' : 'text-slate-300'
+            mode === 'channels' ? 'lg-item--slid-active text-white' : 'text-slate-300'
           }`}
         >
           {isFa ? 'راه‌های ارتباطی' : 'Direct Contact'}

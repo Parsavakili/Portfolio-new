@@ -15,6 +15,22 @@ import { useShopStore } from '../store/useShopStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { ShopSection } from './ShopSection';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { PWAInstallButton } from './PWAInstallButton';
+import { splitLabelForLiquidWave } from '../utils/navLiquidWave';
+
+const renderWaveWords = (label: string) => (
+  <span className="lg-nav-label">
+    {splitLabelForLiquidWave(label).map((word, idx) => (
+      <span
+        key={`${idx}-${word}`}
+        style={{ '--word-idx': idx } as React.CSSProperties}
+        className="lg-nav-word"
+      >
+        {word}
+      </span>
+    ))}
+  </span>
+);
 
 interface StandaloneStoreViewProps {
   theme: 'dark' | 'light';
@@ -43,8 +59,12 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
   return (
     <div
       data-testid="standalone-store-view"
-      className="pcb-grid-bg relative flex min-h-dvh flex-col overflow-x-clip bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#070B14] dark:text-slate-100"
+      className="pcb-grid-bg relative flex min-h-dvh flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#070B14] dark:text-slate-100"
     >
+      {/* Top Liquid Scroll Progress Meniscus */}
+      <div aria-hidden="true" className="lg-scroll-meniscus-bar">
+        <div className="lg-scroll-meniscus-fill" />
+      </div>
       {/* Soft luminous optical backdrop blooms so Liquid Glass surfaces refract real depth */}
       <div
         aria-hidden="true"
@@ -55,9 +75,13 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
         <div className="absolute bottom-0 start-1/3 h-[22rem] w-[22rem] rounded-full bg-amber-300/8 blur-[110px] dark:bg-emerald-400/8" />
       </div>
 
+      <a href="#main-content" className="skip-to-content">
+        {isRtl ? 'پرش به محتوای اصلی' : 'Skip to main content'}
+      </a>
+
       {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
       <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
-        <header className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
+        <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
           {/* Left Capsule: Back Navigation & View Switchers */}
           <LiquidGlassSurface
             as="div"
@@ -77,9 +101,11 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 {isRtl ? 'بازگشت' : 'Back'}
               </span>
               <span className="hidden sm:inline">
-                {preferredTarget === '3D'
-                  ? t.shop.backToUniverse
-                  : t.shop.backToPortfolio}
+                {renderWaveWords(
+                  preferredTarget === '3D'
+                    ? t.shop.backToUniverse
+                    : t.shop.backToPortfolio
+                )}
               </span>
             </button>
 
@@ -91,7 +117,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
               >
                 <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>{t.navbar.view3D}</span>
+                {renderWaveWords(t.navbar.view3D)}
               </button>
             )}
 
@@ -103,7 +129,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
               >
                 <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
-                <span>{t.shop.portfolioShort}</span>
+                {renderWaveWords(t.shop.portfolioShort)}
               </button>
             )}
           </LiquidGlassSurface>
@@ -164,6 +190,8 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                   <Moon className="h-3.5 w-3.5" />
                 )}
               </button>
+
+              <PWAInstallButton compact />
             </LiquidGlassSurface>
 
             {/* Single Prominent Trailing CTA: Cart */}
@@ -194,12 +222,41 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       </div>
 
       {/* Main Dedicated Storefront Content */}
-      <main className="relative z-10 flex-1">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 overflow-x-clip focus:outline-none">
+        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
+          <nav
+            aria-label={isRtl ? 'مسیر راهنما' : 'Breadcrumb'}
+            className="typo-hud flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
+          >
+            <ol className="flex flex-wrap items-center gap-1.5">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => exitStoreView(preferredTarget)}
+                  className="rounded px-1 py-0.5 font-medium text-slate-600 transition-colors hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-300"
+                >
+                  {isRtl ? 'خانه' : 'Home'}
+                </button>
+              </li>
+              <li aria-hidden="true" className="text-slate-400 dark:text-slate-600">
+                /
+              </li>
+              <li>
+                <span
+                  aria-current="page"
+                  className="font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {t.shop.storefrontBadge}
+                </span>
+              </li>
+            </ol>
+          </nav>
+        </div>
         <ShopSection onOpenLightbox={onOpenLightbox} standalone />
       </main>
 
       {/* Minimal Store Footer (Floating Liquid Glass Capsule) */}
-      <footer className="relative z-10 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
+      <footer className="lg-scroll-reveal relative z-10 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
         <LiquidGlassSurface
           as="div"
           variant="adaptive"
@@ -225,6 +282,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 {t.shop.backToUniverse}
               </button>
             )}
+            <PWAInstallButton compact />
           </div>
         </LiquidGlassSurface>
       </footer>

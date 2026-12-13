@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 
 export const ScrollCircuitRail: React.FC = () => {
   const { t, isRtl, siteSettings } = usePortfolioI18n();
   const [progress, setProgress] = useState(0);
   const [activeId, setActiveId] = useState('about');
+  const railNavRef = useRef<HTMLElement | null>(null);
 
   const visibleWaypoints = useMemo(
     () =>
@@ -31,15 +33,23 @@ export const ScrollCircuitRail: React.FC = () => {
       const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
       setProgress(ratio);
 
-      const triggerY = window.scrollY + window.innerHeight * 0.35;
-      let current: string = visibleWaypoints[0]?.id ?? 'about';
+      const triggerOffset = window.innerHeight * 0.35;
+      const positioned: Array<{ id: string; top: number }> = [];
       for (const wp of visibleWaypoints) {
         const el = document.getElementById(wp.id);
-        if (el && el.offsetTop <= triggerY) {
-          current = wp.id;
+        if (el) {
+          positioned.push({ id: wp.id, top: el.getBoundingClientRect().top });
         }
       }
-      setActiveId(current);
+      positioned.sort((a, b) => a.top - b.top);
+
+      let current: string = positioned[0]?.id ?? visibleWaypoints[0]?.id ?? 'about';
+      for (const item of positioned) {
+        if (item.top <= triggerOffset) {
+          current = item.id;
+        }
+      }
+      setActiveId((prev) => (prev === current ? prev : current));
     };
 
     handleScroll();
@@ -49,17 +59,14 @@ export const ScrollCircuitRail: React.FC = () => {
 
   return (
     <>
-      {/* Ultra-thin copper/cyan top scroll progress trace */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed left-0 right-0 top-0 z-50 h-[2px] bg-transparent"
-      >
+      {/* Liquid Glass Top Scroll Progress Meniscus */}
+      <div aria-hidden="true" className="lg-scroll-meniscus-bar">
         <div
           style={{
             transform: `scaleX(${progress})`,
             transformOrigin: isRtl ? '100% 50%' : '0% 50%',
           }}
-          className="h-full w-full bg-gradient-to-r from-cyan-500 via-cyan-400 to-[#10B981] transition-transform duration-75"
+          className="lg-scroll-meniscus-fill transition-transform duration-75"
         />
       </div>
 
@@ -67,12 +74,19 @@ export const ScrollCircuitRail: React.FC = () => {
       <div className="pointer-events-none fixed end-3 top-1/2 z-30 hidden -translate-y-1/2 2xl:block">
         <LiquidGlassSurface
           as="nav"
+          surfaceRef={railNavRef}
           aria-label={t.rail.aria}
           variant="adaptive"
           bezel={8}
           scale={18}
-          className="pointer-events-auto flex flex-col items-center gap-2 rounded-full px-1.5 py-2.5"
+          className="lg-has-slider pointer-events-auto flex flex-col items-center gap-1.5 rounded-full px-1.5 py-2.5"
         >
+          <LiquidSliderIndicator
+            containerRef={railNavRef}
+            activeKey={activeId}
+            axis="y"
+            variant="adaptive"
+          />
           {visibleWaypoints.map((wp) => {
             const active = activeId === wp.id;
             return (
@@ -80,7 +94,8 @@ export const ScrollCircuitRail: React.FC = () => {
                 key={wp.id}
                 href={`#${wp.id}`}
                 title={wp.label}
-                className="group relative flex items-center justify-center p-0.5 focus:outline-none"
+                data-liquid-active={active ? 'true' : undefined}
+                className="group relative flex h-5 w-5 items-center justify-center rounded-full focus:outline-none"
               >
                 <span
                   className={`pointer-events-none absolute end-full me-2.5 whitespace-nowrap rounded-full border border-slate-300/80 bg-white/95 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-800 opacity-0 shadow-md transition-opacity group-hover:opacity-100 dark:border-white/18 dark:bg-slate-950/90 dark:text-slate-100 ${

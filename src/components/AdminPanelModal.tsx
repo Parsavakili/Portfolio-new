@@ -58,6 +58,7 @@ import { useBodyScrollLock } from '../utils/scrollLock';
 import { applySiteAppearanceToRoot } from '../utils/siteAppearance';
 import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 import { OrdersAdminManager } from './OrdersAdminManager';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ShopAdminManager } from './ShopAdminManager';
@@ -86,7 +87,7 @@ import { AdminSeoMaintenanceControls } from './admin/AdminSeoMaintenanceControls
 type AdminTab = AdminTabId;
 
 const INPUT_CLASS =
-  'lg-input w-full px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400/75';
+  'lg-input w-full px-3 py-2 text-base text-slate-100 placeholder:text-slate-400/75 sm:text-xs';
 
 const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = {
   profile: [
@@ -245,6 +246,8 @@ const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = 
     'shopSubtitleEn',
     'shopSubtitleFa',
     'shopEnableExpressShipping',
+    'shopEnableReviews',
+    'shopAutoApproveReviews',
   ],
   seo: [
     'metaTitleEn',
@@ -342,6 +345,8 @@ const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
   'shopShowOutOfStock',
   'shopGridColumns',
   'shopEnableExpressShipping',
+  'shopEnableReviews',
+  'shopAutoApproveReviews',
   'robotsNoIndex',
   'maintenanceMode',
 ]);
@@ -427,6 +432,7 @@ export const AdminPanelModal: React.FC = () => {
   const [confirmResetCms, setConfirmResetCms] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const sidebarTabsRef = useRef<HTMLDivElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -467,8 +473,13 @@ export const AdminPanelModal: React.FC = () => {
 
   const shopOrders = useShopStore((s) => s.orders);
   const loadShopOrders = useShopStore((s) => s.loadOrders);
+  const adminReviews = useShopStore((s) => s.adminReviews);
+  const loadAdminReviews = useShopStore((s) => s.loadAdminReviews);
   const pendingOrdersCount = shopOrders.filter(
     (o) => o.status === 'pending' || o.paymentStatus === 'submitted'
+  ).length;
+  const pendingReviewsCount = adminReviews.filter(
+    (r) => r.status === 'pending'
   ).length;
 
   // Guestbook moderation badge
@@ -485,12 +496,14 @@ export const AdminPanelModal: React.FC = () => {
   useEffect(() => {
     if (isAdmin) {
       void loadShopOrders();
+      void loadAdminReviews();
       void loadGuestbookAdmin(sessionToken);
       void loadContactMessages(sessionToken);
     }
   }, [
     isAdmin,
     loadShopOrders,
+    loadAdminReviews,
     loadGuestbookAdmin,
     loadContactMessages,
     sessionToken,
@@ -1044,8 +1057,9 @@ export const AdminPanelModal: React.FC = () => {
   }> = [
     {
       id: 'shop_products',
-      label: isFa ? 'محصولات فروشگاه' : 'Store Products',
+      label: isFa ? 'محصولات و نظرات فروشگاه' : 'Store Products & Reviews',
       icon: <Package className="h-3.5 w-3.5 shrink-0" />,
+      badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined,
     },
     {
       id: 'shop_orders',
@@ -1402,7 +1416,7 @@ export const AdminPanelModal: React.FC = () => {
                           key={item.id}
                           type="button"
                           onClick={() => selectTab(item.id)}
-                          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
                             active
                               ? 'lg-item--active font-semibold text-white'
                               : 'text-slate-200/85 hover:bg-white/10 hover:text-white'
@@ -1500,10 +1514,17 @@ export const AdminPanelModal: React.FC = () => {
               )}
             </div>
 
-            <div className="space-y-4">
+            <div ref={sidebarTabsRef} className="lg-has-slider relative space-y-4">
+              <LiquidSliderIndicator
+                containerRef={sidebarTabsRef}
+                activeKey={tab}
+                axis="y"
+                rounded="xl"
+                variant="dark"
+              />
               {tabGroups.map((group) => (
                 <div key={group.id}>
-                  <p className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
+                  <p className="relative z-[2] mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-500">
                     {group.title}
                   </p>
                   <div className="space-y-1">
@@ -1515,12 +1536,13 @@ export const AdminPanelModal: React.FC = () => {
                         <button
                           key={item.id}
                           type="button"
+                          data-liquid-active={active ? 'true' : undefined}
                           data-testid={`admin-tab-${item.id}`}
                           onClick={() => selectTab(item.id)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                          className={`relative z-[2] flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
                             active
-                              ? 'lg-item--active font-semibold text-white'
-                              : 'text-slate-200/85 hover:bg-white/10 hover:text-white'
+                              ? 'lg-item--slid-active font-semibold text-white'
+                              : 'text-slate-200/85 hover:text-white'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -2123,7 +2145,7 @@ export const AdminPanelModal: React.FC = () => {
                               e.target.value as 'en' | 'fa'
                             )
                           }
-                          className={INPUT_CLASS}
+                          className="lg-select w-full py-2 text-sm"
                         >
                           <option value="en">English (EN)</option>
                           <option value="fa">فارسی (FA)</option>
@@ -2142,7 +2164,7 @@ export const AdminPanelModal: React.FC = () => {
                               e.target.value as 'space' | 'classic'
                             )
                           }
-                          className={INPUT_CLASS}
+                          className="lg-select w-full py-2 text-sm"
                         >
                           <option value="space">
                             {isFa ? 'نمای سه‌بعدی (3D PCB)' : '3D Interactive PCB'}
@@ -2165,7 +2187,7 @@ export const AdminPanelModal: React.FC = () => {
                               e.target.value as 'dark' | 'light'
                             )
                           }
-                          className={INPUT_CLASS}
+                          className="lg-select w-full py-2 text-sm"
                         >
                           <option value="dark">{isFa ? 'تیره (Dark)' : 'Dark'}</option>
                           <option value="light">{isFa ? 'روشن (Light)' : 'Light'}</option>
@@ -3233,7 +3255,7 @@ export const AdminPanelModal: React.FC = () => {
 
               {/* Sticky Footer for Site Settings Tabs (or whenever unsaved draft changes exist) */}
               {(isSettingsTab || hasUnsavedChanges) && (
-                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/12 bg-white/[0.03] px-4 py-3">
+                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/12 bg-white/[0.03] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-3">
                   <div className="text-[11px] text-slate-300/85">
                     {hasUnsavedChanges
                       ? isFa
@@ -3254,7 +3276,7 @@ export const AdminPanelModal: React.FC = () => {
                         data-testid="admin-reset-tab"
                         disabled={saveBusy}
                         onClick={resetActiveTabToDefaults}
-                        className="lg-btn inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs text-slate-300 hover:text-white"
+                        className="lg-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs text-slate-300 hover:text-white sm:h-8"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>
@@ -3270,7 +3292,7 @@ export const AdminPanelModal: React.FC = () => {
                           setSavedNotice(null);
                           restoreSavedPreview();
                         }}
-                        className="lg-btn h-8 rounded-xl px-3 text-xs"
+                        className="lg-btn h-10 rounded-xl px-3 text-xs sm:h-8"
                       >
                         {isFa ? 'لغو تغییرات' : 'Discard'}
                       </button>
@@ -3279,7 +3301,7 @@ export const AdminPanelModal: React.FC = () => {
                       type="button"
                       disabled={saveBusy || !hasUnsavedChanges}
                       onClick={handleSaveSettings}
-                      className="lg-btn--prominent inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
+                      className="lg-btn--prominent inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold sm:h-8"
                     >
                       <Save className="h-3.5 w-3.5" />
                       {saveBusy

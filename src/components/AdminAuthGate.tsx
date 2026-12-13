@@ -22,7 +22,7 @@ interface AdminAuthGateProps {
 }
 
 const INPUT_CLASS =
-  'lg-input w-full px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-400/75';
+  'lg-input w-full px-3.5 py-2.5 text-base sm:text-xs text-slate-100 placeholder:text-slate-400/75';
 
 function formatCountdown(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);

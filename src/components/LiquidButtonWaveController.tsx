@@ -4,7 +4,11 @@ import {
   computeLiquidWaveFrame,
   computeRelativeClickPoint,
 } from '../utils/navLiquidWave';
-import { findLiquidButtonTarget } from '../utils/globalLiquidButtons';
+import {
+  computeLiquidRippleDiameter,
+  findLiquidButtonTarget,
+  resolveLiquidWaveMode,
+} from '../utils/globalLiquidButtons';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
 interface ActiveRipplePortal {
@@ -16,24 +20,28 @@ interface ActiveRipplePortal {
   borderRadius: string;
   xPercent: number;
   yPercent: number;
+  rippleSize: number;
 }
 
 interface TrackedWave {
   id: number;
   el: HTMLElement;
+  capsuleEl: HTMLElement | null;
   startedAt: number;
+  useSvgDisplacement: boolean;
 }
 
 /**
- * Global Liquid Button Wave Engine:
- * Applies origin-aware liquid droplet ripples, specular fluid sweeps,
- * elastic jelly squish, and SVG displacement text-wave across every
- * button & interactive pill CTA across the application without mutating
- * any React-managed button children.
+ * Global Liquid Button & Select Wave Engine:
+ * Applies origin-aware dual concentric liquid droplet ripples, specular fluid sweeps,
+ * elastic jelly squish, sympathetic glass capsule pulse, and traveling SVG water-wave
+ * distortion so BOTH the glass surface AND text wave like liquid across every
+ * navbar link, button, CTA pill, and <select> dropdown without mutating React children.
  */
 export const LiquidButtonWaveController: React.FC = () => {
   const [ripples, setRipples] = useState<ActiveRipplePortal[]>([]);
   const turbulenceRef = useRef<SVGFETurbulenceElement | null>(null);
+  const offsetRef = useRef<SVGFEOffsetElement | null>(null);
   const displacementRef = useRef<SVGFEDisplacementMapElement | null>(null);
   const portalRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const trackedWavesRef = useRef<TrackedWave[]>([]);
@@ -58,24 +66,35 @@ export const LiquidButtonWaveController: React.FC = () => {
         if (displacementRef.current) {
           displacementRef.current.setAttribute('scale', '0');
         }
+        if (offsetRef.current) {
+          offsetRef.current.setAttribute('dx', '0');
+          offsetRef.current.setAttribute('dy', '0');
+        }
       }
     };
 
     const cleanupWave = (wave: TrackedWave) => {
-      // Only remove the waving class if no newer wave owns the same element
       const stillOwned = trackedWavesRef.current.some(
         (other) => other.id !== wave.id && other.el === wave.el
       );
       if (!stillOwned && wave.el.isConnected) {
         wave.el.removeAttribute('data-lg-waving');
       }
+      if (wave.capsuleEl) {
+        const capsuleStillOwned = trackedWavesRef.current.some(
+          (other) => other.id !== wave.id && other.capsuleEl === wave.capsuleEl
+        );
+        if (!capsuleStillOwned && wave.capsuleEl.isConnected) {
+          wave.capsuleEl.removeAttribute('data-lg-capsule-wave');
+        }
+      }
       portalRefs.current.delete(wave.id);
     };
 
     const tick = (now: number) => {
       const remaining: TrackedWave[] = [];
-      let newestProgress = 1;
-      let latestStartedAt = -1;
+      let newestDisplacementProgress = 1;
+      let latestDisplacementStart = -1;
 
       for (const wave of trackedWavesRef.current) {
         const elapsed = now - wave.startedAt;
@@ -85,12 +104,15 @@ export const LiquidButtonWaveController: React.FC = () => {
         }
         remaining.push(wave);
 
-        if (wave.startedAt > latestStartedAt) {
-          latestStartedAt = wave.startedAt;
-          newestProgress = Math.min(1, elapsed / NAV_LIQUID_DURATION_MS);
+        if (wave.useSvgDisplacement && wave.startedAt > latestDisplacementStart) {
+          latestDisplacementStart = wave.startedAt;
+          newestDisplacementProgress = Math.min(
+            1,
+            elapsed / NAV_LIQUID_DURATION_MS
+          );
         }
 
-        // Keep portal bounds aligned with the button during scroll or squish
+        // Keep portal bounds aligned with the control during scroll or squish
         const portalEl = portalRefs.current.get(wave.id);
         if (portalEl && wave.el.isConnected) {
           const r = wave.el.getBoundingClientRect();
@@ -107,22 +129,29 @@ export const LiquidButtonWaveController: React.FC = () => {
       }
       trackedWavesRef.current = remaining;
 
-      if (
-        remaining.length > 0 &&
-        displacementRef.current &&
-        turbulenceRef.current
-      ) {
-        const intensity =
-          useSiteSettingsStore.getState().settings.liquidWaveIntensity ?? 1.0;
-        const frame = computeLiquidWaveFrame(newestProgress);
-        turbulenceRef.current.setAttribute(
-          'baseFrequency',
-          `${frame.baseFreqX} ${frame.baseFreqY}`
-        );
-        displacementRef.current.setAttribute(
-          'scale',
-          `${(frame.displacementScale * intensity).toFixed(2)}`
-        );
+      if (remaining.length > 0) {
+        if (displacementRef.current && turbulenceRef.current) {
+          if (latestDisplacementStart >= 0) {
+            const intensity =
+              useSiteSettingsStore.getState().settings.liquidWaveIntensity ??
+              1.0;
+            const frame = computeLiquidWaveFrame(newestDisplacementProgress);
+            turbulenceRef.current.setAttribute(
+              'baseFrequency',
+              `${frame.baseFreqX} ${frame.baseFreqY}`
+            );
+            if (offsetRef.current) {
+              offsetRef.current.setAttribute('dx', `${frame.offsetX}`);
+              offsetRef.current.setAttribute('dy', `${frame.offsetY}`);
+            }
+            displacementRef.current.setAttribute(
+              'scale',
+              `${(frame.displacementScale * intensity).toFixed(2)}`
+            );
+          } else {
+            displacementRef.current.setAttribute('scale', '0');
+          }
+        }
         rafIdRef.current = window.requestAnimationFrame(tick);
       } else {
         rafIdRef.current = 0;
@@ -130,35 +159,59 @@ export const LiquidButtonWaveController: React.FC = () => {
       }
     };
 
-    const handleGlobalClick = (e: MouseEvent) => {
+    const triggerWaveOnTarget = (
+      targetEl: HTMLElement,
+      clientX?: number,
+      clientY?: number
+    ) => {
       if (reducedMotionQuery.matches) return;
       if (!useSiteSettingsStore.getState().settings.enableLiquidButtonWave) {
         return;
       }
 
-      const targetBtn = findLiquidButtonTarget(e.target);
-      if (!targetBtn) return;
-
-      const rect = targetBtn.getBoundingClientRect();
+      const rect = targetEl.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
+      const clickX =
+        typeof clientX === 'number' && clientX > 0
+          ? clientX
+          : rect.left + rect.width / 2;
+      const clickY =
+        typeof clientY === 'number' && clientY > 0
+          ? clientY
+          : rect.top + rect.height / 2;
+
       const { xPercent, yPercent } = computeRelativeClickPoint(
-        e.clientX,
-        e.clientY,
+        clickX,
+        clickY,
         rect
       );
+      const waveMode = resolveLiquidWaveMode(targetEl, rect);
+      const rippleSize = computeLiquidRippleDiameter(rect);
 
-      // Restart CSS squish + wave animation cleanly on repeated rapid clicks
-      targetBtn.removeAttribute('data-lg-waving');
-      void targetBtn.offsetWidth;
-      targetBtn.setAttribute('data-lg-waving', 'true');
+      // Restart CSS squish + text wave animation cleanly on repeated rapid clicks
+      targetEl.removeAttribute('data-lg-waving');
+      void targetEl.offsetWidth;
+      targetEl.setAttribute('data-lg-waving', waveMode);
 
-      const computedRadius = window.getComputedStyle(targetBtn).borderRadius;
+      // Sympathetic liquid glass pulse on parent navbar / toolbar capsule
+      const parentCapsule = targetEl.closest<HTMLElement>('.lg-surface');
+      const capsuleEl =
+        parentCapsule && parentCapsule !== targetEl ? parentCapsule : null;
+      if (capsuleEl) {
+        capsuleEl.removeAttribute('data-lg-capsule-wave');
+        void capsuleEl.offsetWidth;
+        capsuleEl.setAttribute('data-lg-capsule-wave', 'true');
+      }
+
+      const computedRadius = window.getComputedStyle(targetEl).borderRadius;
       const id = nextIdRef.current++;
       const wave: TrackedWave = {
         id,
-        el: targetBtn,
+        el: targetEl,
+        capsuleEl,
         startedAt: performance.now(),
+        useSvgDisplacement: waveMode === 'full',
       };
 
       trackedWavesRef.current = [
@@ -177,6 +230,7 @@ export const LiquidButtonWaveController: React.FC = () => {
           borderRadius: computedRadius || '9999px',
           xPercent,
           yPercent,
+          rippleSize,
         },
       ]);
 
@@ -185,10 +239,72 @@ export const LiquidButtonWaveController: React.FC = () => {
       }
     };
 
+    const handleGlobalClick = (e: MouseEvent) => {
+      const targetBtn = findLiquidButtonTarget(e.target);
+      if (!targetBtn) return;
+      triggerWaveOnTarget(targetBtn, e.clientX, e.clientY);
+    };
+
+    const handleGlobalChange = (e: Event) => {
+      if (!(e.target instanceof HTMLSelectElement)) return;
+      const targetSelect = findLiquidButtonTarget(e.target);
+      if (!targetSelect) return;
+      triggerWaveOnTarget(targetSelect);
+    };
+
+    const SHEEN_SELECTOR =
+      '.lg-btn, .lg-btn--prominent, .lg-btn--adaptive, .lg-pill-btn';
+    let activeSheenEl: HTMLElement | null = null;
+
+    const clearActiveSheen = () => {
+      if (activeSheenEl && activeSheenEl.isConnected) {
+        activeSheenEl.style.setProperty('--ptr-active', '0');
+      }
+      activeSheenEl = null;
+    };
+
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || reducedMotionQuery.matches) return;
+      if (!useSiteSettingsStore.getState().settings.enableLiquidButtonWave) {
+        clearActiveSheen();
+        return;
+      }
+      const nextEl =
+        e.target instanceof Element
+          ? e.target.closest<HTMLElement>(SHEEN_SELECTOR)
+          : null;
+      if (nextEl !== activeSheenEl) {
+        clearActiveSheen();
+        activeSheenEl = nextEl;
+      }
+      if (!activeSheenEl) return;
+      const rect = activeSheenEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const { xPercent, yPercent } = computeRelativeClickPoint(
+        e.clientX,
+        e.clientY,
+        rect
+      );
+      activeSheenEl.style.setProperty('--ptr-x', `${xPercent}%`);
+      activeSheenEl.style.setProperty('--ptr-y', `${yPercent}%`);
+      activeSheenEl.style.setProperty('--ptr-active', '1');
+    };
+
     document.addEventListener('click', handleGlobalClick, { capture: true });
+    document.addEventListener('change', handleGlobalChange, { capture: true });
+    document.addEventListener('pointermove', handleGlobalPointerMove, {
+      passive: true,
+    });
+    window.addEventListener('pointerout', clearActiveSheen, { passive: true });
 
     return () => {
       document.removeEventListener('click', handleGlobalClick, { capture: true });
+      document.removeEventListener('change', handleGlobalChange, {
+        capture: true,
+      });
+      document.removeEventListener('pointermove', handleGlobalPointerMove);
+      window.removeEventListener('pointerout', clearActiveSheen);
+      clearActiveSheen();
       if (rafIdRef.current) {
         window.cancelAnimationFrame(rafIdRef.current);
       }
@@ -196,11 +312,18 @@ export const LiquidButtonWaveController: React.FC = () => {
         if (wave.el.isConnected) {
           wave.el.removeAttribute('data-lg-waving');
         }
+        if (wave.capsuleEl && wave.capsuleEl.isConnected) {
+          wave.capsuleEl.removeAttribute('data-lg-capsule-wave');
+        }
       }
       trackedWavesRef.current = [];
       portalRefs.current.clear();
       if (displacementRef.current) {
         displacementRef.current.setAttribute('scale', '0');
+      }
+      if (offsetRef.current) {
+        offsetRef.current.setAttribute('dx', '0');
+        offsetRef.current.setAttribute('dy', '0');
       }
     };
   }, []);
@@ -216,24 +339,31 @@ export const LiquidButtonWaveController: React.FC = () => {
       >
         <filter
           id="global-liquid-button-wave"
-          x="-20%"
-          y="-50%"
-          width="140%"
-          height="200%"
+          x="-25%"
+          y="-60%"
+          width="150%"
+          height="220%"
           colorInterpolationFilters="sRGB"
         >
           <feTurbulence
             ref={turbulenceRef}
             type="fractalNoise"
-            baseFrequency="0.014 0.055"
+            baseFrequency="0.0200 0.0880"
             numOctaves={2}
             seed={5}
             result="globalLiquidNoise"
           />
+          <feOffset
+            ref={offsetRef}
+            in="globalLiquidNoise"
+            dx={0}
+            dy={0}
+            result="globalLiquidFlow"
+          />
           <feDisplacementMap
             ref={displacementRef}
             in="SourceGraphic"
-            in2="globalLiquidNoise"
+            in2="globalLiquidFlow"
             scale={0}
             xChannelSelector="R"
             yChannelSelector="G"
@@ -264,11 +394,13 @@ export const LiquidButtonWaveController: React.FC = () => {
                 borderRadius: r.borderRadius,
                 '--wave-x': `${r.xPercent}%`,
                 '--wave-y': `${r.yPercent}%`,
+                '--ripple-size': `${r.rippleSize}px`,
               } as React.CSSProperties
             }
             className="lg-global-ripple-portal"
           >
             <span className="lg-nav-ripple-burst" />
+            <span className="lg-nav-ripple-burst lg-nav-ripple-burst--echo" />
             <span className="lg-nav-sheen-sweep" />
           </div>
         ))}

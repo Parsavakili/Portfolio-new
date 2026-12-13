@@ -1,4 +1,4 @@
-export const NAV_LIQUID_DURATION_MS = 760;
+export const NAV_LIQUID_DURATION_MS = 820;
 
 export interface ClickRectLike {
   left: number;
@@ -11,6 +11,8 @@ export interface LiquidWaveFrame {
   displacementScale: number;
   baseFreqX: string;
   baseFreqY: string;
+  offsetX: number;
+  offsetY: number;
 }
 
 /**
@@ -55,30 +57,38 @@ export function splitLabelForLiquidWave(label: string): string[] {
 }
 
 /**
- * Computes damped fluid turbulence + SVG displacement parameters for progress in [0, 1].
- * Returns displacementScale === 0 at both endpoints so resting text stays razor-sharp.
+ * Computes damped traveling fluid turbulence + SVG displacement parameters for
+ * progress in [0, 1]. Returns displacementScale === 0 at both endpoints so
+ * resting text stays razor-sharp, while mid-wave ripples travel horizontally
+ * across text and glyphs like real liquid.
  */
 export function computeLiquidWaveFrame(progress: number): LiquidWaveFrame {
   const t = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 1));
   if (t <= 0 || t >= 1) {
     return {
       displacementScale: 0,
-      baseFreqX: '0.014',
-      baseFreqY: '0.055',
+      baseFreqX: '0.0200',
+      baseFreqY: '0.0880',
+      offsetX: 0,
+      offsetY: 0,
     };
   }
 
-  const attack = Math.sin(Math.min(1, t * 4.5) * (Math.PI / 2));
-  const decay = Math.pow(1 - t, 1.3);
-  const crest = 0.68 + 0.32 * Math.abs(Math.sin(t * Math.PI * 3.4));
-  const displacementScale = Math.round(attack * decay * crest * 13.5 * 100) / 100;
+  const attack = Math.sin(Math.min(1, t * 5.2) * (Math.PI / 2));
+  const decay = Math.pow(1 - t, 1.18);
+  const crest = 0.64 + 0.36 * Math.abs(Math.sin(t * Math.PI * 3.8));
+  const displacementScale = Math.round(attack * decay * crest * 24 * 100) / 100;
 
-  const freqX = 0.014 + t * 0.014;
-  const freqY = 0.055 + 0.02 * Math.sin(t * Math.PI * 2);
+  const freqX = 0.02 + t * 0.014;
+  const freqY = 0.088 + 0.036 * Math.sin(t * Math.PI * 2.2);
+  const offsetX = Math.round(t * 72 * 10) / 10;
+  const offsetY = Math.round(Math.sin(t * Math.PI * 2.5) * 9 * 10) / 10;
 
   return {
     displacementScale,
     baseFreqX: freqX.toFixed(4),
     baseFreqY: freqY.toFixed(4),
+    offsetX,
+    offsetY,
   };
 }

@@ -44,12 +44,19 @@ describe('navLiquidWave utilities', () => {
     assert.deepEqual(splitLabelForLiquidWave('پروژه‌ها'), ['پروژه‌ها']);
   });
 
-  it('evaluates zero SVG displacement at endpoints and smooth wave peak mid-animation', () => {
-    assert.equal(computeLiquidWaveFrame(0).displacementScale, 0);
-    assert.equal(computeLiquidWaveFrame(1).displacementScale, 0);
-    const peak = computeLiquidWaveFrame(0.22);
-    assert.ok(peak.displacementScale > 4, `expected wave > 4, got ${peak.displacementScale}`);
-    assert.ok(peak.displacementScale <= 14);
-    assert.ok(NAV_LIQUID_DURATION_MS >= 600);
+  it('evaluates zero SVG displacement at endpoints and smooth traveling wave peak mid-animation', () => {
+    const start = computeLiquidWaveFrame(0);
+    const end = computeLiquidWaveFrame(1);
+    assert.equal(start.displacementScale, 0);
+    assert.equal(start.offsetX, 0);
+    assert.equal(end.displacementScale, 0);
+    assert.equal(end.offsetX, 0);
+
+    const early = computeLiquidWaveFrame(0.18);
+    const later = computeLiquidWaveFrame(0.55);
+    assert.ok(early.displacementScale > 10, `expected wave > 10, got ${early.displacementScale}`);
+    assert.ok(early.displacementScale <= 25);
+    assert.ok(later.offsetX > early.offsetX, 'expected traveling wave phase to advance');
+    assert.ok(NAV_LIQUID_DURATION_MS >= 700);
   });
 });

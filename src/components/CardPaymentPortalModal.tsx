@@ -77,7 +77,29 @@ export const CardPaymentPortalModal: React.FC = () => {
     setReceiptDataUrl(activeOrder.receiptImageDataUrl);
     setLocalError(null);
     setSubmittedSuccess(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentPortalOpen, activeOrder?.orderCode]);
+
+  useEffect(() => {
+    if (!paymentPortalOpen || !activeOrder) return;
+    if (activeOrder.paymentStatus === 'verified') {
+      if (activeOrder.paymentRef) setPaymentRef(activeOrder.paymentRef);
+      if (activeOrder.receiptImageDataUrl) {
+        setReceiptDataUrl(activeOrder.receiptImageDataUrl);
+      }
+      setSubmittedSuccess(false);
+    } else {
+      if (activeOrder.receiptImageDataUrl && !receiptDataUrl) {
+        setReceiptDataUrl(activeOrder.receiptImageDataUrl);
+      }
+    }
+  }, [
+    paymentPortalOpen,
+    activeOrder?.paymentStatus,
+    activeOrder?.paymentRef,
+    activeOrder?.receiptImageDataUrl,
+    receiptDataUrl,
+  ]);
 
   useBodyScrollLock(Boolean(paymentPortalOpen));
 
@@ -243,7 +265,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(activeOrder)}
               data-testid="portal-open-invoice-btn"
-              className="lg-btn--adaptive inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold"
+              className="lg-btn--adaptive inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold sm:h-9"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -260,7 +282,7 @@ export const CardPaymentPortalModal: React.FC = () => {
               type="button"
               onClick={closePaymentPortal}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="lg-btn--adaptive inline-flex h-9 w-9 items-center justify-center rounded-full"
+              className="lg-btn--adaptive inline-flex h-10 w-10 items-center justify-center rounded-full sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" />
             </button>
@@ -493,7 +515,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                         type="button"
                         disabled={paymentStatus === 'verified'}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:border-cyan-600 disabled:opacity-50 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:border-cyan-600 disabled:opacity-50 sm:h-8 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-200"
                       >
                         <ImagePlus className="h-3.5 w-3.5" />
                         <span>{isFa ? 'تعویض تصویر رسید' : 'Replace Receipt Image'}</span>
@@ -505,7 +527,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                             setReceiptDataUrl(undefined);
                             if (fileInputRef.current) fileInputRef.current.value = '';
                           }}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-rose-500 hover:bg-rose-500/10"
+                          className="inline-flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-rose-500 hover:bg-rose-500/10 sm:h-8"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>{isFa ? 'حذف تصویر' : 'Remove'}</span>
@@ -576,7 +598,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                   placeholder={isFa ? 'مثلاً 843219 یا TRX-9091' : 'e.g. TRX-9091'}
                   value={paymentRef}
                   onChange={(e) => setPaymentRef(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500"
                 />
               </div>
 

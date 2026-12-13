@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -21,6 +21,7 @@ import {
   validateContactDraft,
   type ContactValidationErrors,
 } from '../contact/contactLogic';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 
 interface ContactInquiryFormProps {
   variant: '2d' | '3d';
@@ -51,11 +52,15 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
   const { language, isRtl, siteSettings } = usePortfolioI18n();
   const isFa = language === 'fa';
   const uid = useId();
+  const inquiryGroupRef = useRef<HTMLDivElement | null>(null);
 
   const [draft, setDraft] = useState<ContactDraft>(() => ({
     ...INITIAL_DRAFT,
     inquiryType: siteSettings.contactDefaultInquiryType,
   }));
+  const [touched, setTouched] = useState<
+    Partial<Record<keyof ContactValidationErrors, boolean>>
+  >({});
   const [fieldErrors, setFieldErrors] = useState<ContactValidationErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -88,15 +93,42 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
     key: K,
     value: ContactDraft[K]
   ) => {
-    setDraft((prev) => ({ ...prev, [key]: value }));
+    const nextDraft = { ...draft, [key]: value };
+    setDraft(nextDraft);
     if (key in fieldErrors) {
+      const checked = validateContactDraft(nextDraft, isFa);
       setFieldErrors((prev) => {
         const next = { ...prev };
-        delete next[key as keyof ContactValidationErrors];
+        const fieldKey = key as keyof ContactValidationErrors;
+        if (!checked.ok && checked.errors[fieldKey]) {
+          next[fieldKey] = checked.errors[fieldKey];
+        } else {
+          delete next[fieldKey];
+        }
         return next;
       });
     }
     if (serverError) setServerError(null);
+  };
+
+  const handleFieldBlur = (key: keyof ContactValidationErrors) => {
+    setTouched((prev) => ({ ...prev, [key]: true }));
+    const checked = validateContactDraft(draft, isFa);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (!checked.ok && checked.errors[key]) {
+        next[key] = checked.errors[key];
+      } else {
+        delete next[key];
+      }
+      return next;
+    });
+  };
+
+  const isFieldValid = (key: keyof ContactValidationErrors): boolean => {
+    if (!touched[key] || fieldErrors[key]) return false;
+    const val = draft[key];
+    return typeof val === 'string' && val.trim().length > 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -175,6 +207,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       ...INITIAL_DRAFT,
       inquiryType: siteSettings.contactDefaultInquiryType,
     });
+    setTouched({});
     setFieldErrors({});
     setServerError(null);
     setSuccess(null);
@@ -365,14 +398,22 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           {isFa ? 'نوع درخواست' : 'Inquiry Type'}
         </span>
         <div
+          ref={inquiryGroupRef}
           role="radiogroup"
           aria-label={isFa ? 'نوع درخواست' : 'Inquiry Type'}
           className={
             is3D
-              ? 'flex flex-wrap gap-1.5'
-              : 'flex flex-wrap gap-1.5 rounded-xl bg-slate-100/90 p-1 dark:bg-slate-950/70'
+              ? 'lg-has-slider flex flex-wrap gap-1.5 rounded-2xl bg-white/[0.04] p-1'
+              : 'lg-has-slider flex flex-wrap gap-1.5 rounded-2xl bg-slate-100/90 p-1 dark:bg-slate-950/70'
           }
         >
+          <LiquidSliderIndicator
+            containerRef={inquiryGroupRef}
+            activeKey={`${draft.inquiryType}-${isFa ? 'fa' : 'en'}-${is3D ? '3d' : '2d'}`}
+            axis="both"
+            rounded={is3D ? 'full' : 'xl'}
+            variant={is3D ? 'dark' : 'adaptive'}
+          />
           {CONTACT_INQUIRY_TYPES.map((type: ContactInquiryType) => {
             const active = draft.inquiryType === type;
             const meta = INQUIRY_TYPE_META[type];
@@ -389,15 +430,16 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                data-liquid-active={active ? 'true' : undefined}
                 onClick={() => updateField('inquiryType', type)}
                 className={
                   is3D
-                    ? `lg-chip typo-hud whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold ${
-                        active ? 'lg-chip--active font-bold' : ''
+                    ? `lg-item typo-hud whitespace-nowrap px-2.5 py-1 text-[11px] font-semibold ${
+                        active ? 'lg-item--slid-active font-bold text-white' : ''
                       }`
-                    : `typo-hud whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    : `lg-item typo-hud whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
-                          ? 'bg-white text-slate-950 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-200'
+                          ? 'lg-item--slid-active font-bold text-slate-950 dark:text-white'
                           : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-200'
                       }`
                 }
@@ -427,21 +469,38 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       <div className={is3D ? 'space-y-2.5' : 'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2'}>
         <div>
           <label htmlFor={`${uid}-name`} className={labelBase}>
-            {isFa ? 'نام و نام خانوادگی *' : 'Full Name *'}
+            <span className="inline-flex items-center gap-1.5">
+              {isFa ? 'نام و نام خانوادگی *' : 'Full Name *'}
+              {isFieldValid('name') && (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-emerald-500"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
           </label>
           <input
             id={`${uid}-name`}
             type="text"
+            autoComplete="name"
             required
             maxLength={CONTACT_LIMITS.nameMax}
             value={draft.name}
             onChange={(e) => updateField('name', e.target.value)}
+            onBlur={() => handleFieldBlur('name')}
             placeholder={isFa ? 'مثلاً: علی رضایی' : 'e.g., Alex Morgan'}
             aria-invalid={Boolean(fieldErrors.name)}
-            className={inputBase}
+            aria-describedby={fieldErrors.name ? `${uid}-name-err` : undefined}
+            className={`${inputBase} ${
+              fieldErrors.name
+                ? 'border-rose-500/80'
+                : isFieldValid('name')
+                  ? 'border-emerald-500/60'
+                  : ''
+            }`}
           />
           {fieldErrors.name && (
-            <p className={errorTextClass} role="alert">
+            <p id={`${uid}-name-err`} className={errorTextClass} role="alert">
               {fieldErrors.name}
             </p>
           )}
@@ -449,22 +508,40 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
 
         <div>
           <label htmlFor={`${uid}-email`} className={labelBase}>
-            {isFa ? 'آدرس ایمیل *' : 'Email Address *'}
+            <span className="inline-flex items-center gap-1.5">
+              {isFa ? 'آدرس ایمیل *' : 'Email Address *'}
+              {isFieldValid('email') && (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-emerald-500"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
           </label>
           <input
             id={`${uid}-email`}
             type="email"
+            inputMode="email"
+            autoComplete="email"
             dir="ltr"
             required
             maxLength={CONTACT_LIMITS.emailMax}
             value={draft.email}
             onChange={(e) => updateField('email', e.target.value)}
+            onBlur={() => handleFieldBlur('email')}
             placeholder="you@example.com"
             aria-invalid={Boolean(fieldErrors.email)}
-            className={inputBase}
+            aria-describedby={fieldErrors.email ? `${uid}-email-err` : undefined}
+            className={`${inputBase} ${
+              fieldErrors.email
+                ? 'border-rose-500/80'
+                : isFieldValid('email')
+                  ? 'border-emerald-500/60'
+                  : ''
+            }`}
           />
           {fieldErrors.email && (
-            <p className={errorTextClass} role="alert">
+            <p id={`${uid}-email-err`} className={errorTextClass} role="alert">
               {fieldErrors.email}
             </p>
           )}
@@ -475,7 +552,15 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       <div className={is3D ? 'space-y-2.5' : 'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2'}>
         <div>
           <label htmlFor={`${uid}-subject`} className={labelBase}>
-            {isFa ? 'موضوع پیام *' : 'Subject *'}
+            <span className="inline-flex items-center gap-1.5">
+              {isFa ? 'موضوع پیام *' : 'Subject *'}
+              {isFieldValid('subject') && (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-emerald-500"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
           </label>
           <input
             id={`${uid}-subject`}
@@ -484,16 +569,26 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
             maxLength={CONTACT_LIMITS.subjectMax}
             value={draft.subject}
             onChange={(e) => updateField('subject', e.target.value)}
+            onBlur={() => handleFieldBlur('subject')}
             placeholder={
               isFa
                 ? 'مثلاً: طراحی برد STM32 یا همکاری پروژه'
                 : 'e.g., Custom STM32 PCB or Firmware'
             }
             aria-invalid={Boolean(fieldErrors.subject)}
-            className={inputBase}
+            aria-describedby={
+              fieldErrors.subject ? `${uid}-subject-err` : undefined
+            }
+            className={`${inputBase} ${
+              fieldErrors.subject
+                ? 'border-rose-500/80'
+                : isFieldValid('subject')
+                  ? 'border-emerald-500/60'
+                  : ''
+            }`}
           />
           {fieldErrors.subject && (
-            <p className={errorTextClass} role="alert">
+            <p id={`${uid}-subject-err`} className={errorTextClass} role="alert">
               {fieldErrors.subject}
             </p>
           )}
@@ -506,6 +601,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           <input
             id={`${uid}-phone`}
             type="text"
+            autoComplete="tel"
             dir="ltr"
             maxLength={CONTACT_LIMITS.phoneMax}
             value={draft.phoneOrTelegram}
@@ -554,7 +650,15 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       <div className={is3D ? '' : 'mt-4'}>
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={`${uid}-message`} className={labelBase}>
-            {isFa ? 'شرح پیام یا جزئیات پروژه *' : 'Message / Project Details *'}
+            <span className="inline-flex items-center gap-1.5">
+              {isFa ? 'شرح پیام یا جزئیات پروژه *' : 'Message / Project Details *'}
+              {isFieldValid('message') && (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-emerald-500"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
           </label>
           <span
             dir="ltr"
@@ -572,16 +676,26 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           maxLength={CONTACT_LIMITS.messageMax}
           value={draft.message}
           onChange={(e) => updateField('message', e.target.value)}
+          onBlur={() => handleFieldBlur('message')}
           placeholder={
             isFa
               ? 'توضیحات فنی، اهداف پروژه یا سؤال خود را بنویسید...'
               : 'Describe your technical goals, hardware/software scope, or question...'
           }
           aria-invalid={Boolean(fieldErrors.message)}
-          className={`${inputBase} resize-y`}
+          aria-describedby={
+            fieldErrors.message ? `${uid}-message-err` : undefined
+          }
+          className={`${inputBase} resize-y ${
+            fieldErrors.message
+              ? 'border-rose-500/80'
+              : isFieldValid('message')
+                ? 'border-emerald-500/60'
+                : ''
+          }`}
         />
         {fieldErrors.message && (
-          <p className={errorTextClass} role="alert">
+          <p id={`${uid}-message-err`} className={errorTextClass} role="alert">
             {fieldErrors.message}
           </p>
         )}

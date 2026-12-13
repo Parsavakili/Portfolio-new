@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
+import { usePortfolioI18n } from '../i18n/translations';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { Navbar } from './Navbar';
@@ -11,6 +12,7 @@ import { EducationSkillsSection } from './EducationSkillsSection';
 import { CertificationsSection } from './CertificationsSection';
 import { TestimonialSection } from './TestimonialSection';
 import { GuestbookSection } from './GuestbookSection';
+import { GuestbookErrorBoundary } from './GuestbookModal';
 import { ContactSection } from './ContactSection';
 import { CustomSectionsView } from './CustomSectionsView';
 import { Footer } from './Footer';
@@ -64,6 +66,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   onSelectProject,
   onOpenLightbox,
 }) => {
+  const { isRtl } = usePortfolioI18n();
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   // Defer decorative 3D PCB background until after initial 2D Hero paint so
   // Classic view opens immediately without waiting for the Three.js vendor chunk.
@@ -94,42 +97,8 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
     };
   }, [effects3D, sceneReady]);
 
-  useEffect(() => {
-    const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
-    if (
-      !siteSettings.enableScrollReveal ||
-      typeof IntersectionObserver === 'undefined'
-    ) {
-      elements.forEach((el) => el.classList.add('is-visible'));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.06, rootMargin: '0px 0px -20px 0px' }
-    );
-
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [
-    siteSettings.enableScrollReveal,
-    siteSettings.showProjects,
-    siteSettings.showExperience,
-    siteSettings.showWorkshops,
-    siteSettings.showSkillsEdu,
-    siteSettings.showCertifications,
-    siteSettings.showTestimonials,
-    siteSettings.showContact,
-    siteSettings.showCustomSections,
-    siteSettings.sectionOrder,
-  ]);
+  // Scroll reveals for `.reveal-section` and `.lg-scroll-reveal` are managed
+  // globally by `<ScrollLiquidController />` across every view and modal.
 
   const effectiveTilt3D = effects3D && siteSettings.enableCardTilt;
 
@@ -169,6 +138,9 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
       {siteSettings.showScrollCircuitRail && <ScrollCircuitRail />}
 
       <div className="relative z-10">
+        <a href="#main-content" className="skip-to-content">
+          {isRtl ? 'پرش به محتوای اصلی' : 'Skip to main content'}
+        </a>
         <Navbar
           theme={theme}
           onToggleTheme={onToggleTheme}
@@ -177,7 +149,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
           onLaunchSpace3D={onLaunchSpace3D}
         />
 
-        <main>
+        <main id="main-content" tabIndex={-1} className="focus:outline-none">
           <Hero onOpenLightbox={onOpenLightbox} effects3D={effectiveTilt3D} />
 
           {/* Section visibility AND ordering are both admin-controlled. */}
@@ -232,7 +204,11 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                         effects3D={effectiveTilt3D}
                       />
                     )}
-                    {siteSettings.showGuestbook && <GuestbookSection />}
+                    {siteSettings.showGuestbook && (
+                      <GuestbookErrorBoundary isFa={isRtl}>
+                        <GuestbookSection />
+                      </GuestbookErrorBoundary>
+                    )}
                   </>
                 )}
                 {sectionId === 'customSections' && (
@@ -244,7 +220,13 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
           })}
         </main>
 
-        <Footer />
+        <div
+          className={`lg-scroll-reveal ${
+            siteSettings.enableScrollReveal ? '' : 'is-visible'
+          }`}
+        >
+          <Footer />
+        </div>
       </div>
     </div>
   );

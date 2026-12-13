@@ -33,7 +33,7 @@ test('each orbiting planet and store station has a strictly unique orbital radiu
     assert.ok(body.speed > 0, `${body.id} has non-zero orbital velocity`);
   }
 
-  // Sorted by ascending orbital radius, speed strictly decreases outward (Keplerian feel)
+  // Sorted by ascending orbital radius, both angular & tangential speed strictly decrease outward (Keplerian physics)
   const sorted = [...orbitingBodies].sort((a, b) => a.radius - b.radius);
   for (let i = 1; i < sorted.length; i++) {
     assert.ok(
@@ -41,10 +41,18 @@ test('each orbiting planet and store station has a strictly unique orbital radiu
       `${sorted[i].id} and ${sorted[i - 1].id} have clean radial clearance`
     );
     assert.ok(
-      sorted[i].speed < sorted[i - 1].speed,
-      `outer orbit ${sorted[i].id} moves slower than inner orbit ${sorted[i - 1].id}`
+      sorted[i - 1].speed / sorted[i].speed >= 1.45,
+      `inner orbit ${sorted[i - 1].id} moves distinctly faster (>=1.45x) than outer orbit ${sorted[i].id}`
+    );
+    assert.ok(
+      sorted[i].radius * sorted[i].speed < sorted[i - 1].radius * sorted[i - 1].speed,
+      `tangential orbital velocity decreases outward from ${sorted[i - 1].id} to ${sorted[i].id}`
     );
   }
+  assert.ok(
+    sorted[sorted.length - 1].speed >= 0.035,
+    'outermost planet still revolves at a visibly noticeable speed'
+  );
 
   assert.equal(SYSTEM_ORBIT_RINGS.length, orbitingBodies.length);
 });

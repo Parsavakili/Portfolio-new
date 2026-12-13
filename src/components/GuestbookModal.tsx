@@ -1,7 +1,52 @@
 import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { GuestbookSection } from './GuestbookSection';
+
+interface BoundaryState {
+  hasError: boolean;
+}
+
+export class GuestbookErrorBoundary extends React.Component<
+  { isFa: boolean; children: React.ReactNode },
+  BoundaryState
+> {
+  constructor(props: { isFa: boolean; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): BoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(): void {
+    // Keep any isolated guestbook rendering anomaly from crashing the whole site.
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm text-slate-300">
+          <AlertCircle className="h-6 w-6 text-amber-400" aria-hidden="true" />
+          <p>
+            {this.props.isFa
+              ? 'در بارگذاری دفتر مهمان مشکلی پیش آمد.'
+              : 'Something went wrong while loading the guestbook.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false })}
+            className="min-h-[40px] rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25"
+          >
+            {this.props.isFa ? 'تلاش مجدد' : 'Try again'}
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 /**
  * Modal wrapper so the guestbook is reachable from the 3D HUD as well, without
@@ -27,7 +72,8 @@ export const GuestbookModal: React.FC<{
       aria-modal="true"
       aria-label={isFa ? 'دفتر مهمان' : 'Guestbook'}
       data-allow-scroll="true"
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+      dir={isFa ? 'rtl' : 'ltr'}
+      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-2.5 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
@@ -42,16 +88,18 @@ export const GuestbookModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label={isFa ? 'بستن' : 'Close'}
-            className="lg-item inline-flex h-8 w-8 items-center justify-center"
+            className="lg-item inline-flex h-10 w-10 items-center justify-center sm:h-9 sm:w-9"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <div
           data-allow-scroll="true"
-          className="max-h-[82dvh] overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom]"
+          className="max-h-[84dvh] overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom]"
         >
-          <GuestbookSection />
+          <GuestbookErrorBoundary isFa={isFa}>
+            <GuestbookSection inModal />
+          </GuestbookErrorBoundary>
         </div>
       </div>
     </div>

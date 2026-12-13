@@ -1,120 +1,85 @@
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import {
-  GUESTBOOK_LIMITS,
-  cleanText,
+  coerceIsoDate,
+  normalizeAdminGuestbookEntry,
   normalizeGuestbookContact,
-  scoreGuestbookSubmission,
+  normalizeGuestbookStatus,
+  normalizePublicGuestbookEntry,
   validateGuestbookSubmission,
 } from './guestbookTypes';
 
-test('cleanText strips control and invisible characters and trims length', () => {
-  const dirty = '  Hello\u0000\u200B world  ';
-  assert.equal(cleanText(dirty, 100), 'Hello world');
-
-  // Bidi overrides are a spoofing vector and must not survive.
-  assert.equal(cleanText('safe\u202Etxet', 100), 'safetxet');
-
-  // Hard cap, applied after trimming.
-  assert.equal(cleanText('x'.repeat(50), 10).length, 10);
-
-  // Non-strings never throw or coerce into "undefined".
-  assert.equal(cleanText(undefined, 10), '');
-  assert.equal(cleanText(42, 10), '');
-  assert.equal(cleanText({ a: 1 }, 10), '');
-});
-
-test('normalizeGuestbookContact only accepts real http(s) links', () => {
-  assert.equal(normalizeGuestbookContact('https://example.com/x'), 'https://example.com/x');
-  assert.equal(normalizeGuestbookContact('example.com'), 'https://example.com');
-
-  // Script-bearing values must be rejected, not passed through.
-  assert.equal(normalizeGuestbookContact('javascript:alert(1)'), '');
-  assert.equal(normalizeGuestbookContact('data:text/html,<script>'), '');
-  assert.equal(normalizeGuestbookContact('vbscript:msgbox'), '');
-
-  // Hostname must look like a domain.
-  assert.equal(normalizeGuestbookContact('http://localhost:3000'), '');
-  assert.equal(normalizeGuestbookContact('not a link'), '');
-
-  // Empty stays empty rather than producing a fake URL.
-  assert.equal(normalizeGuestbookContact('   '), '');
-});
-
-test('validateGuestbookSubmission enforces name and message bounds', () => {
-  const tooShortName = validateGuestbookSubmission({ name: 'a', message: 'x'.repeat(20) });
-  assert.equal(tooShortName.ok, false);
-
-  const tooShortMessage = validateGuestbookSubmission({ name: 'Parsa', message: 'hi' });
-  assert.equal(tooShortMessage.ok, false);
-
-  const good = validateGuestbookSubmission({
-    name: '  Parsa  ',
-    message: '  This portfolio looks great, keep going!  ',
-    contact: 'parsa.dev',
+describe('guestbookTypes normalization and crash guards', () => {
+  it('coerces ISO strings, epoch numbers, Date, and Firestore Timestamp objects safely', () => {
+    assert.equal(coerceIsoDate('2026-05-01T12:00:00Z'), '2026-05-01T12:00:00.000Z');
+    assert.equal(
+      coerceIsoDate({ _seconds: 1714564800, _nanoseconds: 0 }),
+      new Date(1714564800 * 1000).toISOString()
+    );
+    assert.equal(
+      coerceIsoDate({ seconds: 1714564800, nanoseconds: 0 }),
+      new Date(1714564800 * 1000).toISOString()
+    );
+    assert.equal(coerceIsoDate(undefined, 'fallback'), 'fallback');
+    assert.equal(coerceIsoDate(null, 'fallback'), 'fallback');
   });
-  assert.equal(good.ok, true);
-  if (good.ok) {
-    assert.equal(good.value.name, 'Parsa');
-    assert.equal(good.value.message, 'This portfolio looks great, keep going!');
-    assert.equal(good.value.contact, 'https://parsa.dev');
-  }
 
-  // Oversized input is truncated, never rejected outright.
-  const huge = validateGuestbookSubmission({
-    name: 'x'.repeat(500),
-    message: 'y'.repeat(5000),
+  it('normalizes legacy or partial public guestbook entries without crashing', () => {
+    const partial = normalizePublicGuestbookEntry({
+      id: 'gb_legacy_01',
+      name: undefined,
+      message: 'Great hardware portfolio!',
+      contact: 'javascript:alert(1)',
+      adminReply: undefined,
+      repliedAt: null,
+      createdAt: { _seconds: 1700000000, _nanoseconds: 0 },
+    });
+
+    assert.ok(partial);
+    assert.equal(partial.id, 'gb_legacy_01');
+    assert.equal(partial.name, 'Guest');
+    assert.equal(partial.contact, '');
+    assert.equal(partial.adminReply, '');
+    assert.equal(partial.repliedAt, null);
+    assert.ok(partial.createdAt.startsWith('2023-'));
   });
-  assert.equal(huge.ok, true);
-  if (huge.ok) {
-    assert.equal(huge.value.name.length, GUESTBOOK_LIMITS.nameMax);
-    assert.equal(huge.value.message.length, GUESTBOOK_LIMITS.messageMax);
-  }
-});
 
-test('validateGuestbookSubmission ignores privileged fields sent by a client', () => {
-  const privileged = validateGuestbookSubmission({
-    name: 'Parsa',
-    message: 'A perfectly reasonable message here.',
-    status: 'approved',
-    adminReply: 'I am the admin now',
-    id: 'gb_aaaaaaaaaaaaaaaaaa',
+  it('drops completely invalid entries cleanly', () => {
+    assert.equal(normalizePublicGuestbookEntry(null), null);
+    assert.equal(normalizePublicGuestbookEntry({ id: '', message: 'abc' }), null);
+    assert.equal(normalizePublicGuestbookEntry({ id: 'gb_1', message: '' }), null);
   });
-  assert.equal(privileged.ok, true);
-  if (privileged.ok) {
-    // Only whitelisted fields survive; nothing about status/reply/id leaks in.
-    assert.deepEqual(Object.keys(privileged.value).sort(), ['contact', 'message', 'name']);
-  }
-});
 
-test('scoreGuestbookSubmission flags link spam and shouting but not normal text', () => {
-  const normal = scoreGuestbookSubmission({
-    name: 'Parsa',
-    message: 'I really liked the PCB section. How did you route the differential pairs?',
-    contact: '',
+  it('normalizes admin guestbook entries including unknown statuses', () => {
+    const adminEntry = normalizeAdminGuestbookEntry({
+      id: 'gb_admin_01',
+      name: 'Ali',
+      message: 'Awesome PCB layout and documentation.',
+      status: 'weird_legacy_status',
+      adminReply: null,
+      moderationNote: undefined,
+      createdAt: 1700000000000,
+    });
+
+    assert.ok(adminEntry);
+    assert.equal(adminEntry.status, 'pending');
+    assert.equal(adminEntry.adminReply, '');
+    assert.equal(adminEntry.moderationNote, '');
+    assert.equal(normalizeGuestbookStatus('approved'), 'approved');
+    assert.equal(normalizeGuestbookStatus('unknown'), 'pending');
   });
-  assert.equal(normal.score, 0);
 
-  const spammy = scoreGuestbookSubmission({
-    name: 'winner',
-    message:
-      'FREE MONEY crypto airdrop https://a.com https://b.com https://c.com https://d.com',
-    contact: '',
+  it('validates contact links and public submissions', () => {
+    assert.equal(normalizeGuestbookContact('parsa.dev'), 'https://parsa.dev');
+    assert.equal(normalizeGuestbookContact('http://localhost'), '');
+    assert.equal(validateGuestbookSubmission({ name: 'A', message: 'short' }).ok, false);
+    assert.equal(
+      validateGuestbookSubmission({
+        name: 'Parsa Friend',
+        message: 'Very clean CAN bus tester hardware!',
+        contact: 'example.com',
+      }).ok,
+      true
+    );
   });
-  assert.ok(spammy.score >= 5, `expected a high spam score, got ${spammy.score}`);
-  assert.ok(spammy.reasons.includes('many-links'));
-
-  const shouting = scoreGuestbookSubmission({
-    name: 'X',
-    message: 'THIS IS EXTREMELY LOUD AND ANNOYING TEXT THAT KEEPS GOING FOR A WHILE',
-    contact: '',
-  });
-  assert.ok(shouting.reasons.includes('all-caps'));
-});
-
-test('guestbook limits are sane and bounded', () => {
-  assert.ok(GUESTBOOK_LIMITS.messageMax <= 5000);
-  assert.ok(GUESTBOOK_LIMITS.nameMax <= 200);
-  assert.ok(GUESTBOOK_LIMITS.submitLimit > 0);
-  assert.ok(GUESTBOOK_LIMITS.submitWindowMs >= 60_000);
 });

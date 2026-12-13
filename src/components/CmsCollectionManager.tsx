@@ -506,7 +506,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               onChange={(e) =>
                 setEditing({ ...editing, badge: e.target.value })
               }
-              className={INPUT_CLASS}
+              className="lg-select w-full py-2 text-sm"
             >
               {projectCategoryOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>

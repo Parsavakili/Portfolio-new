@@ -112,6 +112,22 @@ export interface GuestbookStoredRecord {
   [key: string]: unknown;
 }
 
+export interface ShopReviewStoredRecord {
+  id: string;
+  productId: string;
+  rating: number;
+  authorName: string;
+  title?: string;
+  comment: string;
+  verifiedPurchase?: boolean;
+  adminReply?: string;
+  repliedAt?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
 export interface ContactMessageStoredRecord {
   id: string;
   referenceCode: string;
@@ -155,6 +171,7 @@ export interface StoreCollections {
   cmsItems: Record<string, CmsItemRow>;
   shopProducts: Record<string, ShopProductRow>;
   shopOrders: Record<string, ShopOrderRow>;
+  shopReviews: Record<string, ShopReviewStoredRecord>;
   adminNotifyConfig: AdminNotificationConfig | null;
   guestbook: Record<string, GuestbookStoredRecord>;
   contactMessages: Record<string, ContactMessageStoredRecord>;
@@ -203,6 +220,7 @@ export const COLLECTIONS = {
   cmsItems: 'pv_cms_items',
   shopProducts: 'pv_shop_products',
   shopOrders: 'pv_shop_orders',
+  shopReviews: 'pv_shop_reviews',
   adminNotifyConfig: 'pv_admin_notify_config',
   guestbook: 'pv_guestbook',
   contactMessages: 'pv_contact_messages',
@@ -514,6 +532,7 @@ const EMPTY_COLLECTIONS: StoreCollections = {
   cmsItems: {},
   shopProducts: {},
   shopOrders: {},
+  shopReviews: {},
   adminNotifyConfig: null,
   guestbook: {},
   contactMessages: {},
@@ -527,6 +546,7 @@ export function emptyCollections(): StoreCollections {
     cmsItems: {},
     shopProducts: {},
     shopOrders: {},
+    shopReviews: {},
     guestbook: {},
     contactMessages: {},
   };
@@ -553,6 +573,7 @@ async function hydrateFromFirestore(
     cmsDocs,
     productDocs,
     orderDocs,
+    reviewDocs,
     guestDocs,
     contactDocs,
   ] = await Promise.all([
@@ -561,6 +582,7 @@ async function hydrateFromFirestore(
     readCollection(db, COLLECTIONS.cmsItems),
     readCollection(db, COLLECTIONS.shopProducts),
     readCollection(db, COLLECTIONS.shopOrders),
+    readCollection(db, COLLECTIONS.shopReviews),
     readCollection(db, COLLECTIONS.guestbook),
     readCollection(db, COLLECTIONS.contactMessages),
   ]);
@@ -586,6 +608,10 @@ async function hydrateFromFirestore(
   for (const doc of orderDocs) {
     const data = doc.data();
     if (data) state.shopOrders[doc.id] = data as unknown as ShopOrderRow;
+  }
+  for (const doc of reviewDocs) {
+    const data = doc.data();
+    if (data) state.shopReviews[doc.id] = data as unknown as ShopReviewStoredRecord;
   }
   for (const doc of guestDocs) {
     const data = doc.data();

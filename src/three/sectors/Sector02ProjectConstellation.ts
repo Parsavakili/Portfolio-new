@@ -176,8 +176,10 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
 
         n.hoverValue = THREE.MathUtils.damp(n.hoverValue, n.hoverTarget, 7.5, dt);
         n.ringMat.opacity = 0.35 + n.hoverValue * 0.55;
-        n.pivot.position.y = n.basePos.y + Math.sin(elapsed * 0.85 + n.phase) * 0.28;
-        n.pivot.rotation.y = elapsed * 0.32 + n.phase;
+        const bobRate = 0.65 + (i % 4) * 0.16;
+        const spinRate = (i % 2 === 0 ? 1 : -1) * (0.22 + i * 0.055);
+        n.pivot.position.y = n.basePos.y + Math.sin(elapsed * bobRate + n.phase) * 0.28;
+        n.pivot.rotation.y = elapsed * spinRate + n.phase;
         n.pivot.scale.setScalar(1 + n.hoverValue * 0.14);
         n.animateModel?.(elapsed, n.hoverValue);
       }

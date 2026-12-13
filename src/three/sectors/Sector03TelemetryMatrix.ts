@@ -601,13 +601,14 @@ export function createSector03TelemetryMatrix(engine: SpaceEngine): CosmicSector
       );
     });
 
+    const planetSpinSpeeds = [0.48, 0.21, -0.35, 0.16] as const;
     const pHandle: SkillPlanetHandle = {
       root,
       planetMesh,
       ringMesh,
       baseY: spec.localPos[1],
       phase: pIdx * 1.45,
-      spinSpeed: 0.24 + pIdx * 0.04,
+      spinSpeed: planetSpinSpeeds[pIdx] ?? 0.24 + pIdx * 0.07,
       hoverTarget: 0,
       hoverValue: 0,
       moons: moonHandles,
@@ -636,6 +637,9 @@ export function createSector03TelemetryMatrix(engine: SpaceEngine): CosmicSector
     );
   });
 
+  const planetBobRates = [0.94, 0.61, 0.78, 0.49] as const;
+  const planetRingRates = [0.26, -0.18, 0.31, -0.12] as const;
+
   return {
     id: 3,
     group,
@@ -644,14 +648,15 @@ export function createSector03TelemetryMatrix(engine: SpaceEngine): CosmicSector
       for (let i = 0; i < planets.length; i++) {
         const p = planets[i];
         p.hoverValue = THREE.MathUtils.damp(p.hoverValue, p.hoverTarget, 7, dt);
-        p.root.position.y = p.baseY + Math.sin(elapsed * 0.72 + p.phase) * 0.24;
+        p.root.position.y =
+          p.baseY + Math.sin(elapsed * (planetBobRates[i] ?? 0.72) + p.phase) * 0.24;
         p.planetMesh.rotation.y = elapsed * p.spinSpeed;
-        p.ringMesh.rotation.z = elapsed * 0.14;
+        p.ringMesh.rotation.z = elapsed * (planetRingRates[i] ?? 0.14);
 
         const planetScale = 1 + p.hoverValue * 0.09;
         p.planetMesh.scale.setScalar(planetScale);
 
-        // Orbit each individual skill moon around its parent planet!
+        // Orbit each individual skill moon around its parent planet at its own distinct speed!
         for (let j = 0; j < p.moons.length; j++) {
           const m = p.moons[j];
           m.hoverValue = THREE.MathUtils.damp(m.hoverValue, m.hoverTarget, 8, dt);
@@ -661,7 +666,7 @@ export function createSector03TelemetryMatrix(engine: SpaceEngine): CosmicSector
             0,
             Math.sin(theta) * m.radius
           );
-          m.moonMesh.rotation.y = elapsed * 0.85;
+          m.moonMesh.rotation.y = elapsed * (0.62 + (j % 4) * 0.28);
           m.orbitPivot.scale.setScalar(1 + m.hoverValue * 0.32);
         }
       }

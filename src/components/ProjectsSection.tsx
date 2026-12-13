@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Images, Play } from 'lucide-react';
 import {
   type ImageAsset,
@@ -9,6 +9,7 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -21,8 +22,9 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { t, data, projectCategories, getProjectCategoryLabel, siteSettings } =
+  const { isRtl, t, data, projectCategories, getProjectCategoryLabel, siteSettings } =
     usePortfolioI18n();
+  const filterTablistRef = useRef<HTMLElement | null>(null);
 
   // 'All' + the admin-edited category names, in the admin's order.
   const categoryFilters: ProjectCategory[] = useMemo(
@@ -79,13 +81,21 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           {siteSettings.showProjectCategoryFilter && (
             <LiquidGlassSurface
               as="div"
+              surfaceRef={filterTablistRef}
               role="tablist"
               aria-label={t.projects.filterAria}
               variant="adaptive"
               bezel={12}
               scale={24}
-              className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
+              className="typo-hud lg-has-slider inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
             >
+              <LiquidSliderIndicator
+                containerRef={filterTablistRef}
+                activeKey={`${activeCategory}-${isRtl ? 'rtl' : 'ltr'}`}
+                axis="both"
+                variant="adaptive"
+                autoScrollActive
+              />
               {categoryFilters.map((category) => {
                 const selected = activeCategory === category;
                 return (
@@ -94,9 +104,10 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     role="tab"
                     type="button"
                     aria-selected={selected}
+                    data-liquid-active={selected ? 'true' : undefined}
                     onClick={() => setActiveCategory(category)}
                     className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
-                      selected ? 'lg-item--active font-semibold' : ''
+                      selected ? 'lg-item--slid-active font-semibold' : ''
                     }`}
                   >
                     {getProjectCategoryLabel(category)}{' '}

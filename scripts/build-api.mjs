@@ -45,7 +45,13 @@ const BEGIN = '// <<< generated:inlined-helpers >>>';
 const END = '// <<< /generated:inlined-helpers >>>';
 
 /** Modules inlined into the entry point, in dependency order. */
-const HELPERS = ['securityHelpers.ts', 'emailTemplates.ts', 'firestoreStore.ts', 'firestoreAdapter.ts'];
+const HELPERS = [
+  'securityHelpers.ts',
+  'emailTemplates.ts',
+  'firestoreStore.ts',
+  'firestoreAdapter.ts',
+  'shopLiveHub.ts',
+];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
 const NEEDED = [
@@ -62,9 +68,11 @@ const NEEDED = [
   'buildSecurityHeaders',
   'createFirestoreAdapter',
   'createFirestoreDocStoreDetailed',
+  'createShopLiveHub',
   'decryptSecretDetailed',
   'decryptSecretValue',
   'encryptSecretValue',
+  'formatSseFrame',
   'isAllowedPublicSmtpHost',
   'isAllowedPublicWebhookUrl',
   'normalizeSmtpPort',
@@ -76,6 +84,8 @@ const NEEDED = [
   'resolveTrustedClientIp',
   'sanitizeEmailHeaderValue',
   'sanitizeSmtpErrorDetail',
+  'signShopLiveTicket',
+  'verifyShopLiveTicket',
   'withinDocLimit',
 ];
 

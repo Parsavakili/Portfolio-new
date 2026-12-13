@@ -67,11 +67,37 @@ export interface ShopProduct {
   imageUrl: string;
   galleryUrls: string[];
   blueprint: BlueprintKind;
+  badgeEn?: string;
+  badgeFa?: string;
+  allowReviews?: boolean;
   variants: ShopProductVariant[];
   isPublic: boolean;
   featured: boolean;
   sortOrder: number;
   updatedAt?: string;
+}
+
+export type ShopReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ShopProductReview {
+  id: string;
+  productId: string;
+  rating: number;
+  authorName: string;
+  title?: string;
+  comment: string;
+  verifiedPurchase?: boolean;
+  adminReply?: string;
+  repliedAt?: string | null;
+  status?: ShopReviewStatus;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ProductRatingSummary {
+  averageRating: number;
+  totalCount: number;
+  breakdown: { 1: number; 2: number; 3: number; 4: number; 5: number };
 }
 
 export interface CartItem {

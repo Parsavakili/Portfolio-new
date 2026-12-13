@@ -522,6 +522,7 @@ export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, s
 
   const headers: Record<string, string> = {
     'X-Content-Type-Options': 'nosniff',
+    'X-XSS-Protection': '0',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     'Content-Security-Policy': csp,

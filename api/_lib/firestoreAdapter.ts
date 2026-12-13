@@ -14,9 +14,68 @@ import {
   type RemoteDocStore,
   type ShopOrderRow,
   type ShopProductRow,
+  type ShopReviewStoredRecord,
   type SiteSettingsRow,
   type StoreCollections,
 } from './firestoreStore.ts';
+
+function coerceFirestoreIsoDate(value: unknown, fallback = ''): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return fallback;
+    const ms = Date.parse(trimmed);
+    return Number.isNaN(ms) ? fallback : new Date(ms).toISOString();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return new Date(value).toISOString();
+  }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  if (value && typeof value === 'object') {
+    const rec = value as { toDate?: () => Date; _seconds?: number; seconds?: number };
+    if (typeof rec.toDate === 'function') {
+      const d = rec.toDate();
+      if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
+    }
+    const sec = typeof rec._seconds === 'number' ? rec._seconds : rec.seconds;
+    if (typeof sec === 'number' && Number.isFinite(sec)) {
+      return new Date(sec * 1000).toISOString();
+    }
+  }
+  return fallback;
+}
+
+function normalizeGuestbookRecord(
+  raw: unknown,
+  idFallback = ''
+): GuestbookStoredRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : idFallback;
+  if (!id) return null;
+  const nowIso = new Date().toISOString();
+  const createdAt = coerceFirestoreIsoDate(r.createdAt, nowIso);
+  const updatedAt = coerceFirestoreIsoDate(r.updatedAt, createdAt);
+  const repliedAt = r.repliedAt ? coerceFirestoreIsoDate(r.repliedAt, '') : '';
+  const status: GuestbookStoredRecord['status'] =
+    r.status === 'approved' || r.status === 'rejected' || r.status === 'pending'
+      ? r.status
+      : 'pending';
+  return {
+    ...(r as GuestbookStoredRecord),
+    id,
+    name: typeof r.name === 'string' && r.name.trim() ? r.name : 'Visitor',
+    message: typeof r.message === 'string' ? r.message : '',
+    contact: typeof r.contact === 'string' ? r.contact : '',
+    adminReply: typeof r.adminReply === 'string' ? r.adminReply : '',
+    ...(repliedAt ? { repliedAt } : {}),
+    moderationNote: typeof r.moderationNote === 'string' ? r.moderationNote : '',
+    status,
+    createdAt,
+    updatedAt,
+  };
+}
 
 /**
  * A `StorageAdapter` implementation backed by a remote document store
@@ -848,10 +907,12 @@ export function createFirestoreAdapter<
     listGuestbookEntries(filter: {
       status?: GuestbookStoredRecord['status'];
     }): GuestbookStoredRecord[] {
-      const all = Object.values(state.guestbook);
+      const normalized = Object.entries(state.guestbook ?? {})
+        .map(([id, raw]) => normalizeGuestbookRecord(raw, id))
+        .filter((entry): entry is GuestbookStoredRecord => entry !== null);
       const scoped = filter.status
-        ? all.filter((entry) => entry.status === filter.status)
-        : all;
+        ? normalized.filter((entry) => entry.status === filter.status)
+        : normalized;
       return scoped
         .slice()
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -871,7 +932,7 @@ export function createFirestoreAdapter<
         >
       >
     ): GuestbookStoredRecord | null {
-      const existing = state.guestbook[id];
+      const existing = normalizeGuestbookRecord(state.guestbook[id], id);
       if (!existing) return null;
       const updated = { ...existing, ...patch };
       state.guestbook[id] = updated;
@@ -882,6 +943,53 @@ export function createFirestoreAdapter<
     deleteGuestbookEntry(id: string): void {
       delete state.guestbook[id];
       persistDoc(COLLECTIONS.guestbook, id, null);
+    },
+
+    // -- shop reviews -------------------------------------------------------
+
+    listShopReviews(filter?: {
+      productId?: string;
+      status?: ShopReviewStoredRecord['status'];
+    }): ShopReviewStoredRecord[] {
+      const all = Object.values(state.shopReviews ?? {});
+      const scoped = all.filter((rev) => {
+        if (filter?.productId && rev.productId !== filter.productId) return false;
+        if (filter?.status && rev.status !== filter.status) return false;
+        return true;
+      });
+      return scoped
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+
+    createShopReview(entry: ShopReviewStoredRecord): void {
+      if (!state.shopReviews) state.shopReviews = {};
+      state.shopReviews[entry.id] = entry;
+      persistDoc(COLLECTIONS.shopReviews, entry.id, { ...entry });
+    },
+
+    updateShopReview(
+      id: string,
+      patch: Partial<
+        Pick<
+          ShopReviewStoredRecord,
+          'status' | 'adminReply' | 'repliedAt' | 'rating' | 'title' | 'comment' | 'verifiedPurchase' | 'updatedAt'
+        >
+      >
+    ): ShopReviewStoredRecord | null {
+      const existing = state.shopReviews?.[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      state.shopReviews[id] = updated;
+      persistDoc(COLLECTIONS.shopReviews, id, { ...updated });
+      return updated;
+    },
+
+    deleteShopReview(id: string): void {
+      if (state.shopReviews) {
+        delete state.shopReviews[id];
+      }
+      persistDoc(COLLECTIONS.shopReviews, id, null);
     },
 
     // -- contact messages ---------------------------------------------------

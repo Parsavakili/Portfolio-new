@@ -10,15 +10,20 @@ import {
   calculateCartTotals,
   canTransitionOrderStatus,
   clampQuantityForStock,
+  computeDiscountPercent,
+  computeProductRatingSummary,
   extractTelegramHandle,
   filterShopProducts,
   formatBankCardNumber,
   formatInvoiceDate,
   formatShopPrice,
   getUnitPrices,
+  matchStorePolicyAnswer,
   normalizeDigitsForPhone,
+  normalizeSearchText,
   resolveInvoiceNumber,
   resolveShippingPricing,
+  sortShopProducts,
   validateCheckoutForm,
 } from './shopLogic';
 import { DEFAULT_SHOP_PRODUCTS } from '../data/shopDefaults';
@@ -401,3 +406,68 @@ test('resolveShippingPricing falls back for missing or invalid values', () => {
   assert.equal(sanitized.express.usd, DEFAULT_SHIPPING_PRICING.express.usd);
   assert.equal(sanitized.freeThresholdToman, 250_000);
 });
+
+test('filterShopProducts handles typos, Persian/Arabic variants, and bilingual synonyms', () => {
+  assert.equal(normalizeSearchText('كیت پی‌سی‌بی ۱۲۳'), 'کیت پی سی بی 123');
+
+  // 1-char typo ("minccs" -> MiniCCS, "stm23" -> STM32, "robto" -> Robot)
+  const typoCan = filterShopProducts(SAMPLE_PRODUCTS, { query: 'minccs' });
+  assert.equal(typoCan.length, 1);
+  assert.equal(typoCan[0].id, 'miniccs-usb-can');
+
+  const typoStm = filterShopProducts(SAMPLE_PRODUCTS, { query: 'stm23' });
+  assert.equal(typoStm.length, 1);
+  assert.equal(typoStm[0].id, 'miniccs-usb-can');
+
+  const typoRobot = filterShopProducts(SAMPLE_PRODUCTS, { query: 'robto' });
+  assert.equal(typoRobot.length, 1);
+  assert.equal(typoRobot[0].id, 'out-of-stock-kit');
+
+  // Bilingual synonym ("کن" matches CAN, "میکرو" matches STM32)
+  const faSynonym = filterShopProducts(SAMPLE_PRODUCTS, { query: 'میکرو' });
+  assert.equal(faSynonym.length, 1);
+  assert.equal(faSynonym[0].id, 'miniccs-usb-can');
+});
+
+test('matchStorePolicyAnswer responds to non-product shipping, returns, payment, and tracking queries', () => {
+  const shippingFa = matchStorePolicyAnswer('شرایط ارسال پستی', 'fa', 'TOMAN');
+  assert.equal(shippingFa?.topic, 'shipping');
+  assert.ok(shippingFa?.body.includes('ارسال رایگان'));
+
+  const returnsEn = matchStorePolicyAnswer('return policy & warranty', 'en', 'USD');
+  assert.equal(returnsEn?.topic, 'returns');
+
+  const trackFa = matchStorePolicyAnswer('پیگیری سفارش', 'fa', 'TOMAN');
+  assert.equal(trackFa?.topic, 'tracking');
+  assert.equal(trackFa?.action, 'open-track');
+
+  assert.equal(matchStorePolicyAnswer('STM32F103', 'en', 'USD'), null);
+});
+
+test('computeDiscountPercent, computeProductRatingSummary, and sortShopProducts work accurately', () => {
+  assert.equal(computeDiscountPercent(2_000_000, 2_500_000), 20);
+  assert.equal(computeDiscountPercent(2_000_000, 2_000_000), 0);
+  assert.equal(computeDiscountPercent(2_000_000, undefined), 0);
+  assert.equal(computeDiscountPercent(10, 500), 95);
+
+  const summary = computeProductRatingSummary([
+    { rating: 5, status: 'approved' },
+    { rating: 4, status: 'approved' },
+    { rating: 1, status: 'rejected' },
+    { rating: 2, status: 'pending' },
+  ]);
+  assert.equal(summary.totalCount, 2);
+  assert.equal(summary.averageRating, 4.5);
+  assert.equal(summary.breakdown[5], 1);
+  assert.equal(summary.breakdown[4], 1);
+
+  const byRating = sortShopProducts(SAMPLE_PRODUCTS, 'rating', 'TOMAN', {
+    'out-of-stock-kit': summary,
+  });
+  assert.equal(byRating[0].id, 'out-of-stock-kit');
+
+  const byPriceAsc = sortShopProducts(SAMPLE_PRODUCTS, 'price-asc', 'TOMAN');
+  assert.equal(byPriceAsc[0].id, 'hidden-draft');
+});
+
+

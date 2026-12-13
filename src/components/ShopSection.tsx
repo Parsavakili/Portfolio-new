@@ -1,16 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
   CheckCircle2,
   Cpu,
   Eye,
+  Heart,
+  History,
   Images,
   PackageSearch,
   Search,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
+  Star,
   Truck,
   X,
 } from 'lucide-react';
@@ -18,14 +21,20 @@ import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
 import {
   SHOP_CATEGORY_LABELS,
+  type ShopSortMode,
+  computeDiscountPercent,
   filterShopProducts,
   formatShopPrice,
   getUnitPrices,
+  matchStorePolicyAnswer,
+  resolveShippingPricing,
+  sortShopProducts,
 } from '../shop/shopLogic';
 import { SHOP_CATEGORIES, type ShopCategory, type ShopProduct } from '../shop/shopTypes';
 import { useShopStore } from '../store/useShopStore';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 import { Tilt3DCard } from './Tilt3DCard';
 
 interface ShopSectionProps {
@@ -33,7 +42,7 @@ interface ShopSectionProps {
   standalone?: boolean;
 }
 
-type SortKey = 'featured' | 'price-asc' | 'price-desc' | 'stock';
+type SortKey = ShopSortMode;
 
 export const ShopSection: React.FC<ShopSectionProps> = ({
   onOpenLightbox,
@@ -46,14 +55,21 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   const productsLoaded = useShopStore((s) => s.productsLoaded);
   const currency = useShopStore((s) => s.currency);
   const cart = useShopStore((s) => s.cart);
+  const wishlistIds = useShopStore((s) => s.wishlistIds);
+  const recentlyViewedIds = useShopStore((s) => s.recentlyViewedIds);
+  const ratingSummaries = useShopStore((s) => s.ratingSummaries);
   const setCurrency = useShopStore((s) => s.setCurrency);
   const addToCart = useShopStore((s) => s.addToCart);
+  const toggleWishlist = useShopStore((s) => s.toggleWishlist);
   const openDrawer = useShopStore((s) => s.openDrawer);
   const openProductModal = useShopStore((s) => s.openProductModal);
 
   const [category, setCategory] = useState<ShopCategory>('All');
   const [query, setQuery] = useState('');
+  const currencyGroupRef = useRef<HTMLElement | null>(null);
+  const categoryTablistRef = useRef<HTMLElement | null>(null);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [wishlistOnly, setWishlistOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('featured');
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<
     Record<string, string>
@@ -68,6 +84,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     [products, siteSettings.shopShowOutOfStock]
   );
 
+  const recentlyViewedProducts = useMemo(
+    () =>
+      recentlyViewedIds
+        .map((id) => publicProducts.find((p) => p.id === id))
+        .filter((p): p is ShopProduct => Boolean(p))
+        .slice(0, 4),
+    [recentlyViewedIds, publicProducts]
+  );
+
+  const savedPublicCount = useMemo(
+    () => publicProducts.filter((p) => wishlistIds.includes(p.id)).length,
+    [publicProducts, wishlistIds]
+  );
+
   const featuredProduct = useMemo(() => {
     if (!siteSettings.shopShowFeaturedSpotlight || publicProducts.length === 0) {
       return null;
@@ -80,43 +110,50 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   }, [publicProducts, siteSettings.shopShowFeaturedSpotlight]);
 
   const filtered = useMemo(() => {
-    const base = filterShopProducts(products, {
+    let base = filterShopProducts(products, {
       category,
       query: siteSettings.shopShowSearchAndSort ? query : '',
       inStockOnly: inStockOnly || !siteSettings.shopShowOutOfStock,
       includePrivate: false,
     });
-    if (!siteSettings.shopShowSearchAndSort || sortBy === 'featured') return base;
-    const copy = [...base];
-    if (sortBy === 'price-asc') {
-      copy.sort((a, b) =>
-        currency === 'USD' ? a.priceUsd - b.priceUsd : a.priceToman - b.priceToman
-      );
-    } else if (sortBy === 'price-desc') {
-      copy.sort((a, b) =>
-        currency === 'USD' ? b.priceUsd - a.priceUsd : b.priceToman - a.priceToman
-      );
-    } else if (sortBy === 'stock') {
-      copy.sort((a, b) => b.stockCount - a.stockCount);
+    if (wishlistOnly) {
+      base = base.filter((p) => wishlistIds.includes(p.id));
     }
-    return copy;
+    const activeSort: SortKey = siteSettings.shopShowSearchAndSort ? sortBy : 'featured';
+    return sortShopProducts(base, activeSort, currency, ratingSummaries);
   }, [
     products,
     category,
     query,
     inStockOnly,
+    wishlistOnly,
+    wishlistIds,
     sortBy,
     currency,
+    ratingSummaries,
     siteSettings.shopShowOutOfStock,
     siteSettings.shopShowSearchAndSort,
   ]);
 
+  const policyAnswer = useMemo(() => {
+    if (!siteSettings.shopShowSearchAndSort || !query.trim()) return null;
+    const pricing = resolveShippingPricing(siteSettings);
+    return matchStorePolicyAnswer(query, language, currency, pricing);
+  }, [query, language, currency, siteSettings]);
+
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const resolveActiveVariantId = (product: ShopProduct): string | undefined => {
+    const saved = selectedVariantByProduct[product.id];
+    if (saved && product.variants.some((v) => v.id === saved)) {
+      return saved;
+    }
+    return product.variants[0]?.id;
+  };
 
   const handleQuickAdd = (product: ShopProduct) => {
     if (product.stockCount <= 0) return;
-    const chosenVariant =
-      selectedVariantByProduct[product.id] ?? product.variants[0]?.id;
+    const chosenVariant = resolveActiveVariantId(product);
     addToCart(product.id, chosenVariant, 1);
     setJustAddedId(product.id);
     window.setTimeout(() => {
@@ -140,19 +177,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
   const getDiscountPercent = (product: ShopProduct, activeVariantId?: string): number | null => {
     if (
-      !product.compareAtToman ||
-      product.compareAtToman <= product.priceToman ||
-      (product.variants.length > 0 && activeVariantId !== product.variants[0]?.id)
+      product.variants.length > 0 &&
+      activeVariantId !== product.variants[0]?.id
     ) {
       return null;
     }
-    const pct = Math.round(
-      ((product.compareAtToman - product.priceToman) / product.compareAtToman) * 100
+    const pct = computeDiscountPercent(
+      currency === 'USD' ? product.priceUsd : product.priceToman,
+      currency === 'USD' ? product.compareAtUsd : product.compareAtToman
     );
     return pct >= 3 ? pct : null;
   };
 
-  const hasActiveFilters = category !== 'All' || query.trim().length > 0 || inStockOnly;
+  const hasActiveFilters =
+    category !== 'All' || query.trim().length > 0 || inStockOnly || wishlistOnly;
   const featuredTitle = featuredProduct
     ? isFa
       ? featuredProduct.titleFa
@@ -264,27 +302,35 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 {siteSettings.shopAllowCurrencySwitch && (
                   <LiquidGlassSurface
                     as="div"
+                    surfaceRef={currencyGroupRef}
                     role="group"
                     aria-label="Currency"
                     variant="adaptive"
                     bezel={10}
                     scale={22}
-                    className="typo-hud inline-flex items-center gap-0.5 rounded-full p-1"
+                    className="typo-hud lg-has-slider inline-flex items-center gap-0.5 rounded-full p-1"
                   >
+                    <LiquidSliderIndicator
+                      containerRef={currencyGroupRef}
+                      activeKey={`${currency}-${isFa ? 'fa' : 'en'}`}
+                      variant="adaptive"
+                    />
                     <button
                       type="button"
+                      data-liquid-active={currency === 'TOMAN' ? 'true' : undefined}
                       onClick={() => setCurrency('TOMAN')}
                       className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
-                        currency === 'TOMAN' ? 'lg-item--active' : ''
+                        currency === 'TOMAN' ? 'lg-item--slid-active' : ''
                       }`}
                     >
                       {isFa ? 'تومان' : 'TOMAN'}
                     </button>
                     <button
                       type="button"
+                      data-liquid-active={currency === 'USD' ? 'true' : undefined}
                       onClick={() => setCurrency('USD')}
                       className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
-                        currency === 'USD' ? 'lg-item--active' : ''
+                        currency === 'USD' ? 'lg-item--slid-active' : ''
                       }`}
                     >
                       USD $
@@ -517,13 +563,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             <div className="mt-7 flex flex-col gap-3 sm:mt-9 xl:flex-row xl:items-center xl:justify-between">
               <LiquidGlassSurface
                 as="div"
+                surfaceRef={categoryTablistRef}
                 role="tablist"
                 aria-label="Product categories"
                 variant="adaptive"
                 bezel={12}
                 scale={24}
-                className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1"
+                className="typo-hud lg-has-slider inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1"
               >
+                <LiquidSliderIndicator
+                  containerRef={categoryTablistRef}
+                  activeKey={`${category}-${isFa ? 'fa' : 'en'}`}
+                  variant="adaptive"
+                  autoScrollActive
+                />
                 {SHOP_CATEGORIES.map((cat) => {
                   const selected = category === cat;
                   return (
@@ -532,9 +585,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       role="tab"
                       type="button"
                       aria-selected={selected}
+                      data-liquid-active={selected ? 'true' : undefined}
                       onClick={() => setCategory(cat)}
                       className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3.5 py-1.5 text-xs font-medium ${
-                        selected ? 'lg-item--active font-semibold' : ''
+                        selected ? 'lg-item--slid-active font-semibold' : ''
                       }`}
                     >
                       {SHOP_CATEGORY_LABELS[language][cat]}{' '}
@@ -548,52 +602,67 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
               {siteSettings.shopShowSearchAndSort && (
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  {/* Search Input */}
-                  <div className="lg-card-2d relative min-w-0 flex-1 rounded-full sm:w-52 sm:flex-initial">
-                    <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:h-3.5 sm:w-3.5" />
+                  {/* Search Input with explicit submit & clear controls */}
+                  <form
+                    role="search"
+                    onSubmit={(e) => e.preventDefault()}
+                    className="lg-card-2d relative flex min-w-0 flex-1 items-center rounded-full sm:w-56 sm:flex-initial"
+                  >
                     <input
                       type="search"
+                      dir="auto"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder={t.shop.searchPlaceholder}
                       aria-label={t.shop.searchPlaceholder}
-                      className="min-h-[42px] w-full rounded-full bg-transparent pe-8 ps-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-[38px] sm:ps-9 sm:text-xs dark:text-slate-100"
+                      className="min-h-[42px] w-full rounded-full bg-transparent pe-16 ps-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-[38px] sm:text-xs dark:text-slate-100"
                     />
                     {query && (
                       <button
                         type="button"
                         onClick={() => setQuery('')}
                         aria-label={isFa ? 'پاک کردن جستجو' : 'Clear search'}
-                        className="absolute end-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                        className="absolute end-9 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
                     )}
-                  </div>
+                    <button
+                      type="submit"
+                      aria-label={isFa ? 'جستجو در فروشگاه' : 'Search store'}
+                      className="absolute end-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-cyan-600/12 text-cyan-700 transition-colors hover:bg-cyan-600/20 dark:bg-cyan-400/15 dark:text-cyan-300"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
 
-                  {/* Sort Dropdown inside Liquid Glass Capsule */}
-                  <div className="flex items-center gap-2">
-                    <div className="lg-card-2d relative inline-flex items-center rounded-full px-3">
+                  {/* Sort Dropdown & Filters */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative inline-flex items-center">
                       <ArrowUpDown
-                        className="pointer-events-none h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400"
+                        className="pointer-events-none absolute start-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-cyan-600 dark:text-cyan-400"
                         aria-hidden="true"
                       />
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortKey)}
                         aria-label={isFa ? 'مرتب‌سازی محصولات' : 'Sort products'}
-                        className="min-h-[38px] cursor-pointer appearance-none bg-transparent pe-2 ps-2 text-xs font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
+                        data-testid="shop-sort-select"
+                        className="lg-select--adaptive min-h-[42px] ps-8 text-base font-semibold sm:min-h-[38px] sm:text-xs"
                       >
-                        <option value="featured" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                        <option value="featured">
                           {isFa ? 'پیشنهادی' : 'Featured'}
                         </option>
-                        <option value="price-asc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                        <option value="rating">
+                          {t.shop.sortRating}
+                        </option>
+                        <option value="price-asc">
                           {isFa ? 'ارزان‌ترین' : 'Price: Low to High'}
                         </option>
-                        <option value="price-desc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                        <option value="price-desc">
                           {isFa ? 'گران‌ترین' : 'Price: High to Low'}
                         </option>
-                        <option value="stock" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                        <option value="stock">
                           {isFa ? 'بیشترین موجودی' : 'Most In Stock'}
                         </option>
                       </select>
@@ -612,12 +681,40 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           type="button"
                           aria-pressed={inStockOnly}
                           onClick={() => setInStockOnly((v) => !v)}
-                          className={`lg-item inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
+                          className={`lg-item inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
                             inStockOnly ? 'lg-item--active text-emerald-700 dark:text-[#10B981]' : ''
                           }`}
                         >
                           <SlidersHorizontal className="h-3.5 w-3.5" />
                           <span>{t.shop.inStockOnly}</span>
+                        </button>
+                      </LiquidGlassSurface>
+                    )}
+
+                    {/* Saved / Wishlist Filter */}
+                    {savedPublicCount > 0 && (
+                      <LiquidGlassSurface
+                        as="div"
+                        variant="adaptive"
+                        bezel={10}
+                        scale={20}
+                        className="inline-flex shrink-0 rounded-full p-0.5"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={wishlistOnly}
+                          onClick={() => setWishlistOnly((v) => !v)}
+                          data-testid="shop-wishlist-filter"
+                          className={`lg-item inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
+                            wishlistOnly ? 'lg-item--active text-rose-600 dark:text-rose-300' : ''
+                          }`}
+                        >
+                          <Heart
+                            className={`h-3.5 w-3.5 ${
+                              wishlistOnly ? 'fill-rose-500 text-rose-500' : ''
+                            }`}
+                          />
+                          <span>{t.shop.savedChip(savedPublicCount)}</span>
                         </button>
                       </LiquidGlassSurface>
                     )}
@@ -640,6 +737,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     setCategory('All');
                     setQuery('');
                     setInStockOnly(false);
+                    setWishlistOnly(false);
                     setSortBy('featured');
                   }}
                   className="font-semibold text-cyan-700 hover:underline dark:text-cyan-400"
@@ -649,26 +747,88 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               )}
             </div>
 
+            {/* Instant Policy Answer for Non-Product Searches (Shipping, Warranty, Payment, Tracking) */}
+            {policyAnswer && (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="shop-policy-answer"
+                className="lg-card-2d mt-5 flex flex-col gap-3 rounded-2xl border border-cyan-500/30 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="text-xs font-bold text-cyan-700 dark:text-cyan-300">
+                    {policyAnswer.title}
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    {policyAnswer.body}
+                  </p>
+                </div>
+                {policyAnswer.action === 'open-track' && (
+                  <button
+                    type="button"
+                    onClick={() => openDrawer('track')}
+                    className="lg-btn--prominent inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-bold"
+                  >
+                    <PackageSearch className="h-4 w-4" />
+                    <span>{t.shop.trackOrderBtn}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* =================================================================
                 PRODUCT CATALOG GRID (Studio Hardware Cards)
             ================================================================= */}
             {filtered.length === 0 ? (
-              <div className="lg-card-2d mt-8 rounded-3xl p-10 text-center">
-                <p className="text-base text-slate-600 dark:text-slate-300">
-                  {t.shop.emptyFiltered}
+              <div className="lg-card-2d mt-8 rounded-3xl p-8 text-center sm:p-10">
+                <p className="text-base text-slate-700 dark:text-slate-200">
+                  {query.trim() ? (
+                    isFa ? (
+                      <>
+                        محصولی برای «<bdi dir="auto" className="font-bold">{query.trim()}</bdi>» یافت نشد.
+                      </>
+                    ) : (
+                      <>
+                        No hardware items matched &ldquo;
+                        <bdi dir="auto" className="font-bold">
+                          {query.trim()}
+                        </bdi>
+                        &rdquo;.
+                      </>
+                    )
+                  ) : (
+                    t.shop.emptyFiltered
+                  )}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCategory('All');
-                    setQuery('');
-                    setInStockOnly(false);
-                    setSortBy('featured');
-                  }}
-                  className="lg-btn--adaptive mt-4 inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
-                >
-                  {t.shop.resetFilters}
-                </button>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {SHOP_CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCategory(cat);
+                        setQuery('');
+                        setInStockOnly(false);
+                      }}
+                      className="lg-btn--adaptive inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium"
+                    >
+                      {SHOP_CATEGORY_LABELS[language][cat]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategory('All');
+                      setQuery('');
+                      setInStockOnly(false);
+                      setWishlistOnly(false);
+                      setSortBy('featured');
+                    }}
+                    className="lg-btn--prominent inline-flex h-9 items-center rounded-full px-4 text-xs font-semibold"
+                  >
+                    {t.shop.resetFilters}
+                  </button>
+                </div>
               </div>
             ) : (
               <div
@@ -678,22 +838,33 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     : 'md:grid-cols-2 lg:grid-cols-3'
                 }`}
               >
-                {filtered.map((product) => {
+                {filtered.map((product, cardIdx) => {
                   const title = isFa ? product.titleFa : product.titleEn;
                   const subtitle = isFa ? product.subtitleFa : product.subtitleEn;
                   const specs = (isFa ? product.specsFa : product.specsEn).slice(0, 2);
-                  const activeVariantId =
-                    selectedVariantByProduct[product.id] ?? product.variants[0]?.id;
+                  const badgeText = (isFa ? product.badgeFa : product.badgeEn)?.trim() || '';
+                  const activeVariantId = resolveActiveVariantId(product);
                   const { unitToman, unitUsd } = getUnitPrices(product, activeVariantId);
                   const outOfStock = product.stockCount <= 0;
+                  const lowStock = product.stockCount > 0 && product.stockCount <= 3;
                   const isAdded = justAddedId === product.id;
+                  const isWishlisted = wishlistIds.includes(product.id);
+                  const ratingSummary = ratingSummaries[product.id];
                   const discountPct = getDiscountPercent(product, activeVariantId);
                   const galleryCount =
                     product.galleryUrls.length > 0 ? product.galleryUrls.length : 1;
 
                   return (
-                    <Tilt3DCard
+                    <div
                       key={product.id}
+                      style={
+                        {
+                          '--reveal-delay': `${Math.min(cardIdx, 5) * 55}ms`,
+                        } as React.CSSProperties
+                      }
+                      className="lg-scroll-reveal h-full"
+                    >
+                    <Tilt3DCard
                       disabled={!siteSettings.enableCardTilt}
                       maxTilt={3.2}
                       className="group flex h-full flex-col rounded-2xl transition-transform duration-200 hover:-translate-y-1"
@@ -727,6 +898,37 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             />
                           </div>
 
+                          {/* Top Corner Badges + Wishlist Heart */}
+                          {(badgeText || discountPct) && (
+                            <div className="pointer-events-none absolute start-2.5 top-2.5 z-10 flex flex-wrap gap-1.5">
+                              {badgeText && (
+                                <span className="rounded-full border border-white/25 bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-bold text-cyan-200 backdrop-blur-md">
+                                  {badgeText}
+                                </span>
+                              )}
+                              {discountPct && (
+                                <span className="rounded-full bg-emerald-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow">
+                                  -{discountPct}%
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleWishlist(product.id)}
+                            aria-pressed={isWishlisted}
+                            aria-label={isWishlisted ? t.shop.wishlistRemove : t.shop.wishlistAdd}
+                            data-testid={`wishlist-btn-${product.id}`}
+                            className={`absolute end-2.5 top-2.5 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
+                              isWishlisted
+                                ? 'border-rose-400/60 bg-rose-500/20 text-rose-400'
+                                : 'border-white/25 bg-slate-950/65 text-slate-200 hover:border-rose-400/60 hover:text-rose-300'
+                            }`}
+                          >
+                            <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
+                          </button>
+
                           {/* Subtle Photo Count + Quick-View Overlay Affordances */}
                           {galleryCount > 1 && (
                             <div
@@ -742,9 +944,9 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             type="button"
                             onClick={() => openProductModal(product.id)}
                             aria-label={`${t.shop.quickView} — ${title}`}
-                            className="absolute bottom-2.5 end-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-slate-950/70 text-white opacity-90 shadow-md backdrop-blur-md transition-all hover:scale-105 hover:border-cyan-400/70 hover:text-cyan-200 sm:opacity-0 sm:group-hover:opacity-100"
+                            className="absolute bottom-2.5 end-2.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-slate-950/70 text-white opacity-90 shadow-md backdrop-blur-md transition-all hover:scale-105 hover:border-cyan-400/70 hover:text-cyan-200 sm:opacity-0 sm:group-hover:opacity-100"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-4 w-4" />
                           </button>
                         </div>
 
@@ -762,16 +964,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               className={`typo-spec shrink-0 font-semibold tabular-nums ${
                                 outOfStock
                                   ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-emerald-700 dark:text-[#10B981]'
+                                  : lowStock
+                                    ? 'text-amber-600 dark:text-amber-300'
+                                    : 'text-emerald-700 dark:text-[#10B981]'
                               }`}
                             >
                               {outOfStock
                                 ? t.shop.outOfStockLabel
-                                : t.shop.inStockLabel(product.stockCount)}
+                                : lowStock
+                                  ? t.shop.lowStockLabel(product.stockCount)
+                                  : t.shop.inStockLabel(product.stockCount)}
                             </span>
                           </div>
 
-                          {/* 2. Product Title & Subtitle */}
+                          {/* 2. Product Title & Rating + Subtitle */}
                           <h3 className="typo-card mt-2.5 text-[17px] font-bold text-slate-950 dark:text-white">
                             <button
                               type="button"
@@ -781,6 +987,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               {title}
                             </button>
                           </h3>
+                          {siteSettings.shopEnableReviews &&
+                            product.allowReviews !== false &&
+                            ratingSummary &&
+                            ratingSummary.totalCount > 0 && (
+                              <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                <span className="tabular-nums">
+                                  {ratingSummary.averageRating.toFixed(1)}
+                                </span>
+                                <span className="text-slate-400">
+                                  ({ratingSummary.totalCount})
+                                </span>
+                              </div>
+                            )}
                           <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                             {subtitle}
                           </p>
@@ -835,13 +1055,20 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                                 <span className="typo-telemetry text-xl font-bold tabular-nums text-slate-950 sm:text-[22px] dark:text-white">
                                   {formatShopPrice(unitToman, unitUsd, currency, language)}
                                 </span>
-                                {product.compareAtToman &&
-                                  product.compareAtToman > product.priceToman &&
+                                {(currency === 'USD'
+                                  ? Boolean(
+                                      product.compareAtUsd &&
+                                        product.compareAtUsd > product.priceUsd
+                                    )
+                                  : Boolean(
+                                      product.compareAtToman &&
+                                        product.compareAtToman > product.priceToman
+                                    )) &&
                                   (product.variants.length === 0 ||
                                     activeVariantId === product.variants[0]?.id) && (
                                     <span className="typo-spec text-xs tabular-nums text-slate-400 line-through">
                                       {formatShopPrice(
-                                        product.compareAtToman,
+                                        product.compareAtToman ?? product.priceToman,
                                         product.compareAtUsd ?? product.priceUsd,
                                         currency,
                                         language
@@ -861,7 +1088,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openProductModal(product.id)}
-                                className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-full border border-slate-300/80 bg-white/70 px-3 text-xs font-semibold text-slate-800 transition-all hover:border-cyan-600 hover:text-cyan-700 active:scale-[0.97] sm:min-h-[38px] dark:border-white/18 dark:bg-white/10 dark:text-slate-200 dark:hover:border-cyan-400 dark:hover:text-cyan-300"
+                                className="lg-btn--adaptive inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-3 text-xs font-semibold sm:min-h-[38px]"
                               >
                                 {t.shop.quickView}
                               </button>
@@ -870,10 +1097,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                                 disabled={outOfStock}
                                 onClick={() => handleQuickAdd(product)}
                                 data-testid={`add-to-cart-${product.id}`}
-                                className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[38px] ${
+                                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[38px] ${
                                   isAdded
-                                    ? 'bg-emerald-600 text-white dark:bg-[#10B981] dark:text-[#0A0E17]'
-                                    : 'border border-cyan-500/55 bg-gradient-to-r from-cyan-500/30 to-emerald-500/30 text-slate-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)] hover:from-cyan-500/45 hover:to-emerald-500/45 dark:border-cyan-400/55 dark:text-white'
+                                    ? 'bg-emerald-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] dark:bg-[#10B981] dark:text-[#0A0E17]'
+                                    : 'lg-btn--prominent'
                                 }`}
                               >
                                 {isAdded ? (
@@ -895,8 +1122,54 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         </div>
                       </article>
                     </Tilt3DCard>
+                    </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Recently Viewed Compact Strip */}
+            {recentlyViewedProducts.length > 0 && (
+              <div className="mt-9 border-t border-slate-200/70 pt-6 dark:border-white/10">
+                <div className="mb-3 flex items-center gap-2">
+                  <History className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t.shop.recentlyViewedTitle}
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {recentlyViewedProducts.map((recent) => {
+                    const recentTitle = isFa ? recent.titleFa : recent.titleEn;
+                    const recentPrices = getUnitPrices(recent, recent.variants[0]?.id);
+                    return (
+                      <button
+                        key={recent.id}
+                        type="button"
+                        onClick={() => openProductModal(recent.id)}
+                        className="lg-card-2d lg-card-2d--interactive flex items-center gap-3 rounded-2xl p-2.5 text-start transition-transform hover:-translate-y-0.5"
+                      >
+                        <img
+                          src={recent.imageUrl}
+                          alt={recentTitle}
+                          className="h-14 w-16 shrink-0 rounded-xl border border-slate-200/80 object-cover dark:border-white/10"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
+                            {recentTitle}
+                          </p>
+                          <p className="mt-1 font-mono text-[11px] font-semibold tabular-nums text-cyan-700 dark:text-cyan-300">
+                            {formatShopPrice(
+                              recentPrices.unitToman,
+                              recentPrices.unitUsd,
+                              currency,
+                              language
+                            )}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </>

@@ -54,7 +54,7 @@ import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100 dark:focus:border-cyan-500';
 
 export const CartCheckoutDrawer: React.FC = () => {
   const { language, isRtl, t, data } = usePortfolioI18n();
@@ -462,9 +462,9 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="button"
                 onClick={openPaymentPortal}
                 data-testid="open-payment-portal-btn"
-                className="lg-btn--prominent typo-hud inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
+                className="lg-btn--prominent typo-hud inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-[11px] font-semibold sm:h-9 sm:whitespace-nowrap"
               >
-                <CreditCard className="h-3.5 w-3.5" />
+                <CreditCard className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {isFa
                     ? 'درگاه کارت‌به‌کارت و آپلود رسید'
@@ -476,7 +476,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={() => openInvoiceModal(order)}
               data-testid="open-invoice-modal-btn"
-              className="lg-btn--adaptive typo-hud inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[11px] font-semibold"
+              className="lg-btn--adaptive typo-hud inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-[11px] font-semibold sm:h-9 sm:whitespace-nowrap"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>
@@ -669,7 +669,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                       setPaymentSavedNotice(true);
                     }
                   }}
-                  className="flex gap-2"
+                  className="flex flex-col gap-2 sm:flex-row"
                 >
                   <input
                     type="text"
@@ -687,7 +687,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     type="submit"
                     disabled={paymentProofBusy || !authPhone}
                     data-testid="submit-payment-ref-btn"
-                    className="typo-hud inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
+                    className="typo-hud inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 sm:h-8 dark:bg-cyan-500 dark:text-[#0A0E17]"
                   >
                     {paymentProofBusy
                       ? isFa
@@ -837,7 +837,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 type="submit"
                 disabled={orderMessageBusy || !authPhone}
                 data-testid="order-chat-send-btn"
-                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17]"
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3.5 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 sm:h-8 dark:bg-cyan-500 dark:text-[#0A0E17]"
               >
                 <Send className="h-3 w-3" />
                 <span>{isFa ? 'ارسال' : 'Send'}</span>
@@ -861,7 +861,7 @@ export const CartCheckoutDrawer: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="lg-modal-adaptive flex h-dvh w-full max-w-lg flex-col rounded-s-3xl text-slate-900 dark:text-slate-100"
+        className="lg-modal-adaptive flex h-dvh w-full max-w-lg flex-col rounded-s-none sm:rounded-s-3xl text-slate-900 dark:text-slate-100"
       >
         {/* Drawer Header + Mode Switcher */}
         <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
@@ -883,7 +883,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDrawerMode('track')}
-                className="lg-btn--adaptive typo-hud inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold sm:h-8"
+                className="lg-btn--adaptive typo-hud inline-flex h-10 items-center gap-1 rounded-full px-3 text-xs font-semibold sm:h-8"
               >
                 <PackageSearch className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.shop.trackOrderBtn}</span>
@@ -893,7 +893,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               type="button"
               onClick={closeDrawer}
               aria-label={isFa ? 'بستن' : 'Close'}
-              className="lg-btn--adaptive inline-flex h-9 w-9 items-center justify-center rounded-full sm:h-8 sm:w-8"
+              className="lg-btn--adaptive inline-flex h-10 w-10 items-center justify-center rounded-full sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" />
             </button>
@@ -958,9 +958,9 @@ export const CartCheckoutDrawer: React.FC = () => {
                                 removeFromCart(line.product.id, line.variant?.id)
                               }
                               aria-label={isFa ? 'حذف' : 'Remove item'}
-                              className="text-slate-400 hover:text-rose-500"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                           </div>
 
@@ -971,7 +971,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                           )}
 
                           <div className="mt-2.5 flex items-center justify-between gap-2">
-                            <div className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-slate-50 sm:h-7 dark:border-slate-700 dark:bg-[#090F1E]">
+                            <div className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 sm:h-7 sm:rounded-md dark:border-slate-700 dark:bg-[#090F1E]">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -982,9 +982,9 @@ export const CartCheckoutDrawer: React.FC = () => {
                                   )
                                 }
                                 aria-label="Decrease quantity"
-                                className="inline-flex h-full w-8 items-center justify-center text-slate-600 hover:text-slate-950 sm:w-7 dark:text-slate-300"
+                                className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 sm:w-7 dark:text-slate-300"
                               >
-                                <Minus className="h-3 w-3" />
+                                <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                               </button>
                               <span className="typo-telemetry min-w-[1.8rem] text-center text-xs font-semibold tabular-nums">
                                 {line.quantity}
@@ -1000,9 +1000,9 @@ export const CartCheckoutDrawer: React.FC = () => {
                                   )
                                 }
                                 aria-label="Increase quantity"
-                                className="inline-flex h-full w-8 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-7 dark:text-slate-300"
+                                className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-7 dark:text-slate-300"
                               >
-                                <Plus className="h-3 w-3" />
+                                <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                               </button>
                             </div>
 
@@ -1249,7 +1249,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                           setOtpCodeInput(clean);
                           setOtpError(null);
                         }}
-                        className={`${INPUT_CLASS} flex-1 text-center font-mono text-sm font-bold tracking-[0.35em]`}
+                        className={`${INPUT_CLASS} flex-1 text-center font-mono text-base sm:text-sm font-bold tracking-[0.35em]`}
                       />
                       <button
                         type="button"
@@ -1725,7 +1725,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <button
                   type="submit"
                   disabled={trackBusy}
-                  className="typo-hud inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
+                  className="typo-hud inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50 sm:h-10 dark:bg-cyan-500 dark:text-[#0A0E17] dark:hover:bg-cyan-300"
                 >
                   <PackageSearch className="h-4 w-4" />
                   <span>{trackBusy ? t.shop.trackingBusy : t.shop.trackSubmit}</span>

@@ -18,9 +18,15 @@ import {
   buildCanonicalUrl,
   parseAppRoute,
 } from './utils/routing';
+import {
+  buildAlternateHreflangUrls,
+  buildRouteJsonLd,
+} from './utils/seoMetadata';
 import { useBodyScrollLock } from './utils/scrollLock';
 import { applySiteAppearanceToRoot } from './utils/siteAppearance';
 import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
+import { ScrollLiquidController } from './components/ScrollLiquidController';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -464,6 +470,18 @@ export function App() {
     }
   }, [settingsLoaded, siteSettings.showShop, viewMode, exitStoreView]);
 
+  // Enforce admin-configured currency live when currency switching is disabled
+  useEffect(() => {
+    if (settingsLoaded && !siteSettings.shopAllowCurrencySwitch) {
+      setShopCurrency(siteSettings.shopDefaultCurrency);
+    }
+  }, [
+    settingsLoaded,
+    siteSettings.shopAllowCurrencySwitch,
+    siteSettings.shopDefaultCurrency,
+    setShopCurrency,
+  ]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.lang = language;
@@ -479,19 +497,26 @@ export function App() {
     let resolvedTitle = baseTitle;
     let resolvedDescription = baseDescription;
 
+    const resolvedShopTitle =
+      (isRtl ? siteSettings.shopTitleFa : siteSettings.shopTitleEn).trim() ||
+      t.shop.title;
+    const resolvedShopSubtitle =
+      (isRtl ? siteSettings.shopSubtitleFa : siteSettings.shopSubtitleEn).trim() ||
+      t.shop.subtitle;
+
     if (selectedProduct) {
       const prodTitle = isRtl ? selectedProduct.titleFa : selectedProduct.titleEn;
       const prodSub = isRtl
         ? selectedProduct.subtitleFa
         : selectedProduct.subtitleEn;
-      resolvedTitle = `${prodTitle} | ${t.shop.title}`;
+      resolvedTitle = `${prodTitle} | ${resolvedShopTitle}`;
       resolvedDescription = prodSub || baseDescription;
     } else if (selectedProject) {
       resolvedTitle = `${selectedProject.title} | ${data.profile.name}`;
       resolvedDescription = selectedProject.tagline || baseDescription;
     } else if (viewMode === 'STORE') {
-      resolvedTitle = `${t.shop.title} | ${data.profile.name}`;
-      resolvedDescription = t.shop.subtitle || baseDescription;
+      resolvedTitle = `${resolvedShopTitle} | ${data.profile.name}`;
+      resolvedDescription = resolvedShopSubtitle || baseDescription;
     }
 
     document.title = resolvedTitle;
@@ -537,6 +562,70 @@ export function App() {
       document.head.appendChild(canonicalLink);
     }
     canonicalLink.setAttribute('href', canonicalUrl);
+
+    // Reciprocal EN / FA / x-default hreflang alternate links
+    const alternates = buildAlternateHreflangUrls(canonicalOrigin, {
+      viewMode,
+      language,
+      projectId: selectedProjectId,
+      productId: selectedShopProductId,
+    });
+    for (const alt of alternates) {
+      let altLink = document.head.querySelector<HTMLLinkElement>(
+        `link[rel="alternate"][hreflang="${alt.hreflang}"]`
+      );
+      if (!altLink) {
+        altLink = document.createElement('link');
+        altLink.setAttribute('rel', 'alternate');
+        altLink.setAttribute('hreflang', alt.hreflang);
+        document.head.appendChild(altLink);
+      }
+      altLink.setAttribute('href', alt.href);
+    }
+
+    // Dynamic Schema.org JSON-LD matching visible route content
+    const jsonLdPayload = buildRouteJsonLd({
+      origin: canonicalOrigin,
+      canonicalUrl,
+      language,
+      viewMode,
+      siteName: data.profile.name,
+      description: resolvedDescription || t.documentTitle,
+      product: selectedProduct
+        ? {
+            id: selectedProduct.id,
+            sku: selectedProduct.sku,
+            title: isRtl ? selectedProduct.titleFa : selectedProduct.titleEn,
+            subtitle: isRtl
+              ? selectedProduct.subtitleFa
+              : selectedProduct.subtitleEn,
+            imageUrl: selectedProduct.imageUrl,
+            priceToman: selectedProduct.priceToman,
+            priceUsd: selectedProduct.priceUsd,
+            currency: useShopStore.getState().currency,
+            stockCount: selectedProduct.stockCount,
+          }
+        : null,
+      project: selectedProject
+        ? {
+            id: selectedProject.id,
+            title: selectedProject.title,
+            summary: selectedProject.tagline,
+            organization: selectedProject.organization,
+            imageUrl: selectedProject.images?.[0]?.src,
+          }
+        : null,
+    });
+    let routeJsonLd = document.head.querySelector<HTMLScriptElement>(
+      'script#pv-route-jsonld[type="application/ld+json"]'
+    );
+    if (!routeJsonLd) {
+      routeJsonLd = document.createElement('script');
+      routeJsonLd.id = 'pv-route-jsonld';
+      routeJsonLd.type = 'application/ld+json';
+      document.head.appendChild(routeJsonLd);
+    }
+    routeJsonLd.textContent = JSON.stringify(jsonLdPayload);
 
     const keywords = (
       isRtl ? siteSettings.metaKeywordsFa : siteSettings.metaKeywordsEn
@@ -586,6 +675,10 @@ export function App() {
     siteSettings.metaKeywordsFa,
     siteSettings.ogImageUrl,
     siteSettings.robotsNoIndex,
+    siteSettings.shopTitleEn,
+    siteSettings.shopTitleFa,
+    siteSettings.shopSubtitleEn,
+    siteSettings.shopSubtitleFa,
   ]);
 
   useEffect(() => {
@@ -626,6 +719,8 @@ export function App() {
   return (
     <>
       <LiquidButtonWaveController />
+      <ScrollLiquidController />
+      <OfflineIndicator />
       {siteSettings.showLoadingScreen && (
         <AppLoadingScreen
           visible={!initialLoadComplete}

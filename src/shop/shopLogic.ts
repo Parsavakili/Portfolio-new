@@ -5,11 +5,13 @@ import type {
   PaymentMethod,
   PaymentStatus,
   ProductCategoryId,
+  ProductRatingSummary,
   ShippingMethod,
   ShopCategory,
   ShopCurrency,
   ShopOrder,
   ShopProduct,
+  ShopProductReview,
   ShopProductVariant,
   TrackedOrderSummary,
 } from './shopTypes';
@@ -404,6 +406,196 @@ export function calculateCartTotals(
   };
 }
 
+const SEARCH_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+  can: ['کن', 'خودرو', 'خودرویی', 'automotive', 'obd', 'bus'],
+  کن: ['can', 'خودرو', 'automotive', 'miniccs'],
+  خودرو: ['can', 'automotive', 'cluster', 'کلاستر'],
+  pcb: ['برد', 'مدار', 'چاپی', 'altium', 'آلتیوم', 'module', 'ماژول'],
+  برد: ['pcb', 'board', 'module', 'ماژول', 'stm32'],
+  stm32: ['میکرو', 'میکروکنترلر', 'arm', 'آرم', 'mcu', 'فریمور'],
+  میکرو: ['stm32', 'mcu', 'arm', 'برد'],
+  robot: ['ربات', 'رباتیک', 'pid', 'کیت', 'kit'],
+  ربات: ['robot', 'robotics', 'pid', 'کیت'],
+  cluster: ['کلاستر', 'کیلومتر', 'داشبورد', 'خودرو'],
+  کلاستر: ['cluster', 'instrument', 'can', 'خودرو'],
+  audio: ['صدا', 'صوتی', 'میکروفون', 'mic'],
+  میکروفون: ['mic', 'microphone', 'audio', 'stereo'],
+  software: ['نرم افزار', 'لایسنس', 'ابزار', 'tool', 'license'],
+};
+
+/**
+ * Normalizes Persian/Arabic letter variants (ي/ى -> ی, ك -> ک, ة -> ه),
+ * Persian/Arabic digits to ASCII 0-9, ZWNJ to space, and trims punctuation.
+ */
+export function normalizeSearchText(raw: string): string {
+  const persianZero = '۰'.charCodeAt(0);
+  const arabicZero = '٠'.charCodeAt(0);
+  let out = '';
+  for (const ch of raw.toLowerCase()) {
+    const code = ch.charCodeAt(0);
+    if (code >= persianZero && code <= persianZero + 9) {
+      out += String(code - persianZero);
+    } else if (code >= arabicZero && code <= arabicZero + 9) {
+      out += String(code - arabicZero);
+    } else if (ch === 'ي' || ch === 'ى') {
+      out += 'ی';
+    } else if (ch === 'ك') {
+      out += 'ک';
+    } else if (ch === 'ة') {
+      out += 'ه';
+    } else if (ch === 'أ' || ch === 'إ' || ch === 'آ') {
+      out += 'ا';
+    } else if (ch === '\u200c' || ch === '\u200f' || ch === '\u200e') {
+      out += ' ';
+    } else if (code >= 0x064b && code <= 0x065f) {
+      // Strip Arabic/Persian diacritics
+      continue;
+    } else {
+      out += ch;
+    }
+  }
+  return out
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function damerauLevenshteinWithin(a: string, b: string, maxDist: number): boolean {
+  const lenA = a.length;
+  const lenB = b.length;
+  if (Math.abs(lenA - lenB) > maxDist) return false;
+  if (a === b) return true;
+
+  const dp: number[][] = Array.from({ length: lenA + 1 }, () =>
+    new Array<number>(lenB + 1).fill(0)
+  );
+  for (let i = 0; i <= lenA; i++) dp[i][0] = i;
+  for (let j = 0; j <= lenB; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= lenA; i++) {
+    let rowMin = maxDist + 1;
+    for (let j = 1; j <= lenB; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let val = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return false;
+  }
+  return dp[lenA][lenB] <= maxDist;
+}
+
+function tokenMatchesHaystack(
+  token: string,
+  haystack: string,
+  haystackWords: string[]
+): boolean {
+  if (!token) return true;
+  if (haystack.includes(token)) return true;
+
+  // Check bilingual synonyms
+  const syns = SEARCH_SYNONYMS[token];
+  if (syns) {
+    for (const syn of syns) {
+      if (haystack.includes(normalizeSearchText(syn))) return true;
+    }
+  }
+
+  // Bounded typo tolerance for tokens >= 4 chars (1 edit for 4-6 chars, 2 edits for 7+ chars)
+  if (token.length >= 4) {
+    const maxDist = token.length >= 7 ? 2 : 1;
+    for (const word of haystackWords) {
+      if (word.length < 3) continue;
+      if (damerauLevenshteinWithin(token, word, maxDist)) return true;
+    }
+  }
+  return false;
+}
+
+export interface StorePolicyAnswer {
+  topic: 'shipping' | 'returns' | 'payment' | 'tracking';
+  title: string;
+  body: string;
+  action?: 'open-track';
+}
+
+/**
+ * Answers common non-product store queries (shipping, returns/warranty, payment,
+ * order tracking) so search never hits a dead end on policy questions.
+ */
+export function matchStorePolicyAnswer(
+  rawQuery: string,
+  lang: 'en' | 'fa',
+  currency: ShopCurrency,
+  pricing: ShippingPricing = DEFAULT_SHIPPING_PRICING
+): StorePolicyAnswer | null {
+  const q = normalizeSearchText(rawQuery);
+  if (q.length < 2) return null;
+  const isFa = lang === 'fa';
+
+  if (/(ارسال|پست|تیپاکس|پیک|تحویل|هزینه ارسال|shipping|delivery|post|courier)/u.test(q)) {
+    const freeLimit = formatShopPrice(
+      pricing.freeThresholdToman,
+      pricing.freeThresholdUsd,
+      currency,
+      lang
+    );
+    const postFee = formatShopPrice(
+      pricing.post.toman,
+      pricing.post.usd,
+      currency,
+      lang
+    );
+    return {
+      topic: 'shipping',
+      title: isFa ? 'شرایط و تعرفه ارسال سفارش‌ها' : 'Shipping & Delivery Policy',
+      body: isFa
+        ? `ارسال با پست پیشتاز بیمه‌شده (${postFee}، ۲ تا ۵ روز کاری)، پیک/تیپاکس فوری یا تحویل حضوری رایگان در تهران (علم و صنعت) انجام می‌شود. سفارش‌های بالای ${freeLimit} ارسال رایگان دارند.`
+        : `Insured standard post (${postFee}, 2–5 business days), express courier, or free in-person pickup in Tehran. Orders above ${freeLimit} qualify for free shipping.`,
+    };
+  }
+
+  if (/(مرجوع|برگشت|گارانتی|ضمانت|تست|خراب|return|refund|warranty|guarantee)/u.test(q)) {
+    return {
+      topic: 'returns',
+      title: isFa ? 'ضمانت تست، گارانتی و شرایط مرجوعی' : 'Warranty & Return Policy',
+      body: isFa
+        ? 'تمامی سخت‌افزارها پیش از ارسال در آزمایشگاه کالیبره و تست می‌شوند و دارای ۷ روز ضمانت سلامت فیزیکی و گارانتی تخصصی درج‌شده روی صفحه هر محصول هستند.'
+        : 'All hardware is bench-tested before dispatch and includes a 7-day hardware arrival guarantee plus the product-specific technical warranty listed on each item.',
+    };
+  }
+
+  if (/(پرداخت|کارت|شبا|فاکتور|پیش فاکتور|تومان|دلار|payment|invoice|card|cod|pay)/u.test(q)) {
+    return {
+      topic: 'payment',
+      title: isFa ? 'روش‌های پرداخت و صدور فاکتور' : 'Payment & Invoicing Options',
+      body: isFa
+        ? 'امکان خرید مهمان بدون نیاز به ثبت‌نام اجباری با پرداخت کارت‌به‌کارت، پرداخت در محل (تهران) یا صدور پیش‌فاکتور رسمی برای آزمایشگاه‌ها و شرکت‌ها فراهم است.'
+        : 'Guest checkout is supported with no mandatory account—choose direct bank/card transfer, pay-on-delivery in Tehran, or formal proforma invoicing for labs & R&D teams.',
+    };
+  }
+
+  if (/(پیگیری|رهگیری|وضعیت سفارش|کد سفارش|track|order status|tracking)/u.test(q)) {
+    return {
+      topic: 'tracking',
+      title: isFa ? 'پیگیری آنلاین وضعیت سفارش' : 'Live Order Tracking',
+      body: isFa
+        ? 'با وارد کردن کد سفارش و شماره تماس در پنجره «پیگیری سفارش»، وضعیت لحظه‌ای آماده‌سازی، فاکتور رسمی و پیام‌های پشتیبانی را ببینید.'
+        : 'Open Order Tracking with your order code and phone number to inspect live fulfillment status, official invoice, and support replies.',
+      action: 'open-track',
+    };
+  }
+
+  return null;
+}
+
 export function filterShopProducts(
   products: ShopProduct[],
   opts: {
@@ -413,7 +605,8 @@ export function filterShopProducts(
     includePrivate?: boolean;
   }
 ): ShopProduct[] {
-  const q = (opts.query ?? '').trim().toLowerCase();
+  const normalizedQuery = normalizeSearchText(opts.query ?? '');
+  const tokens = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : [];
   const cat = opts.category ?? 'All';
 
   return products
@@ -421,18 +614,23 @@ export function filterShopProducts(
     .filter((p) => (cat === 'All' ? true : p.category === cat))
     .filter((p) => (opts.inStockOnly ? p.stockCount > 0 : true))
     .filter((p) => {
-      if (!q) return true;
-      const haystack = [
-        p.sku,
-        p.titleEn,
-        p.titleFa,
-        p.subtitleEn,
-        p.subtitleFa,
-        ...p.tags,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
+      if (tokens.length === 0) return true;
+      const haystack = normalizeSearchText(
+        [
+          p.sku,
+          p.titleEn,
+          p.titleFa,
+          p.subtitleEn,
+          p.subtitleFa,
+          p.descriptionEn,
+          p.descriptionFa,
+          ...p.specsEn,
+          ...p.specsFa,
+          ...p.tags,
+        ].join(' ')
+      );
+      const words = haystack.split(' ').filter(Boolean);
+      return tokens.every((tok) => tokenMatchesHaystack(tok, haystack, words));
     })
     .sort((a, b) => a.sortOrder - b.sortOrder || a.titleEn.localeCompare(b.titleEn));
 }
@@ -651,4 +849,93 @@ export function formatInvoiceDate(isoString: string, lang: 'en' | 'fa'): string 
     minute: '2-digit',
   }).format(date);
 }
+
+export type ShopSortMode =
+  | 'featured'
+  | 'price-asc'
+  | 'price-desc'
+  | 'stock'
+  | 'rating';
+
+export function computeDiscountPercent(
+  price: number,
+  compareAt?: number
+): number {
+  if (
+    typeof price !== 'number' ||
+    typeof compareAt !== 'number' ||
+    !Number.isFinite(price) ||
+    !Number.isFinite(compareAt) ||
+    price <= 0 ||
+    compareAt <= price
+  ) {
+    return 0;
+  }
+  const pct = Math.round(((compareAt - price) / compareAt) * 100);
+  return Math.min(95, Math.max(1, pct));
+}
+
+export function computeProductRatingSummary(
+  reviews: ReadonlyArray<Pick<ShopProductReview, 'rating' | 'status'>>
+): ProductRatingSummary {
+  const breakdown: ProductRatingSummary['breakdown'] = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+  };
+  let totalCount = 0;
+  let sum = 0;
+  for (const rev of reviews) {
+    if (rev.status && rev.status !== 'approved') continue;
+    const raw = Number(rev.rating);
+    if (!Number.isFinite(raw)) continue;
+    const star = Math.min(5, Math.max(1, Math.round(raw))) as 1 | 2 | 3 | 4 | 5;
+    breakdown[star] += 1;
+    totalCount += 1;
+    sum += star;
+  }
+  return {
+    averageRating: totalCount > 0 ? Math.round((sum / totalCount) * 10) / 10 : 0,
+    totalCount,
+    breakdown,
+  };
+}
+
+export function sortShopProducts(
+  products: ReadonlyArray<ShopProduct>,
+  sortBy: ShopSortMode,
+  currency: ShopCurrency,
+  summaries: Readonly<Record<string, ProductRatingSummary>> = {}
+): ShopProduct[] {
+  const list = products.slice();
+  list.sort((a, b) => {
+    if (sortBy === 'price-asc') {
+      const pa = currency === 'USD' ? a.priceUsd : a.priceToman;
+      const pb = currency === 'USD' ? b.priceUsd : b.priceToman;
+      return pa - pb;
+    }
+    if (sortBy === 'price-desc') {
+      const pa = currency === 'USD' ? a.priceUsd : a.priceToman;
+      const pb = currency === 'USD' ? b.priceUsd : b.priceToman;
+      return pb - pa;
+    }
+    if (sortBy === 'stock') {
+      return b.stockCount - a.stockCount || a.sortOrder - b.sortOrder;
+    }
+    if (sortBy === 'rating') {
+      const sa = summaries[a.id];
+      const sb = summaries[b.id];
+      const avgDiff = (sb?.averageRating ?? 0) - (sa?.averageRating ?? 0);
+      if (avgDiff !== 0) return avgDiff;
+      const cntDiff = (sb?.totalCount ?? 0) - (sa?.totalCount ?? 0);
+      if (cntDiff !== 0) return cntDiff;
+      return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.sortOrder - b.sortOrder;
+    }
+    return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.sortOrder - b.sortOrder;
+  });
+  return list;
+}
+
 

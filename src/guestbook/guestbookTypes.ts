@@ -162,6 +162,101 @@ export function scoreGuestbookSubmission(input: {
   return { score, reasons };
 }
 
+/** Coerces strings, numbers, Date, or Firestore Timestamp-like objects into a safe ISO string. */
+export function coerceIsoDate(value: unknown, fallback = ''): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return fallback;
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : trimmed;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const ms = value < 1e12 ? value * 1000 : value;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+  }
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? fallback : value.toISOString();
+  }
+  if (value && typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.toDate === 'function') {
+      try {
+        const d = (rec.toDate as () => Date)();
+        if (d instanceof Date && !Number.isNaN(d.getTime())) {
+          return d.toISOString();
+        }
+      } catch {
+        // Ignore broken toDate
+      }
+    }
+    const secRaw =
+      typeof rec._seconds === 'number'
+        ? rec._seconds
+        : typeof rec.seconds === 'number'
+          ? rec.seconds
+          : null;
+    if (secRaw !== null && Number.isFinite(secRaw)) {
+      const nsRaw =
+        typeof rec._nanoseconds === 'number'
+          ? rec._nanoseconds
+          : typeof rec.nanoseconds === 'number'
+            ? rec.nanoseconds
+            : 0;
+      const ms = secRaw * 1000 + Math.floor(nsRaw / 1_000_000);
+      const d = new Date(ms);
+      return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+    }
+  }
+  return fallback;
+}
+
+export function normalizeGuestbookStatus(value: unknown): GuestbookStatus {
+  if (value === 'approved' || value === 'rejected' || value === 'pending') {
+    return value;
+  }
+  return 'pending';
+}
+
+export function normalizePublicGuestbookEntry(
+  raw: unknown
+): PublicGuestbookEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+  const message = cleanText(rec.message, GUESTBOOK_LIMITS.messageMax);
+  if (!id || !message) return null;
+  const name = cleanText(rec.name, GUESTBOOK_LIMITS.nameMax) || 'Guest';
+  const contact = normalizeGuestbookContact(rec.contact);
+  const adminReply = cleanText(rec.adminReply, GUESTBOOK_LIMITS.replyMax);
+  const repliedAtRaw = rec.repliedAt ? coerceIsoDate(rec.repliedAt, '') : '';
+  const createdAt = coerceIsoDate(rec.createdAt, new Date(0).toISOString());
+
+  return {
+    id,
+    name,
+    message,
+    contact,
+    adminReply,
+    repliedAt: repliedAtRaw || null,
+    createdAt,
+  };
+}
+
+export function normalizeAdminGuestbookEntry(
+  raw: unknown
+): AdminGuestbookEntry | null {
+  const base = normalizePublicGuestbookEntry(raw);
+  if (!base) return null;
+  const rec = raw as Record<string, unknown>;
+  return {
+    ...base,
+    status: normalizeGuestbookStatus(rec.status),
+    originHash: typeof rec.originHash === 'string' ? rec.originHash.slice(0, 64) : '',
+    moderationNote: cleanText(rec.moderationNote, 240),
+  };
+}
+
 /** Validate a public submission. Returns a user-facing error when invalid. */
 export function validateGuestbookSubmission(raw: unknown): {
   ok: true;

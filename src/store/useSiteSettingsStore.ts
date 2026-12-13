@@ -421,6 +421,8 @@ export interface SiteSettings {
   shopSubtitleEn: string;
   shopSubtitleFa: string;
   shopEnableExpressShipping: boolean;
+  shopEnableReviews: boolean;
+  shopAutoApproveReviews: boolean;
   /** Copy shown to customers on the checkout / payment instructions step. */
   shopPaymentInstructionsEn: string;
   shopPaymentInstructionsFa: string;
@@ -606,6 +608,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   shopSubtitleEn: '',
   shopSubtitleFa: '',
   shopEnableExpressShipping: true,
+  shopEnableReviews: true,
+  shopAutoApproveReviews: true,
   shopPaymentInstructionsEn: '',
   shopPaymentInstructionsFa: '',
   metaTitleEn: 'Parsa Vakili — Embedded Systems & Automotive Hardware Engineer',
@@ -1415,6 +1419,14 @@ export function sanitizeSiteSettings(
       raw.shopEnableExpressShipping,
       d.shopEnableExpressShipping
     ),
+    shopEnableReviews: clampBool(
+      raw.shopEnableReviews,
+      d.shopEnableReviews
+    ),
+    shopAutoApproveReviews: clampBool(
+      raw.shopAutoApproveReviews,
+      d.shopAutoApproveReviews
+    ),
     shopPaymentInstructionsEn: clampString(
       raw.shopPaymentInstructionsEn,
       d.shopPaymentInstructionsEn,
@@ -1665,6 +1677,10 @@ interface SiteSettingsState {
 
   saveSettings: (next: SiteSettings) => Promise<boolean>;
   resetSettingsToDefaults: () => Promise<boolean>;
+  applyRemoteSettings: (
+    raw: Record<string, unknown> | null,
+    updatedAt?: string | null
+  ) => void;
 
   saveCmsItem: (item: CmsItemRecord) => Promise<boolean>;
   deleteCmsItem: (item: CmsItemRecord) => Promise<boolean>;
@@ -2242,6 +2258,27 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
       });
       return false;
     }
+  },
+
+  applyRemoteSettings: (raw, updatedAt) => {
+    if (!raw) {
+      writeCachedSettings(null);
+      set({
+        settings: DEFAULT_SITE_SETTINGS,
+        hasRemoteOverrides: false,
+        settingsLoaded: true,
+        lastSavedAt: null,
+      });
+      return;
+    }
+    const sanitized = sanitizeSiteSettings(raw);
+    writeCachedSettings(sanitized);
+    set((state) => ({
+      settings: sanitized,
+      hasRemoteOverrides: true,
+      settingsLoaded: true,
+      lastSavedAt: updatedAt ?? state.lastSavedAt ?? new Date().toISOString(),
+    }));
   },
 
   resetSettingsToDefaults: async () => {

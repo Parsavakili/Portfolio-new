@@ -11,10 +11,14 @@ import {
 } from 'lucide-react';
 import { useGuestbookStore } from '../store/useGuestbookStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
-import { GUESTBOOK_LIMITS, type AdminGuestbookEntry } from '../guestbook/guestbookTypes';
+import {
+  GUESTBOOK_LIMITS,
+  normalizeGuestbookContact,
+  type AdminGuestbookEntry,
+} from '../guestbook/guestbookTypes';
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-slate-700 bg-[#090F1E] px-3 py-2 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-500';
+  'w-full rounded-lg border border-slate-700 bg-[#090F1E] px-3 py-2 text-base text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-500 sm:text-sm';
 
 type Filter = 'pending' | 'approved' | 'rejected' | 'all';
 
@@ -34,33 +38,61 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
   const [filter, setFilter] = useState<Filter>('pending');
   const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [savedEntryId, setSavedEntryId] = useState<string | null>(null);
 
   useEffect(() => {
     void loadAdminEntries(token);
   }, [loadAdminEntries, token]);
 
-  const counts = useMemo(
-    () => ({
-      pending: adminEntries.filter((e) => e.status === 'pending').length,
-      approved: adminEntries.filter((e) => e.status === 'approved').length,
-      rejected: adminEntries.filter((e) => e.status === 'rejected').length,
-      all: adminEntries.length,
-    }),
+  const safeEntries = useMemo(
+    () => (Array.isArray(adminEntries) ? adminEntries : []),
     [adminEntries]
   );
 
+  const counts = useMemo(
+    () => ({
+      pending: safeEntries.filter((e) => e.status === 'pending').length,
+      approved: safeEntries.filter((e) => e.status === 'approved').length,
+      rejected: safeEntries.filter((e) => e.status === 'rejected').length,
+      all: safeEntries.length,
+    }),
+    [safeEntries]
+  );
+
   const visible = useMemo(() => {
-    const list = filter === 'all' ? adminEntries : adminEntries.filter((e) => e.status === filter);
-    // Pending first, then newest first.
+    const list =
+      filter === 'all' ? safeEntries : safeEntries.filter((e) => e.status === filter);
+    // Pending first, then newest first (null-safe).
     return list.slice().sort((a, b) => {
       if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
-      return a.createdAt < b.createdAt ? 1 : -1;
+      const bTime = String(b.createdAt ?? '');
+      const aTime = String(a.createdAt ?? '');
+      return bTime.localeCompare(aTime);
     });
-  }, [adminEntries, filter]);
+  }, [safeEntries, filter]);
 
   const handleReply = async (entry: AdminGuestbookEntry) => {
-    const reply = (replyDraft[entry.id] ?? entry.adminReply).trim();
-    await moderateEntry(token, entry.id, { adminReply: reply });
+    const reply = String(replyDraft[entry.id] ?? entry.adminReply ?? '').trim();
+    const ok = await moderateEntry(token, entry.id, { adminReply: reply });
+    if (ok) {
+      setSavedEntryId(entry.id);
+      window.setTimeout(() => {
+        setSavedEntryId((prev) => (prev === entry.id ? null : prev));
+      }, 2200);
+    }
+  };
+
+  const handleStatusChange = async (
+    id: string,
+    status: AdminGuestbookEntry['status']
+  ) => {
+    const ok = await moderateEntry(token, id, { status });
+    if (ok) {
+      setSavedEntryId(id);
+      window.setTimeout(() => {
+        setSavedEntryId((prev) => (prev === id ? null : prev));
+      }, 2000);
+    }
   };
 
   return (
@@ -72,7 +104,7 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
               key={key}
               type="button"
               onClick={() => setFilter(key)}
-              className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-[34px] sm:px-2.5 ${
                 filter === key
                   ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300'
                   : 'border-slate-700 bg-[#090F1E] text-slate-300 hover:text-white'
@@ -109,13 +141,13 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
       </div>
 
       {adminError && (
-        <p className="border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           {adminError}
         </p>
       )}
 
       {visible.length === 0 && !adminBusy && (
-        <div className="border border-slate-800 bg-[#060B16] px-4 py-8 text-center text-sm text-slate-400">
+        <div className="rounded-xl border border-slate-800 bg-[#060B16] px-4 py-8 text-center text-sm text-slate-400">
           <MessageSquare className="mx-auto mb-2 h-5 w-5 opacity-60" aria-hidden="true" />
           {isFa ? 'پیامی در این دسته نیست.' : 'No messages in this tab.'}
         </div>
@@ -123,12 +155,21 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
 
       <ul className="space-y-3">
         {visible.map((entry) => {
-          const draft = replyDraft[entry.id] ?? entry.adminReply;
+          const draft = String(replyDraft[entry.id] ?? entry.adminReply ?? '');
+          const safeLink = normalizeGuestbookContact(entry.contact);
+          const moderationNote =
+            typeof entry.moderationNote === 'string' ? entry.moderationNote : '';
+
           return (
-            <li key={entry.id} className="border border-slate-800 bg-[#060B16] p-4">
+            <li
+              key={entry.id}
+              className="rounded-xl border border-slate-800 bg-[#060B16] p-4"
+            >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-white">{entry.name}</p>
+                  <p className="text-sm font-semibold text-white">
+                    {String(entry.name || (isFa ? 'مهمان' : 'Guest'))}
+                  </p>
                   <p className="font-mono text-[11px] text-slate-500">
                     {formatDateTime(entry.createdAt, isFa)}
                     {' · '}
@@ -149,24 +190,24 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
               </div>
 
               <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
-                {entry.message}
+                {String(entry.message || '')}
               </p>
 
-              {entry.contact && (
+              {safeLink && (
                 <a
-                  href={entry.contact}
+                  href={safeLink}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   className="mt-2 inline-block break-all font-mono text-[11px] text-cyan-400 underline underline-offset-2"
                 >
-                  {entry.contact}
+                  {safeLink}
                 </a>
               )}
 
-              {entry.moderationNote && (
+              {moderationNote && (
                 <p className="mt-2 inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-400">
                   <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                  {entry.moderationNote}
+                  {moderationNote}
                 </p>
               )}
 
@@ -192,13 +233,13 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
                   }
                   className={`${INPUT_CLASS} resize-y`}
                 />
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {entry.status !== 'approved' && (
                     <button
                       type="button"
-                      onClick={() => moderateEntry(token, entry.id, { status: 'approved' })}
+                      onClick={() => void handleStatusChange(entry.id, 'approved')}
                       disabled={adminBusy}
-                      className="inline-flex h-8 items-center gap-1.5 bg-emerald-500 px-3 text-xs font-semibold text-[#02040a] hover:bg-emerald-400 disabled:opacity-50"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-[#02040a] hover:bg-emerald-400 disabled:opacity-50 sm:h-8 sm:min-h-0"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       {isFa ? 'تأیید و انتشار' : 'Approve & publish'}
@@ -207,9 +248,9 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
                   {entry.status !== 'rejected' && (
                     <button
                       type="button"
-                      onClick={() => moderateEntry(token, entry.id, { status: 'rejected' })}
+                      onClick={() => void handleStatusChange(entry.id, 'rejected')}
                       disabled={adminBusy}
-                      className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#090F1E] px-3 text-xs font-semibold text-slate-200 hover:text-white disabled:opacity-50"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090F1E] px-3 text-xs font-semibold text-slate-200 hover:text-white disabled:opacity-50 sm:h-8 sm:min-h-0"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       {isFa ? 'رد کردن' : 'Reject'}
@@ -217,13 +258,20 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
                   )}
                   <button
                     type="button"
-                    onClick={() => handleReply(entry)}
+                    onClick={() => void handleReply(entry)}
                     disabled={adminBusy}
-                    className="inline-flex h-8 items-center gap-1.5 border border-cyan-500/50 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 sm:h-8 sm:min-h-0"
                   >
                     <Reply className="h-3.5 w-3.5" aria-hidden="true" />
                     {isFa ? 'ذخیره پاسخ' : 'Save reply'}
                   </button>
+
+                  {savedEntryId === entry.id && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                      {isFa ? 'ذخیره شد' : 'Saved'}
+                    </span>
+                  )}
 
                   {confirmDeleteId === entry.id ? (
                     <span className="inline-flex items-center gap-1.5">
@@ -234,14 +282,14 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
                           setConfirmDeleteId(null);
                         }}
                         disabled={adminBusy}
-                        className="inline-flex h-8 items-center gap-1.5 bg-rose-500 px-3 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-rose-500 px-3 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50 sm:h-8 sm:min-h-0"
                       >
                         {isFa ? 'تأیید حذف' : 'Confirm delete'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="h-8 px-2 text-xs text-slate-400 hover:text-white"
+                        className="min-h-[40px] px-2 text-xs text-slate-400 hover:text-white sm:h-8 sm:min-h-0"
                       >
                         {isFa ? 'انصراف' : 'Cancel'}
                       </button>
@@ -250,7 +298,7 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(entry.id)}
-                      className="inline-flex h-8 items-center gap-1.5 px-2 text-xs text-slate-400 hover:text-rose-300"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-400 hover:text-rose-300 sm:h-8 sm:min-h-0"
                       aria-label={isFa ? 'حذف پیام' : 'Delete message'}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -267,10 +315,10 @@ export const GuestbookAdminManager: React.FC<{ isFa: boolean }> = ({ isFa }) => 
 };
 
 const StatusBadge: React.FC<{
-  status: AdminGuestbookEntry['status'];
+  status: AdminGuestbookEntry['status'] | string;
   isFa: boolean;
 }> = ({ status, isFa }) => {
-  const map = {
+  const map: Record<string, { className: string; label: string }> = {
     pending: {
       className: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
       label: isFa ? 'در انتظار' : 'Pending',
@@ -283,18 +331,21 @@ const StatusBadge: React.FC<{
       className: 'border-slate-600/60 bg-slate-700/20 text-slate-400',
       label: isFa ? 'ردشده' : 'Rejected',
     },
-  } as const;
-  const item = map[status];
+  };
+  const item = map[status] ?? map.pending;
   return (
-    <span className={`border px-2 py-0.5 text-[10px] font-semibold ${item.className}`}>
+    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${item.className}`}>
       {item.label}
     </span>
   );
 };
 
-function formatDateTime(iso: string, isFa: boolean): string {
+function formatDateTime(iso: unknown, isFa: boolean): string {
+  if (typeof iso !== 'string' || !iso.trim()) return '—';
   try {
-    return new Date(iso).toLocaleString(isFa ? 'fa-IR' : 'en-GB', {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return iso.slice(0, 16);
+    return parsed.toLocaleString(isFa ? 'fa-IR' : 'en-GB', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',

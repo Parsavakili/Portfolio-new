@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Download,
@@ -13,6 +13,23 @@ import { usePortfolioI18n } from '../i18n/translations';
 import { useShopStore } from '../store/useShopStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { LiquidSliderIndicator } from './LiquidSliderIndicator';
+import { PWAInstallButton } from './PWAInstallButton';
+import { splitLabelForLiquidWave } from '../utils/navLiquidWave';
+
+const renderWaveWords = (label: string) => (
+  <span className="lg-nav-label">
+    {splitLabelForLiquidWave(label).map((word, idx) => (
+      <span
+        key={`${idx}-${word}`}
+        style={{ '--word-idx': idx } as React.CSSProperties}
+        className="lg-nav-word"
+      >
+        {word}
+      </span>
+    ))}
+  </span>
+);
 
 interface NavbarProps {
   theme: 'dark' | 'light';
@@ -29,12 +46,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggle3D,
   onLaunchSpace3D,
 }) => {
-  const { t, data, siteSettings, toggleLanguage } = usePortfolioI18n();
+  const { isRtl, t, data, siteSettings, toggleLanguage } = usePortfolioI18n();
   const openStoreView = useSpaceStore((s) => s.openStoreView);
   const cart = useShopStore((s) => s.cart);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const profile = data.profile;
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeHref, setActiveHref] = useState<string>('#about');
+  const navRef = useRef<HTMLElement | null>(null);
 
   const visibleLinks = t.navbar.links.filter((link) => {
     const href: string = link.href;
@@ -49,6 +68,38 @@ export const Navbar: React.FC<NavbarProps> = ({
     return true;
   });
 
+  useEffect(() => {
+    const sectionLinks = visibleLinks.filter((l) => l.href !== '#shop');
+    const handleScrollSpy = () => {
+      const triggerOffset = Math.min(260, window.innerHeight * 0.32);
+      const positioned: Array<{ href: string; top: number }> = [];
+      for (const link of sectionLinks) {
+        const id = link.href.replace(/^#/, '');
+        const el = document.getElementById(id);
+        if (el) {
+          positioned.push({ href: link.href, top: el.getBoundingClientRect().top });
+        }
+      }
+      positioned.sort((a, b) => a.top - b.top);
+
+      let current: string = positioned[0]?.href ?? sectionLinks[0]?.href ?? '#about';
+      for (const item of positioned) {
+        if (item.top <= triggerOffset) {
+          current = item.href;
+        }
+      }
+      setActiveHref((prev) => (prev === current ? prev : current));
+    };
+
+    handleScrollSpy();
+    window.addEventListener('scroll', handleScrollSpy, { passive: true });
+    window.addEventListener('resize', handleScrollSpy, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScrollSpy);
+      window.removeEventListener('resize', handleScrollSpy);
+    };
+  }, [visibleLinks]);
+
   const showCv = siteSettings.showNavCvButton && siteSettings.showCvDownload;
   const hasDesktopUtility =
     siteSettings.showNavLangToggle ||
@@ -61,7 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         siteSettings.stickyNavbar ? 'sticky top-0' : 'relative'
       } z-40 px-2 pt-1.5 sm:px-4 sm:pt-2`}
     >
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
+      <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
         {/* Capsule 1: Brand Wordmark */}
         {siteSettings.showNavBrand ? (
           <LiquidGlassSurface
@@ -73,6 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <a
               href="#about"
+              onClick={() => setActiveHref('#about')}
               className="lg-item typo-display inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
             >
               <span className="truncate">{profile.name}</span>
@@ -85,12 +137,18 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Capsule 2: Section Navigation Links ONLY (HIG Tab Bar / Section Bar Rule) */}
         <LiquidGlassSurface
           as="nav"
+          surfaceRef={navRef}
           aria-label={t.navbar.primaryAria}
           variant="adaptive"
           bezel={12}
           scale={26}
-          className="typo-hud hidden h-9.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
+          className="typo-hud lg-has-slider hidden h-9.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
         >
+          <LiquidSliderIndicator
+            containerRef={navRef}
+            activeKey={`${activeHref}-${isRtl ? 'rtl' : 'ltr'}`}
+            variant="adaptive"
+          />
           {visibleLinks.map((link) =>
             link.href === '#shop' ? (
               <button
@@ -101,7 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="lg-item relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/45 bg-emerald-500/15 px-3.5 text-[13px] font-bold text-emerald-800 shadow-[0_0_14px_rgba(16,185,129,0.22)] transition-all hover:scale-[1.03] hover:bg-emerald-500/25 dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-300"
               >
                 <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
-                <span>{link.label}</span>
+                {renderWaveWords(link.label)}
                 {cartCount > 0 && (
                   <span className="typo-telemetry inline-flex min-w-[17px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white tabular-nums dark:bg-emerald-400 dark:text-[#02040a]">
                     {cartCount}
@@ -112,9 +170,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               <a
                 key={link.href}
                 href={link.href}
-                className="lg-item relative inline-flex h-7.5 shrink-0 items-center whitespace-nowrap px-2.5 text-xs font-medium"
+                data-liquid-active={activeHref === link.href ? 'true' : undefined}
+                onClick={() => setActiveHref(link.href)}
+                className={`lg-item relative inline-flex h-7.5 shrink-0 items-center whitespace-nowrap px-2.5 text-xs font-medium ${
+                  activeHref === link.href
+                    ? 'lg-item--slid-active font-semibold'
+                    : ''
+                }`}
               >
-                {link.label}
+                {renderWaveWords(link.label)}
               </a>
             )
           )}
@@ -192,6 +256,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </button>
             )}
+
+            <PWAInstallButton compact />
 
             {siteSettings.showShop && (
               <button
@@ -289,19 +355,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </nav>
 
-          {showCv && (
-            <div className="mt-3 flex items-center gap-2 border-t border-slate-300/45 pt-3 dark:border-white/12">
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-300/45 pt-3 dark:border-white/12">
+            {showCv && (
               <a
                 href={profile.cvUrl}
                 download={profile.cvFilename}
                 onClick={() => setMobileOpen(false)}
-                className="lg-item lg-item--active inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
+                className="lg-item lg-item--active inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
               >
                 <Download className="h-4 w-4" />
                 {t.navbar.downloadCv}
               </a>
-            </div>
-          )}
+            )}
+            <PWAInstallButton className="lg-item inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-500/40 bg-cyan-500/12 px-4 text-sm font-semibold text-cyan-700 dark:text-cyan-200" />
+          </div>
         </LiquidGlassSurface>
       )}
     </div>

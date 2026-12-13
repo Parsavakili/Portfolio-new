@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { LiquidSliderIndicator } from '../LiquidSliderIndicator';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 
 export const ADMIN_INPUT_CLASS =
-  'lg-input w-full px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400/75';
+  'lg-input w-full px-3 py-2 text-base text-slate-100 placeholder:text-slate-400/75 sm:text-xs';
 
 interface AdminCardProps {
   title: string;
@@ -78,7 +79,7 @@ export const AdminToggleRow: React.FC<AdminToggleRowProps> = ({
       aria-checked={checked}
       data-testid={testId}
       onClick={() => onChange(!checked)}
-      className="inline-flex shrink-0 items-center gap-2"
+      className="inline-flex min-h-[40px] shrink-0 items-center gap-2 sm:min-h-[32px]"
     >
       <span
         className={`text-[11px] font-medium ${
@@ -180,7 +181,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
           type="button"
           onClick={() => onStep(-step)}
           aria-label={isFa ? 'کاهش' : 'Decrease'}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white sm:h-7 sm:w-7"
         >
           <Minus className="h-3 w-3" />
         </button>
@@ -202,7 +203,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
           type="button"
           onClick={() => onStep(step)}
           aria-label={isFa ? 'افزایش' : 'Increase'}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white sm:h-7 sm:w-7"
         >
           <Plus className="h-3 w-3" />
         </button>
@@ -242,6 +243,7 @@ export function AdminSegmentedChoice<T extends string | number>({
   columns = 3,
   testIdPrefix,
 }: AdminSegmentedChoiceProps<T>) {
+  const groupRef = useRef<HTMLDivElement | null>(null);
   const gridClass =
     columns === 4
       ? 'grid-cols-2 sm:grid-cols-4'
@@ -252,21 +254,32 @@ export function AdminSegmentedChoice<T extends string | number>({
   return (
     <div>
       <p className="mb-1.5 text-xs font-medium text-slate-300">{label}</p>
-      <div className={`grid gap-2 ${gridClass}`}>
+      <div
+        ref={groupRef}
+        className={`lg-has-slider grid gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-1 ${gridClass}`}
+      >
+        <LiquidSliderIndicator
+          containerRef={groupRef}
+          activeKey={String(value)}
+          axis="both"
+          rounded="xl"
+          variant="dark"
+        />
         {options.map((opt) => {
           const active = value === opt.value;
           return (
             <button
               key={String(opt.value)}
               type="button"
+              data-liquid-active={active ? 'true' : undefined}
               data-testid={
                 testIdPrefix ? `${testIdPrefix}-${String(opt.value)}` : undefined
               }
               onClick={() => onChange(opt.value)}
-              className={`rounded-xl border px-3 py-2 text-start text-xs transition-all ${
+              className={`rounded-xl px-3 py-2 text-start text-xs transition-colors ${
                 active
-                  ? 'border-cyan-400/75 bg-cyan-500/15 font-semibold text-white shadow-[0_0_12px_rgba(0,229,255,0.14)]'
-                  : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-600 hover:text-white'
+                  ? 'lg-item--slid-active font-semibold text-white'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <span className="block truncate">{opt.label}</span>

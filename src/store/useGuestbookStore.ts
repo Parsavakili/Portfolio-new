@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import {
+  normalizeAdminGuestbookEntry,
+  normalizePublicGuestbookEntry,
   validateGuestbookSubmission,
   type AdminGuestbookEntry,
   type PublicGuestbookEntry,
@@ -67,9 +69,14 @@ export const useGuestbookStore = create<GuestbookState>((set, get) => ({
         set({ entriesBusy: false, entriesLoaded: true, entriesError: 'Could not load messages.' });
         return;
       }
-      const data = (await res.json()) as { entries?: PublicGuestbookEntry[] };
+      const data = (await res.json()) as { entries?: unknown[] };
+      const normalized = Array.isArray(data.entries)
+        ? data.entries
+            .map(normalizePublicGuestbookEntry)
+            .filter((item): item is PublicGuestbookEntry => item !== null)
+        : [];
       set({
-        entries: Array.isArray(data.entries) ? data.entries : [],
+        entries: normalized,
         entriesBusy: false,
         entriesLoaded: true,
         entriesError: null,
@@ -146,14 +153,19 @@ export const useGuestbookStore = create<GuestbookState>((set, get) => ({
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = (await res.json().catch(() => null)) as
-        | { entries?: AdminGuestbookEntry[]; error?: string }
+        | { entries?: unknown[]; error?: string }
         | null;
       if (!res.ok) {
         set({ adminBusy: false, adminError: data?.error ?? 'Could not load messages.' });
         return;
       }
+      const normalized = Array.isArray(data?.entries)
+        ? data.entries
+            .map(normalizeAdminGuestbookEntry)
+            .filter((item): item is AdminGuestbookEntry => item !== null)
+        : [];
       set({
-        adminEntries: Array.isArray(data?.entries) ? data.entries : [],
+        adminEntries: normalized,
         adminBusy: false,
         adminError: null,
       });
@@ -178,13 +190,13 @@ export const useGuestbookStore = create<GuestbookState>((set, get) => ({
         body: JSON.stringify(patch),
       });
       const data = (await res.json().catch(() => null)) as
-        | { entry?: AdminGuestbookEntry; error?: string }
+        | { entry?: unknown; error?: string }
         | null;
-      if (!res.ok || !data?.entry) {
+      const updated = normalizeAdminGuestbookEntry(data?.entry);
+      if (!res.ok || !updated) {
         set({ adminBusy: false, adminError: data?.error ?? 'Could not update the entry.' });
         return false;
       }
-      const updated = data.entry;
       set((state) => ({
         adminEntries: state.adminEntries.map((e) => (e.id === id ? updated : e)),
         adminBusy: false,

@@ -239,7 +239,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                         className="lg-pill-btn typo-hud inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-bold"
                       >
                         {primaryCtaLabel}
-                        <ArrowDownRight className="h-4 w-4" />
+                        <ArrowDownRight className="h-4 w-4 rtl:-scale-x-100" />
                       </a>
                     </LiquidGlassSurface>
                   )}

@@ -11,6 +11,7 @@ import {
   resolveInvoiceNumber,
 } from '../shop/shopLogic';
 import type { PaymentStatus, ShopOrder } from '../shop/shopTypes';
+import { resolveLiveInvoiceOrder } from '../shop/shopLiveSync';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useBodyScrollLock } from '../utils/scrollLock';
@@ -25,6 +26,7 @@ export const OfficialInvoiceModal: React.FC = () => {
 
   const invoiceModalOpen = useShopStore((s) => s.invoiceModalOpen);
   const invoiceOrder = useShopStore((s) => s.invoiceOrder);
+  const orders = useShopStore((s) => s.orders);
   const drawerMode = useShopStore((s) => s.drawerMode);
   const lastOrder = useShopStore((s) => s.lastOrder);
   const trackedOrder = useShopStore((s) => s.trackedOrder);
@@ -36,9 +38,13 @@ export const OfficialInvoiceModal: React.FC = () => {
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   const loadSettings = useSiteSettingsStore((s) => s.loadSettings);
 
-  const order =
-    invoiceOrder ??
-    (drawerMode === 'track' && trackedOrder ? trackedOrder : lastOrder ?? trackedOrder);
+  const order = resolveLiveInvoiceOrder(
+    invoiceOrder,
+    orders,
+    lastOrder,
+    trackedOrder,
+    drawerMode
+  );
 
   useBodyScrollLock(Boolean(invoiceModalOpen && order));
 
