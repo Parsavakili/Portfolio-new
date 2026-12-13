@@ -49,24 +49,38 @@ export const Navbar: React.FC<NavbarProps> = ({
     return true;
   });
 
+  const showCv = siteSettings.showNavCvButton && siteSettings.showCvDownload;
+  const hasDesktopUtility =
+    siteSettings.showNavLangToggle ||
+    siteSettings.showNavViewSwitch ||
+    siteSettings.showNavThemeToggle;
+
   return (
-    <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
+    <div
+      className={`${
+        siteSettings.stickyNavbar ? 'sticky top-0' : 'relative'
+      } z-40 px-2 pt-1.5 sm:px-4 sm:pt-2`}
+    >
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
         {/* Capsule 1: Brand Wordmark */}
-        <LiquidGlassSurface
-          as="div"
-          variant="adaptive"
-          bezel={11}
-          scale={22}
-          className="inline-flex h-10 min-w-0 max-w-[120px] items-center rounded-full p-1 sm:h-9.5 sm:max-w-none sm:shrink-0"
-        >
-          <a
-            href="#about"
-            className="lg-item typo-display inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
+        {siteSettings.showNavBrand ? (
+          <LiquidGlassSurface
+            as="div"
+            variant="adaptive"
+            bezel={11}
+            scale={22}
+            className="inline-flex h-10 min-w-0 max-w-[120px] items-center rounded-full p-1 sm:h-9.5 sm:max-w-none sm:shrink-0"
           >
-            <span className="truncate">{profile.name}</span>
-          </a>
-        </LiquidGlassSurface>
+            <a
+              href="#about"
+              className="lg-item typo-display inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2 text-xs font-bold tracking-tight sm:h-7.5 sm:px-3 sm:text-[14px]"
+            >
+              <span className="truncate">{profile.name}</span>
+            </a>
+          </LiquidGlassSurface>
+        ) : (
+          <div aria-hidden="true" className="hidden lg:block" />
+        )}
 
         {/* Capsule 2: Section Navigation Links ONLY (HIG Tab Bar / Section Bar Rule) */}
         <LiquidGlassSurface
@@ -114,63 +128,70 @@ export const Navbar: React.FC<NavbarProps> = ({
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
+            className={`typo-hud h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5 ${
+              hasDesktopUtility ? 'inline-flex' : 'inline-flex lg:hidden'
+            }`}
           >
-            <button
-              type="button"
-              onClick={toggleLanguage}
-              aria-label={t.switchLangAria}
-              title={t.switchLangTitle}
-              className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
-            >
-              <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
-              <span>{t.switchLangShort}</span>
-            </button>
-
-            {onLaunchSpace3D ? (
+            {siteSettings.showNavLangToggle && (
               <button
                 type="button"
-                onClick={onLaunchSpace3D}
-                aria-label={t.navbar.view3D}
-                title={t.navbar.view3D}
-                className="lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
+                onClick={toggleLanguage}
+                aria-label={t.switchLangAria}
+                title={t.switchLangTitle}
+                className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
               >
-                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span className="hidden sm:inline">{t.navbar.view3D}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onToggle3D}
-                aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
-                aria-pressed={effects3D}
-                title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
-                className={`lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 font-mono text-[11px] font-semibold sm:h-7.5 sm:px-2.5 ${
-                  effects3D ? 'lg-item--active' : ''
-                }`}
-              >
-                <Box className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">3D</span>
+                <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+                <span>{t.switchLangShort}</span>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={
-                theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
-              }
-              title={
-                theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
-              }
-              className="lg-item inline-flex h-8 w-8 items-center justify-center sm:h-7.5 sm:w-7.5"
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5" />
+            {siteSettings.showNavViewSwitch &&
+              (onLaunchSpace3D ? (
+                <button
+                  type="button"
+                  onClick={onLaunchSpace3D}
+                  aria-label={t.navbar.view3D}
+                  title={t.navbar.view3D}
+                  className="lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
+                >
+                  <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span className="hidden sm:inline">{t.navbar.view3D}</span>
+                </button>
               ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </button>
+                <button
+                  type="button"
+                  onClick={onToggle3D}
+                  aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
+                  aria-pressed={effects3D}
+                  title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
+                  className={`lg-item inline-flex h-8 items-center gap-1 whitespace-nowrap px-1.5 font-mono text-[11px] font-semibold sm:h-7.5 sm:px-2.5 ${
+                    effects3D ? 'lg-item--active' : ''
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">3D</span>
+                </button>
+              ))}
+
+            {siteSettings.showNavThemeToggle && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={
+                  theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
+                }
+                title={
+                  theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
+                }
+                className="lg-item inline-flex h-8 w-8 items-center justify-center sm:h-7.5 sm:w-7.5"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-3.5 w-3.5" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
 
             {siteSettings.showShop && (
               <button
@@ -208,23 +229,25 @@ export const Navbar: React.FC<NavbarProps> = ({
           </LiquidGlassSurface>
 
           {/* Capsule 4: Single Prominent Trailing Action (Download CV) */}
-          <LiquidGlassSurface
-            as="div"
-            variant="adaptive"
-            prominent
-            bezel={11}
-            scale={22}
-            className="hidden rounded-full sm:inline-flex"
-          >
-            <a
-              href={profile.cvUrl}
-              download={profile.cvFilename}
-              className="lg-pill-btn typo-hud inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold"
+          {showCv && (
+            <LiquidGlassSurface
+              as="div"
+              variant="adaptive"
+              prominent
+              bezel={11}
+              scale={22}
+              className="hidden rounded-full sm:inline-flex"
             >
-              <Download className="h-3.5 w-3.5" />
-              {t.navbar.downloadCv}
-            </a>
-          </LiquidGlassSurface>
+              <a
+                href={profile.cvUrl}
+                download={profile.cvFilename}
+                className="lg-pill-btn typo-hud inline-flex h-9.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t.navbar.downloadCv}
+              </a>
+            </LiquidGlassSurface>
+          )}
         </div>
       </header>
 
@@ -266,17 +289,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </nav>
 
-          <div className="mt-3 flex items-center gap-2 border-t border-slate-300/45 pt-3 dark:border-white/12">
-            <a
-              href={profile.cvUrl}
-              download={profile.cvFilename}
-              onClick={() => setMobileOpen(false)}
-              className="lg-item lg-item--active inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
-            >
-              <Download className="h-4 w-4" />
-              {t.navbar.downloadCv}
-            </a>
-          </div>
+          {showCv && (
+            <div className="mt-3 flex items-center gap-2 border-t border-slate-300/45 pt-3 dark:border-white/12">
+              <a
+                href={profile.cvUrl}
+                download={profile.cvFilename}
+                onClick={() => setMobileOpen(false)}
+                className="lg-item lg-item--active inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm font-semibold"
+              >
+                <Download className="h-4 w-4" />
+                {t.navbar.downloadCv}
+              </a>
+            </div>
+          )}
         </LiquidGlassSurface>
       )}
     </div>

@@ -245,3 +245,163 @@ test('describeSettingsChanges explains every value validation would alter', () =
   );
   assert.equal(stable.length, 0);
 });
+
+test('expanded admin controls sanitize enums, numeric bounds, hex colors, and booleans cleanly', () => {
+  const custom = sanitizeSiteSettings({
+    // Design & Typography
+    secondaryAccentColor: '#f59e0b',
+    surfacePreset: 'deep-emerald',
+    fontPresetFa: 'modern-clean',
+    fontPresetEn: 'mono-lab',
+    fontScale: 1.1,
+    borderRadiusStyle: 'sharp',
+    glassBlurStrength: 0.4,
+    enableLiquidButtonWave: false,
+    liquidWaveIntensity: 1.4,
+    enableCardTilt: false,
+    showScrollCircuitRail: false,
+    showAmbientOrbs: false,
+    enable2dBgScene: false,
+    enableScrollReveal: false,
+    // 3D Solar System & HUD
+    planetOrbitSpeed: 1.75,
+    sceneExposure: 1.4,
+    fogDensityScale: 0.5,
+    spaceBgColor: '#020617',
+    starDensityScale: 1.25,
+    cameraFov: 60,
+    enableWheelSectorNav: false,
+    showTargetingReticle: false,
+    show3dStepper: false,
+    hudDefaultPanelOpen: false,
+    preferredQualityTier: 'medium',
+    // Hero, Nav & Footer
+    announcementTone: 'amber',
+    announcementLinkUrl: 'https://example.com/news',
+    availabilityStatus: 'busy',
+    availabilityLabelEn: 'Booked until June',
+    availabilityLabelFa: 'تکمیل تا تیر',
+    heroTaglineEn: 'Precision Hardware Engineering',
+    heroTaglineFa: 'مهندسی دقیق سخت‌افزار',
+    heroPrimaryCtaEn: 'See Work',
+    heroPrimaryCtaFa: 'مشاهده کارها',
+    heroSecondaryCtaEn: 'Hire Me',
+    heroSecondaryCtaFa: 'همکاری',
+    showHeroPortrait: false,
+    showHeroKpis: false,
+    showHeroSignature: false,
+    showHeroCtaButtons: false,
+    showHeroSocials: false,
+    showHeroLocationPill: false,
+    stickyNavbar: false,
+    showNavBrand: false,
+    showNavLangToggle: false,
+    showNavThemeToggle: false,
+    showNavViewSwitch: false,
+    showNavCvButton: false,
+    showFooterSocials: false,
+    showFooterContact: false,
+    showFooterBackToTop: false,
+    showLoadingScreen: false,
+    // Projects & Storefront
+    projectsGridColumns: 3,
+    projectsDefaultCategory: 'Embedded',
+    showProjectCategoryFilter: false,
+    showProjectHighlights: false,
+    showProjectTechStack: false,
+    shopDefaultCurrency: 'USD',
+    shopAllowCurrencySwitch: false,
+    shopShowFeaturedSpotlight: false,
+    shopShowGuaranteesStrip: false,
+    shopShowSearchAndSort: false,
+    shopShowOutOfStock: false,
+    shopGridColumns: 2,
+    shopEnableExpressShipping: false,
+    // Contact, Extra Socials & Guestbook
+    whatsappUrl: 'https://wa.me/989120000000',
+    youtubeUrl: 'https://youtube.com/@parsa',
+    xUrl: 'https://x.com/parsa',
+    enableContactForm: false,
+    contactDefaultInquiryType: 'Hardware Order',
+    contactShowBudgetTimeline: false,
+    guestbookAllowPublicLink: false,
+    // SEO & Maintenance
+    metaKeywords: 'embedded, stm32, pcb',
+    ogImageUrl: 'https://example.com/og.png',
+    robotsNoIndex: true,
+    maintenanceMode: true,
+    maintenanceTitleEn: 'Upgrading Lab',
+    maintenanceTitleFa: 'در حال ارتقا',
+  });
+
+  assert.equal(custom.secondaryAccentColor, '#F59E0B');
+  assert.equal(custom.surfacePreset, 'deep-emerald');
+  assert.equal(custom.fontPresetFa, 'modern-clean');
+  assert.equal(custom.fontPresetEn, 'mono-lab');
+  assert.equal(custom.fontScale, 1.1);
+  assert.equal(custom.borderRadiusStyle, 'sharp');
+  assert.equal(custom.glassBlurStrength, 0.4);
+  assert.equal(custom.enableLiquidButtonWave, false);
+  assert.equal(custom.liquidWaveIntensity, 1.4);
+  assert.equal(custom.planetOrbitSpeed, 1.75);
+  assert.equal(custom.sceneExposure, 1.4);
+  assert.equal(custom.spaceBgColor, '#020617');
+  assert.equal(custom.cameraFov, 60);
+  assert.equal(custom.preferredQualityTier, 'medium');
+  assert.equal(custom.announcementTone, 'amber');
+  assert.equal(custom.availabilityStatus, 'busy');
+  assert.equal(custom.projectsGridColumns, 3);
+  assert.equal(custom.shopDefaultCurrency, 'USD');
+  assert.equal(custom.shopGridColumns, 2);
+  assert.equal(custom.shopEnableExpressShipping, false);
+  assert.equal(custom.enableContactForm, false);
+  assert.equal(custom.robotsNoIndex, true);
+  assert.equal(custom.maintenanceMode, true);
+});
+
+test('expanded numeric & enum fields clamp invalid values safely to defaults or bounds', () => {
+  const clamped = sanitizeSiteSettings({
+    fontScale: 99,
+    glassBlurStrength: -5,
+    liquidWaveIntensity: 0.01,
+    planetOrbitSpeed: 100,
+    sceneExposure: -2,
+    fogDensityScale: 50,
+    starDensityScale: -1,
+    cameraFov: 180,
+    secondaryAccentColor: 'red',
+    spaceBgColor: 'not-hex',
+    surfacePreset: 'invalid-surface' as never,
+    fontPresetFa: 'invalid-fa' as never,
+    fontPresetEn: 'invalid-en' as never,
+    borderRadiusStyle: 'weird' as never,
+    availabilityStatus: 'ghost' as never,
+    announcementTone: 'neon' as never,
+    preferredQualityTier: 'ultra' as never,
+    projectsGridColumns: 9 as never,
+    shopGridColumns: 1 as never,
+    shopDefaultCurrency: 'EUR' as never,
+  });
+
+  assert.equal(clamped.fontScale, 1.15);
+  assert.equal(clamped.glassBlurStrength, 0);
+  assert.equal(clamped.liquidWaveIntensity, 0.4);
+  assert.equal(clamped.planetOrbitSpeed, 2.5);
+  assert.equal(clamped.sceneExposure, 0.6);
+  assert.equal(clamped.fogDensityScale, 2.0);
+  assert.equal(clamped.starDensityScale, 0.25);
+  assert.equal(clamped.cameraFov, 72);
+  assert.equal(clamped.secondaryAccentColor, DEFAULT_SITE_SETTINGS.secondaryAccentColor);
+  assert.equal(clamped.spaceBgColor, DEFAULT_SITE_SETTINGS.spaceBgColor);
+  assert.equal(clamped.surfacePreset, DEFAULT_SITE_SETTINGS.surfacePreset);
+  assert.equal(clamped.fontPresetFa, DEFAULT_SITE_SETTINGS.fontPresetFa);
+  assert.equal(clamped.fontPresetEn, DEFAULT_SITE_SETTINGS.fontPresetEn);
+  assert.equal(clamped.borderRadiusStyle, DEFAULT_SITE_SETTINGS.borderRadiusStyle);
+  assert.equal(clamped.availabilityStatus, DEFAULT_SITE_SETTINGS.availabilityStatus);
+  assert.equal(clamped.announcementTone, DEFAULT_SITE_SETTINGS.announcementTone);
+  assert.equal(clamped.preferredQualityTier, DEFAULT_SITE_SETTINGS.preferredQualityTier);
+  assert.equal(clamped.projectsGridColumns, DEFAULT_SITE_SETTINGS.projectsGridColumns);
+  assert.equal(clamped.shopGridColumns, DEFAULT_SITE_SETTINGS.shopGridColumns);
+  assert.equal(clamped.shopDefaultCurrency, DEFAULT_SITE_SETTINGS.shopDefaultCurrency);
+});
+

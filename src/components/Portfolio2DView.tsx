@@ -96,7 +96,10 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
 
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLElement>('.reveal-section');
-    if (typeof IntersectionObserver === 'undefined') {
+    if (
+      !siteSettings.enableScrollReveal ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
       elements.forEach((el) => el.classList.add('is-visible'));
       return;
     }
@@ -116,6 +119,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
     elements.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [
+    siteSettings.enableScrollReveal,
     siteSettings.showProjects,
     siteSettings.showExperience,
     siteSettings.showWorkshops,
@@ -126,6 +130,8 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
     siteSettings.showCustomSections,
     siteSettings.sectionOrder,
   ]);
+
+  const effectiveTilt3D = effects3D && siteSettings.enableCardTilt;
 
   // Maps a section id to whether the admin currently shows it.
   const sectionVisibility: Record<string, boolean> = {
@@ -140,25 +146,27 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   };
 
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-[#F8FAFC] pcb-grid-bg text-slate-900 transition-colors duration-200 dark:bg-[#0A0E17] dark:text-slate-100">
+    <div className="pv-surface-canvas relative min-h-dvh overflow-x-clip pcb-grid-bg text-slate-900 transition-colors duration-200 dark:text-slate-100">
       {/* Ambient optical glow orbs so Liquid Glass surfaces & refracting rims have rich gradients to bend */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      >
-        <div className="absolute -top-28 start-[8%] h-[28rem] w-[28rem] rounded-full bg-cyan-500/14 blur-3xl dark:bg-cyan-500/12" />
-        <div className="absolute top-[36%] -end-24 h-[26rem] w-[26rem] rounded-full bg-emerald-500/12 blur-3xl dark:bg-[#10B981]/10" />
-        <div className="absolute bottom-[12%] start-[22%] h-[24rem] w-[24rem] rounded-full bg-sky-500/10 blur-3xl dark:bg-cyan-400/8" />
-      </div>
+      {siteSettings.showAmbientOrbs && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div className="absolute -top-28 start-[8%] h-[28rem] w-[28rem] rounded-full bg-cyan-500/14 blur-3xl dark:bg-cyan-500/12" />
+          <div className="absolute top-[36%] -end-24 h-[26rem] w-[26rem] rounded-full bg-emerald-500/12 blur-3xl dark:bg-[#10B981]/10" />
+          <div className="absolute bottom-[12%] start-[22%] h-[24rem] w-[24rem] rounded-full bg-sky-500/10 blur-3xl dark:bg-cyan-400/8" />
+        </div>
+      )}
 
-      {effects3D && sceneReady && (
+      {effects3D && siteSettings.enable2dBgScene && sceneReady && (
         <Background3DBoundary>
           <Suspense fallback={null}>
             <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
           </Suspense>
         </Background3DBoundary>
       )}
-      <ScrollCircuitRail />
+      {siteSettings.showScrollCircuitRail && <ScrollCircuitRail />}
 
       <div className="relative z-10">
         <Navbar
@@ -170,7 +178,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
         />
 
         <main>
-          <Hero onOpenLightbox={onOpenLightbox} effects3D={effects3D} />
+          <Hero onOpenLightbox={onOpenLightbox} effects3D={effectiveTilt3D} />
 
           {/* Section visibility AND ordering are both admin-controlled. */}
           {siteSettings.sectionOrder.map((sectionId) => {
@@ -188,6 +196,8 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
               <div
                 key={sectionId}
                 className={`reveal-section ${
+                  siteSettings.enableScrollReveal ? '' : 'is-visible'
+                } ${
                   sectionId === 'projects'
                     ? ''
                     : '[content-visibility:auto] [contain-intrinsic-size:auto_620px]'
@@ -197,21 +207,21 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                   <ProjectsSection
                     onSelectProject={onSelectProject}
                     onOpenLightbox={onOpenLightbox}
-                    effects3D={effects3D}
+                    effects3D={effectiveTilt3D}
                   />
                 )}
                 {sectionId === 'experience' && <ExperienceSection />}
                 {sectionId === 'workshops' && (
                   <WorkshopsSection
                     onOpenLightbox={onOpenLightbox}
-                    effects3D={effects3D}
+                    effects3D={effectiveTilt3D}
                   />
                 )}
                 {sectionId === 'skillsEdu' && <EducationSkillsSection />}
                 {sectionId === 'certifications' && (
                   <CertificationsSection
                     onOpenLightbox={onOpenLightbox}
-                    effects3D={effects3D}
+                    effects3D={effectiveTilt3D}
                   />
                 )}
                 {sectionId === 'testimonials' && (
@@ -219,7 +229,7 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                     {siteSettings.showTestimonials && (
                       <TestimonialSection
                         onOpenLightbox={onOpenLightbox}
-                        effects3D={effects3D}
+                        effects3D={effectiveTilt3D}
                       />
                     )}
                     {siteSettings.showGuestbook && <GuestbookSection />}

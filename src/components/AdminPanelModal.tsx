@@ -7,6 +7,7 @@ import {
   Briefcase,
   Check,
   ChevronDown,
+  Compass,
   CreditCard,
   Database,
   Download,
@@ -21,15 +22,15 @@ import {
   MessagesSquare,
   Link2,
   LogOut,
-  Minus,
+  Orbit,
   Package,
-  Plus,
   ReceiptText,
   RotateCcw,
   Save,
   Search,
   Sliders,
   Sparkles,
+  Store,
   Upload,
   User as UserIcon,
   X,
@@ -54,6 +55,7 @@ import {
   isValidUsername,
 } from '../utils/passwordPolicy';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { applySiteAppearanceToRoot } from '../utils/siteAppearance';
 import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
 import { OrdersAdminManager } from './OrdersAdminManager';
@@ -64,35 +66,24 @@ import { GuestbookAdminManager } from './GuestbookAdminManager';
 import { ContactMessagesAdminManager } from './ContactMessagesAdminManager';
 import { useGuestbookStore } from '../store/useGuestbookStore';
 import { useContactMessagesStore } from '../store/useContactMessagesStore';
+import {
+  searchAdminSettings,
+  type AdminTabId,
+} from './admin/adminSearchCatalog';
+import {
+  AdminHeroExtendedControls,
+  AdminNavigationControls,
+} from './admin/AdminHeroNavControls';
+import { AdminDesignControls } from './admin/AdminDesignControls';
+import { AdminScene3DControls } from './admin/AdminScene3DControls';
+import { AdminContactFormsControls } from './admin/AdminContactFormsControls';
+import {
+  AdminProjectsLayoutControls,
+  AdminShopBehaviorControls,
+} from './admin/AdminProjectsStoreControls';
+import { AdminSeoMaintenanceControls } from './admin/AdminSeoMaintenanceControls';
 
-type AdminTab =
-  | 'profile'
-  | 'contact'
-  | 'appearance'
-  | 'sections'
-  | 'seo'
-  | 'security'
-  | 'backup'
-  | 'cms_projects'
-  | 'cms_experience'
-  | 'cms_credentials'
-  | 'cms_skills_edu'
-  | 'cms_kpis_reviews'
-  | 'cms_custom'
-  | 'messages'
-  | 'guestbook'
-  | 'shop_products'
-  | 'shop_orders'
-  | 'shop_alerts';
-
-const ACCENT_PRESETS = [
-  { hex: '#00E5FF', nameEn: 'Cyan', nameFa: 'فیروزه‌ای' },
-  { hex: '#10B981', nameEn: 'Emerald', nameFa: 'زمردی' },
-  { hex: '#F59E0B', nameEn: 'Amber', nameFa: 'کهربایی' },
-  { hex: '#3B82F6', nameEn: 'Cobalt', nameFa: 'آبی' },
-  { hex: '#A78BFA', nameEn: 'Violet', nameFa: 'بنفش' },
-  { hex: '#F43F5E', nameEn: 'Rose', nameFa: 'رز' },
-] as const;
+type AdminTab = AdminTabId;
 
 const INPUT_CLASS =
   'lg-input w-full px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400/75';
@@ -111,8 +102,41 @@ const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = 
     'locationFa',
     'announcementEn',
     'announcementFa',
+    'showAnnouncement',
+    'announcementTone',
+    'announcementLinkUrl',
+    'heroTaglineEn',
+    'heroTaglineFa',
+    'heroPrimaryCtaEn',
+    'heroPrimaryCtaFa',
+    'heroSecondaryCtaEn',
+    'heroSecondaryCtaFa',
+    'availabilityStatus',
+    'availabilityLabelEn',
+    'availabilityLabelFa',
+    'showHeroPortrait',
+    'showHeroSignature',
+    'showHeroKpis',
+    'showHeroSocials',
+    'showHeroCtaButtons',
+    'showHeroLocationPill',
+    'portraitCaptionLeftEn',
+    'portraitCaptionLeftFa',
+    'portraitCaptionRight',
     'footerCopyrightEn',
     'footerCopyrightFa',
+  ],
+  navigation: [
+    'stickyNavbar',
+    'showNavBrand',
+    'showNavLangToggle',
+    'showNavThemeToggle',
+    'showNavViewSwitch',
+    'showNavCvButton',
+    'showFooterSocials',
+    'showFooterContact',
+    'showFooterBackToTop',
+    'showLoadingScreen',
   ],
   contact: [
     'email',
@@ -127,20 +151,115 @@ const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = 
     'website',
     'github',
     'githubDisplay',
+    'whatsappUrl',
+    'youtubeUrl',
+    'xUrl',
+    'showEmail',
+    'showPhone',
+    'showTelegram',
+    'showInstagram',
+    'showLinkedin',
+    'showGithub',
+    'showWebsite',
+    'showCvDownload',
+    'enableContactForm',
+    'contactShowBudgetTimeline',
+    'contactDefaultInquiryType',
+    'contactFormTitleEn',
+    'contactFormTitleFa',
+    'contactSuccessMsgEn',
+    'contactSuccessMsgFa',
+    'guestbookAllowPublicLink',
+    'guestbookTitleEn',
+    'guestbookTitleFa',
+    'guestbookIntroEn',
+    'guestbookIntroFa',
   ],
   appearance: [
+    'defaultLanguage',
+    'defaultViewMode',
+    'defaultTheme',
     'accentColor',
+    'secondaryAccentColor',
+    'surfacePreset',
+    'fontPresetFa',
+    'fontPresetEn',
+    'fontScale',
+    'borderRadiusStyle',
+    'glassBlurStrength',
+    'enableLiquidButtonWave',
+    'liquidWaveIntensity',
+    'enableCardTilt',
+    'showScrollCircuitRail',
+    'showAmbientOrbs',
+    'enable2dBgScene',
+    'enableScrollReveal',
+  ],
+  scene3d: [
     'pcbBackgroundIntensity',
     'starfieldOpacity',
     'autoOrbitSpeed',
     'glowIntensity',
+    'planetOrbitSpeed',
+    'sceneExposure',
+    'fogDensityScale',
+    'spaceBgColor',
+    'starDensityScale',
+    'cameraFov',
+    'enableWheelSectorNav',
+    'showTargetingReticle',
+    'show3dStepper',
+    'hudDefaultPanelOpen',
+    'preferredQualityTier',
+    'showOnboardingGuide',
   ],
-  sections: ['sectionOrder', 'hiddenProjectIds'],
+  sections: [
+    'showProjects',
+    'showShop',
+    'showExperience',
+    'showWorkshops',
+    'showSkillsEdu',
+    'showCertifications',
+    'showTestimonials',
+    'showGuestbook',
+    'showContact',
+    'showCustomSections',
+    'sectionOrder',
+    'hiddenProjectIds',
+    'projectsGridColumns',
+    'showProjectCategoryFilter',
+    'showProjectTechStack',
+    'showProjectHighlights',
+    'projectsDefaultCategory',
+  ],
+  shop_behavior: [
+    'shopDefaultCurrency',
+    'shopAllowCurrencySwitch',
+    'shopShowFeaturedSpotlight',
+    'shopShowGuaranteesStrip',
+    'shopShowSearchAndSort',
+    'shopShowOutOfStock',
+    'shopGridColumns',
+    'shopTitleEn',
+    'shopTitleFa',
+    'shopSubtitleEn',
+    'shopSubtitleFa',
+    'shopEnableExpressShipping',
+  ],
   seo: [
     'metaTitleEn',
     'metaTitleFa',
     'metaDescriptionEn',
     'metaDescriptionFa',
+    'metaKeywordsEn',
+    'metaKeywordsFa',
+    'ogImageUrl',
+    'robotsNoIndex',
+    'maintenanceMode',
+    'maintenanceTitleEn',
+    'maintenanceTitleFa',
+    'maintenanceMessageEn',
+    'maintenanceMessageFa',
     'cvUrl',
     'cvFilename',
     'shopPaymentInstructionsEn',
@@ -162,16 +281,84 @@ const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
   'showCustomSections',
   'showOnboardingGuide',
   'showAnnouncement',
+  'announcementTone',
+  'availabilityStatus',
+  'showHeroPortrait',
+  'showHeroSignature',
+  'showHeroKpis',
+  'showHeroSocials',
+  'showHeroCtaButtons',
+  'showHeroLocationPill',
+  'stickyNavbar',
+  'showNavBrand',
+  'showNavLangToggle',
+  'showNavThemeToggle',
+  'showNavViewSwitch',
+  'showNavCvButton',
+  'showFooterSocials',
+  'showFooterContact',
+  'showFooterBackToTop',
+  'showLoadingScreen',
+  'showEmail',
+  'showPhone',
+  'showTelegram',
+  'showInstagram',
+  'showLinkedin',
+  'showGithub',
+  'showWebsite',
+  'showCvDownload',
+  'enableContactForm',
+  'contactShowBudgetTimeline',
+  'contactDefaultInquiryType',
+  'guestbookAllowPublicLink',
   'defaultLanguage',
   'defaultViewMode',
   'defaultTheme',
+  'surfacePreset',
+  'fontPresetFa',
+  'fontPresetEn',
+  'borderRadiusStyle',
+  'enableLiquidButtonWave',
+  'enableCardTilt',
+  'showScrollCircuitRail',
+  'showAmbientOrbs',
+  'enable2dBgScene',
+  'enableScrollReveal',
+  'enableWheelSectorNav',
+  'showTargetingReticle',
+  'show3dStepper',
+  'hudDefaultPanelOpen',
+  'preferredQualityTier',
+  'projectsGridColumns',
+  'showProjectCategoryFilter',
+  'showProjectTechStack',
+  'showProjectHighlights',
+  'projectsDefaultCategory',
+  'shopDefaultCurrency',
+  'shopAllowCurrencySwitch',
+  'shopShowFeaturedSpotlight',
+  'shopShowGuaranteesStrip',
+  'shopShowSearchAndSort',
+  'shopShowOutOfStock',
+  'shopGridColumns',
+  'shopEnableExpressShipping',
+  'robotsNoIndex',
+  'maintenanceMode',
 ]);
 
 type SliderFieldKey =
   | 'pcbBackgroundIntensity'
   | 'starfieldOpacity'
   | 'autoOrbitSpeed'
-  | 'glowIntensity';
+  | 'glowIntensity'
+  | 'fontScale'
+  | 'glassBlurStrength'
+  | 'liquidWaveIntensity'
+  | 'planetOrbitSpeed'
+  | 'sceneExposure'
+  | 'fogDensityScale'
+  | 'starDensityScale'
+  | 'cameraFov';
 
 function roundToTwo(val: number): number {
   return Math.round(val * 100) / 100;
@@ -218,6 +405,7 @@ export const AdminPanelModal: React.FC = () => {
   const importFullBackup = useSiteSettingsStore((s) => s.importFullBackup);
 
   const [tab, setTab] = useState<AdminTab>('profile');
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [dismissedAdjustmentsSig, setDismissedAdjustmentsSig] = useState<string | null>(
@@ -227,6 +415,11 @@ export const AdminPanelModal: React.FC = () => {
   const [credSubKind, setCredSubKind] = useState<CmsItemKind>('workshop');
   const [skillsSubKind, setSkillsSubKind] = useState<CmsItemKind>('skillGroup');
   const [kpiSubKind, setKpiSubKind] = useState<CmsItemKind>('kpi');
+
+  const settingsSearchResults = useMemo(
+    () => searchAdminSettings(settingsSearch, 8),
+    [settingsSearch]
+  );
 
   const [draft, setDraft] = useState<SiteSettings>(settings);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -399,27 +592,31 @@ export const AdminPanelModal: React.FC = () => {
     });
   }, [settings]);
 
-  const applyAccentToRoot = (hex: string) => {
+  const applyAppearancePreview = (candidate: SiteSettings) => {
     if (typeof document === 'undefined') return;
-    const clean = /^#[0-9a-fA-F]{6}$/.test(hex.trim())
-      ? hex.trim()
-      : '#00E5FF';
-    const r = Number.parseInt(clean.slice(1, 3), 16);
-    const g = Number.parseInt(clean.slice(3, 5), 16);
-    const b = Number.parseInt(clean.slice(5, 7), 16);
-    document.documentElement.style.setProperty('--accent-primary', clean);
-    document.documentElement.style.setProperty('--accent-rgb', `${r} ${g} ${b}`);
+    applySiteAppearanceToRoot(document.documentElement, candidate);
+  };
+
+  const applyEngineState = (candidate: SiteSettings) => {
+    const engine = getActiveSpaceEngine();
+    if (!engine) return;
+    engine.setPcbBackgroundIntensity(candidate.pcbBackgroundIntensity);
+    engine.setStarfieldOpacity(candidate.starfieldOpacity);
+    engine.setAutoOrbitSpeed(candidate.autoOrbitSpeed);
+    engine.setGlowIntensity(candidate.glowIntensity);
+    engine.setPlanetOrbitSpeed(candidate.planetOrbitSpeed);
+    engine.setSceneExposure(candidate.sceneExposure);
+    engine.setFogDensityScale(candidate.fogDensityScale);
+    engine.setSpaceBgColor(candidate.spaceBgColor);
+    engine.setStarDensityScale(candidate.starDensityScale);
+    engine.setCameraFov(candidate.cameraFov);
+    engine.setEnableWheelSectorNav(candidate.enableWheelSectorNav);
+    engine.setPreferredQualityTier(candidate.preferredQualityTier);
   };
 
   const restoreSavedPreview = () => {
-    const engine = getActiveSpaceEngine();
-    if (engine) {
-      engine.setPcbBackgroundIntensity(settings.pcbBackgroundIntensity);
-      engine.setStarfieldOpacity(settings.starfieldOpacity);
-      engine.setAutoOrbitSpeed(settings.autoOrbitSpeed);
-      engine.setGlowIntensity(settings.glowIntensity);
-    }
-    applyAccentToRoot(settings.accentColor);
+    applyEngineState(settings);
+    applyAppearancePreview(settings);
   };
 
   // Restore saved 3D uniforms & accent preview if user closes modal without saving
@@ -459,13 +656,21 @@ export const AdminPanelModal: React.FC = () => {
 
   const isSettingsTab =
     tab === 'profile' ||
+    tab === 'navigation' ||
     tab === 'contact' ||
     tab === 'appearance' ||
+    tab === 'scene3d' ||
     tab === 'sections' ||
+    tab === 'shop_behavior' ||
     tab === 'seo';
 
-  const hasUnsavedChanges =
-    JSON.stringify(draft) !== JSON.stringify(settings);
+  const hasUnsavedChanges = useMemo(
+    () =>
+      (Object.keys(DEFAULT_SITE_SETTINGS) as Array<keyof SiteSettings>).some(
+        (key) => JSON.stringify(draft[key]) !== JSON.stringify(settings[key])
+      ),
+    [draft, settings]
+  );
 
   hasUnsavedRef.current = hasUnsavedChanges;
   draftRef.current = draft;
@@ -503,16 +708,46 @@ export const AdminPanelModal: React.FC = () => {
     key: K,
     value: SiteSettings[K]
   ) => {
-    if (key === 'accentColor' && typeof value === 'string') {
-      applyAccentToRoot(value);
-    } else if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setPcbBackgroundIntensity(value);
+    const nextCandidate = { ...draftRef.current, [key]: value } as SiteSettings;
+    if (
+      key === 'accentColor' ||
+      key === 'secondaryAccentColor' ||
+      key === 'surfacePreset' ||
+      key === 'fontPresetFa' ||
+      key === 'fontPresetEn' ||
+      key === 'fontScale' ||
+      key === 'borderRadiusStyle' ||
+      key === 'glassBlurStrength' ||
+      key === 'enableLiquidButtonWave'
+    ) {
+      applyAppearancePreview(nextCandidate);
+    }
+    const engine = getActiveSpaceEngine();
+    if (!engine) return;
+    if (key === 'pcbBackgroundIntensity' && typeof value === 'number') {
+      engine.setPcbBackgroundIntensity(value);
     } else if (key === 'starfieldOpacity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setStarfieldOpacity(value);
+      engine.setStarfieldOpacity(value);
     } else if (key === 'autoOrbitSpeed' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setAutoOrbitSpeed(value);
+      engine.setAutoOrbitSpeed(value);
     } else if (key === 'glowIntensity' && typeof value === 'number') {
-      getActiveSpaceEngine()?.setGlowIntensity(value);
+      engine.setGlowIntensity(value);
+    } else if (key === 'planetOrbitSpeed' && typeof value === 'number') {
+      engine.setPlanetOrbitSpeed(value);
+    } else if (key === 'sceneExposure' && typeof value === 'number') {
+      engine.setSceneExposure(value);
+    } else if (key === 'fogDensityScale' && typeof value === 'number') {
+      engine.setFogDensityScale(value);
+    } else if (key === 'spaceBgColor' && typeof value === 'string') {
+      engine.setSpaceBgColor(value);
+    } else if (key === 'starDensityScale' && typeof value === 'number') {
+      engine.setStarDensityScale(value);
+    } else if (key === 'cameraFov' && typeof value === 'number') {
+      engine.setCameraFov(value);
+    } else if (key === 'enableWheelSectorNav' && typeof value === 'boolean') {
+      engine.setEnableWheelSectorNav(value);
+    } else if (key === 'preferredQualityTier' && typeof value === 'string') {
+      engine.setPreferredQualityTier(value as SiteSettings['preferredQualityTier']);
     }
   };
 
@@ -535,6 +770,37 @@ export const AdminPanelModal: React.FC = () => {
         2500
       );
     });
+  };
+
+  const applySettingsBatch = (
+    patch: Partial<SiteSettings>,
+    label: string
+  ) => {
+    const nextDraft = { ...draftRef.current, ...patch };
+    const nextSaved = { ...settings, ...patch };
+    setDraft(nextDraft);
+    applyAppearancePreview(nextDraft);
+    applyEngineState(nextDraft);
+    void saveSettings(nextSaved).then((ok) => {
+      if (!ok) return;
+      showSavedNotice(
+        isFa ? `«${label}» اعمال و ذخیره شد.` : `"${label}" applied and saved.`,
+        2800
+      );
+    });
+  };
+
+  const resetActiveTabToDefaults = () => {
+    const keys = TAB_SETTINGS_KEYS[tab];
+    if (!keys || keys.length === 0) return;
+    const patch: Partial<SiteSettings> = {};
+    for (const k of keys) {
+      (patch as Record<string, unknown>)[k] = DEFAULT_SITE_SETTINGS[k];
+    }
+    applySettingsBatch(
+      patch,
+      isFa ? `بازنشانی ${activeTabMeta.label}` : `Reset ${activeTabMeta.label}`
+    );
   };
 
   const updateField = <K extends keyof SiteSettings>(
@@ -675,27 +941,37 @@ export const AdminPanelModal: React.FC = () => {
   }> = [
     {
       id: 'profile',
-      label: isFa ? 'پروفایل و برند' : 'Profile & Brand',
+      label: isFa ? 'پروفایل و صفحه اول' : 'Profile & Hero',
       icon: <UserIcon className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      id: 'navigation',
+      label: isFa ? 'ناوبری و فوتر' : 'Navigation & Footer',
+      icon: <Compass className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       id: 'contact',
-      label: isFa ? 'تماس و شبکه‌ها' : 'Contact & Links',
+      label: isFa ? 'تماس، شبکه‌ها و فرم‌ها' : 'Contact & Forms',
       icon: <Link2 className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: 'appearance',
-      label: isFa ? 'ظاهر و صحنه سه‌بعدی' : 'Theme & 3D Scene',
+      label: isFa ? 'ظاهر، فونت و افکت‌ها' : 'Theme, Fonts & FX',
       icon: <Sliders className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      id: 'scene3d',
+      label: isFa ? 'منظومه سه‌بعدی و HUD' : '3D Solar System & HUD',
+      icon: <Orbit className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       id: 'sections',
-      label: isFa ? 'نمایش بخش‌ها' : 'Section Visibility',
+      label: isFa ? 'بخش‌ها و چیدمان' : 'Sections & Layout',
       icon: <Eye className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: 'seo',
-      label: isFa ? 'سئو، عنوان و رزومه' : 'SEO, Title & CV',
+      label: isFa ? 'سئو، رزومه و تعمیرات' : 'SEO, CV & Maintenance',
       icon: <Globe className="h-3.5 w-3.5 shrink-0" />,
     },
     {
@@ -776,6 +1052,11 @@ export const AdminPanelModal: React.FC = () => {
       label: isFa ? 'سفارش‌های مشتریان' : 'Customer Orders',
       icon: <ReceiptText className="h-3.5 w-3.5 shrink-0" />,
       badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+    },
+    {
+      id: 'shop_behavior',
+      label: isFa ? 'تنظیمات نمایش فروشگاه' : 'Storefront Display',
+      icon: <Store className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: 'shop_alerts',
@@ -1159,8 +1440,66 @@ export const AdminPanelModal: React.FC = () => {
           {/* Desktop Left Sidebar Navigation */}
           <aside
             data-allow-scroll="true"
-            className="hidden shrink-0 overflow-y-auto overscroll-contain border-e border-white/12 bg-white/[0.025] p-3 md:block md:w-60"
+            className="hidden shrink-0 overflow-y-auto overscroll-contain border-e border-white/12 bg-white/[0.025] p-3 md:block md:w-64"
           >
+            {/* Global Quick-Jump Settings Search */}
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                data-testid="admin-settings-search"
+                value={settingsSearch}
+                onChange={(e) => setSettingsSearch(e.target.value)}
+                placeholder={
+                  isFa ? 'جستجوی سریع تنظیمات...' : 'Quick search settings...'
+                }
+                aria-label={isFa ? 'جستجوی سریع تنظیمات' : 'Quick search settings'}
+                className="lg-input w-full py-1.5 pe-7 ps-8 text-[11px] text-slate-100 placeholder:text-slate-400/75"
+              />
+              {settingsSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsSearch('')}
+                  aria-label={isFa ? 'پاک کردن' : 'Clear'}
+                  className="absolute end-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {settingsSearch.trim().length > 0 && (
+                <div
+                  data-testid="admin-search-results"
+                  className="mt-1.5 space-y-1 rounded-xl border border-cyan-400/35 bg-[#040915] p-1.5 shadow-xl"
+                >
+                  {settingsSearchResults.length === 0 ? (
+                    <p className="px-2 py-1.5 text-[11px] text-slate-400">
+                      {isFa ? 'تنظیمی یافت نشد.' : 'No matching settings.'}
+                    </p>
+                  ) : (
+                    settingsSearchResults.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        data-testid={`admin-search-result-${entry.id}`}
+                        onClick={() => {
+                          selectTab(entry.tab);
+                          setSettingsSearch('');
+                        }}
+                        className="w-full rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-cyan-500/15"
+                      >
+                        <p className="text-[11px] font-semibold text-white">
+                          {isFa ? entry.labelFa : entry.labelEn}
+                        </p>
+                        <p className="text-[10px] text-cyan-300/80">
+                          {isFa ? entry.groupFa : entry.groupEn}
+                        </p>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-4">
               {tabGroups.map((group) => (
                 <div key={group.id}>
@@ -1566,11 +1905,27 @@ export const AdminPanelModal: React.FC = () => {
                         />
                       </div>
                     </div>
+
+                    <AdminHeroExtendedControls
+                      draft={draft}
+                      updateField={updateField}
+                      isFa={isFa}
+                    />
                   </div>
+                )}
+
+                {/* ============ TAB: NAVIGATION & FOOTER ============ */}
+                {tab === 'navigation' && (
+                  <AdminNavigationControls
+                    draft={draft}
+                    updateField={updateField}
+                    isFa={isFa}
+                  />
                 )}
 
                 {/* ============ TAB 2: CONTACT & LINKS ============ */}
                 {tab === 'contact' && (
+                  <div className="space-y-5">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-300">
@@ -1743,6 +2098,13 @@ export const AdminPanelModal: React.FC = () => {
                       />
                     </div>
                   </div>
+
+                  <AdminContactFormsControls
+                    draft={draft}
+                    updateField={updateField}
+                    isFa={isFa}
+                  />
+                  </div>
                 )}
 
                 {/* ============ TAB 3: APPEARANCE & 3D SCENE ============ */}
@@ -1811,311 +2173,42 @@ export const AdminPanelModal: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Accent Color Picker */}
-                    <div className="border-t border-slate-800 pt-4">
-                      <label className="mb-2 block text-xs font-semibold text-white">
-                        {isFa ? 'رنگ اصلی سایت (Accent Color)' : 'Primary Accent Color'}
-                      </label>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {ACCENT_PRESETS.map((preset) => {
-                          const active =
-                            draft.accentColor.toUpperCase() === preset.hex;
-                          return (
-                            <button
-                              key={preset.hex}
-                              type="button"
-                              onClick={() =>
-                                persistSingleSetting(
-                                  'accentColor',
-                                  preset.hex,
-                                  isFa
-                                    ? 'رنگ اصلی سایت تغییر یافت و ذخیره شد.'
-                                    : 'Accent color applied and saved live.'
-                                )
-                              }
-                              className={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs transition-colors ${
-                                active
-                                  ? 'border-white bg-slate-800 text-white'
-                                  : 'border-slate-800 bg-[#050914] text-slate-300 hover:border-slate-600'
-                              }`}
-                            >
-                              <span
-                                className="h-3.5 w-3.5 border border-white/25"
-                                style={{ backgroundColor: preset.hex }}
-                              />
-                              <span>{isFa ? preset.nameFa : preset.nameEn}</span>
-                            </button>
-                          );
-                        })}
-                        <div className="flex items-center gap-1.5 border border-slate-700 bg-[#050914] px-2 py-1">
-                          <input
-                            type="color"
-                            value={draft.accentColor}
-                            onChange={(e) =>
-                              updateField(
-                                'accentColor',
-                                e.target.value.toUpperCase()
-                              )
-                            }
-                            aria-label="Custom accent color"
-                            className="h-5 w-6 cursor-pointer border-0 bg-transparent"
-                          />
-                          <span dir="ltr" className="font-mono text-[11px] text-slate-300">
-                            {draft.accentColor}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Live 3D Engine Sliders */}
-                    <div className="space-y-4 border-t border-slate-800 pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-white">
-                          {isFa
-                            ? 'تنظیمات زنده موتور سه‌بعدی (پیش‌نمایش و ذخیره خودکار)'
-                            : 'Live 3D Engine Controls (Instant Preview & Auto-Save)'}
-                        </p>
-                      </div>
-
-                      {(
-                        [
-                          {
-                            key: 'pcbBackgroundIntensity' as const,
-                            min: SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.min,
-                            max: SITE_SETTINGS_LIMITS.pcbBackgroundIntensity.max,
-                            labelFa: 'روشنایی پس‌زمینه برد PCB',
-                            labelEn: 'PCB Background Brightness',
-                            valueText: `${Math.round(draft.pcbBackgroundIntensity * 100)}%`,
-                            badgeCls: 'text-cyan-400',
-                            accentHex: '#06b6d4',
-                          },
-                          {
-                            key: 'starfieldOpacity' as const,
-                            min: SITE_SETTINGS_LIMITS.starfieldOpacity.min,
-                            max: SITE_SETTINGS_LIMITS.starfieldOpacity.max,
-                            labelFa: 'شفافیت ستاره‌های قطعات الکترونیکی',
-                            labelEn: 'Electronic Component Stars Opacity',
-                            valueText: `${Math.round(draft.starfieldOpacity * 100)}%`,
-                            badgeCls: 'text-emerald-400',
-                            accentHex: '#10b981',
-                          },
-                          {
-                            key: 'autoOrbitSpeed' as const,
-                            min: SITE_SETTINGS_LIMITS.autoOrbitSpeed.min,
-                            max: SITE_SETTINGS_LIMITS.autoOrbitSpeed.max,
-                            labelFa: 'سرعت چرخش خودکار دوربین (۰ = توقف)',
-                            labelEn: 'Auto-Orbit Camera Speed (0 = Off)',
-                            valueText: `${draft.autoOrbitSpeed.toFixed(2)}×`,
-                            badgeCls: 'text-amber-400',
-                            accentHex: '#f59e0b',
-                          },
-                          {
-                            key: 'glowIntensity' as const,
-                            min: SITE_SETTINGS_LIMITS.glowIntensity.min,
-                            max: SITE_SETTINGS_LIMITS.glowIntensity.max,
-                            labelFa: 'شدت درخشش و هاله نورها (گوشی و کامپیوتر یکسان)',
-                            labelEn: 'Glow & Halo Intensity (same on phone and desktop)',
-                            valueText: `${Math.round(draft.glowIntensity * 100)}%`,
-                            badgeCls: 'text-fuchsia-400',
-                            accentHex: '#d946ef',
-                            hintFa:
-                              '۰ = بدون هاله (سریع‌ترین حالت)، ۸۰٪ = تعادل پیشنهادی، بالای ۱۰۰٪ برای صفحه‌های بزرگ. این تنظیم فقط روی نمای سه‌بعدی اثر دارد.',
-                            hintEn:
-                              '0 = no halo (fastest), 80% = recommended balance, above 100% for large displays. Applies to 3D view only.',
-                          },
-                        ] as Array<{
-                          key: SliderFieldKey;
-                          min: number;
-                          max: number;
-                          labelFa: string;
-                          labelEn: string;
-                          valueText: string;
-                          badgeCls: string;
-                          accentHex: string;
-                          hintFa?: string;
-                          hintEn?: string;
-                        }>
-                      ).map((slider) => {
-                        const val = draft[slider.key];
-                        const defVal = DEFAULT_SITE_SETTINGS[slider.key];
-                        const isModifiedFromDefault = Math.abs(val - defVal) >= 0.01;
-                        return (
-                          <div
-                            key={slider.key}
-                            className="border border-slate-800 bg-[#050914] p-3"
-                          >
-                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="font-medium text-slate-200">
-                                {isFa ? slider.labelFa : slider.labelEn}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <span
-                                  dir="ltr"
-                                  className={`font-mono text-xs font-semibold tabular-nums ${slider.badgeCls}`}
-                                >
-                                  {slider.valueText}
-                                </span>
-                                {isModifiedFromDefault && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      resetSlider(
-                                        slider.key,
-                                        slider.labelFa,
-                                        slider.labelEn
-                                      )
-                                    }
-                                    className="border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400 hover:border-cyan-500/60 hover:text-slate-200"
-                                  >
-                                    {isFa ? 'پیش‌فرض' : 'Reset'}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div dir="ltr" className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                aria-label={
-                                  isFa
-                                    ? `کاهش ${slider.labelFa}`
-                                    : `Decrease ${slider.labelEn}`
-                                }
-                                disabled={val <= slider.min}
-                                onClick={() =>
-                                  stepSlider(
-                                    slider.key,
-                                    -0.05,
-                                    slider.min,
-                                    slider.max,
-                                    slider.labelFa,
-                                    slider.labelEn
-                                  )
-                                }
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-white disabled:opacity-35"
-                              >
-                                <Minus className="h-3.5 w-3.5" />
-                              </button>
-                              <input
-                                type="range"
-                                dir="ltr"
-                                min={slider.min}
-                                max={slider.max}
-                                step={0.05}
-                                value={val}
-                                style={{ color: slider.accentHex }}
-                                onChange={(e) =>
-                                  updateField(slider.key, Number(e.target.value))
-                                }
-                                onPointerUp={(e) =>
-                                  persistSliderOnRelease(
-                                    slider.key,
-                                    Number((e.target as HTMLInputElement).value),
-                                    slider.labelFa,
-                                    slider.labelEn
-                                  )
-                                }
-                                onKeyUp={(e) =>
-                                  persistSliderOnRelease(
-                                    slider.key,
-                                    Number((e.target as HTMLInputElement).value),
-                                    slider.labelFa,
-                                    slider.labelEn
-                                  )
-                                }
-                                className="admin-range"
-                              />
-                              <button
-                                type="button"
-                                aria-label={
-                                  isFa
-                                    ? `افزایش ${slider.labelFa}`
-                                    : `Increase ${slider.labelEn}`
-                                }
-                                disabled={val >= slider.max}
-                                onClick={() =>
-                                  stepSlider(
-                                    slider.key,
-                                    0.05,
-                                    slider.min,
-                                    slider.max,
-                                    slider.labelFa,
-                                    slider.labelEn
-                                  )
-                                }
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-slate-700 bg-[#090F1E] text-slate-300 hover:border-cyan-500 hover:text-white disabled:opacity-35"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-
-                            {slider.hintFa && (
-                              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-                                {isFa ? slider.hintFa : slider.hintEn}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-
-                      <div className="flex items-center justify-between gap-3 border border-slate-800 bg-[#050914] px-3.5 py-3 text-xs">
-                        <span className="text-slate-200">
-                          {isFa
-                            ? 'نمایش راهنمای تعاملی ورود اول (Onboarding Bar)'
-                            : 'Show First-Visit 3D Onboarding Guide'}
-                        </span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={draft.showOnboardingGuide}
-                          onClick={() =>
-                            updateField(
-                              'showOnboardingGuide',
-                              !draft.showOnboardingGuide
-                            )
-                          }
-                          className="inline-flex items-center gap-2"
-                        >
-                          <span
-                            className={`text-[11px] font-medium ${
-                              draft.showOnboardingGuide
-                                ? 'text-cyan-400'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            {draft.showOnboardingGuide
-                              ? isFa
-                                ? 'فعال'
-                                : 'On'
-                              : isFa
-                                ? 'خاموش'
-                                : 'Off'}
-                          </span>
-                          <span
-                            dir="ltr"
-                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-                              draft.showOnboardingGuide
-                                ? 'border-cyan-400/60 bg-cyan-500/25'
-                                : 'border-slate-700 bg-slate-800'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
-                                draft.showOnboardingGuide
-                                  ? 'translate-x-4 bg-cyan-400'
-                                  : 'translate-x-0.5 bg-slate-400'
-                              }`}
-                            />
-                          </span>
-                        </button>
-                      </div>
-                    </div>
+                    <AdminDesignControls
+                      draft={draft}
+                      updateField={updateField}
+                      persistSingleSetting={persistSingleSetting}
+                      onApplyDesignPreset={applySettingsBatch}
+                      onCommitSlider={persistSliderOnRelease}
+                      onStepSlider={stepSlider}
+                      onResetSlider={resetSlider}
+                      isFa={isFa}
+                    />
                   </div>
                 )}
 
-                {/* ============ TAB 4: SECTION VISIBILITY ============ */}
+                {/* ============ TAB 3B: 3D SOLAR SYSTEM ENGINE & HUD ============ */}
+                {tab === 'scene3d' && (
+                  <AdminScene3DControls
+                    draft={draft}
+                    updateField={updateField}
+                    persistSingleSetting={persistSingleSetting}
+                    onApplyPreset={applySettingsBatch}
+                    onCommitSlider={persistSliderOnRelease}
+                    onStepSlider={stepSlider}
+                    onResetSlider={resetSlider}
+                    isFa={isFa}
+                  />
+                )}
+
+                {/* ============ TAB 4: SECTION VISIBILITY & PROJECTS LAYOUT ============ */}
                 {tab === 'sections' && (
                   <div className="space-y-5">
+                    <AdminProjectsLayoutControls
+                      draft={draft}
+                      updateField={updateField}
+                      onApplyPreset={applySettingsBatch}
+                      isFa={isFa}
+                    />
                     <div>
                       <p className="mb-2 text-xs text-slate-400">
                         {isFa
@@ -2376,9 +2469,14 @@ export const AdminPanelModal: React.FC = () => {
                   </div>
                 )}
 
-                {/* ============ TAB: SEO, DOCUMENT TITLE, CV & PAYMENT COPY ============ */}
+                {/* ============ TAB: SEO, DOCUMENT TITLE, CV & MAINTENANCE ============ */}
                 {tab === 'seo' && (
                   <div className="space-y-5">
+                    <AdminSeoMaintenanceControls
+                      draft={draft}
+                      updateField={updateField}
+                      isFa={isFa}
+                    />
                     <div className="border border-slate-800 bg-[#050914] p-4">
                       <p className="text-xs font-semibold text-white">
                         {isFa ? 'عنوان و توضیحات سئو' : 'SEO Title & Description'}
@@ -3120,9 +3218,14 @@ export const AdminPanelModal: React.FC = () => {
                 )}
 
                 {tab === 'shop_products' && <ShopAdminManager isFa={isFa} />}
-
                 {tab === 'shop_orders' && <OrdersAdminManager isFa={isFa} />}
-
+                {tab === 'shop_behavior' && (
+                  <AdminShopBehaviorControls
+                    draft={draft}
+                    updateField={updateField}
+                    isFa={isFa}
+                  />
+                )}
                 {tab === 'shop_alerts' && (
                   <StoreAlertsPaymentManager isFa={isFa} />
                 )}
@@ -3144,7 +3247,21 @@ export const AdminPanelModal: React.FC = () => {
                           ? 'در حال استفاده از تنظیمات پیش‌فرض.'
                           : 'Using default settings.'}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {TAB_SETTINGS_KEYS[tab] && (
+                      <button
+                        type="button"
+                        data-testid="admin-reset-tab"
+                        disabled={saveBusy}
+                        onClick={resetActiveTabToDefaults}
+                        className="lg-btn inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs text-slate-300 hover:text-white"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>
+                          {isFa ? 'بازنشانی این تب' : 'Reset Tab'}
+                        </span>
+                      </button>
+                    )}
                     {hasUnsavedChanges && (
                       <button
                         type="button"

@@ -278,17 +278,19 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     sector: SectorIndex,
     e: React.MouseEvent<HTMLButtonElement>
   ) => {
-    const { xPercent, yPercent } = computeRelativeClickPoint(
-      e.clientX,
-      e.clientY,
-      e.currentTarget.getBoundingClientRect()
-    );
-    setLiquidWave((prev) => ({
-      sector,
-      epoch: (prev?.epoch ?? 0) + 1,
-      xPercent,
-      yPercent,
-    }));
+    if (siteSettings.enableLiquidButtonWave) {
+      const { xPercent, yPercent } = computeRelativeClickPoint(
+        e.clientX,
+        e.clientY,
+        e.currentTarget.getBoundingClientRect()
+      );
+      setLiquidWave((prev) => ({
+        sector,
+        epoch: (prev?.epoch ?? 0) + 1,
+        xPercent,
+        yPercent,
+      }));
+    }
     goToSector(sector);
   };
 
@@ -516,28 +518,30 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:px-3 sm:pt-2">
         <header className="pointer-events-none flex w-full max-w-full min-w-0 flex-nowrap items-center justify-center gap-1 sm:flex-wrap sm:gap-2">
           {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
-          <LiquidGlassSurface
-            as="div"
-            bezel={10}
-            scale={22}
-            className="pointer-events-auto inline-flex shrink-0 items-center rounded-full p-0.5"
-          >
-            <button
-              type="button"
-              onClick={() => goToSector(0)}
-              aria-label={t.hud.goToAboutAria}
-              title={profile.name}
-              dir={isRtl ? 'rtl' : 'ltr'}
-              className="lg-item typo-hud inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
+          {siteSettings.showNavBrand && (
+            <LiquidGlassSurface
+              as="div"
+              bezel={10}
+              scale={22}
+              className="pointer-events-auto inline-flex shrink-0 items-center rounded-full p-0.5"
             >
-              <span className="typo-telemetry text-[10px] font-bold text-cyan-300 sm:text-[11px]">
-                {profile.shortMark}
-              </span>
-              <span className="typo-display hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
-                {profile.name}
-              </span>
-            </button>
-          </LiquidGlassSurface>
+              <button
+                type="button"
+                onClick={() => goToSector(0)}
+                aria-label={t.hud.goToAboutAria}
+                title={profile.name}
+                dir={isRtl ? 'rtl' : 'ltr'}
+                className="lg-item typo-hud inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
+              >
+                <span className="typo-telemetry text-[10px] font-bold text-cyan-300 sm:text-[11px]">
+                  {profile.shortMark}
+                </span>
+                <span className="typo-display hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
+                  {profile.name}
+                </span>
+              </button>
+            </LiquidGlassSurface>
+          )}
 
           {/* Group 2: Tab Bar Capsule — Section Navigation ONLY (HIG Rule #1) */}
           <LiquidGlassSurface
@@ -611,35 +615,40 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </LiquidGlassSurface>
 
           {/* Group 4: View & System Utilities Group — Shared Liquid Glass Capsule */}
-          <LiquidGlassSurface
-            as="div"
-            bezel={11}
-            scale={24}
-            className="typo-hud pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('2D')}
-              aria-label={t.hud.simpleViewAria}
-              title={t.hud.simpleViewTitle}
-              className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium sm:h-6.5 sm:w-auto sm:px-2"
+          {(siteSettings.showNavViewSwitch || siteSettings.showNavLangToggle) && (
+            <LiquidGlassSurface
+              as="div"
+              bezel={11}
+              scale={24}
+              className="typo-hud pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
             >
-              <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
-            </button>
+              {siteSettings.showNavViewSwitch && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('2D')}
+                  aria-label={t.hud.simpleViewAria}
+                  title={t.hud.simpleViewTitle}
+                  className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium sm:h-6.5 sm:w-auto sm:px-2"
+                >
+                  <Layers className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
+                </button>
+              )}
 
-            <button
-              type="button"
-              onClick={toggleLanguage}
-              aria-label={t.switchLangAria}
-              title={t.switchLangTitle}
-              className="lg-item inline-flex h-6 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap px-1.5 text-[10px] font-semibold sm:h-6.5 sm:gap-1 sm:px-2 sm:text-[11px]"
-            >
-              <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
-              <span>{t.switchLangShort}</span>
-            </button>
-
-          </LiquidGlassSurface>
+              {siteSettings.showNavLangToggle && (
+                <button
+                  type="button"
+                  onClick={toggleLanguage}
+                  aria-label={t.switchLangAria}
+                  title={t.switchLangTitle}
+                  className="lg-item inline-flex h-6 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap px-1.5 text-[10px] font-semibold sm:h-6.5 sm:gap-1 sm:px-2 sm:text-[11px]"
+                >
+                  <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
+                  <span>{t.switchLangShort}</span>
+                </button>
+              )}
+            </LiquidGlassSurface>
+          )}
 
           {/* Prominent Dedicated Storefront CTA Capsule */}
           {siteSettings.showShop && (
@@ -670,24 +679,26 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           )}
 
           {/* Group 5: Single Prominent Trailing Action (HIG: reserve tint for 1 primary CTA) */}
-          <LiquidGlassSurface
-            as="div"
-            prominent
-            bezel={10}
-            scale={22}
-            className="pointer-events-auto hidden shrink-0 rounded-full md:inline-flex"
-          >
-            <a
-              href={profile.cvUrl}
-              download={profile.cvFilename}
-              aria-label={t.hud.downloadCv}
-              title={t.hud.downloadCv}
-              className="lg-pill-btn typo-hud inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
+          {siteSettings.showNavCvButton && siteSettings.showCvDownload && (
+            <LiquidGlassSurface
+              as="div"
+              prominent
+              bezel={10}
+              scale={22}
+              className="pointer-events-auto hidden shrink-0 rounded-full md:inline-flex"
             >
-              <Download className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden xl:inline">{t.hud.cvShort}</span>
-            </a>
-          </LiquidGlassSurface>
+              <a
+                href={profile.cvUrl}
+                download={profile.cvFilename}
+                aria-label={t.hud.downloadCv}
+                title={t.hud.downloadCv}
+                className="lg-pill-btn typo-hud inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden xl:inline">{t.hud.cvShort}</span>
+              </a>
+            </LiquidGlassSurface>
+          )}
         </header>
 
         {/* Mobile & Tablet (< lg): Shared Liquid Glass Tab Bar Capsule */}
@@ -710,42 +721,46 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       ===================================================================== */}
       <div className="relative flex min-h-0 flex-1 items-start justify-between overflow-hidden px-2.5 py-1.5 sm:px-4 sm:py-2">
         {/* Left-Edge Interactive Section Stepper (Ultra-Slim Liquid Glass Capsule) */}
-        <LiquidGlassSurface
-          as="nav"
-          aria-label={t.hud.stepperAria}
-          bezel={8}
-          scale={18}
-          className="pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
-        >
-          {visibleSectorIds.map((sectorId, idx) => {
-            const meta = sectionMeta[sectorId];
-            const seqNumber = formatTwoDigits(idx + 1);
-            const isActive = displaySector === sectorId;
-            return (
-              <button
-                key={sectorId}
-                type="button"
-                onClick={() => goToSector(sectorId)}
-                title={`${seqNumber} · ${meta.label}`}
-                className="group relative flex items-center justify-center p-0.5 focus:outline-none"
-              >
-                <span
-                  className={`block rounded-full transition-all duration-200 ${
-                    isActive
-                      ? 'h-2.5 w-2.5 scale-110 border border-cyan-300 bg-cyan-300 shadow-[0_0_10px_rgb(var(--accent-rgb)/0.8)]'
-                      : 'h-2 w-2 border border-white/40 bg-white/15 group-hover:border-cyan-300 group-hover:bg-cyan-300/40'
-                  }`}
-                />
-                <span
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-full border border-white/18 bg-slate-950/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
+        {siteSettings.show3dStepper ? (
+          <LiquidGlassSurface
+            as="nav"
+            aria-label={t.hud.stepperAria}
+            bezel={8}
+            scale={18}
+            className="pointer-events-auto my-auto hidden flex-col gap-1.5 rounded-full px-1.5 py-2 md:flex"
+          >
+            {visibleSectorIds.map((sectorId, idx) => {
+              const meta = sectionMeta[sectorId];
+              const seqNumber = formatTwoDigits(idx + 1);
+              const isActive = displaySector === sectorId;
+              return (
+                <button
+                  key={sectorId}
+                  type="button"
+                  onClick={() => goToSector(sectorId)}
+                  title={`${seqNumber} · ${meta.label}`}
+                  className="group relative flex items-center justify-center p-0.5 focus:outline-none"
                 >
-                  {seqNumber} · {meta.label}
-                </span>
-              </button>
-            );
-          })}
-        </LiquidGlassSurface>
+                  <span
+                    className={`block rounded-full transition-all duration-200 ${
+                      isActive
+                        ? 'h-2.5 w-2.5 scale-110 border border-cyan-300 bg-cyan-300 shadow-[0_0_10px_rgb(var(--accent-rgb)/0.8)]'
+                        : 'h-2 w-2 border border-white/40 bg-white/15 group-hover:border-cyan-300 group-hover:bg-cyan-300/40'
+                    }`}
+                  />
+                  <span
+                    dir={isRtl ? 'rtl' : 'ltr'}
+                    className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-full border border-white/18 bg-slate-950/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-100 opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
+                  >
+                    {seqNumber} · {meta.label}
+                  </span>
+                </button>
+              );
+            })}
+          </LiquidGlassSurface>
+        ) : (
+          <div aria-hidden="true" className="hidden md:block" />
+        )}
 
         {/* Compact On-Screen 3D Movement & Zoom Pad (Active in Free 3D Move mode) */}
         {freeOrbit && (
@@ -989,44 +1004,52 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
 
                   <p className="text-xs leading-relaxed text-slate-300">{profile.bio}</p>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-s-2 border-cyan-400/50 ps-3">
-                    <span
-                      className={`typo-calligraphy text-cyan-100 ${
-                        isRtl ? 'text-base' : 'text-xl'
-                      }`}
-                    >
-                      {profile.name}
-                    </span>
-                    <span
-                      className={`typo-handwritten text-emerald-300/90 ${
-                        isRtl ? 'text-xs' : 'text-base'
-                      }`}
-                    >
-                      {isRtl
-                        ? 'دقت در طراحی، پایداری در اجرا'
-                        : 'Precision in design, reliability in hardware'}
-                    </span>
-                  </div>
+                  {siteSettings.showHeroSignature && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-s-2 border-cyan-400/50 ps-3">
+                      <span
+                        className={`typo-calligraphy text-cyan-100 ${
+                          isRtl ? 'text-base' : 'text-xl'
+                        }`}
+                      >
+                        {profile.name}
+                      </span>
+                      <span
+                        className={`typo-handwritten text-emerald-300/90 ${
+                          isRtl ? 'text-xs' : 'text-base'
+                        }`}
+                      >
+                        {(isRtl
+                          ? siteSettings.heroTaglineFa
+                          : siteSettings.heroTaglineEn
+                        ).trim() ||
+                          (isRtl
+                            ? 'دقت در طراحی، پایداری در اجرا'
+                            : 'Precision in design, reliability in hardware')}
+                      </span>
+                    </div>
+                  )}
 
                   {/* 3 Key Highlights */}
-                  <div className="space-y-2">
-                    {heroKpis.map((kpi) => (
-                      <div
-                        key={kpi.title}
-                        className="lg-tile px-3.5 py-2.5"
-                      >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="typo-telemetry text-sm font-bold tabular-nums text-cyan-300">
-                            {kpi.metric}
-                          </span>
-                          <span className="typo-heading text-xs font-semibold text-white">
-                            {kpi.title}
-                          </span>
+                  {siteSettings.showHeroKpis && (
+                    <div className="space-y-2">
+                      {heroKpis.map((kpi) => (
+                        <div
+                          key={kpi.title}
+                          className="lg-tile px-3.5 py-2.5"
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="typo-telemetry text-sm font-bold tabular-nums text-cyan-300">
+                              {kpi.metric}
+                            </span>
+                            <span className="typo-heading text-xs font-semibold text-white">
+                              {kpi.title}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-300/85">{kpi.detail}</p>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-slate-300/85">{kpi.detail}</p>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Quick Actions */}
                   <div className="typo-hud grid grid-cols-2 gap-2 pt-1">

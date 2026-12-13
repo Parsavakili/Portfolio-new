@@ -1,0 +1,321 @@
+export type AdminTabId =
+  | 'profile'
+  | 'navigation'
+  | 'contact'
+  | 'appearance'
+  | 'scene3d'
+  | 'sections'
+  | 'seo'
+  | 'security'
+  | 'backup'
+  | 'cms_projects'
+  | 'cms_experience'
+  | 'cms_credentials'
+  | 'cms_skills_edu'
+  | 'cms_kpis_reviews'
+  | 'cms_custom'
+  | 'messages'
+  | 'guestbook'
+  | 'shop_products'
+  | 'shop_orders'
+  | 'shop_behavior'
+  | 'shop_alerts';
+
+export interface AdminSettingSearchEntry {
+  id: string;
+  tab: AdminTabId;
+  labelEn: string;
+  labelFa: string;
+  groupEn: string;
+  groupFa: string;
+  keywords: string[];
+}
+
+export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
+  // Profile & Hero
+  {
+    id: 'profile-identity',
+    tab: 'profile',
+    labelEn: 'Brand Name, Headline & Bio',
+    labelFa: 'نام برند، عنوان تخصصی و بیوگرافی',
+    groupEn: 'Profile & Brand',
+    groupFa: 'پروفایل و برند',
+    keywords: ['name', 'headline', 'bio', 'summary', 'avatar', 'photo', 'نام', 'پروفایل', 'بیوگرافی', 'عکس'],
+  },
+  {
+    id: 'hero-announcement',
+    tab: 'profile',
+    labelEn: 'Announcement Banner, Tone & Link',
+    labelFa: 'نوار اعلان بالا، رنگ و لینک کلیک',
+    groupEn: 'Profile & Brand',
+    groupFa: 'پروفایل و برند',
+    keywords: ['announcement', 'banner', 'tone', 'link', 'اعلان', 'بنر', 'اطلاعیه'],
+  },
+  {
+    id: 'hero-availability',
+    tab: 'profile',
+    labelEn: 'Availability Badge (Available / Busy)',
+    labelFa: 'نشان وضعیت همکاری (آماده / محدود)',
+    groupEn: 'Profile & Brand',
+    groupFa: 'پروفایل و برند',
+    keywords: ['availability', 'status', 'badge', 'hire', 'available', 'busy', 'همکاری', 'وضعیت', 'مشغول'],
+  },
+  {
+    id: 'hero-tagline-cta',
+    tab: 'profile',
+    labelEn: 'Hero Tagline, Signature & CTA Labels',
+    labelFa: 'شعار صفحه اول، امضا و متن دکمه‌ها',
+    groupEn: 'Profile & Brand',
+    groupFa: 'پروفایل و برند',
+    keywords: ['tagline', 'motto', 'signature', 'cta', 'button', 'portrait', 'kpi', 'شعار', 'امضا', 'دکمه', 'پرتره'],
+  },
+
+  // Navigation & Footer
+  {
+    id: 'nav-bar',
+    tab: 'navigation',
+    labelEn: 'Sticky Navbar & Toolbar Buttons',
+    labelFa: 'چسبندگی نوار ناوبری و دکمه‌های بالا',
+    groupEn: 'Navigation & Footer',
+    groupFa: 'ناوبری و فوتر',
+    keywords: ['navbar', 'sticky', 'brand', 'language', 'theme', 'cv', 'header', 'ناوبری', 'منو', 'چسبان', 'هدر'],
+  },
+  {
+    id: 'footer-controls',
+    tab: 'navigation',
+    labelEn: 'Footer Links, Contact & Back-to-Top',
+    labelFa: 'لینک‌های فوتر، اطلاعات تماس و بازگشت به بالا',
+    groupEn: 'Navigation & Footer',
+    groupFa: 'ناوبری و فوتر',
+    keywords: ['footer', 'social', 'top', 'loading', 'splash', 'فوتر', 'پایین صفحه', 'بارگذاری'],
+  },
+
+  // Theme, Typography & Effects
+  {
+    id: 'design-presets',
+    tab: 'appearance',
+    labelEn: '1-Click Design Presets & Accent Colors',
+    labelFa: 'پریست‌های آماده طراحی و رنگ‌های اصلی و ثانویه',
+    groupEn: 'Theme & Design',
+    groupFa: 'ظاهر و تایپوگرافی',
+    keywords: ['preset', 'color', 'accent', 'emerald', 'cyan', 'palette', 'surface', 'رنگ', 'پریست', 'تم', 'پس‌زمینه'],
+  },
+  {
+    id: 'typography-fonts',
+    tab: 'appearance',
+    labelEn: 'Persian & English Fonts & Global Font Scale',
+    labelFa: 'فونت فارسی، فونت انگلیسی و مقیاس اندازه متن',
+    groupEn: 'Theme & Design',
+    groupFa: 'ظاهر و تایپوگرافی',
+    keywords: ['font', 'typography', 'scale', 'size', 'persian', 'english', 'فونت', 'قلم', 'سایز', 'خوانایی'],
+  },
+  {
+    id: 'glass-radius',
+    tab: 'appearance',
+    labelEn: 'Corner Radius Style & Glass Blur Strength',
+    labelFa: 'انحنای گوشه‌ها و میزان تاری شیشه مایع',
+    groupEn: 'Theme & Design',
+    groupFa: 'ظاهر و تایپوگرافی',
+    keywords: ['radius', 'sharp', 'pill', 'glass', 'blur', 'liquid', 'شیشه', 'تاری', 'گوشه', 'گرد'],
+  },
+  {
+    id: 'liquid-wave-effects',
+    tab: 'appearance',
+    labelEn: 'Liquid Button Wave, Card Tilt & 2D Effects',
+    labelFa: 'موج مایع دکمه‌ها، شیب کارت‌ها و افکت‌های دوبعدی',
+    groupEn: 'Theme & Design',
+    groupFa: 'ظاهر و تایپوگرافی',
+    keywords: ['liquid', 'wave', 'ripple', 'tilt', 'orb', 'circuit', 'scroll', 'reveal', 'موج', 'مایع', 'افکت', 'انیمیشن'],
+  },
+
+  // 3D Solar System Engine & HUD
+  {
+    id: 'scene3d-orbits',
+    tab: 'scene3d',
+    labelEn: 'Planet Orbit Speed & Camera Auto-Orbit',
+    labelFa: 'سرعت چرخش سیاره‌ها و چرخش خودکار دوربین',
+    groupEn: '3D Solar System & HUD',
+    groupFa: 'منظومه سه‌بعدی و HUD',
+    keywords: ['planet', 'orbit', 'speed', 'rotation', 'solar', 'camera', 'سیاره', 'مدار', 'چرخش', 'سرعت', 'منظومه'],
+  },
+  {
+    id: 'scene3d-lighting',
+    tab: 'scene3d',
+    labelEn: 'Exposure, Glow, Fog, Stars & Space Color',
+    labelFa: 'نوردهی، درخشش، مه فضایی، ستاره‌ها و رنگ فضا',
+    groupEn: '3D Solar System & HUD',
+    groupFa: 'منظومه سه‌بعدی و HUD',
+    keywords: ['exposure', 'glow', 'fog', 'star', 'density', 'pcb', 'background', 'fov', 'نور', 'ستاره', 'مه', 'درخشش', 'فضا'],
+  },
+  {
+    id: 'scene3d-hud',
+    tab: 'scene3d',
+    labelEn: '3D Quality Tier, Wheel Nav, Reticle & Stepper',
+    labelFa: 'کیفیت گرافیکی، اسکرول ماوس، نشانگر و استپر سه‌بعدی',
+    groupEn: '3D Solar System & HUD',
+    groupFa: 'منظومه سه‌بعدی و HUD',
+    keywords: ['quality', 'gpu', 'fps', 'wheel', 'reticle', 'stepper', 'panel', 'onboarding', 'کیفیت', 'گرافیک', 'اسکرول', 'پنل'],
+  },
+
+  // Sections & Projects Layout
+  {
+    id: 'sections-visibility',
+    tab: 'sections',
+    labelEn: 'Section Visibility, Ordering & Quick Presets',
+    labelFa: 'نمایش و ترتیب بخش‌ها و چیدمان‌های آماده',
+    groupEn: 'Sections & Layout',
+    groupFa: 'بخش‌ها و چیدمان',
+    keywords: ['section', 'order', 'hide', 'show', 'visibility', 'preset', 'بخش', 'ترتیب', 'مخفی', 'چیدمان'],
+  },
+  {
+    id: 'projects-layout',
+    tab: 'sections',
+    labelEn: 'Projects Grid Columns, Filter & Tech Stack',
+    labelFa: 'تعداد ستون پروژه‌ها، فیلتر دسته‌بندی و فناوری‌ها',
+    groupEn: 'Sections & Layout',
+    groupFa: 'بخش‌ها و چیدمان',
+    keywords: ['project', 'grid', 'columns', 'filter', 'category', 'tech', 'highlights', 'پروژه', 'ستون', 'فیلتر', 'دسته‌بندی'],
+  },
+
+  // Contact, Socials & Forms
+  {
+    id: 'contact-channels',
+    tab: 'contact',
+    labelEn: 'Contact Channels, Extra Socials & Visibility',
+    labelFa: 'راه‌های ارتباطی، واتساپ، یوتیوب، X و نمایش کانال‌ها',
+    groupEn: 'Contact & Forms',
+    groupFa: 'تماس و فرم‌ها',
+    keywords: ['email', 'phone', 'telegram', 'instagram', 'linkedin', 'github', 'whatsapp', 'youtube', 'x', 'twitter', 'ایمیل', 'تلفن', 'تلگرام', 'واتساپ', 'یوتیوب'],
+  },
+  {
+    id: 'contact-form-settings',
+    tab: 'contact',
+    labelEn: 'Contact Inquiry Form & Guestbook Controls',
+    labelFa: 'تنظیمات فرم تماس، بودجه و دفتر مهمان',
+    groupEn: 'Contact & Forms',
+    groupFa: 'تماس و فرم‌ها',
+    keywords: ['form', 'inquiry', 'budget', 'timeline', 'success', 'guestbook', 'فرم', 'تماس', 'بودجه', 'دفتر مهمان'],
+  },
+
+  // Storefront
+  {
+    id: 'shop-behavior-controls',
+    tab: 'shop_behavior',
+    labelEn: 'Storefront Display, Currency, Grid & Express Shipping',
+    labelFa: 'ظاهر فروشگاه، ارز پیش‌فرض، ستون‌بندی و ارسال اکسپرس',
+    groupEn: 'Storefront Behavior',
+    groupFa: 'تنظیمات نمایش فروشگاه',
+    keywords: ['shop', 'store', 'currency', 'toman', 'usd', 'spotlight', 'guarantees', 'search', 'stock', 'express', 'فروشگاه', 'ارز', 'تومان', 'دلار', 'موجودی', 'اکسپرس'],
+  },
+  {
+    id: 'shop-products',
+    tab: 'shop_products',
+    labelEn: 'Products Catalog & Inventory',
+    labelFa: 'محصولات و موجودی انبار',
+    groupEn: 'Storefront & Orders',
+    groupFa: 'فروشگاه و سفارش‌ها',
+    keywords: ['product', 'sku', 'price', 'inventory', 'محصول', 'قیمت', 'انبار'],
+  },
+  {
+    id: 'shop-alerts',
+    tab: 'shop_alerts',
+    labelEn: 'Card-to-Card Payment, Shipping Fees & Alerts',
+    labelFa: 'کارت‌به‌کارت، هزینه ارسال و اطلاع‌رسانی سفارش',
+    groupEn: 'Storefront & Orders',
+    groupFa: 'فروشگاه و سفارش‌ها',
+    keywords: ['payment', 'card', 'iban', 'shipping', 'fee', 'email', 'telegram', 'پرداخت', 'کارت', 'شبا', 'ارسال'],
+  },
+
+  // SEO & Maintenance
+  {
+    id: 'seo-meta',
+    tab: 'seo',
+    labelEn: 'SEO Meta Title, Keywords, OG Image & NoIndex',
+    labelFa: 'سئو، کلمات کلیدی، تصویر اشتراک‌گذاری و ایندکس گوگل',
+    groupEn: 'SEO & Maintenance',
+    groupFa: 'سئو و تعمیرات',
+    keywords: ['seo', 'meta', 'keywords', 'og', 'opengraph', 'robots', 'noindex', 'cv', 'سئو', 'کلمات کلیدی', 'گوگل', 'رزومه'],
+  },
+  {
+    id: 'maintenance-mode',
+    tab: 'seo',
+    labelEn: 'Maintenance Mode Gate (Pause Public Site)',
+    labelFa: 'حالت تعمیرات و بروزرسانی (بستن موقت سایت عمومی)',
+    groupEn: 'SEO & Maintenance',
+    groupFa: 'سئو و تعمیرات',
+    keywords: ['maintenance', 'offline', 'pause', 'lock', 'coming soon', 'تعمیرات', 'بروزرسانی', 'موقت', 'قفل'],
+  },
+
+  // Security & Backup
+  {
+    id: 'security-auth',
+    tab: 'security',
+    labelEn: 'Admin Password & Account Security',
+    labelFa: 'رمز عبور ادمین و امنیت حساب',
+    groupEn: 'Account Security',
+    groupFa: 'امنیت و ورود',
+    keywords: ['password', 'username', 'security', 'login', 'رمز', 'امنیت', 'ورود'],
+  },
+  {
+    id: 'backup-restore',
+    tab: 'backup',
+    labelEn: 'JSON Backup Export, Import & Factory Reset',
+    labelFa: 'بکاپ JSON، بازیابی و بازنشانی تنظیمات',
+    groupEn: 'Backup & Reset',
+    groupFa: 'بکاپ و بازنشانی',
+    keywords: ['backup', 'export', 'import', 'reset', 'json', 'بکاپ', 'پشتیبان', 'بازنشانی'],
+  },
+];
+
+/**
+ * Pure bilingual search over all admin console controls and tabs.
+ */
+export function searchAdminSettings(
+  query: string,
+  limit = 8
+): AdminSettingSearchEntry[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return [];
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  const scored: Array<{ entry: AdminSettingSearchEntry; score: number }> = [];
+
+  for (const entry of ADMIN_SETTINGS_CATALOG) {
+    const haystack = [
+      entry.labelEn,
+      entry.labelFa,
+      entry.groupEn,
+      entry.groupFa,
+      ...entry.keywords,
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    let score = 0;
+    let matchedAll = true;
+    for (const token of tokens) {
+      if (!haystack.includes(token)) {
+        matchedAll = false;
+        break;
+      }
+      if (
+        entry.labelEn.toLowerCase().includes(token) ||
+        entry.labelFa.toLowerCase().includes(token)
+      ) {
+        score += 3;
+      } else if (entry.keywords.some((k) => k.toLowerCase().startsWith(token))) {
+        score += 2;
+      } else {
+        score += 1;
+      }
+    }
+
+    if (matchedAll) {
+      scored.push({ entry, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, Math.max(1, limit)).map((item) => item.entry);
+}

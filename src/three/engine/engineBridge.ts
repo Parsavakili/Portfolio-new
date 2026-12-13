@@ -23,6 +23,14 @@ export interface SpaceEngineBridge {
   setStarfieldOpacity: (opacity: number) => void;
   setAutoOrbitSpeed: (speed: number) => void;
   setGlowIntensity: (intensity: number) => void;
+  setPlanetOrbitSpeed: (speed: number) => void;
+  setSceneExposure: (exposure: number) => void;
+  setFogDensityScale: (scale: number) => void;
+  setSpaceBgColor: (hex: string) => void;
+  setStarDensityScale: (scale: number) => void;
+  setCameraFov: (fov: number) => void;
+  setEnableWheelSectorNav: (enabled: boolean) => void;
+  setPreferredQualityTier: (tier: 'auto' | 'high' | 'medium' | 'low') => void;
   projectWorldToScreen: (
     worldPosition: [number, number, number]
   ) => ScreenProjectionLike;

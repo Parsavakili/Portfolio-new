@@ -132,9 +132,18 @@ export const CartCheckoutDrawer: React.FC = () => {
   const [paymentSavedNotice, setPaymentSavedNotice] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
 
+  const availableShippingMethods: ShippingMethod[] =
+    siteSettings.shopEnableExpressShipping
+      ? ['post', 'express', 'pickup']
+      : ['post', 'pickup'];
+
   useEffect(() => {
+    if (!siteSettings.shopEnableExpressShipping && shippingMethod === 'express') {
+      setShippingMethod('post');
+      return;
+    }
     setForm((prev) => ({ ...prev, shippingMethod }));
-  }, [shippingMethod]);
+  }, [shippingMethod, siteSettings.shopEnableExpressShipping, setShippingMethod]);
 
   useEffect(() => {
     if (otpCooldownSec <= 0) return;
@@ -1017,7 +1026,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                       {t.shop.shippingMethod}
                     </p>
                     <div className="space-y-1.5">
-                      {(['post', 'express', 'pickup'] as ShippingMethod[]).map((m) => {
+                      {availableShippingMethods.map((m) => {
                         const rate =
                           m === 'pickup'
                             ? { ...SHIPPING_RATES.pickup, toman: 0, usd: 0 }
@@ -1297,8 +1306,14 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {t.shop.shippingMethod}
                 </label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {(['post', 'express', 'pickup'] as ShippingMethod[]).map((m) => {
+                <div
+                  className={`grid gap-2 ${
+                    availableShippingMethods.length === 2
+                      ? 'sm:grid-cols-2'
+                      : 'sm:grid-cols-3'
+                  }`}
+                >
+                  {availableShippingMethods.map((m) => {
                     const rate = SHIPPING_RATES[m];
                     const active = form.shippingMethod === m;
                     return (

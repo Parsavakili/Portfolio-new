@@ -5,9 +5,14 @@ import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 export const Footer: React.FC = () => {
-  const { t, data, footerCopyright } = usePortfolioI18n();
+  const { t, data, footerCopyright, siteSettings } = usePortfolioI18n();
   const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const profile = data.profile;
+
+  const hasActions =
+    siteSettings.showFooterSocials ||
+    siteSettings.showFooterContact ||
+    siteSettings.showFooterBackToTop;
 
   return (
     <footer className="px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
@@ -22,60 +27,84 @@ export const Footer: React.FC = () => {
           {footerCopyright}
         </p>
 
-        <div className="typo-hud flex flex-wrap items-center justify-center gap-1 text-xs font-semibold">
-          <a
-            href={profile.linkedin}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lg-item px-2.5 py-1"
-          >
-            {t.contact.linkedin}
-          </a>
-          <a
-            href={profile.telegram}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lg-item px-2.5 py-1"
-          >
-            {t.contact.telegram}
-          </a>
-          <a
-            href={profile.instagram}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lg-item px-2.5 py-1"
-          >
-            {t.contact.instagram}
-          </a>
-          <a
-            href={profile.github}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lg-item px-2.5 py-1"
-          >
-            {t.contact.github}
-          </a>
-          <a
-            href={`mailto:${profile.email}`}
-            className="lg-item px-2.5 py-1"
-          >
-            {t.footer.email}
-          </a>
-          <a
-            href={`tel:${profile.phone}`}
-            dir="ltr"
-            className="lg-item typo-spec px-2.5 py-1 tabular-nums"
-          >
-            {profile.phoneDisplay}
-          </a>
-          <a
-            href="#about"
-            className="lg-item lg-item--active inline-flex items-center gap-1 px-2.5 py-1 font-mono"
-          >
-            {t.footer.top}
-            <ArrowUp className="h-3.5 w-3.5" />
-          </a>
-        </div>
+        {hasActions && (
+          <div className="typo-hud flex flex-wrap items-center justify-center gap-1 text-xs font-semibold">
+            {siteSettings.showFooterSocials && (
+              <>
+                {siteSettings.showLinkedin && profile.linkedin && (
+                  <a
+                    href={profile.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lg-item px-2.5 py-1"
+                  >
+                    {t.contact.linkedin}
+                  </a>
+                )}
+                {siteSettings.showTelegram && profile.telegram && (
+                  <a
+                    href={profile.telegram}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lg-item px-2.5 py-1"
+                  >
+                    {t.contact.telegram}
+                  </a>
+                )}
+                {siteSettings.showInstagram && profile.instagram && (
+                  <a
+                    href={profile.instagram}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lg-item px-2.5 py-1"
+                  >
+                    {t.contact.instagram}
+                  </a>
+                )}
+                {siteSettings.showGithub && profile.github && (
+                  <a
+                    href={profile.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="lg-item px-2.5 py-1"
+                  >
+                    {t.contact.github}
+                  </a>
+                )}
+              </>
+            )}
+            {siteSettings.showFooterContact && (
+              <>
+                {siteSettings.showEmail && profile.email && (
+                  <a
+                    href={`mailto:${profile.email}`}
+                    className="lg-item px-2.5 py-1"
+                  >
+                    {t.footer.email}
+                  </a>
+                )}
+                {siteSettings.showPhone && profile.phone && (
+                  <a
+                    href={`tel:${profile.phone}`}
+                    dir="ltr"
+                    className="lg-item typo-spec px-2.5 py-1 tabular-nums"
+                  >
+                    {profile.phoneDisplay}
+                  </a>
+                )}
+              </>
+            )}
+            {siteSettings.showFooterBackToTop && (
+              <a
+                href="#about"
+                className="lg-item lg-item--active inline-flex items-center gap-1 px-2.5 py-1 font-mono"
+              >
+                {t.footer.top}
+                <ArrowUp className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+        )}
       </LiquidGlassSurface>
 
       {/* Discreet owner-only console trigger at the very end of the 2D page */}

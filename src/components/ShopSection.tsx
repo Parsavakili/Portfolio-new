@@ -39,7 +39,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   onOpenLightbox,
   standalone = true,
 }) => {
-  const { language, t } = usePortfolioI18n();
+  const { language, t, siteSettings } = usePortfolioI18n();
   const isFa = language === 'fa';
 
   const products = useShopStore((s) => s.products);
@@ -61,27 +61,32 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
   const publicProducts = useMemo(
-    () => products.filter((p) => p.isPublic),
-    [products]
+    () =>
+      products.filter(
+        (p) => p.isPublic && (siteSettings.shopShowOutOfStock || p.stockCount > 0)
+      ),
+    [products, siteSettings.shopShowOutOfStock]
   );
 
   const featuredProduct = useMemo(() => {
-    if (publicProducts.length === 0) return null;
+    if (!siteSettings.shopShowFeaturedSpotlight || publicProducts.length === 0) {
+      return null;
+    }
     return (
       publicProducts.find((p) => p.featured && p.stockCount > 0) ??
       publicProducts.find((p) => p.stockCount > 0) ??
       publicProducts[0]
     );
-  }, [publicProducts]);
+  }, [publicProducts, siteSettings.shopShowFeaturedSpotlight]);
 
   const filtered = useMemo(() => {
     const base = filterShopProducts(products, {
       category,
-      query,
-      inStockOnly,
+      query: siteSettings.shopShowSearchAndSort ? query : '',
+      inStockOnly: inStockOnly || !siteSettings.shopShowOutOfStock,
       includePrivate: false,
     });
-    if (sortBy === 'featured') return base;
+    if (!siteSettings.shopShowSearchAndSort || sortBy === 'featured') return base;
     const copy = [...base];
     if (sortBy === 'price-asc') {
       copy.sort((a, b) =>
@@ -95,7 +100,16 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
       copy.sort((a, b) => b.stockCount - a.stockCount);
     }
     return copy;
-  }, [products, category, query, inStockOnly, sortBy, currency]);
+  }, [
+    products,
+    category,
+    query,
+    inStockOnly,
+    sortBy,
+    currency,
+    siteSettings.shopShowOutOfStock,
+    siteSettings.shopShowSearchAndSort,
+  ]);
 
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -230,48 +244,53 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
               {standalone ? (
                 <h1 className="typo-display mt-2.5 bg-gradient-to-l from-slate-950 via-slate-900 to-cyan-800 bg-clip-text text-4xl font-extrabold text-transparent sm:text-5xl lg:text-[3.35rem] dark:from-white dark:via-cyan-100 dark:to-emerald-300">
-                  {t.shop.title}
+                  {(isFa ? siteSettings.shopTitleFa : siteSettings.shopTitleEn).trim() ||
+                    t.shop.title}
                 </h1>
               ) : (
                 <h2 className="typo-display mt-2.5 bg-gradient-to-l from-slate-950 via-slate-900 to-cyan-800 bg-clip-text text-3xl font-extrabold text-transparent sm:text-4xl lg:text-[3rem] dark:from-white dark:via-cyan-100 dark:to-emerald-300">
-                  {t.shop.title}
+                  {(isFa ? siteSettings.shopTitleFa : siteSettings.shopTitleEn).trim() ||
+                    t.shop.title}
                 </h2>
               )}
 
               <p className="mt-3.5 max-w-2xl text-[15px] text-slate-600 sm:text-[17px] dark:text-slate-300">
-                {t.shop.subtitle}
+                {(isFa ? siteSettings.shopSubtitleFa : siteSettings.shopSubtitleEn).trim() ||
+                  t.shop.subtitle}
               </p>
 
               {/* Storefront Control Row: Currency + Order Tracking + Cart */}
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                <LiquidGlassSurface
-                  as="div"
-                  role="group"
-                  aria-label="Currency"
-                  variant="adaptive"
-                  bezel={10}
-                  scale={22}
-                  className="typo-hud inline-flex items-center gap-0.5 rounded-full p-1"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setCurrency('TOMAN')}
-                    className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
-                      currency === 'TOMAN' ? 'lg-item--active' : ''
-                    }`}
+                {siteSettings.shopAllowCurrencySwitch && (
+                  <LiquidGlassSurface
+                    as="div"
+                    role="group"
+                    aria-label="Currency"
+                    variant="adaptive"
+                    bezel={10}
+                    scale={22}
+                    className="typo-hud inline-flex items-center gap-0.5 rounded-full p-1"
                   >
-                    {isFa ? 'تومان' : 'TOMAN'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrency('USD')}
-                    className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
-                      currency === 'USD' ? 'lg-item--active' : ''
-                    }`}
-                  >
-                    USD $
-                  </button>
-                </LiquidGlassSurface>
+                    <button
+                      type="button"
+                      onClick={() => setCurrency('TOMAN')}
+                      className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
+                        currency === 'TOMAN' ? 'lg-item--active' : ''
+                      }`}
+                    >
+                      {isFa ? 'تومان' : 'TOMAN'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrency('USD')}
+                      className={`lg-item px-3.5 py-1.5 text-xs font-semibold ${
+                        currency === 'USD' ? 'lg-item--active' : ''
+                      }`}
+                    >
+                      USD $
+                    </button>
+                  </LiquidGlassSurface>
+                )}
 
                 <LiquidGlassSurface
                   as="div"
@@ -339,27 +358,29 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               </div>
 
               {/* Clean Hairline-Separated Engineering Guarantees Strip (Zero Pill Spam) */}
-              <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200/70 pt-5 sm:grid-cols-3 dark:border-white/10">
-                {guarantees.map((g) => {
-                  const Icon = g.icon;
-                  return (
-                    <div key={g.title} className="flex items-start gap-2.5">
-                      <Icon
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-[#10B981]"
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">
-                          {g.title}
-                        </p>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                          {g.desc}
-                        </p>
+              {siteSettings.shopShowGuaranteesStrip && (
+                <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200/70 pt-5 sm:grid-cols-3 dark:border-white/10">
+                  {guarantees.map((g) => {
+                    const Icon = g.icon;
+                    return (
+                      <div key={g.title} className="flex items-start gap-2.5">
+                        <Icon
+                          className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-[#10B981]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            {g.title}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                            {g.desc}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Right Featured Hardware Spotlight */}
@@ -525,80 +546,84 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 })}
               </LiquidGlassSurface>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                {/* Search Input */}
-                <div className="lg-card-2d relative min-w-0 flex-1 rounded-full sm:w-52 sm:flex-initial">
-                  <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:h-3.5 sm:w-3.5" />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t.shop.searchPlaceholder}
-                    aria-label={t.shop.searchPlaceholder}
-                    className="min-h-[42px] w-full rounded-full bg-transparent pe-8 ps-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-[38px] sm:ps-9 sm:text-xs dark:text-slate-100"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => setQuery('')}
-                      aria-label={isFa ? 'پاک کردن جستجو' : 'Clear search'}
-                      className="absolute end-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Sort Dropdown inside Liquid Glass Capsule */}
-                <div className="flex items-center gap-2">
-                  <div className="lg-card-2d relative inline-flex items-center rounded-full px-3">
-                    <ArrowUpDown
-                      className="pointer-events-none h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400"
-                      aria-hidden="true"
+              {siteSettings.shopShowSearchAndSort && (
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  {/* Search Input */}
+                  <div className="lg-card-2d relative min-w-0 flex-1 rounded-full sm:w-52 sm:flex-initial">
+                    <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:h-3.5 sm:w-3.5" />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t.shop.searchPlaceholder}
+                      aria-label={t.shop.searchPlaceholder}
+                      className="min-h-[42px] w-full rounded-full bg-transparent pe-8 ps-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-[38px] sm:ps-9 sm:text-xs dark:text-slate-100"
                     />
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as SortKey)}
-                      aria-label={isFa ? 'مرتب‌سازی محصولات' : 'Sort products'}
-                      className="min-h-[38px] cursor-pointer appearance-none bg-transparent pe-2 ps-2 text-xs font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
-                    >
-                      <option value="featured" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                        {isFa ? 'پیشنهادی' : 'Featured'}
-                      </option>
-                      <option value="price-asc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                        {isFa ? 'ارزان‌ترین' : 'Price: Low to High'}
-                      </option>
-                      <option value="price-desc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                        {isFa ? 'گران‌ترین' : 'Price: High to Low'}
-                      </option>
-                      <option value="stock" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                        {isFa ? 'بیشترین موجودی' : 'Most In Stock'}
-                      </option>
-                    </select>
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery('')}
+                        aria-label={isFa ? 'پاک کردن جستجو' : 'Clear search'}
+                        className="absolute end-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
 
-                  {/* In-Stock Toggle */}
-                  <LiquidGlassSurface
-                    as="div"
-                    variant="adaptive"
-                    bezel={10}
-                    scale={20}
-                    className="inline-flex shrink-0 rounded-full p-0.5"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={inStockOnly}
-                      onClick={() => setInStockOnly((v) => !v)}
-                      className={`lg-item inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
-                        inStockOnly ? 'lg-item--active text-emerald-700 dark:text-[#10B981]' : ''
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                      <span>{t.shop.inStockOnly}</span>
-                    </button>
-                  </LiquidGlassSurface>
+                  {/* Sort Dropdown inside Liquid Glass Capsule */}
+                  <div className="flex items-center gap-2">
+                    <div className="lg-card-2d relative inline-flex items-center rounded-full px-3">
+                      <ArrowUpDown
+                        className="pointer-events-none h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400"
+                        aria-hidden="true"
+                      />
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as SortKey)}
+                        aria-label={isFa ? 'مرتب‌سازی محصولات' : 'Sort products'}
+                        className="min-h-[38px] cursor-pointer appearance-none bg-transparent pe-2 ps-2 text-xs font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
+                      >
+                        <option value="featured" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                          {isFa ? 'پیشنهادی' : 'Featured'}
+                        </option>
+                        <option value="price-asc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                          {isFa ? 'ارزان‌ترین' : 'Price: Low to High'}
+                        </option>
+                        <option value="price-desc" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                          {isFa ? 'گران‌ترین' : 'Price: High to Low'}
+                        </option>
+                        <option value="stock" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                          {isFa ? 'بیشترین موجودی' : 'Most In Stock'}
+                        </option>
+                      </select>
+                    </div>
+
+                    {/* In-Stock Toggle */}
+                    {siteSettings.shopShowOutOfStock && (
+                      <LiquidGlassSurface
+                        as="div"
+                        variant="adaptive"
+                        bezel={10}
+                        scale={20}
+                        className="inline-flex shrink-0 rounded-full p-0.5"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={inStockOnly}
+                          onClick={() => setInStockOnly((v) => !v)}
+                          className={`lg-item inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium sm:min-h-[34px] ${
+                            inStockOnly ? 'lg-item--active text-emerald-700 dark:text-[#10B981]' : ''
+                          }`}
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5" />
+                          <span>{t.shop.inStockOnly}</span>
+                        </button>
+                      </LiquidGlassSurface>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Quiet Catalog Status Line */}
@@ -646,7 +671,13 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="mt-7 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <div
+                className={`mt-7 grid grid-cols-1 gap-6 ${
+                  siteSettings.shopGridColumns === 2
+                    ? 'md:grid-cols-2'
+                    : 'md:grid-cols-2 lg:grid-cols-3'
+                }`}
+              >
                 {filtered.map((product) => {
                   const title = isFa ? product.titleFa : product.titleEn;
                   const subtitle = isFa ? product.subtitleFa : product.subtitleEn;
@@ -663,6 +694,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   return (
                     <Tilt3DCard
                       key={product.id}
+                      disabled={!siteSettings.enableCardTilt}
                       maxTilt={3.2}
                       className="group flex h-full flex-col rounded-2xl transition-transform duration-200 hover:-translate-y-1"
                     >

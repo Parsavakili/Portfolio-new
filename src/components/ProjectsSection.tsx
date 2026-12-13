@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Images, Play } from 'lucide-react';
 import {
   type ImageAsset,
@@ -21,7 +21,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { t, data, projectCategories, getProjectCategoryLabel } =
+  const { t, data, projectCategories, getProjectCategoryLabel, siteSettings } =
     usePortfolioI18n();
 
   // 'All' + the admin-edited category names, in the admin's order.
@@ -33,8 +33,19 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     [projectCategories]
   );
   const projects = data.projects;
-  const [activeCategory, setActiveCategory] = useState<ProjectCategory>('All');
+  const resolvedDefaultCategory: ProjectCategory = useMemo(() => {
+    const desired = siteSettings.projectsDefaultCategory as ProjectCategory;
+    return categoryFilters.includes(desired) ? desired : 'All';
+  }, [categoryFilters, siteSettings.projectsDefaultCategory]);
+
+  const [activeCategory, setActiveCategory] = useState<ProjectCategory>(
+    resolvedDefaultCategory
+  );
   const [cardImageIndex, setCardImageIndex] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    setActiveCategory(resolvedDefaultCategory);
+  }, [resolvedDefaultCategory]);
 
   const filteredProjects = useMemo(() => {
     if (activeCategory === 'All') return projects;
@@ -65,36 +76,38 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </div>
 
           {/* Authentic Liquid Glass Segmented Tab Bar */}
-          <LiquidGlassSurface
-            as="div"
-            role="tablist"
-            aria-label={t.projects.filterAria}
-            variant="adaptive"
-            bezel={12}
-            scale={24}
-            className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
-          >
-            {categoryFilters.map((category) => {
-              const selected = activeCategory === category;
-              return (
-                <button
-                  key={category}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  onClick={() => setActiveCategory(category)}
-                  className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
-                    selected ? 'lg-item--active font-semibold' : ''
-                  }`}
-                >
-                  {getProjectCategoryLabel(category)}{' '}
-                  <span className="font-mono tabular-nums opacity-70">
-                    ({getCount(category)})
-                  </span>
-                </button>
-              );
-            })}
-          </LiquidGlassSurface>
+          {siteSettings.showProjectCategoryFilter && (
+            <LiquidGlassSurface
+              as="div"
+              role="tablist"
+              aria-label={t.projects.filterAria}
+              variant="adaptive"
+              bezel={12}
+              scale={24}
+              className="typo-hud inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full p-1 lg:flex-wrap lg:overflow-visible"
+            >
+              {categoryFilters.map((category) => {
+                const selected = activeCategory === category;
+                return (
+                  <button
+                    key={category}
+                    role="tab"
+                    type="button"
+                    aria-selected={selected}
+                    onClick={() => setActiveCategory(category)}
+                    className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${
+                      selected ? 'lg-item--active font-semibold' : ''
+                    }`}
+                  >
+                    {getProjectCategoryLabel(category)}{' '}
+                    <span className="font-mono tabular-nums opacity-70">
+                      ({getCount(category)})
+                    </span>
+                  </button>
+                );
+              })}
+            </LiquidGlassSurface>
+          )}
         </div>
 
         {/* Projects Grid */}
@@ -103,7 +116,13 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             {getProjectCategoryLabel(activeCategory)} — 0
           </div>
         ) : (
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div
+            className={`mt-10 grid grid-cols-1 gap-6 ${
+              siteSettings.projectsGridColumns === 3
+                ? 'md:grid-cols-2 lg:grid-cols-3'
+                : 'md:grid-cols-2'
+            }`}
+          >
             {filteredProjects.map((project) => {
               const rawIdx = cardImageIndex[project.id] ?? 0;
               const activeImgIdx =
@@ -113,7 +132,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
               return (
                 <Tilt3DCard
                   key={project.id}
-                  disabled={!effects3D || activeAsset?.mediaType === 'video'}
+                  disabled={
+                    !effects3D ||
+                    !siteSettings.enableCardTilt ||
+                    activeAsset?.mediaType === 'video'
+                  }
                   maxTilt={4.5}
                   className="lg-card-2d lg-card-2d--interactive flex flex-col overflow-hidden rounded-2xl"
                 >
@@ -223,31 +246,35 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       </p>
 
                       {/* Concise Engineering Highlights Preview */}
-                      <ul className="mt-4 space-y-2 border-t border-slate-200/60 pt-4 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300">
-                        {project.highlights.slice(0, 3).map((highlight, idx) => (
-                          <li key={idx} className="leading-relaxed">
-                            {highlight.label ? (
-                              <>
-                                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                                  {highlight.label}:{' '}
-                                </span>
-                                {highlight.text}
-                              </>
-                            ) : (
-                              highlight.text
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                      {siteSettings.showProjectHighlights && (
+                        <ul className="mt-4 space-y-2 border-t border-slate-200/60 pt-4 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300">
+                          {project.highlights.slice(0, 3).map((highlight, idx) => (
+                            <li key={idx} className="leading-relaxed">
+                              {highlight.label ? (
+                                <>
+                                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {highlight.label}:{' '}
+                                  </span>
+                                  {highlight.text}
+                                </>
+                              ) : (
+                                highlight.text
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
 
                       {/* Tech Stack + Details CTA */}
                       <div className="mt-auto pt-5">
-                        <p
-                          dir="ltr"
-                          className="typo-spec border-t border-slate-200/60 pt-3.5 text-[11px] leading-5 text-slate-500 dark:border-white/10 dark:text-slate-400"
-                        >
-                          {project.techStack.join(' · ')}
-                        </p>
+                        {siteSettings.showProjectTechStack && (
+                          <p
+                            dir="ltr"
+                            className="typo-spec border-t border-slate-200/60 pt-3.5 text-[11px] leading-5 text-slate-500 dark:border-white/10 dark:text-slate-400"
+                          >
+                            {project.techStack.join(' · ')}
+                          </p>
+                        )}
 
                         <div className="mt-4 flex items-center justify-between gap-3">
                           <button
@@ -259,11 +286,12 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                             <ArrowUpRight className="h-3.5 w-3.5" />
                           </button>
 
-                          {project.highlights.length > 3 && (
-                            <span className="font-mono text-[11px] text-emerald-700 dark:text-[#10B981]">
-                              {t.projects.moreSpecs(project.highlights.length - 3)}
-                            </span>
-                          )}
+                          {siteSettings.showProjectHighlights &&
+                            project.highlights.length > 3 && (
+                              <span className="font-mono text-[11px] text-emerald-700 dark:text-[#10B981]">
+                                {t.projects.moreSpecs(project.highlights.length - 3)}
+                              </span>
+                            )}
                         </div>
                       </div>
                     </div>

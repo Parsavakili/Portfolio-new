@@ -118,6 +118,11 @@ export class SpaceEngine implements SpaceEngineBridge {
   private lastFrameTime = 0;
   private orbitTime = 0;
   private lastWarpVelocity = 0;
+  private planetOrbitSpeed = 1.0;
+  private fogDensityScale = 1.0;
+  private starDensityScale = 1.0;
+  private wheelSectorNavEnabled = true;
+  private preferredQualityTier: 'auto' | 'high' | 'medium' | 'low' = 'auto';
 
   // Rolling FPS & adaptive quality monitor
   private frameCounter = 0;
@@ -290,6 +295,14 @@ export class SpaceEngine implements SpaceEngineBridge {
     this.setStarfieldOpacity(initialSettings.starfieldOpacity);
     this.setAutoOrbitSpeed(initialSettings.autoOrbitSpeed);
     this.setGlowIntensity(initialSettings.glowIntensity);
+    this.setPlanetOrbitSpeed(initialSettings.planetOrbitSpeed);
+    this.setSceneExposure(initialSettings.sceneExposure);
+    this.setFogDensityScale(initialSettings.fogDensityScale);
+    this.setSpaceBgColor(initialSettings.spaceBgColor);
+    this.setStarDensityScale(initialSettings.starDensityScale);
+    this.setCameraFov(initialSettings.cameraFov);
+    this.setEnableWheelSectorNav(initialSettings.enableWheelSectorNav);
+    this.setPreferredQualityTier(initialSettings.preferredQualityTier);
     this.ionCyanRim.color.set(initialSettings.accentColor || '#00E5FF');
 
     this.unsubscribeSettings = useSiteSettingsStore.subscribe((state, prev) => {
@@ -307,6 +320,36 @@ export class SpaceEngine implements SpaceEngineBridge {
       }
       if (state.settings.glowIntensity !== prev.settings.glowIntensity) {
         this.setGlowIntensity(state.settings.glowIntensity);
+      }
+      if (state.settings.planetOrbitSpeed !== prev.settings.planetOrbitSpeed) {
+        this.setPlanetOrbitSpeed(state.settings.planetOrbitSpeed);
+      }
+      if (state.settings.sceneExposure !== prev.settings.sceneExposure) {
+        this.setSceneExposure(state.settings.sceneExposure);
+      }
+      if (state.settings.fogDensityScale !== prev.settings.fogDensityScale) {
+        this.setFogDensityScale(state.settings.fogDensityScale);
+      }
+      if (state.settings.spaceBgColor !== prev.settings.spaceBgColor) {
+        this.setSpaceBgColor(state.settings.spaceBgColor);
+      }
+      if (state.settings.starDensityScale !== prev.settings.starDensityScale) {
+        this.setStarDensityScale(state.settings.starDensityScale);
+      }
+      if (state.settings.cameraFov !== prev.settings.cameraFov) {
+        this.setCameraFov(state.settings.cameraFov);
+      }
+      if (
+        state.settings.enableWheelSectorNav !==
+        prev.settings.enableWheelSectorNav
+      ) {
+        this.setEnableWheelSectorNav(state.settings.enableWheelSectorNav);
+      }
+      if (
+        state.settings.preferredQualityTier !==
+        prev.settings.preferredQualityTier
+      ) {
+        this.setPreferredQualityTier(state.settings.preferredQualityTier);
       }
       if (state.settings.accentColor !== prev.settings.accentColor) {
         this.ionCyanRim.color.set(state.settings.accentColor || '#00E5FF');
@@ -556,13 +599,10 @@ export class SpaceEngine implements SpaceEngineBridge {
       Math.max(1, this.container.clientHeight)
     );
 
-    if (tier === 'high') {
-      this.starfield.setStarCountRatio(1.0);
-    } else if (tier === 'medium') {
-      this.starfield.setStarCountRatio(0.75);
-    } else {
-      this.starfield.setStarCountRatio(0.55);
-    }
+    const tierStarBase = tier === 'high' ? 1.0 : tier === 'medium' ? 0.75 : 0.55;
+    this.starfield.setStarCountRatio(
+      THREE.MathUtils.clamp(tierStarBase * this.starDensityScale, 0.2, 1.0)
+    );
   }
 
   private scheduleNextFrame(): void {
@@ -643,7 +683,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     // Freeze ambient continuous motion when user enables prefers-reduced-motion
     const ambientDt = this.prefersReducedMotion ? 0 : dt;
     const ambientElapsed = this.prefersReducedMotion ? 0 : elapsed;
-    this.orbitTime += ambientDt;
+    this.orbitTime += ambientDt * this.planetOrbitSpeed;
 
     // 1b. Update all mounted 3D cosmic sectors FIRST so their orbital world matrices
     //     are current for camera tracking & live artifact inspection!
@@ -665,7 +705,8 @@ export class SpaceEngine implements SpaceEngineBridge {
 
     // Dynamically ease fog density when zoomed far out so distant sectors stay bright
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = computeFogDensityForZoom(telemetry.zoomScale);
+      this.scene.fog.density =
+        computeFogDensityForZoom(telemetry.zoomScale) * this.fogDensityScale;
     }
 
     const ambientWarp = this.prefersReducedMotion ? 0 : telemetry.warpVelocity;
@@ -737,7 +778,7 @@ export class SpaceEngine implements SpaceEngineBridge {
       const store = useSpaceStore.getState();
       store.setFps(measuredFps);
 
-      if (!this.isSoftwareGl && elapsed > 2.5) {
+      if (!this.isSoftwareGl && elapsed > 2.5 && this.preferredQualityTier === 'auto') {
         // Downgrade when frames drop, and recover when they are healthy again.
         // Recovery matters: the renderer used to latch at 'low' forever after a
         // single stall, which permanently changed the glow look.
@@ -932,6 +973,10 @@ export class SpaceEngine implements SpaceEngineBridge {
       return;
     }
 
+    if (!this.wheelSectorNavEnabled) {
+      return;
+    }
+
     const dir = this.wheelController.consume({
       deltaX: event.deltaX,
       deltaY: event.deltaY,
@@ -1119,6 +1164,68 @@ export class SpaceEngine implements SpaceEngineBridge {
     // pass alone would make lamps stop glowing instead of glowing softer.
     // Scale the emissive bulbs by the matching factor as well.
     this.sectors.forEach((sector) => this.applyGlowToObject(sector.group));
+  }
+
+  public setPlanetOrbitSpeed(speed: number): void {
+    this.planetOrbitSpeed = THREE.MathUtils.clamp(
+      Number.isFinite(speed) ? speed : 1.0,
+      0.0,
+      2.5
+    );
+  }
+
+  public setSceneExposure(exposure: number): void {
+    const clamped = THREE.MathUtils.clamp(
+      Number.isFinite(exposure) ? exposure : 1.15,
+      0.6,
+      1.8
+    );
+    this.renderer.toneMappingExposure = clamped;
+  }
+
+  public setFogDensityScale(scale: number): void {
+    this.fogDensityScale = THREE.MathUtils.clamp(
+      Number.isFinite(scale) ? scale : 1.0,
+      0.0,
+      2.0
+    );
+  }
+
+  public setSpaceBgColor(hex: string): void {
+    const valid = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#03110E';
+    this.scene.background = new THREE.Color(valid);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.set(valid);
+    }
+  }
+
+  public setStarDensityScale(scale: number): void {
+    this.starDensityScale = THREE.MathUtils.clamp(
+      Number.isFinite(scale) ? scale : 1.0,
+      0.25,
+      1.5
+    );
+    const tier = useSpaceStore.getState().qualityTier;
+    const tierStarBase = tier === 'high' ? 1.0 : tier === 'medium' ? 0.75 : 0.55;
+    this.starfield.setStarCountRatio(
+      THREE.MathUtils.clamp(tierStarBase * this.starDensityScale, 0.2, 1.0)
+    );
+  }
+
+  public setCameraFov(fov: number): void {
+    this.cameraRig.setBaseFov(fov);
+  }
+
+  public setEnableWheelSectorNav(enabled: boolean): void {
+    this.wheelSectorNavEnabled = Boolean(enabled);
+  }
+
+  public setPreferredQualityTier(tier: 'auto' | 'high' | 'medium' | 'low'): void {
+    this.preferredQualityTier = tier;
+    if (tier !== 'auto' && !this.isSoftwareGl) {
+      useSpaceStore.getState().setQualityTier(tier);
+      this.applyQualityTier(tier);
+    }
   }
 
   private applyGlowToObject(root: THREE.Object3D): void {

@@ -12,7 +12,7 @@ const INPUT_CLASS =
  * held for admin approval before it appears in the public list.
  */
 export const GuestbookSection: React.FC = () => {
-  const { isRtl } = usePortfolioI18n();
+  const { isRtl, siteSettings } = usePortfolioI18n();
   const isFa = isRtl;
 
   const entries = useGuestbookStore((s) => s.entries);
@@ -43,7 +43,7 @@ export const GuestbookSection: React.FC = () => {
     const ok = await submitEntry({
       name,
       message,
-      contact,
+      contact: siteSettings.guestbookAllowPublicLink ? contact : '',
       elapsedMs: Date.now() - openedAtRef.current,
       honeypot,
     });
@@ -69,12 +69,14 @@ export const GuestbookSection: React.FC = () => {
             {isFa ? 'دفتر مهمان' : 'Guestbook'}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            {isFa ? 'ثبت پیام در دفتر مهمان' : 'Leave a message'}
+            {(isFa ? siteSettings.guestbookTitleFa : siteSettings.guestbookTitleEn).trim() ||
+              (isFa ? 'ثبت پیام در دفتر مهمان' : 'Leave a message')}
           </h2>
           <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
-            {isFa
-              ? 'بدون نیاز به حساب کاربری می‌توانید به‌صورت ناشناس پیام بگذارید. آدرس IP شما ذخیره نمی‌شود و هر پیام پس از تأیید در همین صفحه نمایش داده می‌شود.'
-              : 'Leave a message anonymously—no account required and your IP address is not stored. Messages appear here once approved.'}
+            {(isFa ? siteSettings.guestbookIntroFa : siteSettings.guestbookIntroEn).trim() ||
+              (isFa
+                ? 'بدون نیاز به حساب کاربری می‌توانید به‌صورت ناشناس پیام بگذارید. آدرس IP شما ذخیره نمی‌شود و هر پیام پس از تأیید در همین صفحه نمایش داده می‌شود.'
+                : 'Leave a message anonymously—no account required and your IP address is not stored. Messages appear here once approved.')}
           </p>
         </div>
 
@@ -147,30 +149,32 @@ export const GuestbookSection: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="mb-4">
-                  <label
-                    htmlFor="guestbook-contact"
-                    className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    {isFa ? 'لینک دلخواه (اختیاری)' : 'Optional link (public)'}
-                  </label>
-                  <input
-                    id="guestbook-contact"
-                    type="text"
-                    dir="ltr"
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                    maxLength={GUESTBOOK_LIMITS.contactMax}
-                    autoComplete="off"
-                    className={INPUT_CLASS}
-                    placeholder="https://…"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {isFa
-                      ? 'از نوشتن ایمیل یا شماره تماس خودداری کنید؛ این بخش عمومی است.'
-                      : 'Do not enter an email or phone number; this field is public.'}
-                  </p>
-                </div>
+                {siteSettings.guestbookAllowPublicLink && (
+                  <div className="mb-4">
+                    <label
+                      htmlFor="guestbook-contact"
+                      className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {isFa ? 'لینک دلخواه (اختیاری)' : 'Optional link (public)'}
+                    </label>
+                    <input
+                      id="guestbook-contact"
+                      type="text"
+                      dir="ltr"
+                      value={contact}
+                      onChange={(e) => setContact(e.target.value)}
+                      maxLength={GUESTBOOK_LIMITS.contactMax}
+                      autoComplete="off"
+                      className={INPUT_CLASS}
+                      placeholder="https://…"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      {isFa
+                        ? 'از نوشتن ایمیل یا شماره تماس خودداری کنید؛ این بخش عمومی است.'
+                        : 'Do not enter an email or phone number; this field is public.'}
+                    </p>
+                  </div>
+                )}
 
                 {/* Honeypot: visually hidden, never focusable, ignored by screen readers */}
                 <div aria-hidden="true" className="absolute h-0 w-0 overflow-hidden opacity-0">

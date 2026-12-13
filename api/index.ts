@@ -5959,11 +5959,32 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     )
   ).slice(0, 20);
 
-  const rawAccent =
-    typeof raw.accentColor === 'string' ? raw.accentColor.trim() : '#00E5FF';
-  const accentColor = VALID_HEX_COLOR_RE.test(rawAccent)
-    ? rawAccent.toUpperCase()
-    : '#00E5FF';
+  const clampHex = (val: unknown, fallback: string): string => {
+    const str = typeof val === 'string' ? val.trim() : fallback;
+    return VALID_HEX_COLOR_RE.test(str) ? str.toUpperCase() : fallback;
+  };
+  const clampEnum = <T extends string>(
+    val: unknown,
+    allowed: readonly T[],
+    fallback: T
+  ): T =>
+    typeof val === 'string' && (allowed as readonly string[]).includes(val)
+      ? (val as T)
+      : fallback;
+
+  const accentColor = clampHex(raw.accentColor, '#00E5FF');
+  const secondaryAccentColor = clampHex(raw.secondaryAccentColor, '#10B981');
+  const spaceBgColor = clampHex(raw.spaceBgColor, '#03110E');
+  const projectCategories = sanitizeProjectCategories(raw.projectCategories);
+  const rawDefaultCat =
+    typeof raw.projectsDefaultCategory === 'string'
+      ? raw.projectsDefaultCategory.trim()
+      : 'All';
+  const projectsDefaultCategory =
+    rawDefaultCat === 'All' ||
+    projectCategories.some((c) => c.name === rawDefaultCat)
+      ? rawDefaultCat
+      : 'All';
 
   return {
     nameEn: clampString(raw.nameEn, 'Parsa Vakili', 1, 120),
@@ -5980,8 +6001,46 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     announcementEn: clampString(raw.announcementEn, '', 0, 240),
     announcementFa: clampString(raw.announcementFa, '', 0, 240),
     showAnnouncement: clampBool(raw.showAnnouncement, false),
+    announcementTone: clampEnum(
+      raw.announcementTone,
+      ['emerald', 'cyan', 'amber', 'rose'] as const,
+      'emerald'
+    ),
+    announcementLinkUrl: clampSafeUrl(raw.announcementLinkUrl, 400),
+    heroTaglineEn: clampString(raw.heroTaglineEn, 'Precision in design, reliability in hardware', 0, 160),
+    heroTaglineFa: clampString(raw.heroTaglineFa, 'دقت در طراحی، پایداری در اجرا', 0, 160),
+    heroPrimaryCtaEn: clampString(raw.heroPrimaryCtaEn, '', 0, 60),
+    heroPrimaryCtaFa: clampString(raw.heroPrimaryCtaFa, '', 0, 60),
+    heroSecondaryCtaEn: clampString(raw.heroSecondaryCtaEn, '', 0, 60),
+    heroSecondaryCtaFa: clampString(raw.heroSecondaryCtaFa, '', 0, 60),
+    availabilityStatus: clampEnum(
+      raw.availabilityStatus,
+      ['available', 'busy', 'hidden'] as const,
+      'hidden'
+    ),
+    availabilityLabelEn: clampString(raw.availabilityLabelEn, 'Available for R&D & Embedded Projects', 0, 80),
+    availabilityLabelFa: clampString(raw.availabilityLabelFa, 'آماده پذیرش پروژه و همکاری فنی', 0, 80),
+    showHeroPortrait: clampBool(raw.showHeroPortrait, true),
+    showHeroSignature: clampBool(raw.showHeroSignature, true),
+    showHeroKpis: clampBool(raw.showHeroKpis, true),
+    showHeroSocials: clampBool(raw.showHeroSocials, true),
+    showHeroCtaButtons: clampBool(raw.showHeroCtaButtons, true),
+    showHeroLocationPill: clampBool(raw.showHeroLocationPill, true),
+    portraitCaptionLeftEn: clampString(raw.portraitCaptionLeftEn, '', 0, 80),
+    portraitCaptionLeftFa: clampString(raw.portraitCaptionLeftFa, '', 0, 80),
+    portraitCaptionRight: clampString(raw.portraitCaptionRight, '', 0, 40),
     footerCopyrightEn: clampString(raw.footerCopyrightEn, '', 0, 200),
     footerCopyrightFa: clampString(raw.footerCopyrightFa, '', 0, 200),
+    stickyNavbar: clampBool(raw.stickyNavbar, true),
+    showNavBrand: clampBool(raw.showNavBrand, true),
+    showNavLangToggle: clampBool(raw.showNavLangToggle, true),
+    showNavThemeToggle: clampBool(raw.showNavThemeToggle, true),
+    showNavViewSwitch: clampBool(raw.showNavViewSwitch, true),
+    showNavCvButton: clampBool(raw.showNavCvButton, true),
+    showFooterSocials: clampBool(raw.showFooterSocials, true),
+    showFooterContact: clampBool(raw.showFooterContact, true),
+    showFooterBackToTop: clampBool(raw.showFooterBackToTop, true),
+    showLoadingScreen: clampBool(raw.showLoadingScreen, true),
     email: clampString(raw.email, 'parsa.vakili84@gmail.com', 0, 160),
     phone: clampString(raw.phone, '+989144020676', 0, 40),
     phoneDisplay: clampString(raw.phoneDisplay, '+98 914 402 0676', 0, 40),
@@ -5994,6 +6053,33 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     githubDisplay: clampString(raw.githubDisplay, '', 0, 120),
     website: clampSafeUrl(raw.website, 240),
     cvUrl: clampSafeUrl(raw.cvUrl, 2000),
+    whatsappUrl: clampSafeUrl(raw.whatsappUrl, 240),
+    youtubeUrl: clampSafeUrl(raw.youtubeUrl, 240),
+    xUrl: clampSafeUrl(raw.xUrl, 240),
+    showEmail: clampBool(raw.showEmail, true),
+    showPhone: clampBool(raw.showPhone, true),
+    showTelegram: clampBool(raw.showTelegram, true),
+    showInstagram: clampBool(raw.showInstagram, true),
+    showLinkedin: clampBool(raw.showLinkedin, true),
+    showGithub: clampBool(raw.showGithub, true),
+    showWebsite: clampBool(raw.showWebsite, true),
+    showCvDownload: clampBool(raw.showCvDownload, true),
+    enableContactForm: clampBool(raw.enableContactForm, true),
+    contactShowBudgetTimeline: clampBool(raw.contactShowBudgetTimeline, true),
+    contactDefaultInquiryType: clampEnum(
+      raw.contactDefaultInquiryType,
+      ['project', 'collaboration', 'consultation', 'support', 'general'] as const,
+      'project'
+    ),
+    contactFormTitleEn: clampString(raw.contactFormTitleEn, '', 0, 120),
+    contactFormTitleFa: clampString(raw.contactFormTitleFa, '', 0, 120),
+    contactSuccessMsgEn: clampString(raw.contactSuccessMsgEn, '', 0, 320),
+    contactSuccessMsgFa: clampString(raw.contactSuccessMsgFa, '', 0, 320),
+    guestbookAllowPublicLink: clampBool(raw.guestbookAllowPublicLink, true),
+    guestbookTitleEn: clampString(raw.guestbookTitleEn, '', 0, 120),
+    guestbookTitleFa: clampString(raw.guestbookTitleFa, '', 0, 120),
+    guestbookIntroEn: clampString(raw.guestbookIntroEn, '', 0, 320),
+    guestbookIntroFa: clampString(raw.guestbookIntroFa, '', 0, 320),
     defaultLanguage:
       raw.defaultLanguage === 'en' || raw.defaultLanguage === 'fa'
         ? raw.defaultLanguage
@@ -6012,10 +6098,55 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
         ? raw.defaultTheme
         : 'dark',
     accentColor,
+    secondaryAccentColor,
+    surfacePreset: clampEnum(
+      raw.surfacePreset,
+      ['cyber-slate', 'midnight-obsidian', 'deep-emerald', 'carbon-neutral'] as const,
+      'cyber-slate'
+    ),
+    fontPresetFa: clampEnum(
+      raw.fontPresetFa,
+      ['tech-iranian', 'modern-clean', 'editorial-classic'] as const,
+      'tech-iranian'
+    ),
+    fontPresetEn: clampEnum(
+      raw.fontPresetEn,
+      ['tech-grotesk', 'clean-sans', 'mono-lab'] as const,
+      'tech-grotesk'
+    ),
+    fontScale: clampNum(raw.fontScale, 1.0, 0.9, 1.15),
+    borderRadiusStyle: clampEnum(
+      raw.borderRadiusStyle,
+      ['sharp', 'balanced', 'pill'] as const,
+      'balanced'
+    ),
+    glassBlurStrength: clampNum(raw.glassBlurStrength, 1.0, 0.0, 1.6),
+    enableLiquidButtonWave: clampBool(raw.enableLiquidButtonWave, true),
+    liquidWaveIntensity: clampNum(raw.liquidWaveIntensity, 1.0, 0.4, 1.6),
+    enableCardTilt: clampBool(raw.enableCardTilt, true),
+    showScrollCircuitRail: clampBool(raw.showScrollCircuitRail, true),
+    showAmbientOrbs: clampBool(raw.showAmbientOrbs, true),
+    enable2dBgScene: clampBool(raw.enable2dBgScene, true),
+    enableScrollReveal: clampBool(raw.enableScrollReveal, true),
     pcbBackgroundIntensity: clampNum(raw.pcbBackgroundIntensity, 1.0, 0.1, 1.5),
     starfieldOpacity: clampNum(raw.starfieldOpacity, 1.0, 0.1, 1.5),
     autoOrbitSpeed: clampNum(raw.autoOrbitSpeed, 1.0, 0.0, 2.0),
     glowIntensity: clampNum(raw.glowIntensity, 0.8, 0.0, 1.5),
+    planetOrbitSpeed: clampNum(raw.planetOrbitSpeed, 1.0, 0.0, 2.5),
+    sceneExposure: clampNum(raw.sceneExposure, 1.15, 0.6, 1.8),
+    fogDensityScale: clampNum(raw.fogDensityScale, 1.0, 0.0, 2.0),
+    spaceBgColor,
+    starDensityScale: clampNum(raw.starDensityScale, 1.0, 0.25, 1.5),
+    cameraFov: clampNum(raw.cameraFov, 54, 38, 72),
+    enableWheelSectorNav: clampBool(raw.enableWheelSectorNav, true),
+    showTargetingReticle: clampBool(raw.showTargetingReticle, true),
+    show3dStepper: clampBool(raw.show3dStepper, true),
+    hudDefaultPanelOpen: clampBool(raw.hudDefaultPanelOpen, true),
+    preferredQualityTier: clampEnum(
+      raw.preferredQualityTier,
+      ['auto', 'high', 'medium', 'low'] as const,
+      'auto'
+    ),
     showOnboardingGuide: clampBool(raw.showOnboardingGuide, true),
     showProjects: clampBool(raw.showProjects, true),
     showShop: clampBool(raw.showShop, true),
@@ -6028,6 +6159,11 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
     showContact: clampBool(raw.showContact, true),
     showCustomSections: clampBool(raw.showCustomSections, true),
     hiddenProjectIds,
+    projectsGridColumns: raw.projectsGridColumns === 3 ? 3 : 2,
+    showProjectCategoryFilter: clampBool(raw.showProjectCategoryFilter, true),
+    showProjectTechStack: clampBool(raw.showProjectTechStack, true),
+    showProjectHighlights: clampBool(raw.showProjectHighlights, true),
+    projectsDefaultCategory,
     shopCardNumber: clampString(raw.shopCardNumber, '', 0, 32),
     shopCardHolder: clampString(raw.shopCardHolder, 'پارسا وکیلی', 0, 100),
     shopBankName: clampString(raw.shopBankName, '', 0, 80),
@@ -6047,14 +6183,35 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       500_000_000
     ),
     freeShippingThresholdUsd: clampNum(raw.freeShippingThresholdUsd, 60, 0, 100_000),
+    shopDefaultCurrency: raw.shopDefaultCurrency === 'USD' ? 'USD' : 'TOMAN',
+    shopAllowCurrencySwitch: clampBool(raw.shopAllowCurrencySwitch, true),
+    shopShowFeaturedSpotlight: clampBool(raw.shopShowFeaturedSpotlight, true),
+    shopShowGuaranteesStrip: clampBool(raw.shopShowGuaranteesStrip, true),
+    shopShowSearchAndSort: clampBool(raw.shopShowSearchAndSort, true),
+    shopShowOutOfStock: clampBool(raw.shopShowOutOfStock, true),
+    shopGridColumns: raw.shopGridColumns === 2 ? 2 : 3,
+    shopTitleEn: clampString(raw.shopTitleEn, '', 0, 120),
+    shopTitleFa: clampString(raw.shopTitleFa, '', 0, 120),
+    shopSubtitleEn: clampString(raw.shopSubtitleEn, '', 0, 320),
+    shopSubtitleFa: clampString(raw.shopSubtitleFa, '', 0, 320),
+    shopEnableExpressShipping: clampBool(raw.shopEnableExpressShipping, true),
     shopPaymentInstructionsEn: clampString(raw.shopPaymentInstructionsEn, '', 0, 800),
     shopPaymentInstructionsFa: clampString(raw.shopPaymentInstructionsFa, '', 0, 800),
     metaTitleEn: clampString(raw.metaTitleEn, '', 0, 120),
     metaTitleFa: clampString(raw.metaTitleFa, '', 0, 120),
     metaDescriptionEn: clampString(raw.metaDescriptionEn, '', 0, 320),
     metaDescriptionFa: clampString(raw.metaDescriptionFa, '', 0, 320),
+    metaKeywordsEn: clampString(raw.metaKeywordsEn, '', 0, 320),
+    metaKeywordsFa: clampString(raw.metaKeywordsFa, '', 0, 320),
+    ogImageUrl: clampSafeUrl(raw.ogImageUrl, 500),
+    robotsNoIndex: clampBool(raw.robotsNoIndex, false),
+    maintenanceMode: clampBool(raw.maintenanceMode, false),
+    maintenanceTitleEn: clampString(raw.maintenanceTitleEn, 'Scheduled Maintenance', 0, 120),
+    maintenanceTitleFa: clampString(raw.maintenanceTitleFa, 'در حال به‌روزرسانی سایت', 0, 120),
+    maintenanceMessageEn: clampString(raw.maintenanceMessageEn, 'We are upgrading hardware showcase data and will be back online shortly.', 0, 400),
+    maintenanceMessageFa: clampString(raw.maintenanceMessageFa, 'در حال اعمال تغییرات فنی و به‌روزرسانی بخش‌های سایت هستیم. به‌زودی برمی‌گردیم.', 0, 400),
     cvFilename: clampString(raw.cvFilename, '', 0, 120),
-    projectCategories: sanitizeProjectCategories(raw.projectCategories),
+    projectCategories,
   };
 }
 

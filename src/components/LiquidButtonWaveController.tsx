@@ -5,6 +5,7 @@ import {
   computeRelativeClickPoint,
 } from '../utils/navLiquidWave';
 import { findLiquidButtonTarget } from '../utils/globalLiquidButtons';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
 interface ActiveRipplePortal {
   id: number;
@@ -111,6 +112,8 @@ export const LiquidButtonWaveController: React.FC = () => {
         displacementRef.current &&
         turbulenceRef.current
       ) {
+        const intensity =
+          useSiteSettingsStore.getState().settings.liquidWaveIntensity ?? 1.0;
         const frame = computeLiquidWaveFrame(newestProgress);
         turbulenceRef.current.setAttribute(
           'baseFrequency',
@@ -118,7 +121,7 @@ export const LiquidButtonWaveController: React.FC = () => {
         );
         displacementRef.current.setAttribute(
           'scale',
-          `${frame.displacementScale}`
+          `${(frame.displacementScale * intensity).toFixed(2)}`
         );
         rafIdRef.current = window.requestAnimationFrame(tick);
       } else {
@@ -129,6 +132,9 @@ export const LiquidButtonWaveController: React.FC = () => {
 
     const handleGlobalClick = (e: MouseEvent) => {
       if (reducedMotionQuery.matches) return;
+      if (!useSiteSettingsStore.getState().settings.enableLiquidButtonWave) {
+        return;
+      }
 
       const targetBtn = findLiquidButtonTarget(e.target);
       if (!targetBtn) return;

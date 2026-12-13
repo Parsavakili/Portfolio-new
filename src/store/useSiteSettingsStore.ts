@@ -178,6 +178,53 @@ export const SITE_SETTINGS_LIMITS = {
   metaDescriptionEn: { min: 0, max: 320 },
   metaDescriptionFa: { min: 0, max: 320 },
   cvFilename: { min: 0, max: 120 },
+  // Hero & Brand extended limits
+  heroTaglineEn: { min: 0, max: 160 },
+  heroTaglineFa: { min: 0, max: 160 },
+  heroPrimaryCtaEn: { min: 0, max: 60 },
+  heroPrimaryCtaFa: { min: 0, max: 60 },
+  heroSecondaryCtaEn: { min: 0, max: 60 },
+  heroSecondaryCtaFa: { min: 0, max: 60 },
+  availabilityLabelEn: { min: 0, max: 80 },
+  availabilityLabelFa: { min: 0, max: 80 },
+  announcementLinkUrl: { min: 0, max: 400 },
+  portraitCaptionLeftEn: { min: 0, max: 80 },
+  portraitCaptionLeftFa: { min: 0, max: 80 },
+  portraitCaptionRight: { min: 0, max: 40 },
+  // Extra socials & Contact / Guestbook copy limits
+  whatsappUrl: { min: 0, max: 240 },
+  youtubeUrl: { min: 0, max: 240 },
+  xUrl: { min: 0, max: 240 },
+  contactFormTitleEn: { min: 0, max: 120 },
+  contactFormTitleFa: { min: 0, max: 120 },
+  contactSuccessMsgEn: { min: 0, max: 320 },
+  contactSuccessMsgFa: { min: 0, max: 320 },
+  guestbookTitleEn: { min: 0, max: 120 },
+  guestbookTitleFa: { min: 0, max: 120 },
+  guestbookIntroEn: { min: 0, max: 320 },
+  guestbookIntroFa: { min: 0, max: 320 },
+  // Appearance & 3D engine numeric limits
+  fontScale: { min: 0.9, max: 1.15 },
+  glassBlurStrength: { min: 0.0, max: 1.6 },
+  liquidWaveIntensity: { min: 0.4, max: 1.6 },
+  planetOrbitSpeed: { min: 0.0, max: 2.5 },
+  sceneExposure: { min: 0.6, max: 1.8 },
+  fogDensityScale: { min: 0.0, max: 2.0 },
+  starDensityScale: { min: 0.25, max: 1.5 },
+  cameraFov: { min: 38, max: 72 },
+  // Storefront copy overrides
+  shopTitleEn: { min: 0, max: 120 },
+  shopTitleFa: { min: 0, max: 120 },
+  shopSubtitleEn: { min: 0, max: 320 },
+  shopSubtitleFa: { min: 0, max: 320 },
+  // SEO & Maintenance limits
+  metaKeywordsEn: { min: 0, max: 320 },
+  metaKeywordsFa: { min: 0, max: 320 },
+  ogImageUrl: { min: 0, max: 500 },
+  maintenanceTitleEn: { min: 0, max: 120 },
+  maintenanceTitleFa: { min: 0, max: 120 },
+  maintenanceMessageEn: { min: 0, max: 400 },
+  maintenanceMessageFa: { min: 0, max: 400 },
 } as const;
 
 export interface ProjectCategorySetting {
@@ -221,8 +268,40 @@ export interface SiteSettings {
   announcementEn: string;
   announcementFa: string;
   showAnnouncement: boolean;
+  announcementTone: 'emerald' | 'cyan' | 'amber' | 'rose';
+  announcementLinkUrl: string;
+  heroTaglineEn: string;
+  heroTaglineFa: string;
+  heroPrimaryCtaEn: string;
+  heroPrimaryCtaFa: string;
+  heroSecondaryCtaEn: string;
+  heroSecondaryCtaFa: string;
+  availabilityStatus: 'available' | 'busy' | 'hidden';
+  availabilityLabelEn: string;
+  availabilityLabelFa: string;
+  showHeroPortrait: boolean;
+  showHeroSignature: boolean;
+  showHeroKpis: boolean;
+  showHeroSocials: boolean;
+  showHeroCtaButtons: boolean;
+  showHeroLocationPill: boolean;
+  portraitCaptionLeftEn: string;
+  portraitCaptionLeftFa: string;
+  portraitCaptionRight: string;
   footerCopyrightEn: string;
   footerCopyrightFa: string;
+  // Navigation & Footer controls
+  stickyNavbar: boolean;
+  showNavBrand: boolean;
+  showNavLangToggle: boolean;
+  showNavThemeToggle: boolean;
+  showNavViewSwitch: boolean;
+  showNavCvButton: boolean;
+  showFooterSocials: boolean;
+  showFooterContact: boolean;
+  showFooterBackToTop: boolean;
+  showLoadingScreen: boolean;
+  // Contact, Socials & Forms
   email: string;
   phone: string;
   phoneDisplay: string;
@@ -235,15 +314,75 @@ export interface SiteSettings {
   githubDisplay: string;
   website: string;
   cvUrl: string;
+  whatsappUrl: string;
+  youtubeUrl: string;
+  xUrl: string;
+  showEmail: boolean;
+  showPhone: boolean;
+  showTelegram: boolean;
+  showInstagram: boolean;
+  showLinkedin: boolean;
+  showGithub: boolean;
+  showWebsite: boolean;
+  showCvDownload: boolean;
+  enableContactForm: boolean;
+  contactShowBudgetTimeline: boolean;
+  contactDefaultInquiryType:
+    | 'project'
+    | 'collaboration'
+    | 'consultation'
+    | 'support'
+    | 'general';
+  contactFormTitleEn: string;
+  contactFormTitleFa: string;
+  contactSuccessMsgEn: string;
+  contactSuccessMsgFa: string;
+  guestbookAllowPublicLink: boolean;
+  guestbookTitleEn: string;
+  guestbookTitleFa: string;
+  guestbookIntroEn: string;
+  guestbookIntroFa: string;
+  // Defaults, Theme, Typography & Effects
   defaultLanguage: 'en' | 'fa';
   defaultViewMode: 'space' | 'classic';
   defaultTheme: 'dark' | 'light';
   accentColor: string;
+  secondaryAccentColor: string;
+  surfacePreset:
+    | 'cyber-slate'
+    | 'midnight-obsidian'
+    | 'deep-emerald'
+    | 'carbon-neutral';
+  fontPresetFa: 'tech-iranian' | 'modern-clean' | 'editorial-classic';
+  fontPresetEn: 'tech-grotesk' | 'clean-sans' | 'mono-lab';
+  fontScale: number;
+  borderRadiusStyle: 'sharp' | 'balanced' | 'pill';
+  glassBlurStrength: number;
+  enableLiquidButtonWave: boolean;
+  liquidWaveIntensity: number;
+  enableCardTilt: boolean;
+  showScrollCircuitRail: boolean;
+  showAmbientOrbs: boolean;
+  enable2dBgScene: boolean;
+  enableScrollReveal: boolean;
+  // 3D Solar System Engine & HUD controls
   pcbBackgroundIntensity: number;
   starfieldOpacity: number;
   autoOrbitSpeed: number;
   glowIntensity: number;
+  planetOrbitSpeed: number;
+  sceneExposure: number;
+  fogDensityScale: number;
+  spaceBgColor: string;
+  starDensityScale: number;
+  cameraFov: number;
+  enableWheelSectorNav: boolean;
+  showTargetingReticle: boolean;
+  show3dStepper: boolean;
+  hudDefaultPanelOpen: boolean;
+  preferredQualityTier: 'auto' | 'high' | 'medium' | 'low';
   showOnboardingGuide: boolean;
+  // Section Visibility & Layout
   showProjects: boolean;
   showShop: boolean;
   showExperience: boolean;
@@ -257,6 +396,11 @@ export interface SiteSettings {
   hiddenProjectIds: string[];
   /** Homepage/section ordering for the 2D and 3D section views. */
   sectionOrder: string[];
+  projectsGridColumns: 2 | 3;
+  showProjectCategoryFilter: boolean;
+  showProjectTechStack: boolean;
+  showProjectHighlights: boolean;
+  projectsDefaultCategory: string;
   /** Store shipping fees — the server recalculates the final order total from these. */
   shippingPostToman: number;
   shippingExpressToman: number;
@@ -264,14 +408,36 @@ export interface SiteSettings {
   shippingExpressUsd: number;
   freeShippingThresholdToman: number;
   freeShippingThresholdUsd: number;
+  /** Storefront behavior & display controls. */
+  shopDefaultCurrency: 'TOMAN' | 'USD';
+  shopAllowCurrencySwitch: boolean;
+  shopShowFeaturedSpotlight: boolean;
+  shopShowGuaranteesStrip: boolean;
+  shopShowSearchAndSort: boolean;
+  shopShowOutOfStock: boolean;
+  shopGridColumns: 2 | 3;
+  shopTitleEn: string;
+  shopTitleFa: string;
+  shopSubtitleEn: string;
+  shopSubtitleFa: string;
+  shopEnableExpressShipping: boolean;
   /** Copy shown to customers on the checkout / payment instructions step. */
   shopPaymentInstructionsEn: string;
   shopPaymentInstructionsFa: string;
-  /** SEO / document metadata. */
+  /** SEO / document metadata & Maintenance mode. */
   metaTitleEn: string;
   metaTitleFa: string;
   metaDescriptionEn: string;
   metaDescriptionFa: string;
+  metaKeywordsEn: string;
+  metaKeywordsFa: string;
+  ogImageUrl: string;
+  robotsNoIndex: boolean;
+  maintenanceMode: boolean;
+  maintenanceTitleEn: string;
+  maintenanceTitleFa: string;
+  maintenanceMessageEn: string;
+  maintenanceMessageFa: string;
   /** Filename used for the CV download link. */
   cvFilename: string;
   /**
@@ -304,8 +470,38 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementEn: 'Available for Embedded Systems & Automotive Hardware R&D',
   announcementFa: 'آماده همکاری در پروژه‌های سیستم‌های نهفته و الکترونیک خودرو',
   showAnnouncement: false,
+  announcementTone: 'emerald',
+  announcementLinkUrl: '',
+  heroTaglineEn: 'Precision in design, reliability in hardware',
+  heroTaglineFa: 'دقت در طراحی، پایداری در اجرا',
+  heroPrimaryCtaEn: '',
+  heroPrimaryCtaFa: '',
+  heroSecondaryCtaEn: '',
+  heroSecondaryCtaFa: '',
+  availabilityStatus: 'hidden',
+  availabilityLabelEn: 'Available for R&D & Embedded Projects',
+  availabilityLabelFa: 'آماده پذیرش پروژه و همکاری فنی',
+  showHeroPortrait: true,
+  showHeroSignature: true,
+  showHeroKpis: true,
+  showHeroSocials: true,
+  showHeroCtaButtons: true,
+  showHeroLocationPill: true,
+  portraitCaptionLeftEn: '',
+  portraitCaptionLeftFa: '',
+  portraitCaptionRight: '',
   footerCopyrightEn: '© 2026 Parsa Vakili',
   footerCopyrightFa: '© ۲۰۲۶ پارسا وکیلی',
+  stickyNavbar: true,
+  showNavBrand: true,
+  showNavLangToggle: true,
+  showNavThemeToggle: true,
+  showNavViewSwitch: true,
+  showNavCvButton: true,
+  showFooterSocials: true,
+  showFooterContact: true,
+  showFooterBackToTop: true,
+  showLoadingScreen: true,
   email: PROFILE.email,
   phone: PROFILE.phone,
   phoneDisplay: PROFILE.phoneDisplay,
@@ -318,14 +514,62 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   githubDisplay: PROFILE.githubDisplay,
   website: PROFILE.website,
   cvUrl: PROFILE.cvUrl,
+  whatsappUrl: '',
+  youtubeUrl: '',
+  xUrl: '',
+  showEmail: true,
+  showPhone: true,
+  showTelegram: true,
+  showInstagram: true,
+  showLinkedin: true,
+  showGithub: true,
+  showWebsite: true,
+  showCvDownload: true,
+  enableContactForm: true,
+  contactShowBudgetTimeline: true,
+  contactDefaultInquiryType: 'project',
+  contactFormTitleEn: '',
+  contactFormTitleFa: '',
+  contactSuccessMsgEn: '',
+  contactSuccessMsgFa: '',
+  guestbookAllowPublicLink: true,
+  guestbookTitleEn: '',
+  guestbookTitleFa: '',
+  guestbookIntroEn: '',
+  guestbookIntroFa: '',
   defaultLanguage: 'en',
   defaultViewMode: 'space',
   defaultTheme: 'dark',
   accentColor: '#00E5FF',
+  secondaryAccentColor: '#10B981',
+  surfacePreset: 'cyber-slate',
+  fontPresetFa: 'tech-iranian',
+  fontPresetEn: 'tech-grotesk',
+  fontScale: 1.0,
+  borderRadiusStyle: 'balanced',
+  glassBlurStrength: 1.0,
+  enableLiquidButtonWave: true,
+  liquidWaveIntensity: 1.0,
+  enableCardTilt: true,
+  showScrollCircuitRail: true,
+  showAmbientOrbs: true,
+  enable2dBgScene: true,
+  enableScrollReveal: true,
   pcbBackgroundIntensity: 1.0,
   starfieldOpacity: 1.0,
   autoOrbitSpeed: 1.0,
   glowIntensity: 0.8,
+  planetOrbitSpeed: 1.0,
+  sceneExposure: 1.15,
+  fogDensityScale: 1.0,
+  spaceBgColor: '#03110E',
+  starDensityScale: 1.0,
+  cameraFov: 54,
+  enableWheelSectorNav: true,
+  showTargetingReticle: true,
+  show3dStepper: true,
+  hudDefaultPanelOpen: true,
+  preferredQualityTier: 'auto',
   showOnboardingGuide: true,
   showProjects: true,
   showShop: true,
@@ -339,12 +583,29 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   showCustomSections: true,
   hiddenProjectIds: [],
   sectionOrder: ['projects', 'experience', 'workshops', 'skillsEdu', 'certifications', 'testimonials', 'customSections', 'contact'],
+  projectsGridColumns: 2,
+  showProjectCategoryFilter: true,
+  showProjectTechStack: true,
+  showProjectHighlights: true,
+  projectsDefaultCategory: 'All',
   shippingPostToman: 95_000,
   shippingExpressToman: 185_000,
   shippingPostUsd: 4,
   shippingExpressUsd: 9,
   freeShippingThresholdToman: 3_500_000,
   freeShippingThresholdUsd: 60,
+  shopDefaultCurrency: 'TOMAN',
+  shopAllowCurrencySwitch: true,
+  shopShowFeaturedSpotlight: true,
+  shopShowGuaranteesStrip: true,
+  shopShowSearchAndSort: true,
+  shopShowOutOfStock: true,
+  shopGridColumns: 3,
+  shopTitleEn: '',
+  shopTitleFa: '',
+  shopSubtitleEn: '',
+  shopSubtitleFa: '',
+  shopEnableExpressShipping: true,
   shopPaymentInstructionsEn: '',
   shopPaymentInstructionsFa: '',
   metaTitleEn: 'Parsa Vakili — Embedded Systems & Automotive Hardware Engineer',
@@ -353,6 +614,15 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'Portfolio of Parsa Vakili, Electrical Engineering student at IUST specializing in Embedded Systems, Automotive Electronics (CAN/STM32), Altium PCB Design, and Bare-Metal C/C++.',
   metaDescriptionFa:
     'نمونه‌کارهای پارسا وکیلی، دانشجوی مهندسی برق دانشگاه علم و صنعت ایران، متخصص سیستم‌های نهفته، الکترونیک خودرو (CAN/STM32) و طراحی PCB با آلتیوم.',
+  metaKeywordsEn: 'Embedded Systems, STM32, Automotive CAN, Altium PCB, Firmware, Hardware Engineer',
+  metaKeywordsFa: 'سیستم‌های نهفته, STM32, الکترونیک خودرو, طراحی PCB, آلتیوم, پارسا وکیلی',
+  ogImageUrl: '',
+  robotsNoIndex: false,
+  maintenanceMode: false,
+  maintenanceTitleEn: 'Scheduled Maintenance',
+  maintenanceTitleFa: 'در حال به‌روزرسانی سایت',
+  maintenanceMessageEn: 'We are upgrading hardware showcase data and will be back online shortly.',
+  maintenanceMessageFa: 'در حال اعمال تغییرات فنی و به‌روزرسانی بخش‌های سایت هستیم. به‌زودی برمی‌گردیم.',
   cvFilename: PROFILE.cvFilename,
   projectCategories: DEFAULT_PROJECT_CATEGORIES,
   shopCardNumber: '',
@@ -372,6 +642,8 @@ const SOCIAL_LINK_HOSTS: Record<string, string> = {
   instagram: 'instagram.com',
   linkedin: 'linkedin.com',
   github: 'github.com',
+  x: 'x.com',
+  youtube: 'youtube.com',
 };
 
 /**
@@ -383,6 +655,7 @@ function normalizeSocialLink(value: string, kind: string, max: number): string {
   const trimmed = value.trim().slice(0, max);
   if (!trimmed) return '';
   const host = SOCIAL_LINK_HOSTS[kind];
+  if (!host) return trimmed;
   if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed.slice(1)}`;
   if (/^[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
   if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
@@ -418,6 +691,21 @@ function clampNumber(
   return Math.round(Math.min(max, Math.max(min, raw)) * 100) / 100;
 }
 
+function clampHexColor(val: unknown, fallback: string): string {
+  const raw = typeof val === 'string' ? val.trim() : fallback;
+  return VALID_HEX_COLOR_REGEX.test(raw) ? raw.toUpperCase() : fallback;
+}
+
+function clampEnum<T extends string>(
+  val: unknown,
+  allowed: readonly T[],
+  fallback: T
+): T {
+  return typeof val === 'string' && (allowed as readonly string[]).includes(val)
+    ? (val as T)
+    : fallback;
+}
+
 export function sanitizeSiteSettings(
   raw: Partial<SiteSettings> | Record<string, unknown>
 ): SiteSettings {
@@ -435,11 +723,26 @@ export function sanitizeSiteSettings(
     )
   ).slice(0, SITE_SETTINGS_LIMITS.hiddenProjectIdsMax);
 
-  const rawAccent =
-    typeof raw.accentColor === 'string' ? raw.accentColor.trim() : d.accentColor;
-  const accentColor = VALID_HEX_COLOR_REGEX.test(rawAccent)
-    ? rawAccent.toUpperCase()
-    : d.accentColor;
+  const accentColor = clampHexColor(raw.accentColor, d.accentColor);
+  const secondaryAccentColor = clampHexColor(
+    raw.secondaryAccentColor,
+    d.secondaryAccentColor
+  );
+  const spaceBgColor = clampHexColor(raw.spaceBgColor, d.spaceBgColor);
+
+  const projectCategories = clampProjectCategories(
+    raw.projectCategories,
+    d.projectCategories
+  );
+  const rawDefaultCat =
+    typeof raw.projectsDefaultCategory === 'string'
+      ? raw.projectsDefaultCategory.trim()
+      : d.projectsDefaultCategory;
+  const projectsDefaultCategory =
+    rawDefaultCat === 'All' ||
+    projectCategories.some((c) => c.name === rawDefaultCat)
+      ? rawDefaultCat
+      : 'All';
 
   return {
     nameEn: clampString(
@@ -515,6 +818,97 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.announcementFa.max
     ),
     showAnnouncement: clampBool(raw.showAnnouncement, d.showAnnouncement),
+    announcementTone: clampEnum(
+      raw.announcementTone,
+      ['emerald', 'cyan', 'amber', 'rose'] as const,
+      d.announcementTone
+    ),
+    announcementLinkUrl: clampString(
+      raw.announcementLinkUrl,
+      d.announcementLinkUrl,
+      SITE_SETTINGS_LIMITS.announcementLinkUrl.min,
+      SITE_SETTINGS_LIMITS.announcementLinkUrl.max
+    ),
+    heroTaglineEn: clampString(
+      raw.heroTaglineEn,
+      d.heroTaglineEn,
+      SITE_SETTINGS_LIMITS.heroTaglineEn.min,
+      SITE_SETTINGS_LIMITS.heroTaglineEn.max
+    ),
+    heroTaglineFa: clampString(
+      raw.heroTaglineFa,
+      d.heroTaglineFa,
+      SITE_SETTINGS_LIMITS.heroTaglineFa.min,
+      SITE_SETTINGS_LIMITS.heroTaglineFa.max
+    ),
+    heroPrimaryCtaEn: clampString(
+      raw.heroPrimaryCtaEn,
+      d.heroPrimaryCtaEn,
+      SITE_SETTINGS_LIMITS.heroPrimaryCtaEn.min,
+      SITE_SETTINGS_LIMITS.heroPrimaryCtaEn.max
+    ),
+    heroPrimaryCtaFa: clampString(
+      raw.heroPrimaryCtaFa,
+      d.heroPrimaryCtaFa,
+      SITE_SETTINGS_LIMITS.heroPrimaryCtaFa.min,
+      SITE_SETTINGS_LIMITS.heroPrimaryCtaFa.max
+    ),
+    heroSecondaryCtaEn: clampString(
+      raw.heroSecondaryCtaEn,
+      d.heroSecondaryCtaEn,
+      SITE_SETTINGS_LIMITS.heroSecondaryCtaEn.min,
+      SITE_SETTINGS_LIMITS.heroSecondaryCtaEn.max
+    ),
+    heroSecondaryCtaFa: clampString(
+      raw.heroSecondaryCtaFa,
+      d.heroSecondaryCtaFa,
+      SITE_SETTINGS_LIMITS.heroSecondaryCtaFa.min,
+      SITE_SETTINGS_LIMITS.heroSecondaryCtaFa.max
+    ),
+    availabilityStatus: clampEnum(
+      raw.availabilityStatus,
+      ['available', 'busy', 'hidden'] as const,
+      d.availabilityStatus
+    ),
+    availabilityLabelEn: clampString(
+      raw.availabilityLabelEn,
+      d.availabilityLabelEn,
+      SITE_SETTINGS_LIMITS.availabilityLabelEn.min,
+      SITE_SETTINGS_LIMITS.availabilityLabelEn.max
+    ),
+    availabilityLabelFa: clampString(
+      raw.availabilityLabelFa,
+      d.availabilityLabelFa,
+      SITE_SETTINGS_LIMITS.availabilityLabelFa.min,
+      SITE_SETTINGS_LIMITS.availabilityLabelFa.max
+    ),
+    showHeroPortrait: clampBool(raw.showHeroPortrait, d.showHeroPortrait),
+    showHeroSignature: clampBool(raw.showHeroSignature, d.showHeroSignature),
+    showHeroKpis: clampBool(raw.showHeroKpis, d.showHeroKpis),
+    showHeroSocials: clampBool(raw.showHeroSocials, d.showHeroSocials),
+    showHeroCtaButtons: clampBool(raw.showHeroCtaButtons, d.showHeroCtaButtons),
+    showHeroLocationPill: clampBool(
+      raw.showHeroLocationPill,
+      d.showHeroLocationPill
+    ),
+    portraitCaptionLeftEn: clampString(
+      raw.portraitCaptionLeftEn,
+      d.portraitCaptionLeftEn,
+      SITE_SETTINGS_LIMITS.portraitCaptionLeftEn.min,
+      SITE_SETTINGS_LIMITS.portraitCaptionLeftEn.max
+    ),
+    portraitCaptionLeftFa: clampString(
+      raw.portraitCaptionLeftFa,
+      d.portraitCaptionLeftFa,
+      SITE_SETTINGS_LIMITS.portraitCaptionLeftFa.min,
+      SITE_SETTINGS_LIMITS.portraitCaptionLeftFa.max
+    ),
+    portraitCaptionRight: clampString(
+      raw.portraitCaptionRight,
+      d.portraitCaptionRight,
+      SITE_SETTINGS_LIMITS.portraitCaptionRight.min,
+      SITE_SETTINGS_LIMITS.portraitCaptionRight.max
+    ),
     footerCopyrightEn: clampString(
       raw.footerCopyrightEn,
       d.footerCopyrightEn,
@@ -527,6 +921,19 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.footerCopyrightFa.min,
       SITE_SETTINGS_LIMITS.footerCopyrightFa.max
     ),
+    stickyNavbar: clampBool(raw.stickyNavbar, d.stickyNavbar),
+    showNavBrand: clampBool(raw.showNavBrand, d.showNavBrand),
+    showNavLangToggle: clampBool(raw.showNavLangToggle, d.showNavLangToggle),
+    showNavThemeToggle: clampBool(raw.showNavThemeToggle, d.showNavThemeToggle),
+    showNavViewSwitch: clampBool(raw.showNavViewSwitch, d.showNavViewSwitch),
+    showNavCvButton: clampBool(raw.showNavCvButton, d.showNavCvButton),
+    showFooterSocials: clampBool(raw.showFooterSocials, d.showFooterSocials),
+    showFooterContact: clampBool(raw.showFooterContact, d.showFooterContact),
+    showFooterBackToTop: clampBool(
+      raw.showFooterBackToTop,
+      d.showFooterBackToTop
+    ),
+    showLoadingScreen: clampBool(raw.showLoadingScreen, d.showLoadingScreen),
     email: clampString(
       raw.email,
       d.email,
@@ -615,6 +1022,102 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.cvUrl.min,
       SITE_SETTINGS_LIMITS.cvUrl.max
     ),
+    whatsappUrl: clampString(
+      raw.whatsappUrl,
+      d.whatsappUrl,
+      SITE_SETTINGS_LIMITS.whatsappUrl.min,
+      SITE_SETTINGS_LIMITS.whatsappUrl.max
+    ),
+    youtubeUrl: normalizeSocialLink(
+      clampString(
+        raw.youtubeUrl,
+        d.youtubeUrl,
+        SITE_SETTINGS_LIMITS.youtubeUrl.min,
+        SITE_SETTINGS_LIMITS.youtubeUrl.max
+      ),
+      'youtube',
+      SITE_SETTINGS_LIMITS.youtubeUrl.max
+    ),
+    xUrl: normalizeSocialLink(
+      clampString(
+        raw.xUrl,
+        d.xUrl,
+        SITE_SETTINGS_LIMITS.xUrl.min,
+        SITE_SETTINGS_LIMITS.xUrl.max
+      ),
+      'x',
+      SITE_SETTINGS_LIMITS.xUrl.max
+    ),
+    showEmail: clampBool(raw.showEmail, d.showEmail),
+    showPhone: clampBool(raw.showPhone, d.showPhone),
+    showTelegram: clampBool(raw.showTelegram, d.showTelegram),
+    showInstagram: clampBool(raw.showInstagram, d.showInstagram),
+    showLinkedin: clampBool(raw.showLinkedin, d.showLinkedin),
+    showGithub: clampBool(raw.showGithub, d.showGithub),
+    showWebsite: clampBool(raw.showWebsite, d.showWebsite),
+    showCvDownload: clampBool(raw.showCvDownload, d.showCvDownload),
+    enableContactForm: clampBool(raw.enableContactForm, d.enableContactForm),
+    contactShowBudgetTimeline: clampBool(
+      raw.contactShowBudgetTimeline,
+      d.contactShowBudgetTimeline
+    ),
+    contactDefaultInquiryType: clampEnum(
+      raw.contactDefaultInquiryType,
+      ['project', 'collaboration', 'consultation', 'support', 'general'] as const,
+      d.contactDefaultInquiryType
+    ),
+    contactFormTitleEn: clampString(
+      raw.contactFormTitleEn,
+      d.contactFormTitleEn,
+      SITE_SETTINGS_LIMITS.contactFormTitleEn.min,
+      SITE_SETTINGS_LIMITS.contactFormTitleEn.max
+    ),
+    contactFormTitleFa: clampString(
+      raw.contactFormTitleFa,
+      d.contactFormTitleFa,
+      SITE_SETTINGS_LIMITS.contactFormTitleFa.min,
+      SITE_SETTINGS_LIMITS.contactFormTitleFa.max
+    ),
+    contactSuccessMsgEn: clampString(
+      raw.contactSuccessMsgEn,
+      d.contactSuccessMsgEn,
+      SITE_SETTINGS_LIMITS.contactSuccessMsgEn.min,
+      SITE_SETTINGS_LIMITS.contactSuccessMsgEn.max
+    ),
+    contactSuccessMsgFa: clampString(
+      raw.contactSuccessMsgFa,
+      d.contactSuccessMsgFa,
+      SITE_SETTINGS_LIMITS.contactSuccessMsgFa.min,
+      SITE_SETTINGS_LIMITS.contactSuccessMsgFa.max
+    ),
+    guestbookAllowPublicLink: clampBool(
+      raw.guestbookAllowPublicLink,
+      d.guestbookAllowPublicLink
+    ),
+    guestbookTitleEn: clampString(
+      raw.guestbookTitleEn,
+      d.guestbookTitleEn,
+      SITE_SETTINGS_LIMITS.guestbookTitleEn.min,
+      SITE_SETTINGS_LIMITS.guestbookTitleEn.max
+    ),
+    guestbookTitleFa: clampString(
+      raw.guestbookTitleFa,
+      d.guestbookTitleFa,
+      SITE_SETTINGS_LIMITS.guestbookTitleFa.min,
+      SITE_SETTINGS_LIMITS.guestbookTitleFa.max
+    ),
+    guestbookIntroEn: clampString(
+      raw.guestbookIntroEn,
+      d.guestbookIntroEn,
+      SITE_SETTINGS_LIMITS.guestbookIntroEn.min,
+      SITE_SETTINGS_LIMITS.guestbookIntroEn.max
+    ),
+    guestbookIntroFa: clampString(
+      raw.guestbookIntroFa,
+      d.guestbookIntroFa,
+      SITE_SETTINGS_LIMITS.guestbookIntroFa.min,
+      SITE_SETTINGS_LIMITS.guestbookIntroFa.max
+    ),
     defaultLanguage:
       raw.defaultLanguage === 'en' || raw.defaultLanguage === 'fa'
         ? raw.defaultLanguage
@@ -630,6 +1133,62 @@ export function sanitizeSiteSettings(
         ? raw.defaultTheme
         : d.defaultTheme,
     accentColor,
+    secondaryAccentColor,
+    surfacePreset: clampEnum(
+      raw.surfacePreset,
+      [
+        'cyber-slate',
+        'midnight-obsidian',
+        'deep-emerald',
+        'carbon-neutral',
+      ] as const,
+      d.surfacePreset
+    ),
+    fontPresetFa: clampEnum(
+      raw.fontPresetFa,
+      ['tech-iranian', 'modern-clean', 'editorial-classic'] as const,
+      d.fontPresetFa
+    ),
+    fontPresetEn: clampEnum(
+      raw.fontPresetEn,
+      ['tech-grotesk', 'clean-sans', 'mono-lab'] as const,
+      d.fontPresetEn
+    ),
+    fontScale: clampNumber(
+      raw.fontScale,
+      d.fontScale,
+      SITE_SETTINGS_LIMITS.fontScale.min,
+      SITE_SETTINGS_LIMITS.fontScale.max
+    ),
+    borderRadiusStyle: clampEnum(
+      raw.borderRadiusStyle,
+      ['sharp', 'balanced', 'pill'] as const,
+      d.borderRadiusStyle
+    ),
+    glassBlurStrength: clampNumber(
+      raw.glassBlurStrength,
+      d.glassBlurStrength,
+      SITE_SETTINGS_LIMITS.glassBlurStrength.min,
+      SITE_SETTINGS_LIMITS.glassBlurStrength.max
+    ),
+    enableLiquidButtonWave: clampBool(
+      raw.enableLiquidButtonWave,
+      d.enableLiquidButtonWave
+    ),
+    liquidWaveIntensity: clampNumber(
+      raw.liquidWaveIntensity,
+      d.liquidWaveIntensity,
+      SITE_SETTINGS_LIMITS.liquidWaveIntensity.min,
+      SITE_SETTINGS_LIMITS.liquidWaveIntensity.max
+    ),
+    enableCardTilt: clampBool(raw.enableCardTilt, d.enableCardTilt),
+    showScrollCircuitRail: clampBool(
+      raw.showScrollCircuitRail,
+      d.showScrollCircuitRail
+    ),
+    showAmbientOrbs: clampBool(raw.showAmbientOrbs, d.showAmbientOrbs),
+    enable2dBgScene: clampBool(raw.enable2dBgScene, d.enable2dBgScene),
+    enableScrollReveal: clampBool(raw.enableScrollReveal, d.enableScrollReveal),
     pcbBackgroundIntensity: clampNumber(
       raw.pcbBackgroundIntensity,
       d.pcbBackgroundIntensity,
@@ -654,6 +1213,55 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.glowIntensity.min,
       SITE_SETTINGS_LIMITS.glowIntensity.max
     ),
+    planetOrbitSpeed: clampNumber(
+      raw.planetOrbitSpeed,
+      d.planetOrbitSpeed,
+      SITE_SETTINGS_LIMITS.planetOrbitSpeed.min,
+      SITE_SETTINGS_LIMITS.planetOrbitSpeed.max
+    ),
+    sceneExposure: clampNumber(
+      raw.sceneExposure,
+      d.sceneExposure,
+      SITE_SETTINGS_LIMITS.sceneExposure.min,
+      SITE_SETTINGS_LIMITS.sceneExposure.max
+    ),
+    fogDensityScale: clampNumber(
+      raw.fogDensityScale,
+      d.fogDensityScale,
+      SITE_SETTINGS_LIMITS.fogDensityScale.min,
+      SITE_SETTINGS_LIMITS.fogDensityScale.max
+    ),
+    spaceBgColor,
+    starDensityScale: clampNumber(
+      raw.starDensityScale,
+      d.starDensityScale,
+      SITE_SETTINGS_LIMITS.starDensityScale.min,
+      SITE_SETTINGS_LIMITS.starDensityScale.max
+    ),
+    cameraFov: clampNumber(
+      raw.cameraFov,
+      d.cameraFov,
+      SITE_SETTINGS_LIMITS.cameraFov.min,
+      SITE_SETTINGS_LIMITS.cameraFov.max
+    ),
+    enableWheelSectorNav: clampBool(
+      raw.enableWheelSectorNav,
+      d.enableWheelSectorNav
+    ),
+    showTargetingReticle: clampBool(
+      raw.showTargetingReticle,
+      d.showTargetingReticle
+    ),
+    show3dStepper: clampBool(raw.show3dStepper, d.show3dStepper),
+    hudDefaultPanelOpen: clampBool(
+      raw.hudDefaultPanelOpen,
+      d.hudDefaultPanelOpen
+    ),
+    preferredQualityTier: clampEnum(
+      raw.preferredQualityTier,
+      ['auto', 'high', 'medium', 'low'] as const,
+      d.preferredQualityTier
+    ),
     showOnboardingGuide: clampBool(
       raw.showOnboardingGuide,
       d.showOnboardingGuide
@@ -669,6 +1277,20 @@ export function sanitizeSiteSettings(
     showContact: clampBool(raw.showContact, d.showContact),
     showCustomSections: clampBool(raw.showCustomSections, d.showCustomSections),
     hiddenProjectIds,
+    projectsGridColumns: raw.projectsGridColumns === 3 ? 3 : 2,
+    showProjectCategoryFilter: clampBool(
+      raw.showProjectCategoryFilter,
+      d.showProjectCategoryFilter
+    ),
+    showProjectTechStack: clampBool(
+      raw.showProjectTechStack,
+      d.showProjectTechStack
+    ),
+    showProjectHighlights: clampBool(
+      raw.showProjectHighlights,
+      d.showProjectHighlights
+    ),
+    projectsDefaultCategory,
     shopCardNumber: clampString(
       raw.shopCardNumber,
       d.shopCardNumber,
@@ -742,6 +1364,57 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.min,
       SITE_SETTINGS_LIMITS.freeShippingThresholdUsd.max
     ),
+    shopDefaultCurrency:
+      raw.shopDefaultCurrency === 'USD' ? 'USD' : 'TOMAN',
+    shopAllowCurrencySwitch: clampBool(
+      raw.shopAllowCurrencySwitch,
+      d.shopAllowCurrencySwitch
+    ),
+    shopShowFeaturedSpotlight: clampBool(
+      raw.shopShowFeaturedSpotlight,
+      d.shopShowFeaturedSpotlight
+    ),
+    shopShowGuaranteesStrip: clampBool(
+      raw.shopShowGuaranteesStrip,
+      d.shopShowGuaranteesStrip
+    ),
+    shopShowSearchAndSort: clampBool(
+      raw.shopShowSearchAndSort,
+      d.shopShowSearchAndSort
+    ),
+    shopShowOutOfStock: clampBool(
+      raw.shopShowOutOfStock,
+      d.shopShowOutOfStock
+    ),
+    shopGridColumns: raw.shopGridColumns === 2 ? 2 : 3,
+    shopTitleEn: clampString(
+      raw.shopTitleEn,
+      d.shopTitleEn,
+      SITE_SETTINGS_LIMITS.shopTitleEn.min,
+      SITE_SETTINGS_LIMITS.shopTitleEn.max
+    ),
+    shopTitleFa: clampString(
+      raw.shopTitleFa,
+      d.shopTitleFa,
+      SITE_SETTINGS_LIMITS.shopTitleFa.min,
+      SITE_SETTINGS_LIMITS.shopTitleFa.max
+    ),
+    shopSubtitleEn: clampString(
+      raw.shopSubtitleEn,
+      d.shopSubtitleEn,
+      SITE_SETTINGS_LIMITS.shopSubtitleEn.min,
+      SITE_SETTINGS_LIMITS.shopSubtitleEn.max
+    ),
+    shopSubtitleFa: clampString(
+      raw.shopSubtitleFa,
+      d.shopSubtitleFa,
+      SITE_SETTINGS_LIMITS.shopSubtitleFa.min,
+      SITE_SETTINGS_LIMITS.shopSubtitleFa.max
+    ),
+    shopEnableExpressShipping: clampBool(
+      raw.shopEnableExpressShipping,
+      d.shopEnableExpressShipping
+    ),
     shopPaymentInstructionsEn: clampString(
       raw.shopPaymentInstructionsEn,
       d.shopPaymentInstructionsEn,
@@ -768,11 +1441,52 @@ export function sanitizeSiteSettings(
       0,
       320
     ),
-    cvFilename: clampString(raw.cvFilename, d.cvFilename, 0, 120),
-    projectCategories: clampProjectCategories(
-      raw.projectCategories,
-      d.projectCategories
+    metaKeywordsEn: clampString(
+      raw.metaKeywordsEn,
+      d.metaKeywordsEn,
+      SITE_SETTINGS_LIMITS.metaKeywordsEn.min,
+      SITE_SETTINGS_LIMITS.metaKeywordsEn.max
     ),
+    metaKeywordsFa: clampString(
+      raw.metaKeywordsFa,
+      d.metaKeywordsFa,
+      SITE_SETTINGS_LIMITS.metaKeywordsFa.min,
+      SITE_SETTINGS_LIMITS.metaKeywordsFa.max
+    ),
+    ogImageUrl: clampString(
+      raw.ogImageUrl,
+      d.ogImageUrl,
+      SITE_SETTINGS_LIMITS.ogImageUrl.min,
+      SITE_SETTINGS_LIMITS.ogImageUrl.max
+    ),
+    robotsNoIndex: clampBool(raw.robotsNoIndex, d.robotsNoIndex),
+    maintenanceMode: clampBool(raw.maintenanceMode, d.maintenanceMode),
+    maintenanceTitleEn: clampString(
+      raw.maintenanceTitleEn,
+      d.maintenanceTitleEn,
+      SITE_SETTINGS_LIMITS.maintenanceTitleEn.min,
+      SITE_SETTINGS_LIMITS.maintenanceTitleEn.max
+    ),
+    maintenanceTitleFa: clampString(
+      raw.maintenanceTitleFa,
+      d.maintenanceTitleFa,
+      SITE_SETTINGS_LIMITS.maintenanceTitleFa.min,
+      SITE_SETTINGS_LIMITS.maintenanceTitleFa.max
+    ),
+    maintenanceMessageEn: clampString(
+      raw.maintenanceMessageEn,
+      d.maintenanceMessageEn,
+      SITE_SETTINGS_LIMITS.maintenanceMessageEn.min,
+      SITE_SETTINGS_LIMITS.maintenanceMessageEn.max
+    ),
+    maintenanceMessageFa: clampString(
+      raw.maintenanceMessageFa,
+      d.maintenanceMessageFa,
+      SITE_SETTINGS_LIMITS.maintenanceMessageFa.min,
+      SITE_SETTINGS_LIMITS.maintenanceMessageFa.max
+    ),
+    cvFilename: clampString(raw.cvFilename, d.cvFilename, 0, 120),
+    projectCategories,
   };
 }
 

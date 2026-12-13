@@ -471,6 +471,12 @@
   --color-cyan-800: color-mix(in srgb, var(--accent-primary) 54%, black);
   --color-cyan-900: color-mix(in srgb, var(--accent-primary) 38%, black);
   --color-cyan-950: color-mix(in srgb, var(--accent-primary) 22%, black);
+  --color-emerald-300: color-mix(in srgb, var(--accent-secondary) 68%, white);
+  --color-emerald-400: color-mix(in srgb, var(--accent-secondary) 88%, white);
+  --color-emerald-500: var(--accent-secondary);
+  --color-emerald-600: color-mix(in srgb, var(--accent-secondary) 84%, black);
+  --color-emerald-700: color-mix(in srgb, var(--accent-secondary) 70%, black);
+  --color-emerald-800: color-mix(in srgb, var(--accent-secondary) 54%, black);
 }
 
 @layer base {
@@ -520,10 +526,18 @@
 
     --accent-primary: #00E5FF;
     --accent-rgb: 0 229 255;
+    --accent-secondary: #10B981;
+    --accent-secondary-rgb: 16 185 129;
+    --surface-dark-bg: #0A0E17;
+    --surface-light-bg: #F8FAFC;
+    --font-scale: 100%;
+    --glass-blur-scale: 1;
+    --liquid-wave-scale: 1;
   }
 
   html {
     font-family: var(--font-sans-active);
+    font-size: var(--font-scale, 100%);
     line-height: 1.56;
     scroll-padding-top: 5rem;
     text-rendering: optimizeLegibility;
@@ -2130,3 +2144,52 @@ html:not([lang="fa"]) a.lg-btn--adaptive:not(.font-mono):not(.typo-telemetry):no
   animation: lg-nav-text-wave 720ms cubic-bezier(0.25, 0.8, 0.3, 1);
   transform-origin: center 65%;
 }
+
+/* ============================================================================
+   Admin-Controlled Global Appearance, Radius, Glass Blur & Motion Overrides
+   ============================================================================ */
+html[data-liquid-wave="off"] [data-lg-waving="true"],
+html[data-liquid-wave="off"] [data-lg-waving="true"] > *,
+html[data-liquid-wave="off"] .lg-nav-pill-body--waving,
+html[data-liquid-wave="off"] .lg-nav-label--waving,
+html[data-liquid-wave="off"] .lg-nav-label--waving .lg-nav-word,
+html[data-liquid-wave="off"] .lg-nav-ripple-burst,
+html[data-liquid-wave="off"] .lg-nav-sheen-sweep {
+  animation: none !important;
+  filter: none !important;
+}
+
+html[data-radius-style="sharp"] .lg-card-2d,
+html[data-radius-style="sharp"] .lg-tile,
+html[data-radius-style="sharp"] .lg-tile--adaptive {
+  border-radius: 0.45rem !important;
+}
+
+html[data-radius-style="sharp"] .lg-pill-btn,
+html[data-radius-style="sharp"] .lg-btn,
+html[data-radius-style="sharp"] .lg-btn--adaptive,
+html[data-radius-style="sharp"] .lg-btn--prominent,
+html[data-radius-style="sharp"] .lg-item {
+  border-radius: 0.4rem !important;
+}
+
+html[data-radius-style="pill"] .lg-card-2d,
+html[data-radius-style="pill"] .lg-tile,
+html[data-radius-style="pill"] .lg-tile--adaptive {
+  border-radius: 2rem !important;
+}
+
+.lg-card-2d,
+.lg-tile--adaptive {
+  backdrop-filter: blur(calc(16px * var(--glass-blur-scale, 1))) saturate(1.25);
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass-blur-scale, 1))) saturate(1.25);
+}
+
+.pv-surface-canvas {
+  background-color: var(--surface-light-bg, #F8FAFC);
+}
+
+.dark .pv-surface-canvas {
+  background-color: var(--surface-dark-bg, #0A0E17);
+}
+

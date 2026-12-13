@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -48,19 +48,41 @@ const INITIAL_DRAFT: ContactDraft = {
 export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
   variant,
 }) => {
-  const { language, isRtl } = usePortfolioI18n();
+  const { language, isRtl, siteSettings } = usePortfolioI18n();
   const isFa = language === 'fa';
   const uid = useId();
 
-  const [draft, setDraft] = useState<ContactDraft>(INITIAL_DRAFT);
+  const [draft, setDraft] = useState<ContactDraft>(() => ({
+    ...INITIAL_DRAFT,
+    inquiryType: siteSettings.contactDefaultInquiryType,
+  }));
   const [fieldErrors, setFieldErrors] = useState<ContactValidationErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<SubmitSuccessState | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
+  useEffect(() => {
+    setDraft((prev) =>
+      prev.name || prev.email || prev.message
+        ? prev
+        : { ...prev, inquiryType: siteSettings.contactDefaultInquiryType }
+    );
+  }, [siteSettings.contactDefaultInquiryType]);
+
   const is3D = variant === '3d';
-  const showProjectFields = INQUIRY_TYPE_META[draft.inquiryType].showProjectFields;
+  const showProjectFields =
+    siteSettings.contactShowBudgetTimeline &&
+    INQUIRY_TYPE_META[draft.inquiryType].showProjectFields;
+
+  const customFormTitle =
+    (isFa ? siteSettings.contactFormTitleFa : siteSettings.contactFormTitleEn).trim() ||
+    (isFa ? 'ارسال پیام و درخواست پروژه' : 'Send a Message or Project Inquiry');
+  const customSuccessMsg =
+    (isFa ? siteSettings.contactSuccessMsgFa : siteSettings.contactSuccessMsgEn).trim() ||
+    (isFa
+      ? 'پیام شما ثبت شد و در کوتاه‌ترین زمان به ایمیل شما پاسخ می‌دهم.'
+      : 'Your message has been received. I will reply to your email shortly.');
 
   const updateField = <K extends keyof ContactDraft>(
     key: K,
@@ -149,7 +171,10 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
   };
 
   const handleReset = () => {
-    setDraft(INITIAL_DRAFT);
+    setDraft({
+      ...INITIAL_DRAFT,
+      inquiryType: siteSettings.contactDefaultInquiryType,
+    });
     setFieldErrors({});
     setServerError(null);
     setSuccess(null);
@@ -216,9 +241,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
                   : 'text-sm leading-relaxed text-slate-600 dark:text-slate-300'
               }
             >
-              {isFa
-                ? 'پیام شما ثبت شد و در کوتاه‌ترین زمان به ایمیل شما پاسخ می‌دهم.'
-                : 'Your message has been received. I will reply to your email shortly.'}
+              {customSuccessMsg}
             </p>
 
             <div
@@ -326,7 +349,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       {!is3D && (
         <div className="mb-5 border-b border-slate-200/70 pb-4 dark:border-white/10">
           <h3 className="typo-card text-lg font-bold tracking-tight text-slate-950 dark:text-white">
-            {isFa ? 'ارسال پیام و درخواست پروژه' : 'Send a Message or Project Inquiry'}
+            {customFormTitle}
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             {isFa

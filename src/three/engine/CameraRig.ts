@@ -58,6 +58,7 @@ export class CameraRig {
   private targetProgress = 0;
   private smoothedVelocity = 0;
   private bankAngle = 0;
+  private baseFov = BASE_FOV;
   private currentFov = BASE_FOV;
 
   // Smooth orbital arc transition between any two viewpoints around the Central Core
@@ -239,6 +240,14 @@ export class CameraRig {
 
   public setIdleOrbitSpeed(speed: number): void {
     this.idleOrbitSpeedMultiplier = THREE.MathUtils.clamp(speed, 0.0, 2.0);
+  }
+
+  public setBaseFov(fov: number): void {
+    const clamped = THREE.MathUtils.clamp(Number.isFinite(fov) ? fov : BASE_FOV, 38, 72);
+    this.baseFov = clamped;
+    this.currentFov = clamped;
+    this.camera.fov = clamped;
+    this.camera.updateProjectionMatrix();
   }
 
   /**
@@ -568,7 +577,7 @@ export class CameraRig {
     }
 
     let instantWarpVel = freeFlySpeedMag;
-    let targetFov = BASE_FOV + freeFlySpeedMag * 2.5;
+    let targetFov = this.baseFov + freeFlySpeedMag * 2.5;
 
     const orbitSuppressed =
       this.idleOrbitSuppressed ||
@@ -615,7 +624,7 @@ export class CameraRig {
 
       const bell = Math.sin(u * Math.PI);
       instantWarpVel = bell * MAX_WARP_VELOCITY;
-      targetFov = BASE_FOV + (WARP_PEAK_FOV - BASE_FOV) * Math.pow(bell, 1.4);
+      targetFov = this.baseFov + (WARP_PEAK_FOV - BASE_FOV) * Math.pow(bell, 1.4);
 
       this.camera.position.copy(this.scratchPos);
       this.scratchLookMatrix.lookAt(this.camera.position, this.scratchLook, this.scratchUp);

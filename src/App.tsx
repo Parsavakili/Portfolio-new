@@ -19,6 +19,7 @@ import {
   parseAppRoute,
 } from './utils/routing';
 import { useBodyScrollLock } from './utils/scrollLock';
+import { applySiteAppearanceToRoot } from './utils/siteAppearance';
 import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
@@ -110,16 +111,6 @@ interface LightboxState {
   index: number;
 }
 
-function hexToRgbChannels(hex: string): string {
-  const clean = /^#[0-9a-fA-F]{6}$/.test(hex.trim())
-    ? hex.trim().slice(1)
-    : '00E5FF';
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return `${r} ${g} ${b}`;
-}
-
 const ViewReadyBeacon: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   useEffect(() => {
     onReady();
@@ -136,11 +127,15 @@ export function App() {
   const bootProgress = useSpaceStore((s) => s.bootProgress);
   const bootComplete = useSpaceStore((s) => s.bootComplete);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
+  const setPanelOpen = useSpaceStore((s) => s.setPanelOpen);
   const adminModalOpen = useSiteSettingsStore((s) => s.adminModalOpen);
+  const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
+  const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const settingsLoaded = useSiteSettingsStore((s) => s.settingsLoaded);
   const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   const selectedShopProductId = useShopStore((s) => s.selectedProductId);
+  const setShopCurrency = useShopStore((s) => s.setCurrency);
   const shopProducts = useShopStore((s) => s.products);
   const productsLoaded = useShopStore((s) => s.productsLoaded);
   const openProductModal = useShopStore((s) => s.openProductModal);
@@ -397,6 +392,12 @@ export function App() {
             setTheme(siteSettings.defaultTheme);
           }
 
+          if (!siteSettings.hudDefaultPanelOpen) {
+            setPanelOpen(false);
+          }
+
+          setShopCurrency(siteSettings.shopDefaultCurrency);
+
           const hasExplicitView =
             initialRouteRef.current.isExplicitRoute ||
             Boolean(localStorage.getItem('pv-view'));
@@ -447,8 +448,12 @@ export function App() {
     siteSettings.defaultLanguage,
     siteSettings.defaultTheme,
     siteSettings.defaultViewMode,
+    siteSettings.hudDefaultPanelOpen,
+    siteSettings.shopDefaultCurrency,
     webglSupported,
     setLanguage,
+    setPanelOpen,
+    setShopCurrency,
     setViewMode,
   ]);
 
@@ -533,9 +538,23 @@ export function App() {
     }
     canonicalLink.setAttribute('href', canonicalUrl);
 
-    const accentHex = siteSettings.accentColor || '#00E5FF';
-    root.style.setProperty('--accent-primary', accentHex);
-    root.style.setProperty('--accent-rgb', hexToRgbChannels(accentHex));
+    const keywords = (
+      isRtl ? siteSettings.metaKeywordsFa : siteSettings.metaKeywordsEn
+    ).trim();
+    if (keywords) {
+      setMeta('name', 'keywords', keywords);
+    }
+    if (siteSettings.ogImageUrl.trim()) {
+      setMeta('property', 'og:image', siteSettings.ogImageUrl.trim());
+      setMeta('name', 'twitter:image', siteSettings.ogImageUrl.trim());
+    }
+    setMeta(
+      'name',
+      'robots',
+      siteSettings.robotsNoIndex ? 'noindex, nofollow' : 'index, follow'
+    );
+
+    applySiteAppearanceToRoot(root, siteSettings);
   }, [
     language,
     isRtl,
@@ -549,11 +568,24 @@ export function App() {
     selectedProduct,
     selectedShopProductId,
     siteSettings.accentColor,
+    siteSettings.secondaryAccentColor,
+    siteSettings.surfacePreset,
+    siteSettings.fontPresetFa,
+    siteSettings.fontPresetEn,
+    siteSettings.fontScale,
+    siteSettings.borderRadiusStyle,
+    siteSettings.glassBlurStrength,
+    siteSettings.enableLiquidButtonWave,
+    siteSettings.liquidWaveIntensity,
     siteSettings.website,
     siteSettings.metaTitleEn,
     siteSettings.metaTitleFa,
     siteSettings.metaDescriptionEn,
     siteSettings.metaDescriptionFa,
+    siteSettings.metaKeywordsEn,
+    siteSettings.metaKeywordsFa,
+    siteSettings.ogImageUrl,
+    siteSettings.robotsNoIndex,
   ]);
 
   useEffect(() => {
@@ -588,18 +620,90 @@ export function App() {
     }
   };
 
+  const showMaintenanceGate =
+    settingsLoaded && siteSettings.maintenanceMode && !isAdmin;
+
   return (
     <>
       <LiquidButtonWaveController />
-      <AppLoadingScreen
-        visible={!initialLoadComplete}
-        progress={loadingProgress}
-        isFa={isRtl}
-        theme={theme}
-        viewMode={viewMode}
-      />
+      {siteSettings.showLoadingScreen && (
+        <AppLoadingScreen
+          visible={!initialLoadComplete}
+          progress={loadingProgress}
+          isFa={isRtl}
+          theme={theme}
+          viewMode={viewMode}
+        />
+      )}
 
-      {viewMode === '3D' ? (
+      {siteSettings.maintenanceMode && isAdmin && (
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed bottom-3 start-3 z-[95] flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-950/90 px-3.5 py-1.5 text-[11px] font-semibold text-amber-200 shadow-lg backdrop-blur-md"
+        >
+          <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+          <span>
+            {isRtl
+              ? 'حالت نگهداری فعال است (فقط برای مدیر نمایش داده می‌شود)'
+              : 'Maintenance mode active (visible only to signed-in admin)'}
+          </span>
+          <button
+            type="button"
+            onClick={openAdminModal}
+            className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-100 hover:bg-amber-400/25"
+          >
+            {isRtl ? 'پنل مدیریت' : 'Admin'}
+          </button>
+        </div>
+      )}
+
+      {showMaintenanceGate ? (
+        <main
+          dir={isRtl ? 'rtl' : 'ltr'}
+          data-testid="maintenance-screen"
+          className="pv-surface-canvas flex min-h-dvh flex-col items-center justify-center px-6 py-16 text-center text-slate-900 dark:text-slate-100"
+        >
+          <div className="lg-card-2d max-w-lg rounded-3xl p-8 sm:p-10">
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+              {isRtl ? 'به‌روزرسانی سیستم' : 'System Maintenance'}
+            </span>
+            <h1 className="typo-display mt-5 text-3xl font-extrabold text-slate-950 dark:text-white">
+              {(isRtl
+                ? siteSettings.maintenanceTitleFa
+                : siteSettings.maintenanceTitleEn) ||
+                (isRtl ? 'در حال به‌روزرسانی سایت' : 'Scheduled Maintenance')}
+            </h1>
+            <p className="mt-4 text-sm leading-7 text-slate-600 dark:text-slate-300">
+              {(isRtl
+                ? siteSettings.maintenanceMessageFa
+                : siteSettings.maintenanceMessageEn) ||
+                (isRtl
+                  ? 'در حال اعمال تغییرات فنی هستیم. لطفاً کمی بعد سر بزنید.'
+                  : 'We are currently updating the site. Please check back shortly.')}
+            </p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              {siteSettings.showEmail && siteSettings.email && (
+                <a
+                  href={`mailto:${siteSettings.email}`}
+                  className="lg-btn--adaptive inline-flex h-10 items-center rounded-full px-4 text-xs font-semibold"
+                >
+                  {siteSettings.email}
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={openAdminModal}
+                data-testid="maintenance-admin-btn"
+                className="inline-flex h-10 items-center rounded-full border border-cyan-500/45 bg-cyan-500/15 px-4 text-xs font-semibold text-cyan-700 transition-colors hover:bg-cyan-500/25 dark:text-cyan-300"
+              >
+                {isRtl ? 'ورود مدیر سایت' : 'Admin Sign-In'}
+              </button>
+            </div>
+          </div>
+          <ViewReadyBeacon onReady={markViewReady} />
+        </main>
+      ) : viewMode === '3D' ? (
         <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
           <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
             <Suspense
@@ -615,7 +719,7 @@ export function App() {
             </Suspense>
           </SpaceViewportBoundary>
           <Suspense fallback={null}>
-            <LazyTargetingReticle />
+            {siteSettings.showTargetingReticle && <LazyTargetingReticle />}
             <LazySpaceHud
               onSelectProject={handleSelectProject}
               onOpenLightbox={openLightbox}
