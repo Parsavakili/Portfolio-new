@@ -96,6 +96,13 @@ export class InteractionRaycaster {
     this.registry.delete(id);
   }
 
+  public getLiveWorldPosition(id: string, out: THREE.Vector3): boolean {
+    const entry = this.registry.get(id);
+    if (!entry) return false;
+    entry.object.getWorldPosition(out);
+    return true;
+  }
+
   public projectWorldToScreen(
     worldPos: THREE.Vector3,
     viewportWidth: number,

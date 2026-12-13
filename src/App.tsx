@@ -19,6 +19,7 @@ import {
   parseAppRoute,
 } from './utils/routing';
 import { useBodyScrollLock } from './utils/scrollLock';
+import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -589,6 +590,7 @@ export function App() {
 
   return (
     <>
+      <LiquidButtonWaveController />
       <AppLoadingScreen
         visible={!initialLoadComplete}
         progress={loadingProgress}

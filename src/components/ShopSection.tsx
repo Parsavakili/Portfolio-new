@@ -161,7 +161,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     ? [
         {
           icon: Cpu,
-          title: 'تست آزمایشگاهی واقعی',
+          title: 'آزمون آزمایشگاهی واقعی',
           desc: 'بررسی تک‌تک بردها پیش از بسته‌بندی',
         },
         {
@@ -323,8 +323,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   }`}
                 >
                   {isFa
-                    ? 'ساخت دست‌ساز و کالیبره‌شده در آزمایشگاه'
-                    : 'Hand-assembled & lab-calibrated'}
+                    ? 'مونتاژ و کالیبره‌شده در آزمایشگاه'
+                    : 'Assembled & lab-calibrated'}
                 </span>
                 <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
                   —

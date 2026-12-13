@@ -84,7 +84,7 @@ export const PROFILE = {
   shortMark: 'PV',
   headline:
     'Embedded Systems & Hardware Developer | Automotive Electronics (CAN / STM32) • PCB Design (Altium) • Bare-Metal C/C++',
-  bio: 'Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology (IUST) and former Infotainment R&D engineer at CROUSE PJS Co. I design and bring up end-to-end hardware and embedded systems—from schematics, 2-layer/multi-layer DFM PCBs, and industrial protection circuits to bare-metal ARM/STM32 firmware, CAN bus diagnostics, and offline AI/software tools.',
+  bio: 'Electrical & Electronics Engineering undergraduate at Iran University of Science and Technology (IUST) and former Infotainment R&D Engineer at CROUSE PJS Co. I design and bring up end-to-end hardware and embedded systems—from schematics, multi-layer DFM-ready PCBs, and industrial protection circuits to bare-metal ARM/STM32 firmware, CAN bus diagnostics, and offline software and AI tools.',
   location: 'Tehran, Iran',
   website: 'https://parsavakili.ir',
   websiteDisplay: 'parsavakili.ir',
@@ -196,7 +196,7 @@ export const PROJECTS: ProjectItem[] = [
       },
       {
         label: 'End-to-End Execution',
-        text: 'Initial schematics, PCB layout, board bring-up, debugging, and bench validation.',
+        text: 'Owned the full cycle from schematics and PCB layout to board bring-up, debugging, and bench validation.',
       },
     ],
     techStack: [
@@ -291,11 +291,11 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'magma-agent',
-    title: 'Magma Agent — Completely Offline Windows Voice Assistant',
+    title: 'Magma Agent — Offline Windows Voice Assistant',
     organization: 'Personal Project — magma.co',
     category: 'Software & AI',
     tagline:
-      'Lightweight, privacy-first offline Siri-like voice assistant for Windows laptops.',
+      'Lightweight, privacy-first offline voice assistant for Windows.',
     highlights: [
       {
         text: 'Wake-word activation ("Magma") for hands-free media and volume control (play, pause, skip tracks, volume up/down) without switching windows or needing internet access.',
@@ -377,7 +377,7 @@ export const PROJECTS: ProjectItem[] = [
         text: 'Implemented closed-loop PID control for smooth line tracking, ultrasonic obstacle avoidance, and dynamic real-time speed tuning via Bluetooth.',
       },
       {
-        text: 'Resolved real-world hardware constraints including power management mismatch (running 12V motors on an 8.2V battery source) and Bluetooth terminal protocol debugging.',
+        text: 'Resolved hardware power constraints (driving 12V motors from an 8.2V battery pack) and debugged the Bluetooth serial protocol.',
       },
     ],
     techStack: [
@@ -423,7 +423,7 @@ export const PROJECTS: ProjectItem[] = [
         text: 'Detects and matches faces in real time against stored encodings using OpenCV and face_recognition.',
       },
       {
-        text: 'Automatically registers unknown faces on the fly with a sharpness detection filter to reject blurry frames and frame-downscaling optimization for real-time performance.',
+        text: 'Automatically registers unknown faces on the fly, using a sharpness filter to reject blurry frames and frame downscaling for real-time performance.',
       },
     ],
     techStack: ['Python', 'OpenCV', 'Computer Vision', 'Machine Learning'],
@@ -500,22 +500,22 @@ export const EXPERIENCES: ExperienceItem[] = [
     duration: 'Jul 2026 – Oct 2026 (4 mos)',
     location: 'Tehran, Iran',
     summaryPoints: [
-      'Designing electronic circuits and hardware architecture for automotive multimedia and infotainment systems.',
-      'Developing and integrating digital systems, ARM/STM32 microcontrollers, and FPGA-based solutions for smart displays and vehicle control panels.',
-      'Designing and validating CAN bus interfaces (MiniCCS) and digital instrument cluster systems using Altium Designer, Vector CANoe, TouchGFX, and Bare-Metal Embedded C.',
+      'Designed electronic circuits and hardware architecture for automotive infotainment systems.',
+      'Developed and integrated ARM/STM32 microcontrollers and FPGA-based digital solutions for smart displays and vehicle control panels.',
+      'Engineered and validated CAN bus interfaces (MiniCCS) and digital instrument clusters using Altium Designer, Vector CANoe, TouchGFX, and bare-metal C.',
     ],
     tags: ['STM32', 'Altium Designer', 'CAN Bus', 'Vector CANoe', 'TouchGFX', 'FPGA'],
   },
   {
     id: 'crouse-maint',
     company: 'CROUSE PJS Co.',
-    role: 'Technical & Maintenance Dept',
+    role: 'Technical & Maintenance Department',
     duration: 'Jun 2026 (1 mo)',
     location: 'Tehran, Iran',
     summaryPoints: [
       'Designed, troubleshot, and maintained advanced electronic circuits and industrial control boards.',
       'Programmed and configured complex digital systems.',
-      'Performed component-level hardware repairs, specializing in FPGAs, micro-soldering, and advanced Integrated Circuits (ICs).',
+      'Performed component-level hardware repairs, specializing in FPGAs, micro-soldering, and advanced integrated circuits (ICs).',
     ],
     tags: ['Component-Level Repair', 'FPGAs', 'Micro Soldering', 'Industrial Control Boards'],
   },
@@ -526,7 +526,7 @@ export const EXPERIENCES: ExperienceItem[] = [
     duration: 'Apr 2025 – Aug 2026 (1 yr 5 mos)',
     location: 'Tehran, Iran',
     summaryPoints: [
-      'Printed Circuit Board (PCB) design, microcontroller systems development, and embedded hardware engineering.',
+      'Designed printed circuit boards (PCBs), developed microcontroller-based systems, and handled embedded hardware engineering.',
     ],
     tags: ['PCB Design', 'Microcontrollers', 'Embedded Hardware'],
   },
@@ -585,7 +585,7 @@ export const EXPERIENCES: ExperienceItem[] = [
     duration: 'Jan 2024 – Jan 2025 (1 yr 1 mo)',
     location: 'Full-time',
     summaryPoints: [
-      'Back-end web development, API architecture, and server-side operations using Python, Django, and Django REST Framework (DRF).',
+      'Built back-end web services, REST APIs, and server-side workflows using Python, Django, and Django REST Framework (DRF).',
       'Designed relational database schemas and RESTful service endpoints supporting reliable data flow between connected devices and web clients.',
     ],
     tags: ['Python', 'Django', 'DRF', 'API Architecture', 'SQL'],

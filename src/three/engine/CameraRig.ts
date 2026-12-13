@@ -10,6 +10,8 @@ import {
   OVERVIEW_VIEW,
   SECTOR_WAYPOINTS,
   getSectorWaypoint,
+  getSectorWaypointAtTime,
+  rotateOffsetY,
 } from './flightPath';
 import {
   createInitialIdleOrbitState,
@@ -102,6 +104,8 @@ export class CameraRig {
 
   // Artifact Inspection focus state
   private inspecting = false;
+  private inspectTargetMeta: ArtifactMeta | null = null;
+  private lastOrbitTime = 0;
   private readonly inspectCamGoal = new THREE.Vector3();
   private readonly inspectLookGoal = new THREE.Vector3();
 
@@ -374,6 +378,7 @@ export class CameraRig {
 
   public showOverview(): void {
     this.inspecting = false;
+    this.inspectTargetMeta = null;
     this.overviewActive = true;
     this.currentSector = 0;
     this.targetProgress = 0;
@@ -382,8 +387,9 @@ export class CameraRig {
 
   public resetView(): void {
     this.inspecting = false;
+    this.inspectTargetMeta = null;
     this.overviewActive = false;
-    const wp = getSectorWaypoint(this.currentSector);
+    const wp = getSectorWaypointAtTime(this.currentSector, this.lastOrbitTime);
     this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
 
@@ -398,10 +404,11 @@ export class CameraRig {
   }
 
   public warpToSector(sector: SectorIndex): void {
-    const wp = getSectorWaypoint(sector);
+    const wp = getSectorWaypointAtTime(sector, this.lastOrbitTime);
     this.currentSector = sector;
     this.overviewActive = false;
     this.inspecting = false;
+    this.inspectTargetMeta = null;
     this.targetProgress = wp.t;
     this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
@@ -410,6 +417,7 @@ export class CameraRig {
     this.warpActive = false;
     this.overviewActive = false;
     this.inspecting = true;
+    this.inspectTargetMeta = meta;
     this.currentSector = meta.sector;
     this.dragYawTarget = 0;
     this.dragPitchTarget = 0;
@@ -417,15 +425,40 @@ export class CameraRig {
     this.freeOffsetTarget.set(0, 0, 0);
 
     const [ax, ay, az] = meta.worldPosition;
-    const offset = meta.inspectOffset ?? [0, 1.5, 10.5];
+    const baseSectorYaw = getSectorWaypoint(meta.sector).facingYaw;
+    const liveSectorYaw = getSectorWaypointAtTime(meta.sector, this.lastOrbitTime).facingYaw;
+    const baseOffset = meta.inspectOffset ?? [0, 1.5, 10.5];
+    const offset =
+      meta.sector > 0
+        ? rotateOffsetY(baseOffset, liveSectorYaw - baseSectorYaw)
+        : baseOffset;
     this.inspectLookGoal.set(ax, ay, az);
     this.inspectCamGoal.set(ax + offset[0], ay + offset[1], az + offset[2]);
+  }
+
+  public syncInspectWorldPosition(worldPos: THREE.Vector3, orbitTime: number): void {
+    if (!this.inspecting || !this.inspectTargetMeta) return;
+    const meta = this.inspectTargetMeta;
+    const baseSectorYaw = getSectorWaypoint(meta.sector).facingYaw;
+    const liveSectorYaw = getSectorWaypointAtTime(meta.sector, orbitTime).facingYaw;
+    const baseOffset = meta.inspectOffset ?? [0, 1.5, 10.5];
+    const offset =
+      meta.sector > 0
+        ? rotateOffsetY(baseOffset, liveSectorYaw - baseSectorYaw)
+        : baseOffset;
+    this.inspectLookGoal.copy(worldPos);
+    this.inspectCamGoal.set(
+      worldPos.x + offset[0],
+      worldPos.y + offset[1],
+      worldPos.z + offset[2]
+    );
   }
 
   public exitInspection(): void {
     if (!this.inspecting) return;
     this.inspecting = false;
-    const wp = getSectorWaypoint(this.currentSector);
+    this.inspectTargetMeta = null;
+    const wp = getSectorWaypointAtTime(this.currentSector, this.lastOrbitTime);
     this.startOrbitalTransition(wp.cameraPos, wp.lookAtPos);
   }
 
@@ -445,11 +478,14 @@ export class CameraRig {
     );
   }
 
-  private getClosestSectorToPosition(pos: THREE.Vector3): SectorIndex {
+  private getClosestSectorToPosition(
+    pos: THREE.Vector3,
+    orbitTime: number
+  ): SectorIndex {
     let bestId: SectorIndex = this.currentSector;
     let bestDistSq = Infinity;
     for (let i = 0; i < SECTOR_WAYPOINTS.length; i++) {
-      const wp = SECTOR_WAYPOINTS[i];
+      const wp = getSectorWaypointAtTime(SECTOR_WAYPOINTS[i].id, orbitTime);
       const dx = pos.x - wp.anchorPos[0];
       const dy = pos.y - wp.anchorPos[1];
       const dz = pos.z - wp.anchorPos[2];
@@ -462,8 +498,24 @@ export class CameraRig {
     return bestId;
   }
 
-  public update(dt: number): CameraRigTelemetry {
+  public update(dt: number, orbitTime = this.lastOrbitTime): CameraRigTelemetry {
     const safeDt = Math.min(dt, 0.05);
+    this.lastOrbitTime = orbitTime;
+
+    // Continuously track moving orbital sectors so camera frames never lag behind revolving planets
+    if (!this.overviewActive && !this.inspecting && this.currentSector > 0) {
+      const liveWp = getSectorWaypointAtTime(this.currentSector, orbitTime);
+      this.baseCam.set(liveWp.cameraPos[0], liveWp.cameraPos[1], liveWp.cameraPos[2]);
+      this.baseLook.set(liveWp.lookAtPos[0], liveWp.lookAtPos[1], liveWp.lookAtPos[2]);
+      if (this.warpActive) {
+        const targetDefaultZoom = this.getDefaultZoomForCurrentView();
+        this.scratchOffset
+          .subVectors(this.baseCam, this.baseLook)
+          .multiplyScalar(targetDefaultZoom);
+        this.toCam.copy(this.baseLook).add(this.scratchOffset);
+        this.toLook.copy(this.baseLook);
+      }
+    }
 
     // Apply continuous 3D flight input (WASD / Q / E / On-screen 3D Pad)
     let freeFlySpeedMag = 0;
@@ -626,7 +678,7 @@ export class CameraRig {
       this.warpActive || this.overviewActive
         ? this.currentSector
         : this.freeOffset.lengthSq() > 25
-          ? this.getClosestSectorToPosition(this.scratchLook)
+          ? this.getClosestSectorToPosition(this.scratchLook, orbitTime)
           : this.currentSector;
 
     return {

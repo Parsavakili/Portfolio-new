@@ -1,33 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { spaceAudio } from '../audio/spaceAudio';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { SpaceEngine } from '../three/engine/SpaceEngine';
 import { mountCosmicSectors } from '../three/sectors';
 
 export const SpaceViewport: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const audioEnabled = useSpaceStore((s) => s.audioEnabled);
-  const hoveredId = useSpaceStore((s) => s.hoveredTarget?.meta.id ?? null);
-  const isWarping = useSpaceStore((s) => s.isWarping);
-
-  // Sync procedural audio toggle
-  useEffect(() => {
-    spaceAudio.setEnabled(audioEnabled);
-  }, [audioEnabled]);
-
-  // Subtle hover blip when locking onto a new 3D artifact
-  useEffect(() => {
-    if (hoveredId) {
-      spaceAudio.playHoverBlip();
-    }
-  }, [hoveredId]);
-
-  // Relativistic warp sound cue
-  useEffect(() => {
-    if (isWarping) {
-      spaceAudio.playWarpWhoosh();
-    }
-  }, [isWarping]);
 
   useEffect(() => {
     const container = containerRef.current;

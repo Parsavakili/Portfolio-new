@@ -15,6 +15,7 @@ import {
   getSectorWaypoint,
   localToSectorWorld,
   rotateOffsetY,
+  syncSectorGroupOrbit,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
@@ -166,7 +167,8 @@ export function createSector01MissionChronicle(engine: SpaceEngine): CosmicSecto
   return {
     id: 1,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
+      syncSectorGroupOrbit(1, orbitTime, group);
       const storeState = useSiteSettingsStore.getState();
       const cmsMap = storeState.cmsItemsMap;
       const isAdmin = storeState.isAdmin;

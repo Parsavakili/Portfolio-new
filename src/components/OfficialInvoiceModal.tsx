@@ -132,10 +132,10 @@ export const OfficialInvoiceModal: React.FC = () => {
           <span className="font-bold">
             {isVerified
               ? isFa
-                ? 'فاکتور رسمی خرید تاییدشده'
+                ? 'فاکتور رسمی خرید تأییدشده'
                 : 'Official Verified Purchase Invoice'
               : isFa
-                ? 'پیش‌فاکتور آنی سفارش'
+                ? 'پیش‌فاکتور سفارش'
                 : 'Proforma Order Invoice'}
           </span>
           <span dir="ltr" className="typo-spec text-cyan-300">
@@ -185,7 +185,7 @@ export const OfficialInvoiceModal: React.FC = () => {
                   ? 'فاکتور رسمی فروش کالا و سخت‌افزار'
                   : 'Official Paid Sales Invoice'
                 : isFa
-                  ? 'پیش‌فاکتور سفارش (در انتظار تایید واریز)'
+                  ? 'پیش‌فاکتور سفارش (در انتظار تأیید واریز)'
                   : 'Proforma Invoice (Pending Verification)'}
             </h1>
           </div>
@@ -205,10 +205,10 @@ export const OfficialInvoiceModal: React.FC = () => {
             <span>
               {isVerified
                 ? isFa
-                  ? 'تاییدشده و تسویه کامل'
+                  ? 'تأییدشده و تسویه کامل'
                   : 'PAID · VERIFIED'
                 : isFa
-                  ? 'پیش‌فاکتور — در انتظار تایید'
+                  ? 'پیش‌فاکتور — در انتظار تأیید'
                   : 'PROFORMA · UNVERIFIED'}
             </span>
           </div>
@@ -455,7 +455,7 @@ export const OfficialInvoiceModal: React.FC = () => {
                 <div className="text-[11px] leading-snug">
                   <p className="font-extrabold">
                     {isFa
-                      ? 'تاییدشده توسط پارسا وکیلی'
+                      ? 'تأییدشده توسط پارسا وکیلی'
                       : 'Verified Paid by Parsa Vakili'}
                   </p>
                   <p className="font-mono text-[10px] text-emerald-700">
@@ -476,8 +476,8 @@ export const OfficialInvoiceModal: React.FC = () => {
               <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
                 <p>
                   {isFa
-                    ? 'این سند پیش‌فاکتور سیستمی است و بلافاصله پس از تایید رسید کارت‌به‌کارت توسط فروشنده، مهر تایید و نسخه رسمی آن صادر می‌شود.'
-                    : 'This is an instant proforma invoice. Once your payment receipt is verified by the seller, the official verified invoice is issued.'}
+                    ? 'این سند پیش‌فاکتور است و پس از تأیید رسید پرداخت توسط فروشنده، نسخه رسمی و تأییدشده صادر می‌شود.'
+                    : 'This is a proforma invoice. Once your payment receipt is verified by the seller, the official verified invoice will be issued.'}
                 </p>
                 <p
                   className={`typo-calligraphy text-amber-950 ${

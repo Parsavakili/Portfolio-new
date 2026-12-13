@@ -58,7 +58,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
                         isRtl ? 'text-[15px] sm:text-base' : 'text-[21px] sm:text-[23px]'
                       }`}
                     >
-                      {isRtl ? 'گواهی و تاییدیه رسمی مهندسی' : 'Verified Personal Endorsement'}
+                      {isRtl ? 'توصیه‌نامه مدیر مستقیم' : 'Manager Recommendation'}
                     </span>
                   </div>
 

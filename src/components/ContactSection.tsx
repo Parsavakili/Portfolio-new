@@ -18,7 +18,7 @@ import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { ContactInquiryForm } from './ContactInquiryForm';
 
 export const ContactSection: React.FC = () => {
-  const { t, data, isRtl } = usePortfolioI18n();
+  const { t, data } = usePortfolioI18n();
   const profile = data.profile;
   const [copied, setCopied] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -180,23 +180,6 @@ export const ContactSection: React.FC = () => {
                     {t.contact.downloadCv}
                   </a>
                 </LiquidGlassSurface>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/[0.025] px-4.5 py-2.5 dark:bg-white/[0.025]">
-                <span
-                  className={`typo-handwritten text-cyan-800 dark:text-cyan-300 ${
-                    isRtl ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
-                  }`}
-                >
-                  {isRtl ? 'پاسخ‌گویی مستقیم مهندسی' : 'Direct from the engineering bench'}
-                </span>
-                <span
-                  className={`typo-calligraphy text-slate-900 dark:text-white ${
-                    isRtl ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
-                  }`}
-                >
-                  {profile.name}
-                </span>
               </div>
             </div>
 

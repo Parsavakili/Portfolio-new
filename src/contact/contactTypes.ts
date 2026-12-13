@@ -98,7 +98,7 @@ export const INQUIRY_TYPE_META: Record<
   },
   collaboration: {
     en: 'Collaboration',
-    fa: 'همکاری و تیم',
+    fa: 'همکاری',
     shortEn: 'Collab',
     shortFa: 'همکاری',
     showProjectFields: false,

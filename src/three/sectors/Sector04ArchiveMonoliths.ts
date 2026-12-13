@@ -11,6 +11,7 @@ import {
   getSectorWaypoint,
   localToSectorWorld,
   rotateOffsetY,
+  syncSectorGroupOrbit,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
@@ -162,7 +163,8 @@ export function createSector04ArchiveMonoliths(engine: SpaceEngine): CosmicSecto
   return {
     id: 4,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
+      syncSectorGroupOrbit(4, orbitTime, group);
       const storeState = useSiteSettingsStore.getState();
       const settings = storeState.settings;
       const cmsMap = storeState.cmsItemsMap;

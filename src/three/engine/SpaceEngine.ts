@@ -54,7 +54,7 @@ export { getActiveSpaceEngine };
 export interface CosmicSectorModule {
   id: SectorIndex;
   group: THREE.Group;
-  update: (dt: number, elapsed: number, warpVelocity: number) => void;
+  update: (dt: number, elapsed: number, warpVelocity: number, orbitTime?: number) => void;
   dispose: () => void;
 }
 
@@ -116,6 +116,8 @@ export class SpaceEngine implements SpaceEngineBridge {
   private reducedMotionQuery: MediaQueryList | null = null;
   private startTime = 0;
   private lastFrameTime = 0;
+  private orbitTime = 0;
+  private lastWarpVelocity = 0;
 
   // Rolling FPS & adaptive quality monitor
   private frameCounter = 0;
@@ -152,8 +154,9 @@ export class SpaceEngine implements SpaceEngineBridge {
   private readonly unsubscribeStore: () => void;
   private readonly unsubscribeSettings: () => void;
 
-  // Pre-allocated scratch vector for external projections
+  // Pre-allocated scratch vectors for external projections & live orbit tracking
   private readonly scratchProjVec = new THREE.Vector3();
+  private readonly scratchInspectPos = new THREE.Vector3();
 
   constructor(container: HTMLElement, options: SpaceEngineOptions = {}) {
     this.container = container;
@@ -637,17 +640,36 @@ export class SpaceEngine implements SpaceEngineBridge {
       this.prefersReducedMotion;
     this.cameraRig.setIdleOrbitSuppressed(isActivelyInteracting);
 
-    const telemetry = this.cameraRig.update(dt);
+    // Freeze ambient continuous motion when user enables prefers-reduced-motion
+    const ambientDt = this.prefersReducedMotion ? 0 : dt;
+    const ambientElapsed = this.prefersReducedMotion ? 0 : elapsed;
+    this.orbitTime += ambientDt;
+
+    // 1b. Update all mounted 3D cosmic sectors FIRST so their orbital world matrices
+    //     are current for camera tracking & live artifact inspection!
+    this.sectors.forEach((sector) => {
+      if (sector.group.visible) {
+        sector.update(ambientDt, ambientElapsed, this.lastWarpVelocity, this.orbitTime);
+      }
+    });
+
+    const inspectTarget = useSpaceStore.getState().inspectionTarget;
+    if (
+      inspectTarget &&
+      this.raycaster.getLiveWorldPosition(inspectTarget.id, this.scratchInspectPos)
+    ) {
+      this.cameraRig.syncInspectWorldPosition(this.scratchInspectPos, this.orbitTime);
+    }
+
+    const telemetry = this.cameraRig.update(dt, this.orbitTime);
 
     // Dynamically ease fog density when zoomed far out so distant sectors stay bright
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.density = computeFogDensityForZoom(telemetry.zoomScale);
     }
 
-    // Freeze ambient continuous motion when user enables prefers-reduced-motion
-    const ambientDt = this.prefersReducedMotion ? 0 : dt;
-    const ambientElapsed = this.prefersReducedMotion ? 0 : elapsed;
     const ambientWarp = this.prefersReducedMotion ? 0 : telemetry.warpVelocity;
+    this.lastWarpVelocity = ambientWarp;
 
     // 2. Keep PCB sky-dome centered on camera & animate PCB motherboard trace pulses
     this.nebula.mesh.position.copy(telemetry.position);
@@ -657,14 +679,7 @@ export class SpaceEngine implements SpaceEngineBridge {
     // 3. Update Electronic Component Constellation Starfield
     this.starfield.update(ambientElapsed, ambientWarp, telemetry.position.z);
 
-    // 4. Update all mounted 3D cosmic sectors
-    this.sectors.forEach((sector) => {
-      if (sector.group.visible) {
-        sector.update(ambientDt, ambientElapsed, ambientWarp);
-      }
-    });
-
-    // 5. Render scene (direct high-DPR render on mobile/software GL, bloom composer on desktop)
+    // 4. Render scene (direct high-DPR render on mobile/software GL, bloom composer on desktop)
     this.postPipeline.render(ambientElapsed, ambientWarp);
 
     // 6. Keep HUD Targeting Reticle projected tightly onto any hovered 3D artifact

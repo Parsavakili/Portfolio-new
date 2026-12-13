@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, MessageSquarePlus, Send, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, MessageSquarePlus, Send } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useGuestbookStore } from '../store/useGuestbookStore';
 import { GUESTBOOK_LIMITS } from '../guestbook/guestbookTypes';
@@ -66,15 +66,15 @@ export const GuestbookSection: React.FC = () => {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-[#10B981]">
-            {isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
+            {isFa ? 'دفتر مهمان' : 'Guestbook'}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            {isFa ? 'پیام تازه بگذار' : 'Leave a message'}
+            {isFa ? 'ثبت پیام در دفتر مهمان' : 'Leave a message'}
           </h2>
           <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
             {isFa
-              ? 'می‌توانی کاملاً ناشناس پیام بنویسی. هیچ حساب کاربری لازم نیست و آدرس IP تو ذخیره نمی‌شود. هر پیام پس از تأیید مدیر سایت در همین صفحه نمایش داده می‌شود.'
-              : 'You can write completely anonymously. No account is needed and your IP address is not stored. Messages appear on this page after the site owner approves them.'}
+              ? 'بدون نیاز به حساب کاربری می‌توانید به‌صورت ناشناس پیام بگذارید. آدرس IP شما ذخیره نمی‌شود و هر پیام پس از تأیید در همین صفحه نمایش داده می‌شود.'
+              : 'Leave a message anonymously—no account required and your IP address is not stored. Messages appear here once approved.'}
           </p>
         </div>
 
@@ -85,23 +85,14 @@ export const GuestbookSection: React.FC = () => {
             className="lg-card-2d rounded-2xl p-6"
             noValidate
           >
-            <div className="mb-4 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              <span>
-                {isFa
-                  ? 'پیام تو قبل از انتشار بازبینی می‌شود.'
-                  : 'Your message is reviewed before it is published.'}
-              </span>
-            </div>
-
             {submitDone ? (
               <div className="flex items-start gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-3 text-sm text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div className="space-y-2">
                   <p>
                     {isFa
-                      ? 'پیامت ثبت شد. بعد از تأیید مدیر در همین صفحه نمایش داده می‌شود.'
-                      : 'Your message was received. It will appear here once approved.'}
+                      ? 'پیام شما ثبت شد و پس از تأیید در همین صفحه نمایش داده می‌شود.'
+                      : 'Your message was received and will appear here once approved.'}
                   </p>
                   <button
                     type="button"
@@ -148,7 +139,7 @@ export const GuestbookSection: React.FC = () => {
                     maxLength={GUESTBOOK_LIMITS.messageMax}
                     className={`${INPUT_CLASS} resize-y`}
                     placeholder={
-                      isFa ? 'سلام! خوشحال می‌شوم نظرت را بخوانم…' : 'Hi! I would love to hear from you…'
+                      isFa ? 'خوشحال می‌شوم نظر یا پیام شما را بخوانم…' : 'Share a note or feedback…'
                     }
                   />
                   <p className="mt-1 text-end font-mono text-[11px] text-slate-400">
@@ -176,8 +167,8 @@ export const GuestbookSection: React.FC = () => {
                   />
                   <p className="mt-1 text-[11px] text-slate-400">
                     {isFa
-                      ? 'ایمیل یا شماره ننویس؛ این فیلد عمومی است.'
-                      : 'Do not put an email or phone number here — this field is public.'}
+                      ? 'از نوشتن ایمیل یا شماره تماس خودداری کنید؛ این بخش عمومی است.'
+                      : 'Do not enter an email or phone number; this field is public.'}
                   </p>
                 </div>
 
@@ -244,8 +235,8 @@ export const GuestbookSection: React.FC = () => {
             {!entriesBusy && approved.length === 0 && !entriesError && (
               <div className="lg-card-2d rounded-2xl p-6 text-sm text-slate-500 dark:text-slate-400">
                 {isFa
-                  ? 'هنوز پیام تأییدشده‌ای نیست. اولین نفر باش!'
-                  : 'No approved messages yet. Be the first to write one.'}
+                  ? 'هنوز پیامی ثبت نشده است.'
+                  : 'No messages yet.'}
               </div>
             )}
 
@@ -282,7 +273,7 @@ export const GuestbookSection: React.FC = () => {
                   {entry.adminReply && (
                     <div className="mt-3 border-s-2 border-emerald-500/60 bg-emerald-500/5 px-3 py-2">
                       <p className="mb-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        {isFa ? 'پاسخ مدیر سایت' : 'Reply from the site owner'}
+                        {isFa ? 'پاسخ پارسا وکیلی' : 'Reply from Parsa Vakili'}
                       </p>
                       <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700 dark:text-slate-200">
                         {entry.adminReply}

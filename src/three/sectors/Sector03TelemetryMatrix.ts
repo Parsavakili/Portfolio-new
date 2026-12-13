@@ -4,6 +4,7 @@ import {
   getSectorWaypoint,
   localToSectorWorld,
   rotateOffsetY,
+  syncSectorGroupOrbit,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
@@ -638,7 +639,8 @@ export function createSector03TelemetryMatrix(engine: SpaceEngine): CosmicSector
   return {
     id: 3,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
+      syncSectorGroupOrbit(3, orbitTime, group);
       for (let i = 0; i < planets.length; i++) {
         const p = planets[i];
         p.hoverValue = THREE.MathUtils.damp(p.hoverValue, p.hoverTarget, 7, dt);

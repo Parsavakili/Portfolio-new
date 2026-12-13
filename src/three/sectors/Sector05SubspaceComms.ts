@@ -5,7 +5,11 @@ import {
   createTelephoneModel,
 } from '../electronicComponents';
 import { createShockwaveMaterial } from '../shaders/atmosphereShader';
-import { getSectorWaypoint, rotateOffsetY } from '../engine/flightPath';
+import {
+  getSectorWaypoint,
+  rotateOffsetY,
+  syncSectorGroupOrbit,
+} from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
 /**
@@ -76,18 +80,23 @@ export function createSector05SubspaceComms(engine: SpaceEngine): CosmicSectorMo
   return {
     id: 5,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
+      const wpLive = syncSectorGroupOrbit(5, orbitTime, group);
       hoverValue = THREE.MathUtils.damp(hoverValue, hoverTarget, 7, dt);
       waveMat.uniforms.uTime.value = elapsed;
       waveMat.uniforms.uSpeed.value = 0.34 + hoverValue * 0.24;
 
-      // Face directly toward the viewer on entry/overview (world +Z), and smoothly rotate
-      // toward the outward Sector 05 camera when Contact is selected or inspected.
+      // Face outward toward Contact camera when focused; softly face Core/viewer otherwise using shortest angular delta.
       const isContactFocused = engine.cameraRig.getCurrentSector() === 5;
       const targetBaseYaw = isContactFocused ? 0 : Math.PI;
-      currentBaseYaw = THREE.MathUtils.damp(currentBaseYaw, targetBaseYaw, 5.5, dt);
+      const yawDelta = Math.atan2(
+        Math.sin(targetBaseYaw - currentBaseYaw),
+        Math.cos(targetBaseYaw - currentBaseYaw)
+      );
+      currentBaseYaw += yawDelta * (1 - Math.exp(-5.5 * Math.min(dt, 0.05)));
 
-      // Gentle welcoming sway centered directly on the viewer
+      // Subtle welcoming sway synchronized with orbital rotation
+      void wpLive;
       phonePivot.rotation.y = currentBaseYaw + Math.sin(elapsed * 0.45) * 0.14;
 
       // Subtle incoming-call lift & gentle ring vibration on the handset when hovered

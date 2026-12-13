@@ -12,16 +12,12 @@ interface AppLoadingScreenProps {
 
 const PULSE_NOTES_EN = [
   'Tap the microchip to send a pulse',
-  'Signal pulse sent across PCB traces',
-  'Oscilloscope harmonic locked',
-  'Synchronizing peripheral buses',
+  'Signal pulse sent',
 ];
 
 const PULSE_NOTES_FA = [
   'برای ارسال پالس روی تراشه کلیک کنید',
-  'پالس سیگنال روی مسیرهای برد ارسال شد',
-  'فرکانس نوسان‌سنج همگام‌سازی شد',
-  'گذرگاه‌های جانبی در حال آماده‌سازی',
+  'پالس سیگنال ارسال شد',
 ];
 
 const WAVE_BARS = [
@@ -257,17 +253,6 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
               <span className="pv-loader-dot" style={{ animationDelay: '360ms' }}>.</span>
             </span>
           </div>
-
-          {isFa && (
-            <p
-              dir="ltr"
-              className={`font-mono text-[11px] uppercase tracking-[0.18em] ${
-                isDarkSurface ? 'text-cyan-300/75' : 'text-cyan-700/80'
-              }`}
-            >
-              Loading ...
-            </p>
-          )}
         </div>
 
         {/* Compositor-only progress bar + tabular readout */}

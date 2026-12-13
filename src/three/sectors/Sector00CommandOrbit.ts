@@ -9,7 +9,14 @@ import {
 } from '../electronicComponents';
 import { INTERACTIVE_LAYER } from '../engine/InteractionRaycaster';
 import { isSectorEnabled } from '../engine/engineBridge';
-import { CORE_ORBIT_RADIUS, SECTOR_WAYPOINTS, getSectorWaypoint } from '../engine/flightPath';
+import {
+  SECTOR_WAYPOINTS,
+  STORE_ORBIT_CONFIG,
+  SYSTEM_ORBIT_RINGS,
+  getSectorWaypoint,
+  getSectorWaypointAtTime,
+  getStoreOrbitAngle,
+} from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 import { createStoreStationModel } from '../storeStationModel';
 
@@ -223,41 +230,60 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   disposables.push(...pcbSat.disposables);
 
   // =========================================================================
-  // 3. SYSTEM-WIDE ORBITAL TRACKS & RADIAL CONDUITS CONNECTING ALL 5 SECTORS
+  // 3. DEDICATED CONCENTRIC ORBITAL RINGS & REVOLVING RADIAL CONDUITS
   // =========================================================================
-  const mainTrackGeo = new THREE.TorusGeometry(CORE_ORBIT_RADIUS, 0.08, 10, 128);
-  const mainTrackMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
-    transparent: true,
-    opacity: 0.28,
-  });
-  const mainTrack = new THREE.Mesh(mainTrackGeo, mainTrackMat);
-  mainTrack.rotation.x = Math.PI / 2;
-  group.add(mainTrack);
+  const orbitRingHandles: Array<{
+    id: string;
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    usesAccent: boolean;
+  }> = [];
 
-  // Inner reference compass ring (R = 14)
-  const innerTrackGeo = new THREE.TorusGeometry(14.5, 0.045, 8, 96);
+  for (let i = 0; i < SYSTEM_ORBIT_RINGS.length; i++) {
+    const ringSpec = SYSTEM_ORBIT_RINGS[i];
+    const trackGeo = new THREE.TorusGeometry(ringSpec.radius, ringSpec.tubeRadius, 10, 144);
+    const trackMat = new THREE.MeshBasicMaterial({
+      color: ringSpec.colorHex,
+      transparent: true,
+      opacity: ringSpec.opacity,
+    });
+    const track = new THREE.Mesh(trackGeo, trackMat);
+    track.rotation.x = Math.PI / 2;
+    track.position.y = ringSpec.elevationY * 0.25;
+    group.add(track);
+    disposables.push(trackGeo, trackMat);
+
+    orbitRingHandles.push({
+      id: ringSpec.id,
+      mesh: track,
+      mat: trackMat,
+      usesAccent: ringSpec.id === 'sector:1' || ringSpec.id === 'sector:2',
+    });
+  }
+
+  // Inner reference compass ring (R = 13.5)
+  const innerTrackGeo = new THREE.TorusGeometry(13.5, 0.045, 8, 96);
   const innerTrackMat = new THREE.MeshBasicMaterial({
     color: 0x10b981,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.22,
   });
   const innerTrack = new THREE.Mesh(innerTrackGeo, innerTrackMat);
   innerTrack.rotation.x = Math.PI / 2;
   group.add(innerTrack);
-  disposables.push(mainTrackGeo, mainTrackMat, innerTrackGeo, innerTrackMat);
+  disposables.push(innerTrackGeo, innerTrackMat);
 
-  // 5 Luminous Radial Energy Conduits from Core (0,0,0) out to Sectors 01–05
+  // 5 Revolving Luminous Radial Conduits & Anchor Pads locked to Sectors 01–05
   const conduitMat = new THREE.MeshBasicMaterial({
     color: 0x22d3ee,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.22,
   });
   const nodePadGeo = new THREE.RingGeometry(4.6, 4.95, 36);
   const nodePadMat = new THREE.MeshBasicMaterial({
     color: 0x22d3ee,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.2,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -265,35 +291,37 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
 
   const sectorConduits: Array<{
     sectorId: 1 | 2 | 3 | 4 | 5;
-    tube: THREE.Mesh;
-    pad: THREE.Mesh;
+    pivot: THREE.Group;
   }> = [];
 
   for (let i = 1; i < SECTOR_WAYPOINTS.length; i++) {
     const targetWp = SECTOR_WAYPOINTS[i];
-    const [tx, ty, tz] = targetWp.anchorPos;
-    const dir = new THREE.Vector3(tx, ty, tz).normalize();
-    const startPt = dir.clone().multiplyScalar(5.2);
-    const endPt = new THREE.Vector3(tx, ty, tz).addScaledVector(dir, -6.0);
+    const r = targetWp.orbitRadius;
+    const ey = targetWp.elevationY;
+    const pivot = new THREE.Group();
+    pivot.rotation.y = targetWp.facingYaw;
+    group.add(pivot);
+
+    // Local +Z axis aligns radially outward when rotated by facingYaw
+    const startPt = new THREE.Vector3(0, 0, 5.2);
+    const endPt = new THREE.Vector3(0, ey, Math.max(8, r - 6.0));
     const midPt = startPt.clone().lerp(endPt, 0.5);
     midPt.y -= 1.2;
 
     const curve = new THREE.CatmullRomCurve3([startPt, midPt, endPt]);
     const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.04, 6, false);
     const tube = new THREE.Mesh(tubeGeo, conduitMat);
-    group.add(tube);
+    pivot.add(tube);
     disposables.push(tubeGeo);
 
-    // Subtle orbital anchor ring beneath each sector's orbit station
     const pad = new THREE.Mesh(nodePadGeo, nodePadMat);
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set(tx, ty - 4.4, tz);
-    group.add(pad);
+    pad.position.set(0, ey - 4.4, r);
+    pivot.add(pad);
 
     sectorConduits.push({
       sectorId: targetWp.id as 1 | 2 | 3 | 4 | 5,
-      tube,
-      pad,
+      pivot,
     });
   }
 
@@ -318,21 +346,30 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   disposables.push(dustGeo, dustMat);
 
   // =========================================================================
-  // 4. CLICKABLE ORBITAL HARDWARE & PROJECTS STORE PAVILION (Front-Left Orbit)
+  // 4. CLICKABLE ORBITAL HARDWARE & PROJECTS STORE PAVILION (Dedicated Inner Orbit)
   // =========================================================================
-  const storeAngleRad = (-28 * Math.PI) / 180;
-  const storePos: [number, number, number] = [
-    Number((Math.sin(storeAngleRad) * CORE_ORBIT_RADIUS).toFixed(2)),
-    1.5,
-    Number((Math.cos(storeAngleRad) * CORE_ORBIT_RADIUS).toFixed(2)),
+  const initialStoreAngle = getStoreOrbitAngle(0);
+  const storeLocalPos: [number, number, number] = [
+    0,
+    STORE_ORBIT_CONFIG.elevationY,
+    STORE_ORBIT_CONFIG.radius,
+  ];
+  const initialStoreWorldPos: [number, number, number] = [
+    Number((Math.sin(initialStoreAngle) * STORE_ORBIT_CONFIG.radius).toFixed(2)),
+    STORE_ORBIT_CONFIG.elevationY,
+    Number((Math.cos(initialStoreAngle) * STORE_ORBIT_CONFIG.radius).toFixed(2)),
   ];
 
   const storeDockGroup = new THREE.Group();
+  storeDockGroup.rotation.y = initialStoreAngle;
   group.add(storeDockGroup);
 
-  const storeDir = new THREE.Vector3(...storePos).normalize();
-  const storeStart = storeDir.clone().multiplyScalar(5.2);
-  const storeEnd = new THREE.Vector3(...storePos).addScaledVector(storeDir, -5.2);
+  const storeStart = new THREE.Vector3(0, 0, 5.2);
+  const storeEnd = new THREE.Vector3(
+    0,
+    STORE_ORBIT_CONFIG.elevationY,
+    STORE_ORBIT_CONFIG.radius - 4.6
+  );
   const storeMid = storeStart.clone().lerp(storeEnd, 0.5);
   storeMid.y -= 1.0;
 
@@ -350,13 +387,13 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   });
   const storePad = new THREE.Mesh(nodePadGeo, storePadMat);
   storePad.rotation.x = -Math.PI / 2;
-  storePad.position.set(storePos[0], storePos[1] - 4.1, storePos[2]);
+  storePad.position.set(0, storeLocalPos[1] - 4.1, storeLocalPos[2]);
   storeDockGroup.add(storePad);
 
   const storeStation = createStoreStationModel(engine.renderer);
-  storeStation.group.position.set(...storePos);
+  storeStation.group.position.set(...storeLocalPos);
   storeStation.group.scale.setScalar(1.56);
-  // Orient storefront marquee cleanly toward central Sector 00 camera & Orbit Map
+  // Orient storefront marquee cleanly toward outward orbital horizon
   storeStation.group.rotation.y = 0.28;
   storeDockGroup.add(storeStation.group);
 
@@ -397,7 +434,7 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         sector: 0,
         label: 'Hardware & Projects Store',
         subtitle: 'Click to Enter Standalone Storefront',
-        worldPosition: storePos,
+        worldPosition: initialStoreWorldPos,
       },
       {
         onHover: (hovered) => {
@@ -415,7 +452,7 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   return {
     id: 0,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
       hoverValue = THREE.MathUtils.damp(hoverValue, hoverTarget, 7, dt);
       storeHoverValue = THREE.MathUtils.damp(storeHoverValue, storeHoverTarget, 7, dt);
 
@@ -451,7 +488,11 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         oldPlate.dispose();
         cyanGlowMat.color.set(currentAccentHex);
         cyanGlowMat.emissive.set(currentAccentHex);
-        mainTrackMat.color.set(currentAccentHex);
+        for (let r = 0; r < orbitRingHandles.length; r++) {
+          if (orbitRingHandles[r].usesAccent) {
+            orbitRingHandles[r].mat.color.set(currentAccentHex);
+          }
+        }
         conduitMat.color.set(currentAccentHex);
         nodePadMat.color.set(currentAccentHex);
         dustMat.color.set(currentAccentHex);
@@ -460,11 +501,23 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       for (let i = 0; i < sectorConduits.length; i++) {
         const sc = sectorConduits[i];
         const enabled = isSectorEnabled(sc.sectorId, liveSettings);
-        sc.tube.visible = enabled;
-        sc.pad.visible = enabled;
+        sc.pivot.visible = enabled;
+        if (enabled) {
+          sc.pivot.rotation.y = getSectorWaypointAtTime(sc.sectorId, orbitTime).facingYaw;
+        }
       }
 
       const shopVisible = liveSettings.showShop;
+      for (let r = 0; r < orbitRingHandles.length; r++) {
+        const rh = orbitRingHandles[r];
+        if (rh.id === 'store:hub') {
+          rh.mesh.visible = shopVisible;
+        } else if (rh.id.startsWith('sector:')) {
+          const sid = Number(rh.id.split(':')[1]) as 1 | 2 | 3 | 4 | 5;
+          rh.mesh.visible = isSectorEnabled(sid, liveSettings);
+        }
+      }
+
       if (storeDockGroup.visible !== shopVisible) {
         storeDockGroup.visible = shopVisible;
         storeStation.group.traverse((child) => {
@@ -477,8 +530,9 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       }
 
       if (shopVisible) {
+        storeDockGroup.rotation.y = getStoreOrbitAngle(orbitTime);
         storeStation.group.position.y =
-          storePos[1] + Math.sin(elapsed * 1.15 + 0.8) * 0.26 + storeHoverValue * 0.35;
+          storeLocalPos[1] + Math.sin(elapsed * 1.15 + 0.8) * 0.26 + storeHoverValue * 0.35;
         storeStation.group.scale.setScalar(1.56 + storeHoverValue * 0.18);
         storeStation.emblemGroup.position.y = 3.15 + Math.sin(elapsed * 2.1) * 0.18;
         storeStation.emblemGroup.rotation.y = elapsed * 0.85;

@@ -160,8 +160,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               {mediaView === '3d' && (
                 <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   {isFa
-                    ? 'لمس و نگه داشتن = انفجار قطعات · رها کردن = بازگشت'
-                    : 'Press & hold = explode · Release = reassemble'}
+                    ? 'نگه داشتن = نمای گسترده قطعات · رها کردن = بازگشت'
+                    : 'Press & hold = exploded view · Release = reassemble'}
                 </span>
               )}
             </div>

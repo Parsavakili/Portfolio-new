@@ -103,7 +103,7 @@ export const UI_STRINGS = {
         2: {
           number: '03',
           label: 'Projects',
-          subtitle: 'Click any 3D probe or card below to inspect details',
+          subtitle: 'Click any 3D model or card below to inspect details',
         },
         3: {
           number: '04',
@@ -126,7 +126,7 @@ export const UI_STRINGS = {
       resetViewTitle: 'Reset 3D camera angle',
       orbitMap: 'Orbit Map',
       orbitMapAria: 'Orbit Map overview',
-      orbitMapTitle: "Zoom out to see all sections orbiting around Parsa Vakili's central core",
+      orbitMapTitle: 'Zoom out to view the full 3D overview',
       free3D: 'Free 3D',
       flyOn: '3D Fly: ON',
       flyShortOn: 'Fly',
@@ -145,8 +145,6 @@ export const UI_STRINGS = {
       simpleViewShort: '2D',
       simpleViewAria: 'Switch to Simple View',
       simpleViewTitle: 'Switch to classic scrollable portfolio layout',
-      audioMuteAria: 'Mute ambient sound',
-      audioEnableAria: 'Enable subtle space audio',
       cvShort: 'CV',
       dpadAria: '3D Free Movement Controls',
       moveForward: 'Move Forward (W)',
@@ -172,9 +170,9 @@ export const UI_STRINGS = {
       downloadCv: 'Download CV',
       taCoursesHeader: (count: number) => `IUST TA COURSES (${count} CORE COURSES)`,
       openCard: 'Open →',
-      moonsLabel: (count: number) => `${count} Moons`,
-      educationHeader: (count: number) => `EDUCATION (${count} MOONS)`,
-      languagesHeader: (count: number) => `LANGUAGES (${count} MOONS)`,
+      moonsLabel: (count: number) => `${count} Skills`,
+      educationHeader: (count: number) => `EDUCATION (${count})`,
+      languagesHeader: (count: number) => `LANGUAGES (${count})`,
       certsTab: (count: number) => `Certs (${count})`,
       workshopsTab: 'Workshops',
       reviewTab: 'Review',
@@ -189,15 +187,15 @@ export const UI_STRINGS = {
       next: 'Next',
     },
     reticle: {
-      lockText: 'LOCK · CLICK TO INSPECT',
+      lockText: 'CLICK TO INSPECT',
     },
     contact: {
       kicker: 'Collaboration & Engineering Inquiries',
       title: 'Get in Touch',
       subtitle:
-        'Open to embedded systems, automotive electronics, PCB design, and R&D engineering opportunities. Reach out directly via email, phone, or any of the channels below.',
+        'Open to embedded systems, automotive electronics, PCB design, and hardware R&D opportunities. Reach out via the form or any channel below.',
       hudIntro:
-        'Open to embedded systems, automotive electronics, PCB design, and R&D engineering opportunities. Reach out directly through any channel below.',
+        'Open to embedded systems, automotive electronics, PCB design, and hardware R&D opportunities.',
       email: 'Email',
       phone: 'Phone',
       location: 'Location',
@@ -306,7 +304,7 @@ export const UI_STRINGS = {
       title: 'Recommendation',
     },
     footer: {
-      copyright: '© 2026 Parsa Vakili — Engineered with precision.',
+      copyright: '© 2026 Parsa Vakili',
       email: 'Email',
       top: 'Top',
     },
@@ -324,10 +322,10 @@ export const UI_STRINGS = {
       ],
     },
     shop: {
-      kicker: 'Dedicated Hardware & Project Storefront',
+      kicker: 'Hardware & Engineering Storefront',
       title: 'Hardware & Projects Store',
       subtitle:
-        'A separate storefront where selected hardware builds and engineering projects published by the admin can be ordered.',
+        'Order custom-built hardware modules and selected engineering kits directly.',
       storefrontBadge: 'STOREFRONT',
       backToPortfolio: 'Portfolio',
       backToUniverse: '3D Universe',
@@ -335,7 +333,7 @@ export const UI_STRINGS = {
       loadingStoreTitle: 'Loading Storefront...',
       emptyStoreTitle: 'No products are published in the store yet',
       emptyStoreDesc:
-        'This storefront is separate from the main portfolio catalog. Selected hardware boards, kits, and projects will appear here once added through the Admin console.',
+        'Selected hardware boards, modules, and engineering kits will appear here as they become available.',
       searchPlaceholder: 'Search boards, CAN adapters, SKU...',
       inStockOnly: 'In stock only',
       trackOrderBtn: 'Track Order',
@@ -345,7 +343,7 @@ export const UI_STRINGS = {
       quickView: 'Specs & Details',
       addToCart: 'Add to Cart',
       addedFeedback: 'Added',
-      emptyFiltered: 'No hardware items matched your current search or filter.',
+      emptyFiltered: 'No hardware items matched your search or filter.',
       resetFilters: 'Show All Hardware',
       specsTitle: 'Technical Specifications',
       variantTitle: 'Configuration / Option',
@@ -356,14 +354,14 @@ export const UI_STRINGS = {
       checkoutTitle: 'Checkout & Shipping',
       receiptTitle: 'Order Confirmed',
       trackTitle: 'Track Your Order',
-      emptyCart: 'Your cart is empty. Browse built hardware and add items to begin.',
+      emptyCart: 'Your cart is empty. Browse available hardware to add items.',
       browseStore: 'Browse Store',
       subtotal: 'Subtotal',
       shipping: 'Shipping',
       freeLabel: 'Free',
       total: 'Total',
       freeShippingUnlocked: 'Free standard shipping unlocked for this order.',
-      freeShippingRemaining: (amt: string) => `Add ${amt} more for free standard post shipping.`,
+      freeShippingRemaining: (amt: string) => `Add ${amt} more for free standard shipping.`,
       proceedCheckout: 'Proceed to Checkout',
       backToCart: 'Back to Cart',
       placeOrder: 'Confirm & Place Order',
@@ -420,12 +418,12 @@ export const UI_STRINGS = {
         1: {
           number: '۰۲',
           label: 'تجربه کاری',
-          subtitle: 'کروز، متابل، دانشگاه علم و صنعت (۷ درس TA) و فردامان',
+          subtitle: 'کروز، متابل، دانشگاه علم و صنعت (۷ درس حل تمرین) و فردامان',
         },
         2: {
           number: '۰۳',
           label: 'پروژه‌ها',
-          subtitle: 'روی هر مدل سه‌بعدی یا کارت زیر کلیک کنید تا جزئیات باز شود',
+          subtitle: 'برای مشاهده جزئیات، روی هر مدل سه‌بعدی یا کارت زیر کلیک کنید',
         },
         3: {
           number: '۰۴',
@@ -448,15 +446,15 @@ export const UI_STRINGS = {
       resetViewTitle: 'بازنشانی زاویه دوربین سه‌بعدی',
       orbitMap: 'نمای کلی مدار',
       orbitMapAria: 'نمای کلی مدار سه‌بعدی',
-      orbitMapTitle: 'دیدن نمای کلی تمام بخش‌ها در مدار پیرامون هسته مرکزی',
+      orbitMapTitle: 'مشاهده نمای کلی همه بخش‌ها در فضای سه‌بعدی',
       free3D: 'حرکت آزاد',
-      flyOn: 'پرواز آزاد: فعال',
+      flyOn: 'حرکت آزاد: فعال',
       flyShortOn: 'آزاد',
       flyShortOff: 'سه‌بعدی',
       free3DAriaOn: 'غیرفعال کردن حرکت آزاد سه‌بعدی',
       free3DAriaOff: 'فعال کردن حرکت آزاد سه‌بعدی',
-      free3DTitleOn: 'حرکت آزاد فعال است (WASD، چرخ ماوس، چرخش ۳۶۰ درجه و کنترلر روی صفحه)',
-      free3DTitleOff: 'فعال‌سازی پرواز آزاد در فضای سه‌بعدی',
+      free3DTitleOn: 'حرکت آزاد فعال است (WASD، اسکرول، چرخش ۳۶۰ درجه و کنترلر روی صفحه)',
+      free3DTitleOff: 'فعال‌سازی حرکت آزاد در فضای سه‌بعدی',
       hidePanel: 'بستن پنل',
       showInfo: 'نمایش اطلاعات',
       hidePanelAria: 'پنهان کردن پنل اطلاعات',
@@ -467,8 +465,6 @@ export const UI_STRINGS = {
       simpleViewShort: 'دوبعدی',
       simpleViewAria: 'تغییر به نمای ساده دوبعدی',
       simpleViewTitle: 'نمایش کلاسیک و اسکرول‌پذیر پورتفولیو',
-      audioMuteAria: 'قطع صدای محیط',
-      audioEnableAria: 'فعال‌سازی صدای ملایم محیط',
       cvShort: 'رزومه',
       dpadAria: 'کنترل‌های حرکت آزاد سه‌بعدی',
       moveForward: 'حرکت به جلو (W)',
@@ -480,8 +476,8 @@ export const UI_STRINGS = {
       resetPos: 'بازنشانی موقعیت سه‌بعدی',
       zoomIn: 'بزرگ‌نمایی',
       zoomOut: 'کوچک‌نمایی',
-      guideDrag: 'بکشید برای چرخش · کلیک راست یا دو انگشت برای جابه‌جایی',
-      guideZoom: 'پینچ یا +/− برای زوم',
+      guideDrag: 'برای چرخش بکشید · کلیک راست یا دو انگشت برای جابه‌جایی',
+      guideZoom: 'بزرگ‌نمایی با دو انگشت یا +/−',
       guideClick: 'روی هر مدل سه‌بعدی کلیک کنید',
       dismissGuide: 'بستن راهنما',
       detailsAria: 'جزئیات بخش',
@@ -505,21 +501,21 @@ export const UI_STRINGS = {
       verifyCredential: 'استعلام مدرک',
       nextSection: 'بخش بعدی:',
       jumpToPrefix: 'پرش به',
-      footerHintFly: 'پرواز آزاد: WASD/QE · اسکرول · کشیدن برای چرخش · کلیک راست برای جابه‌جایی',
-      footerHintOrbit: 'بکشید برای چرخش · کلیک راست برای جابه‌جایی · زوم با +/− · اسکرول بین بخش‌ها',
+      footerHintFly: 'حرکت آزاد: WASD/QE · اسکرول · کشیدن برای چرخش · کلیک راست برای جابه‌جایی',
+      footerHintOrbit: 'برای چرخش بکشید · کلیک راست برای جابه‌جایی · بزرگ‌نمایی با +/− · اسکرول بین بخش‌ها',
       previous: 'قبلی',
       next: 'بعدی',
     },
     reticle: {
-      lockText: 'هدف قفل شد · برای مشاهده کلیک کنید',
+      lockText: 'برای مشاهده جزئیات کلیک کنید',
     },
     contact: {
       kicker: 'همکاری و پروژه‌های مهندسی',
       title: 'ارتباط با من',
       subtitle:
-        'آماده همکاری در پروژه‌های سیستم‌های نهفته، الکترونیک خودرو، طراحی PCB و تحقیق و توسعه سخت‌افزار. از طریق ایمیل، تلفن یا شبکه‌های زیر مستقیماً در ارتباط باشید.',
+        'برای همکاری در پروژه‌های سیستم‌های نهفته، الکترونیک خودرو، طراحی PCB و تحقیق و توسعه سخت‌افزار، از طریق فرم یا راه‌های زیر در ارتباط باشید.',
       hudIntro:
-        'آماده همکاری در سیستم‌های نهفته، الکترونیک خودرو، طراحی PCB و پروژه‌های R&D. از طریق هر یک از راه‌های زیر مستقیماً پیام دهید یا تماس بگیرید.',
+        'برای همکاری در سیستم‌های نهفته، الکترونیک خودرو و طراحی PCB می‌توانید از راه‌های زیر در ارتباط باشید.',
       email: 'ایمیل',
       phone: 'شماره تماس',
       location: 'موقعیت مکانی',
@@ -577,7 +573,7 @@ export const UI_STRINGS = {
       kicker: 'گزیده پروژه‌های سخت‌افزاری و سیستم‌ها',
       title: 'پروژه‌های شاخص مهندسی',
       subtitle:
-        'طراحی و پیاده‌سازی کامل از صفر تا صد در حوزه عیب‌یابی شبکه CAN خودرو، طراحی برد PCB در آلتیوم، فریم‌ور STM32، رباتیک خودران و ابزارهای نرم‌افزاری آفلاین.',
+        'طراحی و پیاده‌سازی صفر تا صد در حوزه عیب‌یابی شبکه CAN خودرو، طراحی PCB با آلتیوم، فریم‌ور STM32، رباتیک خودران و ابزارهای نرم‌افزاری آفلاین.',
       filterAria: 'فیلتر پروژه‌ها بر اساس دسته‌بندی',
       demo: 'دمو',
       viewMedia: (label?: string, idx?: number) =>
@@ -628,7 +624,7 @@ export const UI_STRINGS = {
       title: 'توصیه‌نامه',
     },
     footer: {
-      copyright: '© ۲۰۲۶ پارسا وکیلی — طراحی و مهندسی‌شده با دقت.',
+      copyright: '© ۲۰۲۶ پارسا وکیلی',
       email: 'ایمیل',
       top: 'بالای صفحه',
     },
@@ -646,10 +642,10 @@ export const UI_STRINGS = {
       ],
     },
     shop: {
-      kicker: 'بخش مجزای فروش پروژه‌ها و سخت‌افزار',
+      kicker: 'فروشگاه سخت‌افزار و پروژه‌ها',
       title: 'فروشگاه پروژه‌ها و محصولات مهندسی',
       subtitle:
-        'فروشگاه اختصاصی برای عرضه و سفارش پروژه‌ها و سخت‌افزارهای منتخبی که از پنل مدیریت منتشر می‌شوند.',
+        'سفارش مستقیم سخت‌افزارها، بردها و کیت‌های مهندسی منتخب.',
       storefrontBadge: 'فروشگاه اختصاصی',
       backToPortfolio: 'بازگشت به پورتفولیو',
       backToUniverse: 'بازگشت به منظومه',
@@ -657,7 +653,7 @@ export const UI_STRINGS = {
       loadingStoreTitle: 'در حال بارگذاری فروشگاه...',
       emptyStoreTitle: 'هنوز محصولی در فروشگاه ثبت نشده است',
       emptyStoreDesc:
-        'این بخش کاملاً جدا از فهرست پروژه‌های پورتفولیو است. هر محصول یا پروژه منتخبی که از پنل ادمین اضافه شود، در اینجا برای سفارش نمایش داده خواهد شد.',
+        'بردها، ماژول‌ها و کیت‌های مهندسی منتخب پس از آماده‌سازی در این بخش عرضه خواهند شد.',
       searchPlaceholder: 'جستجو در محصولات، کد کالا یا ویژگی...',
       inStockOnly: 'فقط موجودها',
       trackOrderBtn: 'پیگیری سفارش',
@@ -678,7 +674,7 @@ export const UI_STRINGS = {
       checkoutTitle: 'تکمیل اطلاعات و ثبت سفارش',
       receiptTitle: 'سفارش با موفقیت ثبت شد',
       trackTitle: 'پیگیری وضعیت سفارش',
-      emptyCart: 'سبد خرید شما خالی است. برای شروع محصولی را از فروشگاه انتخاب کنید.',
+      emptyCart: 'سبد خرید شما خالی است.',
       browseStore: 'مشاهده محصولات',
       subtotal: 'جمع کالاها',
       shipping: 'هزینه ارسال',
@@ -726,7 +722,7 @@ const FA_DATA: PortfolioDataBundle = {
     name: 'پارسا وکیلی',
     headline:
       'توسعه‌دهنده سیستم‌های نهفته و سخت‌افزار | الکترونیک خودرو (CAN / STM32) • طراحی PCB (آلتیوم) • برنامه‌نویسی Bare-Metal C/C++',
-    bio: 'دانشجوی کارشناسی مهندسی برق (گرایش الکترونیک) در دانشگاه علم و صنعت ایران (IUST) و مهندس سابق تحقیق و توسعه سیستم‌های مالتی‌مدیا (Infotainment R&D) در شرکت کروز (CROUSE PJS Co.). طراحی و راه‌اندازی کامل سیستم‌های سخت‌افزاری و نهفته از شماتیک، بردهای PCB دولایه و چندلایه با استاندارد DFM و مدارهای حفاظتی صنعتی تا فریم‌ور Bare-Metal روی ARM/STM32، عیب‌یابی شبکه CAN و ابزارهای نرم‌افزاری آفلاین را انجام می‌دهم.',
+    bio: 'دانشجوی کارشناسی مهندسی برق (گرایش الکترونیک) در دانشگاه علم و صنعت ایران و مهندس سابق تحقیق و توسعه سیستم‌های مالتی‌مدیای خودرو در شرکت کروز هستم. در طراحی و راه‌اندازی کامل سیستم‌های سخت‌افزاری و نهفته—از شماتیک، بردهای PCB دولایه و چندلایه با استاندارد DFM و مدارهای حفاظتی صنعتی تا فریم‌ور Bare-Metal روی ARM/STM32، عیب‌یابی شبکه CAN و ابزارهای نرم‌افزاری آفلاین—فعالیت می‌کنم.',
     location: 'تهران، ایران',
     profileImage: {
       ...PROFILE.profileImage,
@@ -757,11 +753,11 @@ const FA_DATA: PortfolioDataBundle = {
       title: 'MiniCCS — مبدل جیبی صنعتی USB به CAN و رابط عیب‌یابی خودرو',
       organization: 'شرکت صنایع تولیدی کروز (CROUSE PJS Co.)',
       tagline:
-        'ابزار کامل عیب‌یابی و مانیتورینگ شبکه CAN در ابعاد یک فلش مموری برای لپ‌تاپ و گوشی‌های OTG.',
+        'ابزار کامل عیب‌یابی و پایش شبکه CAN در ابعاد یک فلش‌مموری برای لپ‌تاپ و گوشی‌های OTG.',
       highlights: [
         {
           label: 'ارتباط دوطرفه کامل CAN',
-          text: 'مانیتورینگ فعال باس، شنود بسته‌های خام (Packet Sniffing)، تزریق دقیق فریم و شبیه‌سازی ECU.',
+          text: 'پایش فعال گذرگاه، شنود بسته‌های خام، تزریق دقیق فریم و شبیه‌سازی ECU.',
         },
         {
           label: 'پشتیبانی دوگانه PHY',
@@ -769,11 +765,11 @@ const FA_DATA: PortfolioDataBundle = {
         },
         {
           label: 'حفاظت سطح صنعتی',
-          text: 'دیودهای TVS برای حذف ESD و مقاومت‌های ترمینیشن پرتوان ۱۲۰۶ جهت مقاومت در برابر نویزهای گذرا و اتصال کوتاه به باتری.',
+          text: 'دیودهای TVS برای حفاظت در برابر تخلیه الکترواستاتیک (ESD) و مقاومت‌های ترمینیشن پرتوان ۱۲۰۶ برای تحمل نویزهای گذرا و اتصال کوتاه به باتری.',
         },
         {
           label: 'طراحی برای تولید (DFM) و پایداری',
-          text: 'طراحی برد دولایه در Altium Designer بهینه‌سازی‌شده برای تولید داخلی با بازدهی بالا و صفحه زمین یکپارچه (معماری STM32F103 / Geehy F103 و مبدل CH340).',
+          text: 'طراحی برد دولایه در Altium Designer، بهینه‌شده برای تولید داخلی با بازده بالا و صفحه زمین یکپارچه (معماری STM32F103 / Geehy F103 و مبدل CH340).',
         },
         {
           label: 'فریم‌ور Bare-Metal',
@@ -781,7 +777,7 @@ const FA_DATA: PortfolioDataBundle = {
         },
         {
           label: 'اجرای کامل صفر تا صد',
-          text: 'طراحی شماتیک، چیدمان PCB، راه‌اندازی برد (Bring-up)، دیباگ و تست آزمایشگاهی.',
+          text: 'طراحی شماتیک، چیدمان PCB، راه‌اندازی اولیه برد، عیب‌یابی و آزمون آزمایشگاهی.',
         },
       ],
       images: [
@@ -822,62 +818,62 @@ const FA_DATA: PortfolioDataBundle = {
       images: [
         {
           ...PROJECTS[1].images[0],
-          label: 'ستاپ تست آزمایشگاهی',
+          label: 'چیدمان تست آزمایشگاهی',
           alt: 'کلاستر دیجیتال خودرو روشن روی میز تست تحقیق و توسعه کروز همراه با STM32F103 و Vector CANoe',
           caption: 'میز تست R&D کروز — کلاستر خودرو متصل به STM32F103، برد رابط CAN اختصاصی و Vector CANoe',
         },
         {
           ...PROJECTS[1].images[1],
-          label: 'ویدیو دمو زنده',
-          alt: 'ویدیوی دمو زنده کنترل عقربه‌ها، چراغ‌های هشدار و نمایشگر کلاستر خودرو روی شبکه CAN',
+          label: 'ویدیوی دموی زنده',
+          alt: 'ویدیوی دموی زنده کنترل عقربه‌ها، چراغ‌های هشدار و نمایشگر کلاستر خودرو روی شبکه CAN',
           caption: 'دموی زنده شبکه CAN — کنترل چراغ‌ها، آمپرها و LCD کلاستر از طریق STM32F103 و Vector CANoe',
         },
       ],
     },
     {
       ...PROJECTS[2],
-      title: 'Magma Agent — دستیار صوتی کاملاً آفلاین برای ویندوز',
+      title: 'Magma Agent — دستیار صوتی آفلاین برای ویندوز',
       organization: 'پروژه شخصی — magma.co',
       tagline:
-        'دستیار صوتی سبک و حافظ حریم خصوصی شبیه Siri با اجرای صددرصد آفلاین برای لپ‌تاپ‌های ویندوزی.',
+        'دستیار صوتی سبک، آفلاین و حافظ حریم خصوصی برای سیستم‌های ویندوزی.',
       highlights: [
         {
-          text: 'فعال‌سازی با کلمه بیدارباش ("Magma") برای کنترل بدون دست مدیا و صدا (پخش، توقف، ترک بعدی/قبلی، تنظیم ولوم) بدون نیاز به تعویض پنجره یا اتصال به اینترنت.',
+          text: 'فعال‌سازی با عبارت «Magma» برای کنترل صوتی رسانه و صدا (پخش، توقف، قطعه بعدی و قبلی، تنظیم بلندی صدا) بدون تغییر پنجره یا نیاز به اینترنت.',
         },
         {
-          text: 'دارای آستانه قابل تنظیم احراز هویت گوینده، تایمر بیداری، انتخاب میکروفون ورودی و لاگ زنده فعالیت‌ها در قالب یک نصاب جمع‌وجور ویندوز.',
+          text: 'دارای تنظیم آستانه تشخیص گوینده، زمان‌بندی حالت آماده، انتخاب میکروفون ورودی و گزارش زنده فعالیت‌ها در قالب یک فایل نصبی سبک برای ویندوز.',
         },
       ],
       images: [
         {
           ...PROJECTS[2].images[0],
           label: 'نمای دسکتاپ',
-          alt: 'اجرای نرم‌افزار Magma Music Agent روی لپ‌تاپ ویندوزی در تب Control',
-          caption: 'Magma Music Agent — اجرای زنده روی ویندوز با کنترل صوتی بدون دست و کلمه بیدارباش magma',
+          alt: 'اجرای نرم‌افزار Magma Music Agent روی لپ‌تاپ ویندوزی در بخش کنترل',
+          caption: 'Magma Music Agent — اجرای زنده روی ویندوز با کنترل صوتی بدون دست و عبارت فعال‌سازی magma',
         },
         {
           ...PROJECTS[2].images[1],
-          label: 'ویدیو دمو زنده',
+          label: 'ویدیوی دموی زنده',
           alt: 'ویدیوی تست زنده دستورات صوتی Magma Music Agent',
-          caption: 'Magma Music Agent — دموی زنده دستورات صوتی (پخش، بعدی، قبلی، ولوم ۵۰ و توقف)',
+          caption: 'Magma Music Agent — دموی زنده دستورات صوتی (پخش، بعدی، قبلی، صدای ۵۰ و توقف)',
         },
         {
           ...PROJECTS[2].images[2],
-          label: 'تب کنترل',
-          alt: 'رابط کاربری تب Control در Magma Music Agent با دکمه‌های شروع/توقف و لیست دستورات',
+          label: 'بخش کنترل',
+          alt: 'رابط کاربری بخش کنترل در Magma Music Agent با دکمه‌های شروع و توقف و فهرست دستورات',
           caption: 'Magma Music Agent — پنل کنترل با مدیریت موتور پردازش، راهنمای دستورات و حالت System Tray',
         },
         {
           ...PROJECTS[2].images[3],
-          label: 'تب تنظیمات',
-          alt: 'تب Settings در Magma Music Agent شامل آستانه تشخیص گوینده و انتخاب میکروفون',
-          caption: 'Magma Music Agent — پنل تنظیمات (آستانه تأیید گوینده، زمان بیداری و انتخاب ورودی صدا)',
+          label: 'بخش تنظیمات',
+          alt: 'بخش تنظیمات در Magma Music Agent شامل آستانه تشخیص گوینده و انتخاب میکروفون',
+          caption: 'Magma Music Agent — پنل تنظیمات (آستانه تأیید گوینده، زمان آماده‌باش و انتخاب ورودی صدا)',
         },
         {
           ...PROJECTS[2].images[4],
           label: 'پروفایل صوتی',
-          alt: 'تب پروفایل صوتی Magma Music Agent برای ثبت و مدیریت صدای کاربر',
-          caption: 'Magma Music Agent — ثبت پروفایل صوتی جهت احراز هویت خصوصی گوینده',
+          alt: 'بخش پروفایل صوتی Magma Music Agent برای ثبت و مدیریت صدای کاربر',
+          caption: 'Magma Music Agent — ثبت پروفایل صوتی برای احراز هویت خصوصی گوینده',
         },
       ],
     },
@@ -886,27 +882,27 @@ const FA_DATA: PortfolioDataBundle = {
       title: 'ربات هوشمند مسیریاب با کنترل PID و تشخیص مانع',
       organization: 'برگزیده نمایشگاه سیزدهمین جشنواره حرکت دانشگاه علم و صنعت',
       tagline:
-        'ربات خودران میکروکنترلری انتخاب‌شده برای نمایش در سیزدهمین جشنواره سالانه حرکت در دانشگاه علم و صنعت ایران.',
+        'ربات خودران مبتنی بر میکروکنترلر با قابلیت دنبال کردن مسیر و اجتناب از موانع.',
       highlights: [
         {
-          text: 'پیاده‌سازی کنترل حلقه بسته PID برای دنبال کردن نرم خط، تشخیص مانع با سنسور اولتراسونیک و تنظیم زنده سرعت از طریق بلوتوث.',
+          text: 'پیاده‌سازی کنترل حلقه‌بسته PID برای حرکت نرم روی مسیر، تشخیص مانع با حسگر اولتراسونیک و تنظیم زنده سرعت از طریق بلوتوث.',
         },
         {
-          text: 'حل چالش‌های واقعی سخت‌افزاری شامل عدم تطابق تغذیه (راه‌اندازی موتورهای ۱۲ ولت با باتری ۸.۲ ولت) و دیباگ پروتکل ترمینال بلوتوث.',
+          text: 'رفع چالش‌های تغذیه (راه‌اندازی موتورهای ۱۲ ولتی با باتری ۸.۲ ولتی) و عیب‌یابی پروتکل ارتباطی بلوتوث.',
         },
       ],
       images: [
         {
           ...PROJECTS[3].images[0],
           label: 'شاسی سخت‌افزار',
-          alt: 'شاسی ربات مسیریاب هوشمند مجهز به Arduino Mega 2560، سنسور اولتراسونیک و آرایه سنسور مادون قرمز',
-          caption: 'ربات هوشمند مسیریاب — آردوینو مگا ۲۵۶۰، آرایه سنسور IR و ماژول اولتراسونیک در سیزدهمین جشنواره حرکت',
+          alt: 'شاسی ربات مسیریاب هوشمند مجهز به Arduino Mega 2560، حسگر اولتراسونیک و آرایه حسگر مادون‌قرمز',
+          caption: 'ربات هوشمند مسیریاب — آردوینو مگا ۲۵۶۰، آرایه حسگر IR و ماژول اولتراسونیک در سیزدهمین جشنواره حرکت',
         },
         {
           ...PROJECTS[3].images[1],
           label: 'تست بلوتوث و مانع',
-          alt: 'تست ربات مسیریاب هوشمند با اپلیکیشن ترمینال بلوتوث موبایل و سنسور تشخیص مانع',
-          caption: 'تست زنده کنترل از طریق ترمینال بلوتوث، تنظیم سرعت و اجتناب از مانع با سنسور اولتراسونیک',
+          alt: 'تست ربات مسیریاب هوشمند با اپلیکیشن ترمینال بلوتوث موبایل و حسگر تشخیص مانع',
+          caption: 'تست زنده کنترل از طریق ترمینال بلوتوث، تنظیم سرعت و اجتناب از مانع با حسگر اولتراسونیک',
         },
       ],
     },
@@ -918,18 +914,18 @@ const FA_DATA: PortfolioDataBundle = {
         'شناسایی، تطبیق و ثبت خودکار چهره‌ها از طریق وب‌کم در لحظه با فیلتر خودکار کیفیت تصویر.',
       highlights: [
         {
-          text: 'تشخیص و تطبیق چهره‌ها در لحظه با پایگاه داده کدگذاری‌شده با استفاده از OpenCV و کتابخانه face_recognition.',
+          text: 'تشخیص و تطبیق بی‌درنگ چهره‌ها با پایگاه داده کدگذاری‌شده از طریق OpenCV و کتابخانه face_recognition.',
         },
         {
-          text: 'ثبت خودکار چهره‌های ناشناس همراه با فیلتر سنجش وضوح (Sharpness Filter) جهت رد فریم‌های تار و بهینه‌سازی مقیاس تصویر برای اجرای بی‌درنگ.',
+          text: 'ثبت خودکار چهره‌های جدید با فیلتر سنجش وضوح برای حذف فریم‌های تار و کاهش مقیاس تصویر جهت اجرای روان و بی‌درنگ.',
         },
       ],
       images: [
         {
           ...PROJECTS[4].images[0],
           label: 'دموی تشخیص زنده',
-          alt: 'سیستم تشخیص چهره زنده در OpenCV با تشخیص همزمان چند چهره و کادرگذاری',
-          caption: 'تشخیص چهره بی‌درنگ — شناسایی همزمان چند چهره در OpenCV و ثبت خودکار در known_faces',
+          alt: 'سیستم تشخیص چهره زنده در OpenCV با تشخیص هم‌زمان چند چهره و کادرگذاری',
+          caption: 'تشخیص چهره بی‌درنگ — شناسایی هم‌زمان چند چهره در OpenCV و ثبت خودکار در known_faces',
         },
       ],
     },
@@ -941,7 +937,7 @@ const FA_DATA: PortfolioDataBundle = {
         'سخت‌افزار میکروفون استریوی دوکپسوله مقاوم و قابل تعمیر برای حل مشکل افت کیفیت صدای کلاس‌های آنلاین دوران کرونا.',
       highlights: [
         {
-          text: 'شناسایی نقاط خرابی میکروفون‌های یقه‌ای شکننده (پارگی سیم، صدای ضعیف مونو، قطعات غیرقابل تعویض) و طراحی جعبه میکروفون استریوی مقاوم با ماژول تقویت‌کننده و جک AUX ۳.۵ میلی‌متری قابل تعویض.',
+          text: 'تحلیل نقاط ضعف میکروفون‌های یقه‌ای معمولی (پارگی سیم، صدای ضعیف مونو و قطعات غیرقابل تعویض) و طراحی میکروفون استریوی مقاوم با ماژول تقویت‌کننده و جک ۳.۵ میلی‌متری قابل تعویض.',
         },
         {
           text: 'تأمین سفارش اولیه ۵۰ دستگاه برای دبیرستان علامه جعفری (سمپاد) و گسترش فروش به مدارس و دبیران دیگر.',
@@ -978,7 +974,7 @@ const FA_DATA: PortfolioDataBundle = {
       location: 'تهران، ایران',
       summaryPoints: [
         'طراحی، عیب‌یابی و نگهداری مدارهای الکترونیکی پیشرفته و بردهای کنترل صنعتی.',
-        'پروگرام و پیکربندی سیستم‌های دیجیتال پیچیده.',
+        'برنامه‌ریزی و پیکربندی سیستم‌های دیجیتال پیچیده.',
         'انجام تعمیرات سخت‌افزاری در سطح قطعه (Component-Level) با تمرکز بر FPGAها، لحیم‌کاری دقیق SMD و آی‌سی‌های پیشرفته.',
       ],
     },
@@ -999,7 +995,7 @@ const FA_DATA: PortfolioDataBundle = {
       duration: 'دی ۱۴۰۱ – شهریور ۱۴۰۵ (۳ سال و ۹ ماه)',
       location: 'تهران، ایران',
       summaryPoints: [
-        'همکاری به‌عنوان دستیار آموزشی در ۷ درس اصلی کارشناسی مهندسی برق و کامپیوتر شامل طراحی تمرین، برگزاری کلاس‌های حل تمرین، تصحیح و مدیریت سامانه Quera:',
+        'دستیار آموزشی در ۷ درس اصلی کارشناسی مهندسی برق و کامپیوتر؛ شامل طراحی تمرین، برگزاری کلاس‌های حل تمرین، تصحیح و مدیریت سامانه Quera.',
       ],
       taCourses: [
         {
@@ -1047,7 +1043,7 @@ const FA_DATA: PortfolioDataBundle = {
       location: 'تمام‌وقت',
       summaryPoints: [
         'توسعه وب سمت سرور، طراحی معماری API و مدیریت عملیات سرور با Python، Django و Django REST Framework (DRF).',
-        'طراحی شمای پایگاه‌داده رابطه‌ای و سرویس‌های RESTful برای تبادل مطمئن داده میان دستگاه‌های متصل و کلاینت‌های وب.',
+        'طراحی ساختار پایگاه‌داده رابطه‌ای و سرویس‌های RESTful برای تبادل مطمئن داده میان دستگاه‌های متصل و کلاینت‌های وب.',
       ],
     },
   ],
@@ -1097,7 +1093,7 @@ const FA_DATA: PortfolioDataBundle = {
       degree: 'دیپلم ریاضی و فیزیک',
       timeline: 'معدل: ۱۹.۶۸ از ۲۰',
       detail:
-        'رشته ریاضی و فیزیک؛ طراحی و تولید اولین محصول تجاری سخت‌افزاری (بیش از ۵۰ دستگاه میکروفون استریوی ماژولار کلاسی).',
+        'طراحی و تولید نخستین محصول تجاری سخت‌افزاری (بیش از ۵۰ دستگاه میکروفون استریوی ماژولار کلاسی).',
     },
   ],
   skillGroups: [
@@ -1177,10 +1173,10 @@ const FA_DATA: PortfolioDataBundle = {
   ],
   testimonial: {
     paragraphs: [
-      'این افتخار را داشتم که در طول دوره کارآموزی، راهنمایی و سرپرستی پارسا را بر عهده داشته باشم؛ جایی که او پیوسته با اشتیاق، تعهد و انگیزه بالای یادگیری مرا تحت تأثیر قرار داد.',
-      'در طول این دوره، پارسا تسلط بسیار خوبی بر ارتباطات شبکه CAN و نرم‌افزار Vector CANoe پیدا کرد و این دانش را در پروژه‌های مهندسی عملی، از جمله برنامه‌نویسی میکروکنترلرهای ARM برای ارتباط با شبکه‌های CAN و نمایشگرهای LCD جهت توسعه یک کلاستر دیجیتال خودرو به کار گرفت.',
-      'او همچنین یک ابزار رابط CAN را از صفر تا صد شامل طراحی شماتیک، طراحی PCB و توسعه نرم‌افزار نهفته طراحی و پیاده‌سازی کرد. هدف این ابزار برقراری پل ارتباطی میان رایانه و شبکه CAN برای ارسال پیام و عیب‌یابی مبتنی بر CAN بود. توانایی او در کار همزمان با سخت‌افزار و نرم‌افزار و ترکیب دانش تئوری با اجرای عملی بسیار چشمگیر بود.',
-      'فراتر از توانمندی‌های فنی، پارسا به دلیل پشتکار، پیگیری دقیق، کنجکاوی و علاقه واقعی به مهندسی متمایز است. او مودب، باانگیزه، پیش‌قدم در یادگیری فناوری‌های جدید و مشتاق به کارگیری ابزارها و روش‌های مدرن است. تجربه عملی و بلوغ فنی او در این مرحله از مسیر حرفه‌ای واقعاً قابل توجه است.',
+      'در طول دوره کارآموزی افتخار راهنمایی و سرپرستی پارسا را داشتم؛ او همواره با اشتیاق، تعهد و انگیزه بالای یادگیری عملکرد چشمگیری از خود نشان داد.',
+      'در طول این دوره، پارسا تسلط بسیار خوبی بر ارتباطات شبکه CAN و نرم‌افزار Vector CANoe پیدا کرد و این دانش را در پروژه‌های مهندسی عملی—از جمله برنامه‌نویسی میکروکنترلرهای ARM برای ارتباط با شبکه‌های CAN و نمایشگرهای LCD جهت توسعه کلاستر دیجیتال خودرو—به کار گرفت.',
+      'او همچنین یک ابزار رابط CAN را از صفر تا صد، شامل شماتیک، چیدمان PCB و نرم‌افزار نهفته، طراحی و پیاده‌سازی کرد. هدف این ابزار برقراری ارتباط میان رایانه و شبکه CAN برای ارسال پیام و عیب‌یابی بود. توانایی او در کار هم‌زمان با سخت‌افزار و نرم‌افزار و ترکیب دانش نظری با اجرای عملی بسیار تحسین‌برانگیز بود.',
+      'فراتر از توانمندی‌های فنی، پارسا به دلیل پشتکار، پیگیری دقیق، کنجکاوی و علاقه واقعی به مهندسی متمایز است. او مؤدب، باانگیزه، پیش‌قدم در یادگیری فناوری‌های جدید و مشتاق به کارگیری ابزارها و روش‌های مدرن است. تجربه عملی و بلوغ فنی او در این مرحله از مسیر حرفه‌ای واقعاً قابل‌توجه است.',
       'اطمینان دارم پارسا ظرفیت تبدیل شدن به یک مهندس بسیار توانمند و چندبعدی را دارد و او را با قاطعیت به تیم‌هایی که به دنبال فردی باانگیزه، یادگیرنده و علاقه‌مند واقعی به سیستم‌های نهفته و الکترونیک خودرو هستند توصیه می‌کنم.',
     ],
     author: 'بهروز نوریان',

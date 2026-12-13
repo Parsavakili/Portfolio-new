@@ -25,7 +25,7 @@ export const GuestbookModal: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
+      aria-label={isFa ? 'دفتر مهمان' : 'Guestbook'}
       data-allow-scroll="true"
       className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
@@ -36,7 +36,7 @@ export const GuestbookModal: React.FC<{
       >
         <div className="flex items-center justify-between border-b border-white/12 px-4 py-3">
           <h2 className="text-sm font-semibold">
-            {isFa ? 'دفتر مهمان‌ها' : 'Guestbook'}
+            {isFa ? 'دفتر مهمان' : 'Guestbook'}
           </h2>
           <button
             type="button"

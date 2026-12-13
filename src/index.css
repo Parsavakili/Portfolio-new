@@ -6,9 +6,9 @@
    English (LTR): Sora, Space Grotesk, Geist, Outfit, IBM Plex Sans,
                   Plus Jakarta Sans, Geist Mono, IBM Plex Mono, JetBrains Mono,
                   Dancing Script (Calligraphy), Caveat (Handwritten)
-   Persian (RTL): Alexandria, Cairo, Estedad, Readex Pro,
-                  IBM Plex Sans Arabic, Noto Kufi Arabic, Vazirmatn,
-                  Markazi Text (Calligraphy), El Messiri (Handwritten)
+   Persian (RTL): Lalezar, Mikhak (with KSHD axis), Dastkhat Family
+                  (Regular, Diamond, Bar, Dots, Round, Mono),
+                  Sahel, Estedad, Vazirmatn, Handjet
    ============================================================================ */
 
 @font-face {
@@ -354,6 +354,106 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* Native Iranian Cool & Tech-Forward Open-Source Fonts (SIL OFL) */
+@font-face {
+  font-family: 'Lalezar';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/lalezar-arabic-400.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Mikhak';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/mikhak-var.woff2') format('woff2-variations'),
+       url('/fonts/mikhak-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-noen-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-noen-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat Diamond';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-diamond-noen-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-diamond-noen-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat Bar';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-bar-noen-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-bar-noen-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat Dots';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-dots-noen-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-dots-noen-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat Round';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-round-noen-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-round-noen-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Dastkhat Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/dastkhat-mono-var.woff2') format('woff2-variations'),
+       url('/fonts/dastkhat-mono-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Sahel';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/sahel-var.woff2') format('woff2-variations'),
+       url('/fonts/sahel-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'Handjet';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/handjet-arabic-var.woff2') format('woff2-variations'),
+       url('/fonts/handjet-arabic-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
 @theme {
   --font-sans: var(--font-sans-active);
   --font-mono: var(--font-mono-tech);
@@ -380,32 +480,36 @@
     --font-en-heading: 'Space Grotesk', 'Geist', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-en-card: 'Outfit', 'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-en-hud: 'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-en-nav: 'Space Grotesk', 'Outfit', 'Sora', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-en-telemetry: 'Geist Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
     --font-en-body: 'IBM Plex Sans', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-en-ui: 'Geist', 'Plus Jakarta Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-en-calligraphy: 'Dancing Script', 'Caveat', 'Sora', cursive;
     --font-en-handwritten: 'Caveat', 'Dancing Script', 'IBM Plex Sans', cursive;
 
-    /* Persian Modern Tech & Digital Product Typography Stack (Persian face always precedes Latin to protect ZWNJ U+200C) */
-    --font-fa-display: 'Alexandria', 'Estedad', 'Vazirmatn', sans-serif;
-    --font-fa-heading: 'Cairo', 'Noto Kufi Arabic', 'Estedad', 'Vazirmatn', sans-serif;
-    --font-fa-card: 'Estedad', 'Cairo', 'Vazirmatn', sans-serif;
-    --font-fa-hud: 'Estedad', 'Readex Pro', 'Vazirmatn', sans-serif;
-    --font-fa-telemetry: 'Readex Pro', 'Estedad', 'IBM Plex Mono', sans-serif;
-    --font-fa-body: 'IBM Plex Sans Arabic', 'Vazirmatn', 'Estedad', sans-serif;
-    --font-fa-ui: 'Estedad', 'Vazirmatn', 'IBM Plex Sans Arabic', sans-serif;
-    --font-fa-calligraphy: 'Markazi Text', 'El Messiri', 'Alexandria', serif;
-    --font-fa-handwritten: 'El Messiri', 'Markazi Text', 'Estedad', serif;
+    /* Native Iranian Modern Tech & Digital Product Typography Stack
+       (Persian unicode-range protects ZWNJ U+200C while mixed English tokens use crisp tech Latin faces) */
+    --font-fa-display: 'Lalezar', 'Mikhak', 'Estedad', 'Sora', 'Space Grotesk', sans-serif;
+    --font-fa-heading: 'Mikhak', 'Dastkhat Bar', 'Estedad', 'Space Grotesk', sans-serif;
+    --font-fa-card: 'Dastkhat Bar', 'Mikhak', 'Estedad', 'Outfit', sans-serif;
+    --font-fa-hud: 'Dastkhat', 'Mikhak', 'Estedad', 'Geist', sans-serif;
+    --font-fa-nav: 'Dastkhat Diamond', 'Mikhak', 'Estedad', 'Space Grotesk', sans-serif;
+    --font-fa-telemetry: 'Dastkhat Mono', 'Dastkhat', 'Estedad', 'Geist Mono', 'IBM Plex Mono', monospace;
+    --font-fa-body: 'Vazirmatn', 'Sahel', 'Estedad', 'IBM Plex Sans', sans-serif;
+    --font-fa-ui: 'Sahel', 'Mikhak', 'Estedad', 'Geist', sans-serif;
+    --font-fa-calligraphy: 'Mikhak', 'Dastkhat Round', 'Sahel', serif;
+    --font-fa-handwritten: 'Sahel', 'Dastkhat Dots', 'Mikhak', sans-serif;
 
     /* Precision Monospace Stack */
-    --font-mono-tech: 'Geist Mono', 'JetBrains Mono', 'IBM Plex Mono', 'IBM Plex Sans Arabic', ui-monospace, SFMono-Regular, Menlo, monospace;
-    --font-mono-spec: 'IBM Plex Mono', 'Geist Mono', 'JetBrains Mono', 'IBM Plex Sans Arabic', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-mono-tech: 'Geist Mono', 'JetBrains Mono', 'IBM Plex Mono', 'Dastkhat Mono', 'Vazirmatn', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-mono-spec: 'IBM Plex Mono', 'Geist Mono', 'JetBrains Mono', 'Dastkhat Mono', 'Vazirmatn', ui-monospace, SFMono-Regular, Menlo, monospace;
 
     /* Active Bilingual Semantic Tokens (Default LTR English) */
     --font-display-active: var(--font-en-display);
     --font-heading-active: var(--font-en-heading);
     --font-card-active: var(--font-en-card);
     --font-hud-active: var(--font-en-hud);
+    --font-nav-active: var(--font-en-nav);
     --font-telemetry-active: var(--font-en-telemetry);
     --font-sans-active: var(--font-en-body);
     --font-ui-active: var(--font-en-ui);
@@ -448,6 +552,7 @@
     --font-heading-active: var(--font-fa-heading);
     --font-card-active: var(--font-fa-card);
     --font-hud-active: var(--font-fa-hud);
+    --font-nav-active: var(--font-fa-nav);
     --font-telemetry-active: var(--font-fa-telemetry);
     --font-sans-active: var(--font-fa-body);
     --font-ui-active: var(--font-fa-ui);
@@ -489,20 +594,22 @@
   /* Optical display & heading tuning — Persian RTL */
   html[lang="fa"] h1 {
     font-family: var(--font-display-active);
-    line-height: 1.3;
+    font-weight: 400;
+    font-synthesis-weight: none;
+    line-height: 1.24;
     text-wrap: balance;
   }
 
   html[lang="fa"] h2 {
     font-family: var(--font-heading-active);
-    line-height: 1.4;
+    line-height: 1.38;
     text-wrap: balance;
   }
 
   html[lang="fa"] h3,
   html[lang="fa"] h4 {
     font-family: var(--font-card-active);
-    line-height: 1.48;
+    line-height: 1.46;
     text-wrap: balance;
   }
 
@@ -544,6 +651,11 @@
 
   .typo-hud {
     font-family: var(--font-hud-active);
+  }
+
+  .typo-nav-pill {
+    font-family: var(--font-nav-active);
+    font-weight: 600;
   }
 
   .typo-ui {
@@ -608,6 +720,10 @@ html:not([lang="fa"]) .typo-hud {
   letter-spacing: -0.005em;
 }
 
+html:not([lang="fa"]) .typo-nav-pill {
+  letter-spacing: 0.014em;
+}
+
 /* Strict RTL typographic integrity:
    Persian cursive script MUST keep zero letter-spacing so ligatures stay connected.
    Only explicit LTR technical serials / telemetry codes retain subtle tracking. */
@@ -624,7 +740,17 @@ html[lang="fa"] .typo-telemetry[dir="ltr"] {
 }
 
 html[lang="fa"] .typo-display {
-  line-height: 1.3;
+  font-weight: 400;
+  font-synthesis-weight: none;
+  line-height: 1.26;
+}
+
+html[lang="fa"] header .typo-display,
+html[lang="fa"] nav .typo-display,
+html[lang="fa"] h2.typo-display {
+  font-family: var(--font-fa-heading);
+  font-weight: 800;
+  line-height: 1.35;
 }
 
 html:not([lang="fa"]) .typo-calligraphy {
@@ -640,13 +766,14 @@ html:not([lang="fa"]) .typo-handwritten {
 }
 
 html[lang="fa"] .typo-calligraphy {
-  font-weight: 600;
-  line-height: 1.55;
+  font-weight: 700;
+  font-variation-settings: "KSHD" 135;
+  line-height: 1.5;
 }
 
 html[lang="fa"] .typo-handwritten {
-  font-weight: 500;
-  line-height: 1.6;
+  font-weight: 600;
+  line-height: 1.58;
 }
 
 html[lang="fa"] p:not(.typo-telemetry):not(.typo-spec):not(.typo-calligraphy):not(.typo-handwritten):not([class*="leading-"]) {
@@ -1757,4 +1884,249 @@ html[lang="fa"] p:not(.typo-telemetry):not(.typo-spec):not(.typo-calligraphy):no
   .pv-loader-dot {
     opacity: 0.85;
   }
+}
+
+/* ============================================================================
+   Liquid Glass Navigation Click Physics & Synchronized Waving Text
+   ============================================================================ */
+@keyframes lg-nav-capsule-pulse {
+  0% {
+    transform: scale(1, 1);
+  }
+  24% {
+    transform: scale(1.016, 0.984);
+  }
+  52% {
+    transform: scale(0.994, 1.008);
+  }
+  76% {
+    transform: scale(1.004, 0.997);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes lg-nav-liquid-squish {
+  0% {
+    transform: scale(0.92, 0.92);
+  }
+  20% {
+    transform: scale(1.11, 0.89);
+  }
+  42% {
+    transform: scale(0.95, 1.075);
+  }
+  64% {
+    transform: scale(1.035, 0.975);
+  }
+  82% {
+    transform: scale(0.99, 1.012);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes lg-nav-droplet-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.14);
+    opacity: 0.95;
+  }
+  45% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.85);
+    opacity: 0;
+  }
+}
+
+@keyframes lg-nav-sheen-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-24deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(210%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes lg-nav-text-wave {
+  0% {
+    transform: translateY(0px) scaleX(1) scaleY(1) skewX(0deg);
+  }
+  18% {
+    transform: translateY(-2.8px) scaleX(1.04) scaleY(1.08) skewX(-5deg);
+  }
+  38% {
+    transform: translateY(2.2px) scaleX(0.97) scaleY(0.92) skewX(4.5deg);
+  }
+  58% {
+    transform: translateY(-1.4px) scaleX(1.02) scaleY(1.03) skewX(-2.5deg);
+  }
+  78% {
+    transform: translateY(0.7px) scaleX(0.995) scaleY(0.985) skewX(1deg);
+  }
+  100% {
+    transform: translateY(0px) scaleX(1) scaleY(1) skewX(0deg);
+  }
+}
+
+.lg-nav-capsule {
+  transition: box-shadow 280ms ease;
+}
+
+.lg-nav-capsule--rippling {
+  animation: lg-nav-capsule-pulse 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.72),
+    inset 0 -1px 0 rgb(var(--accent-rgb) / 0.28),
+    inset 0 0 0 1px rgb(var(--accent-rgb) / 0.42),
+    0 12px 34px -6px rgb(var(--accent-rgb) / 0.32);
+}
+
+.lg-nav-tab {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lg-nav-pill-body {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.lg-nav-pill-body--waving {
+  animation: lg-nav-liquid-squish 740ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-nav-ripple-burst {
+  position: absolute;
+  left: var(--wave-x, 50%);
+  top: var(--wave-y, 50%);
+  width: 78px;
+  height: 78px;
+  border-radius: 9999px;
+  border: 1.5px solid rgb(255 255 255 / 0.65);
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    circle,
+    rgb(255 255 255 / 0.66) 0%,
+    rgb(var(--accent-rgb) / 0.56) 36%,
+    rgb(255 255 255 / 0.28) 60%,
+    transparent 74%
+  );
+  box-shadow:
+    0 0 18px rgb(var(--accent-rgb) / 0.65),
+    inset 0 0 10px rgb(255 255 255 / 0.65);
+  animation: lg-nav-droplet-ripple 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lg-nav-sheen-sweep {
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 48%;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.42) 50%,
+    transparent 100%
+  );
+  animation: lg-nav-sheen-sweep 660ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lg-nav-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+}
+
+.lg-nav-label--waving {
+  filter: url(#hud-nav-liquid-wave);
+  text-shadow:
+    0 0 12px rgb(var(--accent-rgb) / 0.68),
+    0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.lg-nav-word {
+  display: inline-block;
+  transform-origin: center 65%;
+}
+
+.lg-nav-label--waving .lg-nav-word {
+  animation: lg-nav-text-wave 720ms cubic-bezier(0.25, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--word-idx, 0) * 58ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-nav-capsule--rippling,
+  .lg-nav-pill-body--waving,
+  .lg-nav-ripple-burst,
+  .lg-nav-sheen-sweep,
+  .lg-nav-label--waving .lg-nav-word,
+  [data-lg-waving="true"],
+  [data-lg-waving="true"] > * {
+    animation: none !important;
+  }
+  .lg-nav-label--waving,
+  [data-lg-waving="true"] {
+    filter: none !important;
+  }
+}
+
+/* ============================================================================
+   Global Liquid Typography & Synchronized Liquid Click Wave on All Buttons
+   ============================================================================ */
+button:not(.font-mono):not(.typo-telemetry):not(.typo-spec):not(.typo-display):not(.typo-card):not(.lg-tile),
+[role="button"]:not(.font-mono):not(.typo-telemetry):not(.typo-spec):not(.typo-display):not(.typo-card):not(.lg-tile),
+a.lg-item:not(.font-mono):not(.typo-telemetry):not(.typo-spec):not(.typo-display),
+a.lg-pill-btn:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+a.lg-btn:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+a.lg-btn--prominent:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+a.lg-btn--adaptive:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+a.lg-chip:not(.font-mono):not(.typo-telemetry):not(.typo-spec) {
+  font-family: var(--font-nav-active);
+}
+
+html:not([lang="fa"]) button:not(.font-mono):not(.typo-telemetry):not(.typo-spec):not(.typo-display):not(.typo-card):not(.lg-tile),
+html:not([lang="fa"]) a.lg-item:not(.font-mono):not(.typo-telemetry):not(.typo-spec):not(.typo-display),
+html:not([lang="fa"]) a.lg-pill-btn:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+html:not([lang="fa"]) a.lg-btn:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+html:not([lang="fa"]) a.lg-btn--prominent:not(.font-mono):not(.typo-telemetry):not(.typo-spec),
+html:not([lang="fa"]) a.lg-btn--adaptive:not(.font-mono):not(.typo-telemetry):not(.typo-spec) {
+  letter-spacing: 0.01em;
+}
+
+.lg-global-ripple-portal {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 0 18px rgb(var(--accent-rgb) / 0.28);
+}
+
+[data-lg-waving="true"] {
+  filter: url(#global-liquid-button-wave);
+  animation: lg-nav-liquid-squish 740ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center center;
+}
+
+[data-lg-waving="true"] > * {
+  animation: lg-nav-text-wave 720ms cubic-bezier(0.25, 0.8, 0.3, 1);
+  transform-origin: center 65%;
 }

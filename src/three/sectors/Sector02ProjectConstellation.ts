@@ -16,6 +16,7 @@ import {
   getSectorWaypoint,
   localToSectorWorld,
   rotateOffsetY,
+  syncSectorGroupOrbit,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
 
@@ -155,7 +156,8 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
   return {
     id: 2,
     group,
-    update: (dt, elapsed) => {
+    update: (dt, elapsed, _warp, orbitTime = elapsed) => {
+      syncSectorGroupOrbit(2, orbitTime, group);
       nexusRing.rotation.z = elapsed * 0.06;
       const storeState = useSiteSettingsStore.getState();
       const hiddenIds = storeState.settings.hiddenProjectIds;

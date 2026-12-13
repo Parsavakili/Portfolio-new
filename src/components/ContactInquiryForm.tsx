@@ -217,8 +217,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
               }
             >
               {isFa
-                ? 'درخواست شما در صندوق پیام ذخیره شد و در کوتاه‌ترین زمان به ایمیل شما پاسخ داده خواهد شد.'
-                : 'Your inquiry has been logged in our inbox and we will reply to your email shortly.'}
+                ? 'پیام شما ثبت شد و در کوتاه‌ترین زمان به ایمیل شما پاسخ می‌دهم.'
+                : 'Your message has been received. I will reply to your email shortly.'}
             </p>
 
             <div
@@ -330,8 +330,8 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             {isFa
-              ? 'فرم زیر را پر کنید تا پیام شما مستقیم ثبت شود و ایمیل تأیید با کد پیگیری برایتان ارسال گردد.'
-              : 'Fill out the form below to submit your inquiry directly and receive an instant confirmation email.'}
+              ? 'فرم زیر را تکمیل کنید تا پیام شما ثبت شود و کد پیگیری برایتان ارسال شود.'
+              : 'Fill out the form below to send a message and receive a reference code.'}
           </p>
         </div>
       )}
@@ -478,7 +478,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
 
         <div>
           <label htmlFor={`${uid}-phone`} className={labelBase}>
-            {isFa ? 'تلفن یا آیدی تلگرام (اختیاری)' : 'Phone or Telegram (Optional)'}
+            {isFa ? 'تلفن یا تلگرام (اختیاری)' : 'Phone or Telegram (Optional)'}
           </label>
           <input
             id={`${uid}-phone`}
@@ -580,14 +580,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
       )}
 
       {/* Submit Action */}
-      <div className={is3D ? 'pt-1' : 'mt-5 flex flex-wrap items-center justify-between gap-3'}>
-        {!is3D && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isFa
-              ? 'پاسخ مستقیم به ایمیل شما ارسال می‌شود.'
-              : 'Replies are delivered directly to your email.'}
-          </p>
-        )}
+      <div className={is3D ? 'pt-1' : 'mt-5 flex justify-end'}>
         <button
           type="submit"
           disabled={submitting}

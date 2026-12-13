@@ -31,8 +31,6 @@ import {
   RotateCcw,
   Send,
   ShoppingBag,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -55,6 +53,12 @@ import {
   hasOpenBlockingModal,
   isInteractiveScrollTarget,
 } from '../three/engine/wheelNavigation';
+import {
+  NAV_LIQUID_DURATION_MS,
+  computeLiquidWaveFrame,
+  computeRelativeClickPoint,
+  splitLabelForLiquidWave,
+} from '../utils/navLiquidWave';
 
 const LazyGuestbookModal = lazyWithRetry(() =>
   import('./GuestbookModal').then((m) => ({ default: m.GuestbookModal }))
@@ -83,8 +87,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const togglePanelOpen = useSpaceStore((s) => s.togglePanelOpen);
   const hasInteracted = useSpaceStore((s) => s.hasInteracted);
   const markInteracted = useSpaceStore((s) => s.markInteracted);
-  const audioEnabled = useSpaceStore((s) => s.audioEnabled);
-  const toggleAudio = useSpaceStore((s) => s.toggleAudio);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
 
@@ -132,7 +134,15 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const [archiveTab, setArchiveTab] = useState<'certs' | 'workshops' | 'testimonial'>(
     'certs'
   );
+  const [liquidWave, setLiquidWave] = useState<{
+    sector: SectorIndex;
+    epoch: number;
+    xPercent: number;
+    yPercent: number;
+  } | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
+  const waveTurbulenceRef = useRef<SVGFETurbulenceElement | null>(null);
+  const waveDisplacementRef = useRef<SVGFEDisplacementMapElement | null>(null);
 
   // Keep Sector 04 sub-tab pointed at an enabled archive category
   useEffect(() => {
@@ -212,10 +222,74 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!liquidWave) return;
+
+    const displacementEl = waveDisplacementRef.current;
+    const turbulenceEl = waveTurbulenceRef.current;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    const startTime = performance.now();
+
+    if (!reducedMotion && displacementEl && turbulenceEl) {
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / NAV_LIQUID_DURATION_MS);
+        const frame = computeLiquidWaveFrame(progress);
+        turbulenceEl.setAttribute(
+          'baseFrequency',
+          `${frame.baseFreqX} ${frame.baseFreqY}`
+        );
+        displacementEl.setAttribute('scale', `${frame.displacementScale}`);
+        if (progress < 1) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    const clearTimer = window.setTimeout(() => {
+      if (waveDisplacementRef.current) {
+        waveDisplacementRef.current.setAttribute('scale', '0');
+      }
+      setLiquidWave((current) =>
+        current?.epoch === liquidWave.epoch ? null : current
+      );
+    }, NAV_LIQUID_DURATION_MS + 40);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(clearTimer);
+      if (waveDisplacementRef.current) {
+        waveDisplacementRef.current.setAttribute('scale', '0');
+      }
+    };
+  }, [liquidWave]);
+
   const goToSector = (sector: SectorIndex) => {
     markInteracted();
     setInspectionTarget(null);
     getActiveSpaceEngine()?.warpToSector(sector);
+  };
+
+  const handleNavSectorClick = (
+    sector: SectorIndex,
+    e: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    const { xPercent, yPercent } = computeRelativeClickPoint(
+      e.clientX,
+      e.clientY,
+      e.currentTarget.getBoundingClientRect()
+    );
+    setLiquidWave((prev) => ({
+      sector,
+      epoch: (prev?.epoch ?? 0) + 1,
+      xPercent,
+      yPercent,
+    }));
+    goToSector(sector);
   };
 
   const stepSector = (dir: -1 | 1) => {
@@ -328,11 +402,111 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     ? translateArtifact(inspectionTarget)
     : null;
 
+  const renderSectorNavTabs = (isMobile: boolean) =>
+    visibleSectorIds.map((sectorId) => {
+      const meta = sectionMeta[sectorId];
+      const isActive = displaySector === sectorId;
+      const isWaving = liquidWave?.sector === sectorId;
+      const waveEpoch = isWaving ? liquidWave.epoch : 0;
+      const words = splitLabelForLiquidWave(meta.label);
+      const clickStyle = isWaving
+        ? ({
+            '--wave-x': `${liquidWave.xPercent}%`,
+            '--wave-y': `${liquidWave.yPercent}%`,
+          } as React.CSSProperties)
+        : undefined;
+
+      return (
+        <button
+          key={sectorId}
+          type="button"
+          data-liquid-nav="true"
+          onClick={(e) => handleNavSectorClick(sectorId, e)}
+          style={clickStyle}
+          className={`lg-item lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
+            isMobile
+              ? 'inline-flex h-8 items-center justify-center px-3 text-[12px]'
+              : 'px-3 py-1.5 text-[12px] xl:px-3.5 xl:text-[12.5px]'
+          } ${isActive ? 'lg-item--active text-white' : ''}`}
+        >
+          {isWaving && (
+            <>
+              <span
+                key={`ripple-${waveEpoch}`}
+                aria-hidden="true"
+                className="lg-nav-ripple-burst"
+              />
+              <span
+                key={`sheen-${waveEpoch}`}
+                aria-hidden="true"
+                className="lg-nav-sheen-sweep"
+              />
+            </>
+          )}
+          <span
+            key={`pill-${isWaving ? waveEpoch : 'idle'}`}
+            className={`lg-nav-pill-body ${
+              isWaving ? 'lg-nav-pill-body--waving' : ''
+            }`}
+          >
+            <span
+              className={`lg-nav-label ${
+                isWaving ? 'lg-nav-label--waving' : ''
+              }`}
+            >
+              {words.map((word, wordIdx) => (
+                <span
+                  key={`${wordIdx}-${word}`}
+                  style={{ '--word-idx': wordIdx } as React.CSSProperties}
+                  className="lg-nav-word"
+                >
+                  {word}
+                </span>
+              ))}
+            </span>
+          </span>
+        </button>
+      );
+    });
+
   return (
     <div
       dir="ltr"
       className="pointer-events-none fixed inset-0 z-20 flex h-dvh w-full max-w-full flex-col justify-between overflow-hidden"
     >
+      <svg
+        width="0"
+        height="0"
+        aria-hidden="true"
+        focusable="false"
+        className="pointer-events-none fixed left-0 top-0 h-0 w-0 overflow-hidden"
+      >
+        <filter
+          id="hud-nav-liquid-wave"
+          x="-20%"
+          y="-50%"
+          width="140%"
+          height="200%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feTurbulence
+            ref={waveTurbulenceRef}
+            type="fractalNoise"
+            baseFrequency="0.014 0.055"
+            numOctaves={2}
+            seed={3}
+            result="liquidNoise"
+          />
+          <feDisplacementMap
+            ref={waveDisplacementRef}
+            in="SourceGraphic"
+            in2="liquidNoise"
+            scale={0}
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </svg>
       <h1 className="sr-only">
         {profile.name} — {profile.headline}
       </h1>
@@ -372,28 +546,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             dir={isRtl ? 'rtl' : 'ltr'}
             bezel={12}
             scale={26}
-            className="typo-hud pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex"
+            className={`typo-nav-pill lg-nav-capsule pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex ${
+              liquidWave ? 'lg-nav-capsule--rippling' : ''
+            }`}
           >
-            {visibleSectorIds.map((sectorId, idx) => {
-              const meta = sectionMeta[sectorId];
-              const seqNumber = formatTwoDigits(idx + 1);
-              const isActive = displaySector === sectorId;
-              return (
-                <button
-                  key={sectorId}
-                  type="button"
-                  onClick={() => goToSector(sectorId)}
-                  className={`lg-item shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] font-medium xl:px-3 ${
-                    isActive ? 'lg-item--active font-semibold' : ''
-                  }`}
-                >
-                  <span className="me-1 hidden font-mono text-[9px] tabular-nums opacity-65 2xl:inline">
-                    {seqNumber}
-                  </span>
-                  {meta.label}
-                </button>
-              );
-            })}
+            {renderSectorNavTabs(false)}
           </LiquidGlassSurface>
 
           {/* Group 3: 3D Scene Toolbar Group — Shared Liquid Glass Capsule */}
@@ -482,22 +639,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               <span>{t.switchLangShort}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={toggleAudio}
-              aria-pressed={audioEnabled}
-              aria-label={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
-              title={audioEnabled ? t.hud.audioMuteAria : t.hud.audioEnableAria}
-              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5 ${
-                audioEnabled ? 'lg-item--active text-cyan-200' : ''
-              }`}
-            >
-              {audioEnabled ? (
-                <Volume2 className="h-3.5 w-3.5" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-            </button>
           </LiquidGlassSurface>
 
           {/* Prominent Dedicated Storefront CTA Capsule */}
@@ -556,28 +697,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           bezel={10}
           scale={22}
-          className="typo-hud pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden"
+          className={`typo-nav-pill lg-nav-capsule pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
+            liquidWave ? 'lg-nav-capsule--rippling' : ''
+          }`}
         >
-          {visibleSectorIds.map((sectorId, idx) => {
-            const meta = sectionMeta[sectorId];
-            const seqNumber = formatTwoDigits(idx + 1);
-            const isActive = displaySector === sectorId;
-            return (
-              <button
-                key={sectorId}
-                type="button"
-                onClick={() => goToSector(sectorId)}
-                className={`lg-item inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-medium ${
-                  isActive ? 'lg-item--active font-semibold' : ''
-                }`}
-              >
-                <span className="font-mono text-[9px] tabular-nums opacity-65">
-                  {seqNumber}
-                </span>
-                <span>{meta.label}</span>
-              </button>
-            );
-          })}
+          {renderSectorNavTabs(true)}
         </LiquidGlassSurface>
       </div>
 
@@ -879,8 +1003,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       }`}
                     >
                       {isRtl
-                        ? 'مهندسی دقیق، دست‌ساز و ماندگار'
-                        : 'Engineered by hand & silicon'}
+                        ? 'دقت در طراحی، پایداری در اجرا'
+                        : 'Precision in design, reliability in hardware'}
                     </span>
                   </div>
 
@@ -1363,7 +1487,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                           className="lg-chip inline-flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium"
                         >
                           <MessageSquarePlus className="h-3.5 w-3.5 text-cyan-300" />
-                          {isRtl ? 'دفتر مهمان‌ها' : 'Guestbook'}
+                          {isRtl ? 'دفتر مهمان' : 'Guestbook'}
                         </button>
                       )}
                     </div>

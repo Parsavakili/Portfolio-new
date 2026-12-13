@@ -7,18 +7,90 @@ export interface SectorWaypoint {
   name: string;
   subtitle: string;
   t: number; // Normalized index [0..1]
+  orbitRadius: number; // Dedicated orbital distance from Central Core (0, 0, 0)
+  orbitSpeed: number; // Angular velocity (rad/s) around Central Core
+  initialAngleDeg: number; // Starting orbital azimuth at t = 0
+  elevationY: number;
+  camDist: number;
+  camLiftY: number;
   facingYaw: number; // Radian Y-rotation so local +Z faces radially outward from core (0,0,0)
   cameraPos: [number, number, number];
   lookAtPos: [number, number, number];
   anchorPos: [number, number, number];
 }
 
-export const CORE_ORBIT_RADIUS = 32;
+export interface OrbitRingSpec {
+  id: string;
+  radius: number;
+  speed: number;
+  initialAngleDeg: number;
+  elevationY: number;
+  colorHex: number;
+  opacity: number;
+  tubeRadius: number;
+}
+
+/**
+ * Legacy median orbital radius exported for compatibility.
+ * Each sector & station now orbits the Central Core on its own dedicated ring.
+ */
+export const CORE_ORBIT_RADIUS = 39.5;
 
 export const OVERVIEW_VIEW = {
-  cameraPos: [0, 48, 76] as [number, number, number],
-  lookAtPos: [0, 0, -2] as [number, number, number],
+  cameraPos: [0, 74, 134] as [number, number, number],
+  lookAtPos: [0, 0, -4] as [number, number, number],
 };
+
+/**
+ * Dedicated orbital parameters for the interactive Hardware & Projects Store Pavilion
+ * orbiting in the closest inner ring around the Central Core.
+ */
+export const STORE_ORBIT_CONFIG: OrbitRingSpec = {
+  id: 'store:hub',
+  radius: 19.5,
+  speed: 0.092,
+  initialAngleDeg: -34,
+  elevationY: 1.5,
+  colorHex: 0x10b981,
+  opacity: 0.34,
+  tubeRadius: 0.075,
+};
+
+export interface ComputedOrbitalPose {
+  angleRad: number;
+  facingYaw: number;
+  anchorPos: [number, number, number];
+  lookAtPos: [number, number, number];
+  cameraPos: [number, number, number];
+}
+
+export function computeOrbitalPoseAtTime(
+  orbitRadius: number,
+  orbitSpeed: number,
+  initialAngleDeg: number,
+  elevationY: number,
+  camDist: number,
+  camLiftY: number,
+  orbitTimeSec: number
+): ComputedOrbitalPose {
+  const safeTime = Number.isFinite(orbitTimeSec) ? orbitTimeSec : 0;
+  const angleRad = (initialAngleDeg * Math.PI) / 180 + safeTime * orbitSpeed;
+  const sinA = Math.sin(angleRad);
+  const cosA = Math.cos(angleRad);
+  const ax = Number((sinA * orbitRadius).toFixed(4));
+  const az = Number((cosA * orbitRadius).toFixed(4));
+  const cx = Number((sinA * (orbitRadius + camDist)).toFixed(4));
+  const cz = Number((cosA * (orbitRadius + camDist)).toFixed(4));
+  const cy = Number((elevationY + camLiftY).toFixed(4));
+
+  return {
+    angleRad,
+    facingYaw: angleRad,
+    anchorPos: [ax, elevationY, az],
+    lookAtPos: [ax, elevationY, az],
+    cameraPos: [cx, cy, cz],
+  };
+}
 
 function makeOrbitalSector(
   id: SectorIndex,
@@ -26,18 +98,22 @@ function makeOrbitalSector(
   name: string,
   subtitle: string,
   t: number,
-  angleDeg: number,
+  orbitRadius: number,
+  orbitSpeed: number,
+  initialAngleDeg: number,
   elevationY: number,
   camDist: number,
   camLiftY: number
 ): SectorWaypoint {
-  const rad = (angleDeg * Math.PI) / 180;
-  const sinA = Math.sin(rad);
-  const cosA = Math.cos(rad);
-  const ax = Number((sinA * CORE_ORBIT_RADIUS).toFixed(2));
-  const az = Number((cosA * CORE_ORBIT_RADIUS).toFixed(2));
-  const cx = Number((sinA * (CORE_ORBIT_RADIUS + camDist)).toFixed(2));
-  const cz = Number((cosA * (CORE_ORBIT_RADIUS + camDist)).toFixed(2));
+  const initialPose = computeOrbitalPoseAtTime(
+    orbitRadius,
+    orbitSpeed,
+    initialAngleDeg,
+    elevationY,
+    camDist,
+    camLiftY,
+    0
+  );
 
   return {
     id,
@@ -45,18 +121,25 @@ function makeOrbitalSector(
     name,
     subtitle,
     t,
-    facingYaw: rad,
-    anchorPos: [ax, elevationY, az],
-    lookAtPos: [ax, elevationY, az],
-    cameraPos: [cx, Number((elevationY + camLiftY).toFixed(2)), cz],
+    orbitRadius,
+    orbitSpeed,
+    initialAngleDeg,
+    elevationY,
+    camDist,
+    camLiftY,
+    facingYaw: initialPose.facingYaw,
+    anchorPos: initialPose.anchorPos,
+    lookAtPos: initialPose.lookAtPos,
+    cameraPos: initialPose.cameraPos,
   };
 }
 
 /**
- * Core-centric orbital system:
- * Sector 00 (Parsa Vakili Identity Core) sits at the exact center (0, 0, 0).
- * Sectors 01–05 orbit symmetrically around him at radius R = 32 (every ~72°),
- * each facing radially outward so orbiting and navigating around the core feels effortless.
+ * Keplerian-inspired Core-centric Solar System:
+ * - Sector 00 (Parsa Vakili Identity Core) sits at the exact center (0, 0, 0).
+ * - Store Pavilion & Sectors 01–05 each occupy their own distinct concentric orbital radius
+ *   with unique angular speeds (inner rings orbit faster, outer rings glide majestically).
+ * - Radii are spaced so adjacent sub-model clusters clear one another across all 360° of travel.
  */
 export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
   {
@@ -65,8 +148,14 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     name: 'PARSA VAKILI CORE',
     subtitle: 'Central Identity Core & Orbital Command Hub',
     t: 0.0,
+    orbitRadius: 0,
+    orbitSpeed: 0,
+    initialAngleDeg: 0,
+    elevationY: 0,
+    camDist: 72,
+    camLiftY: 32,
     facingYaw: 0,
-    cameraPos: [0, 26, 62],
+    cameraPos: [0, 32, 72],
     lookAtPos: [0, 0, -2],
     anchorPos: [0, 0, 0],
   },
@@ -76,10 +165,12 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'EXPERIENCE',
     'CROUSE R&D, Maintenance, Metable, IUST TA & FardAmaan',
     0.2,
-    -68,
+    39.5,
+    0.044,
+    -104,
     1.2,
-    23.5,
-    5.8
+    24.0,
+    6.0
   ),
   makeOrbitalSector(
     2,
@@ -87,10 +178,12 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'PROJECTS',
     'Six Bespoke 3D Hardware, Automotive & AI Creations',
     0.4,
-    68,
+    65.5,
+    0.022,
+    -152,
     1.0,
-    25.0,
-    6.2
+    26.0,
+    6.4
   ),
   makeOrbitalSector(
     3,
@@ -98,10 +191,12 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'SKILLS & EDU',
     '4 Skill & Academic Planets with Orbiting Capability Moons',
     0.6,
-    138,
-    -0.5,
-    27.5,
-    6.4
+    82.0,
+    0.015,
+    158,
+    -0.4,
+    28.5,
+    6.8
   ),
   makeOrbitalSector(
     4,
@@ -109,10 +204,12 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'CREDENTIALS',
     'Certifications, IUST Workshops & Manager Endorsement',
     0.8,
-    -138,
+    51.5,
+    0.031,
+    108,
     1.2,
-    22.0,
-    5.2
+    22.5,
+    5.4
   ),
   makeOrbitalSector(
     5,
@@ -120,12 +217,114 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'CONTACT',
     'Direct Contact Telephone & Communication Channels',
     1.0,
-    180,
-    2.2,
-    21.0,
+    28.5,
+    0.064,
+    42,
+    1.8,
+    21.5,
     5.6
   ),
 ] as const;
+
+export const SYSTEM_ORBIT_RINGS: readonly OrbitRingSpec[] = [
+  STORE_ORBIT_CONFIG,
+  {
+    id: 'sector:5',
+    radius: SECTOR_WAYPOINTS[5].orbitRadius,
+    speed: SECTOR_WAYPOINTS[5].orbitSpeed,
+    initialAngleDeg: SECTOR_WAYPOINTS[5].initialAngleDeg,
+    elevationY: SECTOR_WAYPOINTS[5].elevationY,
+    colorHex: 0x38bdf8,
+    opacity: 0.28,
+    tubeRadius: 0.065,
+  },
+  {
+    id: 'sector:1',
+    radius: SECTOR_WAYPOINTS[1].orbitRadius,
+    speed: SECTOR_WAYPOINTS[1].orbitSpeed,
+    initialAngleDeg: SECTOR_WAYPOINTS[1].initialAngleDeg,
+    elevationY: SECTOR_WAYPOINTS[1].elevationY,
+    colorHex: 0x22d3ee,
+    opacity: 0.26,
+    tubeRadius: 0.075,
+  },
+  {
+    id: 'sector:4',
+    radius: SECTOR_WAYPOINTS[4].orbitRadius,
+    speed: SECTOR_WAYPOINTS[4].orbitSpeed,
+    initialAngleDeg: SECTOR_WAYPOINTS[4].initialAngleDeg,
+    elevationY: SECTOR_WAYPOINTS[4].elevationY,
+    colorHex: 0xf59e0b,
+    opacity: 0.24,
+    tubeRadius: 0.075,
+  },
+  {
+    id: 'sector:2',
+    radius: SECTOR_WAYPOINTS[2].orbitRadius,
+    speed: SECTOR_WAYPOINTS[2].orbitSpeed,
+    initialAngleDeg: SECTOR_WAYPOINTS[2].initialAngleDeg,
+    elevationY: SECTOR_WAYPOINTS[2].elevationY,
+    colorHex: 0x22d3ee,
+    opacity: 0.24,
+    tubeRadius: 0.085,
+  },
+  {
+    id: 'sector:3',
+    radius: SECTOR_WAYPOINTS[3].orbitRadius,
+    speed: SECTOR_WAYPOINTS[3].orbitSpeed,
+    initialAngleDeg: SECTOR_WAYPOINTS[3].initialAngleDeg,
+    elevationY: SECTOR_WAYPOINTS[3].elevationY,
+    colorHex: 0xa78bfa,
+    opacity: 0.22,
+    tubeRadius: 0.09,
+  },
+] as const;
+
+export function getSectorWaypointAtTime(
+  sector: SectorIndex,
+  orbitTimeSec: number
+): SectorWaypoint {
+  const base = SECTOR_WAYPOINTS[sector];
+  if (sector === 0 || base.orbitRadius <= 0 || base.orbitSpeed === 0) {
+    return base;
+  }
+  const pose = computeOrbitalPoseAtTime(
+    base.orbitRadius,
+    base.orbitSpeed,
+    base.initialAngleDeg,
+    base.elevationY,
+    base.camDist,
+    base.camLiftY,
+    orbitTimeSec
+  );
+  return {
+    ...base,
+    facingYaw: pose.facingYaw,
+    anchorPos: pose.anchorPos,
+    lookAtPos: pose.lookAtPos,
+    cameraPos: pose.cameraPos,
+  };
+}
+
+export function getStoreOrbitAngle(orbitTimeSec: number): number {
+  const safeTime = Number.isFinite(orbitTimeSec) ? orbitTimeSec : 0;
+  return (STORE_ORBIT_CONFIG.initialAngleDeg * Math.PI) / 180 + safeTime * STORE_ORBIT_CONFIG.speed;
+}
+
+/**
+ * Updates a cosmic sector's root Three.js group transform to its exact orbital position
+ * and outward-facing rotation at `orbitTimeSec`.
+ */
+export function syncSectorGroupOrbit(
+  sector: SectorIndex,
+  orbitTimeSec: number,
+  group: THREE.Object3D
+): SectorWaypoint {
+  const wp = getSectorWaypointAtTime(sector, orbitTimeSec);
+  group.position.set(wp.anchorPos[0], wp.anchorPos[1], wp.anchorPos[2]);
+  group.rotation.y = wp.facingYaw;
+  return wp;
+}
 
 /**
  * Transforms a sector-local [x, y, z] point into exact world space,

@@ -106,8 +106,8 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                 }`}
               >
                 {isRtl
-                  ? 'مهندسی دقیق، دست‌ساز و ماندگار'
-                  : 'Engineered by hand & silicon'}
+                  ? 'دقت در طراحی، پایداری در اجرا'
+                  : 'Precision in design, reliability in hardware'}
               </span>
             </div>
 

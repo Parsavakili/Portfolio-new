@@ -90,7 +90,7 @@ export const SubspaceUplinkForm: React.FC = () => {
             mode === 'channels' ? 'lg-item--active text-white' : 'text-slate-300'
           }`}
         >
-          {isFa ? 'کانال‌های مستقیم' : 'Direct Channels'}
+          {isFa ? 'راه‌های ارتباطی' : 'Direct Contact'}
         </button>
       </div>
 

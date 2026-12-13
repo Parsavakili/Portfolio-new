@@ -249,10 +249,10 @@ export const CardPaymentPortalModal: React.FC = () => {
               <span>
                 {paymentStatus === 'verified'
                   ? isFa
-                    ? 'فاکتور رسمی تاییدشده'
+                    ? 'فاکتور رسمی تأییدشده'
                     : 'Official Invoice'
                   : isFa
-                    ? 'پیش‌فاکتور آنی (PDF)'
+                    ? 'پیش‌فاکتور (PDF)'
                     : 'Proforma Invoice'}
               </span>
             </button>
@@ -312,7 +312,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                   {invoiceNumber}
                 </span>
                 {isFa
-                  ? ' صادر شد و پس از تایید واریز توسط فروشنده به فاکتور رسمی ارتقا می‌یابد.'
+                  ? ' صادر شد و پس از تأیید واریز توسط فروشنده به فاکتور رسمی تبدیل می‌شود.'
                   : ' is ready and upgrades to a verified paid invoice upon seller approval.'}
               </p>
             </div>
@@ -364,8 +364,8 @@ export const CardPaymentPortalModal: React.FC = () => {
               ) : (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
                   {isFa
-                    ? 'شماره کارت هنوز در پنل ادمین ثبت نشده است. می‌توانید پس از هماهنگی با فروشنده از بخش گفتگوی سفارش، رسید خود را اینجا آپلود کنید.'
-                    : 'Seller bank card number has not been entered in Admin yet. You can coordinate via Order Chat or upload your receipt below once paid.'}
+                    ? 'شماره کارت هنوز ثبت نشده است. می‌توانید پس از هماهنگی با فروشنده از بخش گفت‌وگوی سفارش، تصویر رسید را در همین بخش بارگذاری کنید.'
+                    : 'Bank card details are not available yet. Please coordinate via Order Chat and upload your receipt below once paid.'}
                 </div>
               )}
 
@@ -411,8 +411,8 @@ export const CardPaymentPortalModal: React.FC = () => {
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-[#10B981]" />
               <span>
                 {isFa
-                  ? 'بلافاصله پس از ثبت عکس رسید، ایمیل اطلاع‌رسانی برای فروشنده ارسال می‌شود و پس از تایید، فاکتور رسمی خرید به ایمیل شما ارسال و در همین صفحه فعال خواهد شد.'
-                  : 'Once your receipt is uploaded, the seller receives an instant alert. Upon verification, your official paid invoice is emailed automatically.'}
+                  ? 'پس از ثبت تصویر رسید، به فروشنده اطلاع‌رسانی می‌شود و پس از تأیید، فاکتور رسمی خرید به ایمیل شما ارسال و در همین صفحه فعال خواهد شد.'
+                  : 'Once your receipt is uploaded, the seller is notified immediately. Upon verification, your official paid invoice is emailed automatically.'}
               </span>
             </div>
           </div>
@@ -422,12 +422,12 @@ export const CardPaymentPortalModal: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                  {isFa ? '۲. آپلود تصویر رسید کارت‌به‌کارت' : '2. Upload Transfer Receipt Image'}
+                  {isFa ? '۲. بارگذاری تصویر رسید پرداخت' : '2. Upload Transfer Receipt Image'}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {isFa
-                    ? 'اسکرین‌شات رسید انتقال وجه (JPG، PNG یا WebP) و در صورت تمایل شماره پیگیری بانکی را ثبت کنید.'
-                    : 'Attach a screenshot or photo of your transfer slip (JPG, PNG, or WebP) and optional bank ref code.'}
+                    ? 'تصویر رسید انتقال وجه (JPG، PNG یا WebP) و در صورت تمایل شماره پیگیری بانکی را ثبت کنید.'
+                    : 'Attach a screenshot or photo of your transfer slip (JPG, PNG, or WebP) and an optional bank reference code.'}
                 </p>
               </div>
 
@@ -448,20 +448,20 @@ export const CardPaymentPortalModal: React.FC = () => {
                     <p className="font-bold">
                       {paymentStatus === 'verified'
                         ? isFa
-                          ? 'پرداخت شما تایید و فاکتور رسمی صادر شد!'
-                          : 'Payment verified and official invoice issued!'
+                          ? 'پرداخت شما تأیید و فاکتور رسمی صادر شد.'
+                          : 'Payment verified and official invoice issued.'
                         : isFa
-                          ? 'رسید پرداخت شما با موفقیت ثبت و برای فروشنده ایمیل شد.'
-                          : 'Receipt uploaded and seller has been notified via email.'}
+                          ? 'رسید پرداخت شما با موفقیت ثبت و برای فروشنده ارسال شد.'
+                          : 'Receipt uploaded and the seller has been notified.'}
                     </p>
                     <p className="opacity-85">
                       {paymentStatus === 'verified'
                         ? isFa
-                          ? 'اکنون می‌توانید فاکتور رسمی تاییدشده خرید را با مهر فروشنده مشاهده و پرینت بگیرید.'
-                          : 'You can now view and print/save your verified official purchase invoice.'
+                          ? 'اکنون می‌توانید فاکتور رسمی تأییدشده را مشاهده یا چاپ کنید.'
+                          : 'You can now view, print, or save your verified official invoice.'
                         : isFa
-                          ? 'پس از بررسی و تایید توسط فروشنده، فاکتور رسمی خرید به‌صورت خودکار صادر خواهد شد.'
-                          : 'As soon as the seller confirms the transfer, your official invoice unlocks automatically.'}
+                          ? 'پس از بررسی و تأیید فروشنده، فاکتور رسمی خرید به‌صورت خودکار صادر می‌شود.'
+                          : 'Once the seller confirms the transfer, your official invoice will unlock automatically.'}
                     </p>
                   </div>
                 </div>

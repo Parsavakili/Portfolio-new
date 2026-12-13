@@ -61,7 +61,6 @@ interface SpaceStoreState {
   previousPortfolioView: '3D' | '2D';
   qualityTier: QualityTier;
   fps: number;
-  audioEnabled: boolean;
   bootProgress: number; // 0 -> 100
   bootComplete: boolean;
   webglSupported: boolean;
@@ -94,8 +93,6 @@ interface SpaceStoreState {
   exitStoreView: (target?: '3D' | '2D') => void;
   setQualityTier: (tier: QualityTier) => void;
   setFps: (fps: number) => void;
-  setAudioEnabled: (enabled: boolean) => void;
-  toggleAudio: () => void;
   setBootProgress: (progress: number) => void;
   setBootComplete: (complete: boolean) => void;
   setWebglSupported: (webglSupported: boolean) => void;
@@ -202,7 +199,6 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   previousPortfolioView: getInitialPortfolioView(),
   qualityTier: 'high',
   fps: 60,
-  audioEnabled: false,
   bootProgress: 0,
   bootComplete: false,
   webglSupported: true,
@@ -286,8 +282,6 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
     }),
   setQualityTier: (qualityTier) => set({ qualityTier }),
   setFps: (fps) => set({ fps }),
-  setAudioEnabled: (audioEnabled) => set({ audioEnabled }),
-  toggleAudio: () => set((s) => ({ audioEnabled: !s.audioEnabled })),
   setBootProgress: (bootProgress) => set({ bootProgress }),
   setBootComplete: (bootComplete) => set({ bootComplete }),
   setWebglSupported: (webglSupported) => set({ webglSupported }),
