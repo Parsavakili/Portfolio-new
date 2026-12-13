@@ -112,14 +112,36 @@ export const LiquidButtonWaveController: React.FC = () => {
           );
         }
 
-        // Keep portal bounds aligned with the control during scroll or squish
+        // Keep portal bounds aligned with the control during scroll or squish,
+        // and hide immediately if occluded by a newly opened modal/drawer or unmounted.
         const portalEl = portalRefs.current.get(wave.id);
-        if (portalEl && wave.el.isConnected) {
-          const r = wave.el.getBoundingClientRect();
-          portalEl.style.left = `${r.left}px`;
-          portalEl.style.top = `${r.top}px`;
-          portalEl.style.width = `${r.width}px`;
-          portalEl.style.height = `${r.height}px`;
+        if (portalEl) {
+          if (!wave.el.isConnected) {
+            portalEl.style.opacity = '0';
+          } else {
+            const r = wave.el.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const topEl =
+              r.width > 0 && r.height > 0
+                ? document.elementFromPoint(cx, cy)
+                : null;
+            const visibleAtCenter =
+              !!topEl && (topEl === wave.el || wave.el.contains(topEl));
+            if (!visibleAtCenter) {
+              portalEl.style.opacity = '0';
+            } else {
+              const progress = Math.min(1, elapsed / NAV_LIQUID_DURATION_MS);
+              portalEl.style.opacity =
+                progress > 0.72
+                  ? String(Math.max(0, (1 - progress) / 0.28))
+                  : '1';
+              portalEl.style.left = `${r.left}px`;
+              portalEl.style.top = `${r.top}px`;
+              portalEl.style.width = `${r.width}px`;
+              portalEl.style.height = `${r.height}px`;
+            }
+          }
         }
       }
 

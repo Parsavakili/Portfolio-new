@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, X } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/scrollLock';
 import { GuestbookSection } from './GuestbookSection';
@@ -66,14 +67,14 @@ export const GuestbookModal: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
+  const modal = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'دفتر مهمان' : 'Guestbook'}
       data-allow-scroll="true"
       dir={isFa ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-2.5 backdrop-blur-sm sm:p-6"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-2.5 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
@@ -104,4 +105,9 @@ export const GuestbookModal: React.FC<{
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modal, document.body);
+  }
+  return modal;
 };
