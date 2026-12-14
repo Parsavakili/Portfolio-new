@@ -14,6 +14,7 @@ const VALID_ADMIN_TABS: ReadonlySet<AdminTabId> = new Set([
   'scene3d',
   'sections',
   'seo',
+  'ai_assistant',
   'security',
   'backup',
   'cms_projects',
@@ -65,6 +66,9 @@ test('searchAdminSettings finds controls in both English and Persian queries', (
 
   const whatsappResults = searchAdminSettings('واتساپ');
   assert.ok(whatsappResults.some((r) => r.tab === 'contact'));
+
+  const aiResults = searchAdminSettings('جمنای');
+  assert.ok(aiResults.some((r) => r.tab === 'ai_assistant'));
 });
 
 test('searchAdminSettings enforces multi-token matching and limit', () => {

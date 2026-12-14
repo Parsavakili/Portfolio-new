@@ -10,16 +10,19 @@ import { createMiniCcsAssembly } from '../miniccs/MiniCcsAssembly';
 import { INTERACTIVE_LAYER } from '../engine/InteractionRaycaster';
 import { isSectorEnabled } from '../engine/engineBridge';
 import {
+  AI_ORBIT_CONFIG,
   BLOG_ORBIT_CONFIG,
   SECTOR_WAYPOINTS,
   STORE_ORBIT_CONFIG,
   SYSTEM_ORBIT_RINGS,
+  getAiOrbitAngle,
   getBlogOrbitAngle,
   getSectorWaypoint,
   getSectorWaypointAtTime,
   getStoreOrbitAngle,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
+import { createAiStationModel } from '../aiStationModel';
 import { createBlogStationModel } from '../blogStationModel';
 import { createStoreStationModel } from '../storeStationModel';
 
@@ -475,11 +478,72 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
     ...blogStation.disposables
   );
 
+  // =========================================================================
+  // 5b. CLICKABLE ORBITAL GEMINI AI NEURAL OBSERVATORY
+  // =========================================================================
+  const initialAiAngle = getAiOrbitAngle(0);
+  const aiLocalPos: [number, number, number] = [
+    0,
+    AI_ORBIT_CONFIG.elevationY,
+    AI_ORBIT_CONFIG.radius,
+  ];
+  const initialAiWorldPos: [number, number, number] = [
+    Number((Math.sin(initialAiAngle) * AI_ORBIT_CONFIG.radius).toFixed(2)),
+    AI_ORBIT_CONFIG.elevationY,
+    Number((Math.cos(initialAiAngle) * AI_ORBIT_CONFIG.radius).toFixed(2)),
+  ];
+
+  const aiDockGroup = new THREE.Group();
+  aiDockGroup.rotation.y = initialAiAngle;
+  group.add(aiDockGroup);
+
+  const aiStart = new THREE.Vector3(0, 0, 5.2);
+  const aiEnd = new THREE.Vector3(
+    0,
+    AI_ORBIT_CONFIG.elevationY,
+    AI_ORBIT_CONFIG.radius - 4.6
+  );
+  const aiMid = aiStart.clone().lerp(aiEnd, 0.5);
+  aiMid.y -= 1.0;
+
+  const aiConduitCurve = new THREE.CatmullRomCurve3([aiStart, aiMid, aiEnd]);
+  const aiConduitGeo = new THREE.TubeGeometry(aiConduitCurve, 24, 0.046, 6, false);
+  const aiConduitMat = new THREE.MeshStandardMaterial({
+    color: 0x06b6d4,
+    emissive: 0x0891b2,
+    emissiveIntensity: 1.2,
+    roughness: 0.25,
+  });
+  const aiConduitMesh = new THREE.Mesh(aiConduitGeo, aiConduitMat);
+  aiDockGroup.add(aiConduitMesh);
+
+  const aiPadMat = new THREE.MeshBasicMaterial({
+    color: 0x06b6d4,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const aiPad = new THREE.Mesh(nodePadGeo, aiPadMat);
+  aiPad.rotation.x = -Math.PI / 2;
+  aiPad.position.set(0, aiLocalPos[1] - 4.15, aiLocalPos[2]);
+  aiDockGroup.add(aiPad);
+
+  const aiStation = createAiStationModel(engine.renderer);
+  aiStation.group.position.set(...aiLocalPos);
+  aiStation.group.scale.setScalar(1.46);
+  aiStation.group.rotation.y = 0.06;
+  aiDockGroup.add(aiStation.group);
+
+  disposables.push(aiConduitGeo, aiConduitMat, aiPadMat, ...aiStation.disposables);
+
   // Register interactive Central Core target
   let hoverTarget = 0;
   let hoverValue = 0;
   let storeHoverTarget = 0;
   let storeHoverValue = 0;
+  let aiHoverTarget = 0;
+  let aiHoverValue = 0;
   let blogHoverTarget = 0;
   let blogHoverValue = 0;
 
@@ -549,12 +613,38 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
     )
   );
 
+  unregisterFns.push(
+    engine.registerInteractive(
+      aiStation.group,
+      {
+        id: 'ai:hub',
+        kind: 'ai',
+        sector: 0,
+        label: 'Gemini AI Observatory',
+        subtitle: 'Click to Ask About Science, Blog or Portfolio',
+        worldPosition: initialAiWorldPos,
+      },
+      {
+        onHover: (hovered) => {
+          aiHoverTarget = hovered ? 1 : 0;
+        },
+        onClick: () => {
+          const s = useSiteSettingsStore.getState().settings;
+          if (s.aiEnabled) {
+            useSpaceStore.getState().setAiChatOpen(true);
+          }
+        },
+      }
+    )
+  );
+
   return {
     id: 0,
     group,
     update: (dt, elapsed, _warp, orbitTime = elapsed) => {
       hoverValue = THREE.MathUtils.damp(hoverValue, hoverTarget, 7, dt);
       storeHoverValue = THREE.MathUtils.damp(storeHoverValue, storeHoverTarget, 7, dt);
+      aiHoverValue = THREE.MathUtils.damp(aiHoverValue, aiHoverTarget, 7, dt);
       blogHoverValue = THREE.MathUtils.damp(blogHoverValue, blogHoverTarget, 7, dt);
 
       corePivot.position.y = Math.sin(elapsed * 0.85) * 0.28;
@@ -609,10 +699,13 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       }
 
       const shopVisible = liveSettings.showShop;
+      const aiVisible = liveSettings.aiEnabled && liveSettings.aiShowInSolarSystem;
       for (let r = 0; r < orbitRingHandles.length; r++) {
         const rh = orbitRingHandles[r];
         if (rh.id === 'store:hub') {
           rh.mesh.visible = shopVisible;
+        } else if (rh.id === 'ai:hub') {
+          rh.mesh.visible = aiVisible;
         } else if (rh.id.startsWith('sector:')) {
           const sid = Number(rh.id.split(':')[1]) as 1 | 2 | 3 | 4 | 5;
           rh.mesh.visible = isSectorEnabled(sid, liveSettings);
@@ -639,6 +732,31 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         storeStation.emblemGroup.rotation.y = elapsed * 0.85;
         storeStation.outerRing.rotation.z = -elapsed * 0.42;
         storeStation.innerRing.rotation.z = elapsed * 0.54;
+      }
+
+      if (aiDockGroup.visible !== aiVisible) {
+        aiDockGroup.visible = aiVisible;
+        aiStation.group.traverse((child) => {
+          if (aiVisible) {
+            child.layers.enable(INTERACTIVE_LAYER);
+          } else {
+            child.layers.disable(INTERACTIVE_LAYER);
+          }
+        });
+      }
+
+      if (aiVisible) {
+        aiDockGroup.rotation.y = getAiOrbitAngle(orbitTime);
+        aiStation.group.position.y =
+          aiLocalPos[1] + Math.sin(elapsed * 1.25 + 1.4) * 0.28 + aiHoverValue * 0.38;
+        aiStation.group.scale.setScalar(1.46 + aiHoverValue * 0.18);
+        aiStation.neuralCoreGroup.position.y = 1.56 + Math.sin(elapsed * 2.0) * 0.16;
+        aiStation.neuralCoreGroup.rotation.y = elapsed * 0.65;
+        aiStation.coreCrystal.rotation.x = elapsed * 0.42;
+        aiStation.haloRing.rotation.z = -elapsed * 0.55;
+        aiStation.synapseOrbitGroup.rotation.y = -elapsed * 0.92;
+        aiStation.outerRing.rotation.z = elapsed * 0.44;
+        aiStation.innerRing.rotation.z = -elapsed * 0.56;
       }
 
       // Animate Blog, Cloud Media & Discussion Observatory on its dedicated orbit

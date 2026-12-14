@@ -18,6 +18,7 @@ export interface ArtifactMeta {
     | 'testimonial'
     | 'comms'
     | 'store'
+    | 'ai'
     | 'blog';
   sector: SectorIndex;
   label: string;
@@ -94,6 +95,12 @@ interface SpaceStoreState {
   exitStoreView: (target?: '3D' | '2D') => void;
   openBlogView: () => void;
   exitBlogView: (target?: '3D' | '2D') => void;
+  aiChatOpen: boolean;
+  aiChatInitialPrompt: string | null;
+  setAiChatOpen: (open: boolean) => void;
+  toggleAiChatOpen: () => void;
+  openAiChatWithPrompt: (prompt?: string) => void;
+  consumeAiChatInitialPrompt: () => void;
   setQualityTier: (tier: QualityTier) => void;
   setFps: (fps: number) => void;
   setBootProgress: (progress: number) => void;
@@ -308,6 +315,16 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
           resolved === '3D' && !s.webglSupported ? '2D' : resolved,
       };
     }),
+  aiChatOpen: false,
+  aiChatInitialPrompt: null,
+  setAiChatOpen: (aiChatOpen) => set({ aiChatOpen }),
+  toggleAiChatOpen: () => set((s) => ({ aiChatOpen: !s.aiChatOpen })),
+  openAiChatWithPrompt: (prompt) =>
+    set({
+      aiChatOpen: true,
+      aiChatInitialPrompt: prompt && prompt.trim() ? prompt.trim() : null,
+    }),
+  consumeAiChatInitialPrompt: () => set({ aiChatInitialPrompt: null }),
   setQualityTier: (qualityTier) => set({ qualityTier }),
   setFps: (fps) => set({ fps }),
   setBootProgress: (bootProgress) => set({ bootProgress }),

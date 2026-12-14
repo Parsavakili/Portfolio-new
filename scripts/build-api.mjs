@@ -52,6 +52,8 @@ const HELPERS = [
   'firestoreAdapter.ts',
   'shopLiveHub.ts',
   'flacVirtualStream.ts',
+  'aiPromptOptimizer.ts',
+  'geminiAssistant.ts',
 ];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
@@ -100,6 +102,11 @@ const NEEDED = [
   'signShopLiveTicket',
   'verifyShopLiveTicket',
   'withinDocLimit',
+  'AI_DEFAULT_ADMIN_CONFIG',
+  'buildOptimizedPromptPackage',
+  'cleanRawUserPrompt',
+  'handleGeminiAiChat',
+  'handleGeminiPromptPreview',
 ];
 
 /**

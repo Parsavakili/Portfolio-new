@@ -28,6 +28,7 @@ import { applySiteAppearanceToRoot } from './utils/siteAppearance';
 import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
 import { ScrollLiquidController } from './components/ScrollLiquidController';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -951,6 +952,8 @@ export function App() {
           <LazyOfficialInvoiceModal />
         </Suspense>
       )}
+
+      <AiAssistantWidget />
     </>
   );
 }

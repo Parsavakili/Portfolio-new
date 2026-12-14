@@ -6,6 +6,7 @@ export type AdminTabId =
   | 'scene3d'
   | 'sections'
   | 'seo'
+  | 'ai_assistant'
   | 'security'
   | 'backup'
   | 'cms_projects'
@@ -276,6 +277,35 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
     groupEn: 'SEO & Maintenance',
     groupFa: 'سئو و تعمیرات',
     keywords: ['maintenance', 'offline', 'pause', 'lock', 'coming soon', 'تعمیرات', 'بروزرسانی', 'موقت', 'قفل'],
+  },
+
+  // AI Assistant (Gemini 3.5)
+  {
+    id: 'ai-assistant-core',
+    tab: 'ai_assistant',
+    labelEn: 'AI Assistant Visibility, Solar System Station & Persona',
+    labelFa: 'دستیار هوش مصنوعی جمنای، ایستگاه منظومه و لحن گفتگو',
+    groupEn: 'AI Assistant',
+    groupFa: 'دستیار هوش مصنوعی',
+    keywords: ['ai', 'gemini', 'chatbot', 'assistant', 'solar', 'persona', 'هوش مصنوعی', 'چت‌بات', 'جمنای', 'دستیار', 'منظومه'],
+  },
+  {
+    id: 'ai-instructions-optimizer',
+    tab: 'ai_assistant',
+    labelEn: 'AI Custom Instructions, Scientific Rules & Prompt Optimizer',
+    labelFa: 'اینستراکشن اختصاصی، قوانین علمی و بهینه‌ساز پرامپت بک‌اند',
+    groupEn: 'AI Assistant',
+    groupFa: 'دستیار هوش مصنوعی',
+    keywords: ['instruction', 'prompt', 'optimizer', 'scientific', 'system', 'پرامپت', 'اینستراکشن', 'بهینه‌سازی', 'علمی', 'دستورالعمل'],
+  },
+  {
+    id: 'ai-knowledge-prompts',
+    tab: 'ai_assistant',
+    labelEn: 'AI Owner Bio, Blog Context & Starter Quick Prompts',
+    labelFa: 'درباره شما و سایت، اطلاعات مقالات و سوال‌های آماده',
+    groupEn: 'AI Assistant',
+    groupFa: 'دستیار هوش مصنوعی',
+    keywords: ['knowledge', 'bio', 'blog', 'article', 'quick', 'prompts', 'دانش', 'مقاله', 'سوال آماده', 'پارسا'],
   },
 
   // Security & Backup

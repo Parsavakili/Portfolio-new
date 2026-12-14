@@ -1310,6 +1310,13 @@ export function translateArtifactMeta(
     };
   }
 
+  if (meta.kind === 'ai') {
+    return {
+      label: 'رصدخانه هوش مصنوعی',
+      subtitle: 'برای گفتگو درباره علم، مقالات وبلاگ و سایت کلیک کنید',
+    };
+  }
+
   if (meta.kind === 'comms') {
     return {
       label: 'تلفن ارتباط مستقیم',

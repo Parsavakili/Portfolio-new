@@ -226,6 +226,20 @@ export const SITE_SETTINGS_LIMITS = {
   maintenanceTitleFa: { min: 0, max: 120 },
   maintenanceMessageEn: { min: 0, max: 400 },
   maintenanceMessageFa: { min: 0, max: 400 },
+  // AI Assistant limits
+  aiAssistantNameFa: { min: 1, max: 80 },
+  aiAssistantNameEn: { min: 1, max: 80 },
+  aiWelcomeMessageFa: { min: 0, max: 600 },
+  aiWelcomeMessageEn: { min: 0, max: 600 },
+  aiSystemInstructionsFa: { min: 0, max: 2400 },
+  aiSystemInstructionsEn: { min: 0, max: 2400 },
+  aiScientificScopeFa: { min: 0, max: 1600 },
+  aiScientificScopeEn: { min: 0, max: 1600 },
+  aiSiteOwnerContextFa: { min: 0, max: 1600 },
+  aiSiteOwnerContextEn: { min: 0, max: 1600 },
+  aiKnowledgeBase: { min: 0, max: 4000 },
+  aiQuickPromptsFa: { min: 0, max: 800 },
+  aiQuickPromptsEn: { min: 0, max: 800 },
 } as const;
 
 export interface ProjectCategorySetting {
@@ -456,6 +470,28 @@ export interface SiteSettings {
   shopIban: string;
   shopPaymentLink: string;
   shopSupportWhatsapp: string;
+  /** Admin-configurable Gemini AI Assistant controls & custom instructions. */
+  aiEnabled: boolean;
+  aiShowInSolarSystem: boolean;
+  aiPromptOptimizerEnabled: boolean;
+  aiIncludeLiveBlogContext: boolean;
+  aiIncludeLiveProjectsContext: boolean;
+  aiAssistantNameFa: string;
+  aiAssistantNameEn: string;
+  aiWelcomeMessageFa: string;
+  aiWelcomeMessageEn: string;
+  aiPersonaTone: 'scientific-mentor' | 'friendly-guide' | 'concise-engineer';
+  aiReplyLanguage: 'auto' | 'fa' | 'en';
+  aiResponseDetail: 'concise' | 'balanced' | 'detailed';
+  aiSystemInstructionsFa: string;
+  aiSystemInstructionsEn: string;
+  aiScientificScopeFa: string;
+  aiScientificScopeEn: string;
+  aiSiteOwnerContextFa: string;
+  aiSiteOwnerContextEn: string;
+  aiKnowledgeBase: string;
+  aiQuickPromptsFa: string;
+  aiQuickPromptsEn: string;
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -638,6 +674,37 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   shopIban: '',
   shopPaymentLink: '',
   shopSupportWhatsapp: '',
+  aiEnabled: true,
+  aiShowInSolarSystem: true,
+  aiPromptOptimizerEnabled: true,
+  aiIncludeLiveBlogContext: true,
+  aiIncludeLiveProjectsContext: true,
+  aiAssistantNameFa: 'دستیار هوشمند پارسا',
+  aiAssistantNameEn: "Parsa's AI Assistant",
+  aiWelcomeMessageFa:
+    'سلام! من دستیار هوشمند این وب‌سایت هستم. می‌تونی از من درباره مفاهیم علمی و مهندسی، مقالات وبلاگ، یا پروژه‌ها و تجربیات پارسا وکیلی بپرسی.',
+  aiWelcomeMessageEn:
+    "Hi! I'm Parsa's AI Assistant. Ask me about science & engineering concepts, blog articles, or Parsa Vakili's hardware and embedded systems work.",
+  aiPersonaTone: 'scientific-mentor',
+  aiReplyLanguage: 'auto',
+  aiResponseDetail: 'balanced',
+  aiSystemInstructionsFa:
+    'پاسخ‌ها باید دقیق، محترمانه، ساختاریافته و علمی باشند. اگر سوال درباره سایت، پارسا وکیلی یا مقالات وبلاگ است، فقط بر اساس داده‌های واقعی همین سایت و بخش اطلاعات پایه پاسخ بده و هرگز مشخصات فنی، لینک یا قیمت خیالی نساز. اگر اطلاعاتی در متن موجود نیست، صادقانه بگو.',
+  aiSystemInstructionsEn:
+    'Be accurate, structured, helpful, and intellectually honest. When answering about the website, Parsa Vakili, or blog posts, stay grounded in the provided site context and never invent specs, links, prices, or biographical facts.',
+  aiScientificScopeFa:
+    'در سوالات علمی و مهندسی (برق، الکترونیک، سیستم‌های نهفته، فیزیک، ریاضی، برنامه‌نویسی و هوش مصنوعی) ابتدا شهود اصلی را به زبان ساده توضیح بده، سپس نکات تخصصی، فرمول یا مثال عملی مهندسی ارائه کن.',
+  aiScientificScopeEn:
+    'For scientific and engineering questions (electrical engineering, embedded systems, physics, math, CS, and AI), start with clear physical/conceptual intuition, then provide technical rigor and practical examples.',
+  aiSiteOwnerContextFa:
+    'پارسا وکیلی دانشجوی مهندسی برق (گرایش الکترونیک) در دانشگاه علم و صنعت ایران (IUST) و مهندس سابق تحقیق و توسعه سیستم‌های مالتی‌مدیای خودرو در شرکت کروز است. تخصص اصلی او طراحی مدار و برد PCB چندلایه با آلتیوم، سیستم‌های نهفته ARM/STM32، شبکه CAN خودرو، مدیریت باتری BMS، رباتیک و توسعه نرم‌افزارهای مهندسی است.',
+  aiSiteOwnerContextEn:
+    'Parsa Vakili is an Electrical Engineering (Electronics) student at Iran University of Science & Technology (IUST) and former Automotive Multimedia R&D Engineer at CROUSE, specializing in Altium multilayer PCB design, ARM/STM32 firmware, automotive CAN bus, BMS, robotics, and engineering tools.',
+  aiKnowledgeBase: '',
+  aiQuickPromptsFa:
+    'پارسا وکیلی چه پروژه‌هایی انجام داده؟\nشبکه CAN در خودرو چطور کار می‌کنه و چرا مقاوم در برابر نویز است؟\nمقالات اخیر وبلاگ درباره چیه؟\nتفاوت BMS فعال و غیرفعال در باتری‌های لیتیومی چیه؟',
+  aiQuickPromptsEn:
+    'What hardware & embedded projects has Parsa built?\nHow does automotive CAN bus achieve high noise immunity?\nSummarize the recent articles on the blog.\nExplain active vs. passive lithium battery balancing (BMS).',
 };
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -1528,6 +1595,116 @@ export function sanitizeSiteSettings(
     ),
     cvFilename: clampString(raw.cvFilename, d.cvFilename, 0, 120),
     projectCategories,
+    aiEnabled: clampBool(raw.aiEnabled, d.aiEnabled),
+    aiShowInSolarSystem: clampBool(
+      raw.aiShowInSolarSystem,
+      d.aiShowInSolarSystem
+    ),
+    aiPromptOptimizerEnabled: clampBool(
+      raw.aiPromptOptimizerEnabled,
+      d.aiPromptOptimizerEnabled
+    ),
+    aiIncludeLiveBlogContext: clampBool(
+      raw.aiIncludeLiveBlogContext,
+      d.aiIncludeLiveBlogContext
+    ),
+    aiIncludeLiveProjectsContext: clampBool(
+      raw.aiIncludeLiveProjectsContext,
+      d.aiIncludeLiveProjectsContext
+    ),
+    aiAssistantNameFa: clampString(
+      raw.aiAssistantNameFa,
+      d.aiAssistantNameFa,
+      SITE_SETTINGS_LIMITS.aiAssistantNameFa.min,
+      SITE_SETTINGS_LIMITS.aiAssistantNameFa.max
+    ),
+    aiAssistantNameEn: clampString(
+      raw.aiAssistantNameEn,
+      d.aiAssistantNameEn,
+      SITE_SETTINGS_LIMITS.aiAssistantNameEn.min,
+      SITE_SETTINGS_LIMITS.aiAssistantNameEn.max
+    ),
+    aiWelcomeMessageFa: clampString(
+      raw.aiWelcomeMessageFa,
+      d.aiWelcomeMessageFa,
+      SITE_SETTINGS_LIMITS.aiWelcomeMessageFa.min,
+      SITE_SETTINGS_LIMITS.aiWelcomeMessageFa.max
+    ),
+    aiWelcomeMessageEn: clampString(
+      raw.aiWelcomeMessageEn,
+      d.aiWelcomeMessageEn,
+      SITE_SETTINGS_LIMITS.aiWelcomeMessageEn.min,
+      SITE_SETTINGS_LIMITS.aiWelcomeMessageEn.max
+    ),
+    aiPersonaTone: clampEnum(
+      raw.aiPersonaTone,
+      ['scientific-mentor', 'friendly-guide', 'concise-engineer'] as const,
+      d.aiPersonaTone
+    ),
+    aiReplyLanguage: clampEnum(
+      raw.aiReplyLanguage,
+      ['auto', 'fa', 'en'] as const,
+      d.aiReplyLanguage
+    ),
+    aiResponseDetail: clampEnum(
+      raw.aiResponseDetail,
+      ['concise', 'balanced', 'detailed'] as const,
+      d.aiResponseDetail
+    ),
+    aiSystemInstructionsFa: clampString(
+      raw.aiSystemInstructionsFa,
+      d.aiSystemInstructionsFa,
+      SITE_SETTINGS_LIMITS.aiSystemInstructionsFa.min,
+      SITE_SETTINGS_LIMITS.aiSystemInstructionsFa.max
+    ),
+    aiSystemInstructionsEn: clampString(
+      raw.aiSystemInstructionsEn,
+      d.aiSystemInstructionsEn,
+      SITE_SETTINGS_LIMITS.aiSystemInstructionsEn.min,
+      SITE_SETTINGS_LIMITS.aiSystemInstructionsEn.max
+    ),
+    aiScientificScopeFa: clampString(
+      raw.aiScientificScopeFa,
+      d.aiScientificScopeFa,
+      SITE_SETTINGS_LIMITS.aiScientificScopeFa.min,
+      SITE_SETTINGS_LIMITS.aiScientificScopeFa.max
+    ),
+    aiScientificScopeEn: clampString(
+      raw.aiScientificScopeEn,
+      d.aiScientificScopeEn,
+      SITE_SETTINGS_LIMITS.aiScientificScopeEn.min,
+      SITE_SETTINGS_LIMITS.aiScientificScopeEn.max
+    ),
+    aiSiteOwnerContextFa: clampString(
+      raw.aiSiteOwnerContextFa,
+      d.aiSiteOwnerContextFa,
+      SITE_SETTINGS_LIMITS.aiSiteOwnerContextFa.min,
+      SITE_SETTINGS_LIMITS.aiSiteOwnerContextFa.max
+    ),
+    aiSiteOwnerContextEn: clampString(
+      raw.aiSiteOwnerContextEn,
+      d.aiSiteOwnerContextEn,
+      SITE_SETTINGS_LIMITS.aiSiteOwnerContextEn.min,
+      SITE_SETTINGS_LIMITS.aiSiteOwnerContextEn.max
+    ),
+    aiKnowledgeBase: clampString(
+      raw.aiKnowledgeBase,
+      d.aiKnowledgeBase,
+      SITE_SETTINGS_LIMITS.aiKnowledgeBase.min,
+      SITE_SETTINGS_LIMITS.aiKnowledgeBase.max
+    ),
+    aiQuickPromptsFa: clampString(
+      raw.aiQuickPromptsFa,
+      d.aiQuickPromptsFa,
+      SITE_SETTINGS_LIMITS.aiQuickPromptsFa.min,
+      SITE_SETTINGS_LIMITS.aiQuickPromptsFa.max
+    ),
+    aiQuickPromptsEn: clampString(
+      raw.aiQuickPromptsEn,
+      d.aiQuickPromptsEn,
+      SITE_SETTINGS_LIMITS.aiQuickPromptsEn.min,
+      SITE_SETTINGS_LIMITS.aiQuickPromptsEn.max
+    ),
   };
 }
 

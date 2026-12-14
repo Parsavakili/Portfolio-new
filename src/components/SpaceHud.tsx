@@ -31,6 +31,7 @@ import {
   RotateCcw,
   Send,
   ShoppingBag,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -93,6 +94,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const setViewMode = useSpaceStore((s) => s.setViewMode);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
   const openBlogView = useSpaceStore((s) => s.openBlogView);
+  const setAiChatOpen = useSpaceStore((s) => s.setAiChatOpen);
 
   const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.quantity, 0));
   const {
@@ -183,6 +185,20 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       return;
     }
 
+    if (inspectionTarget.kind === 'ai') {
+      setInspectionTarget(null);
+      if (siteSettings.aiEnabled) {
+        setAiChatOpen(true);
+      }
+      return;
+    }
+
+    if (inspectionTarget.kind === 'blog') {
+      setInspectionTarget(null);
+      openBlogView();
+      return;
+    }
+
     if (inspectionTarget.kind === 'project') {
       const slug = inspectionTarget.id.replace('project:', '');
       const matched = projects.find((p) => p.id === slug);
@@ -199,10 +215,13 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   }, [
     inspectionTarget,
     onSelectProject,
+    openBlogView,
     openStoreView,
     projects,
+    setAiChatOpen,
     setInspectionTarget,
     setPanelOpen,
+    siteSettings.aiEnabled,
     siteSettings.showShop,
   ]);
 
@@ -722,6 +741,28 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             </button>
           </LiquidGlassSurface>
 
+          {/* AI Observatory Chat Trigger Capsule */}
+          {siteSettings.aiEnabled && (
+            <LiquidGlassSurface
+              as="div"
+              bezel={10}
+              scale={22}
+              className="pointer-events-auto inline-flex shrink-0 rounded-full border border-indigo-400/45 bg-indigo-500/16"
+            >
+              <button
+                type="button"
+                onClick={() => setAiChatOpen(true)}
+                data-testid="hud-open-ai"
+                aria-label={isRtl ? 'گفتگو با دستیار هوشمند' : 'Open AI Assistant'}
+                title={isRtl ? 'گفتگو با دستیار هوشمند' : 'Open AI Assistant'}
+                className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold text-indigo-100 transition-transform hover:scale-[1.03] hover:text-white sm:h-9.5 sm:gap-1.5 sm:px-3.5 sm:text-[13px]"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300 sm:h-4 sm:w-4" />
+                <span>{isRtl ? 'هوش مصنوعی' : 'AI'}</span>
+              </button>
+            </LiquidGlassSurface>
+          )}
+
           {/* Prominent Dedicated Storefront CTA Capsule */}
           {siteSettings.showShop && (
             <LiquidGlassSurface
@@ -1180,6 +1221,17 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                       <BookOpen className="h-3.5 w-3.5 text-violet-400" />
                       {isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
                     </button>
+                    {siteSettings.aiEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setAiChatOpen(true)}
+                        data-testid="hud-sector0-open-ai"
+                        className="lg-btn inline-flex items-center justify-center gap-1.5 border-cyan-400/40 px-3 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-300/65"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                        {isRtl ? 'دستیار هوشمند Gemini' : 'AI Assistant'}
+                      </button>
+                    )}
                     <a
                       href={profile.linkedin}
                       target="_blank"

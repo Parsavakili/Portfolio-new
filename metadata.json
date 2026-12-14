@@ -1,5 +1,8 @@
 {
   "name": "Parsa Vakili - Electrical Engineer",
-  "description": "Personal portfolio website for Parsa Vakili, showcasing electrical engineering projects, skills, experience, education, and contact information.",
-  "requestFramePermissions": []
+  "description": "Personal portfolio website for Parsa Vakili, showcasing electrical engineering projects, skills, experience, education, and contact information, powered by Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

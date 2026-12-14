@@ -47,12 +47,27 @@ export const OVERVIEW_VIEW = {
  */
 export const STORE_ORBIT_CONFIG: OrbitRingSpec = {
   id: 'store:hub',
-  radius: 17.5,
-  speed: 0.43,
+  radius: 16.5,
+  speed: 0.58,
   initialAngleDeg: -36,
   elevationY: 1.5,
   colorHex: 0x10b981,
   opacity: 0.34,
+  tubeRadius: 0.075,
+};
+
+/**
+ * Dedicated orbital parameters for the interactive Gemini AI Neural Observatory
+ * orbiting cleanly between the Store Pavilion and Blog Observatory.
+ */
+export const AI_ORBIT_CONFIG: OrbitRingSpec = {
+  id: 'ai:hub',
+  radius: 25.5,
+  speed: 0.36,
+  initialAngleDeg: 18,
+  elevationY: 2.3,
+  colorHex: 0x06b6d4,
+  opacity: 0.36,
   tubeRadius: 0.075,
 };
 
@@ -62,10 +77,10 @@ export const STORE_ORBIT_CONFIG: OrbitRingSpec = {
  */
 export const BLOG_ORBIT_CONFIG: OrbitRingSpec = {
   id: 'blog:hub',
-  radius: 26.5,
-  speed: 0.28,
-  initialAngleDeg: 34,
-  elevationY: 2.1,
+  radius: 34.5,
+  speed: 0.24,
+  initialAngleDeg: 68,
+  elevationY: 2.0,
   colorHex: 0xa855f7,
   opacity: 0.34,
   tubeRadius: 0.075,
@@ -180,8 +195,8 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'EXPERIENCE',
     'CROUSE R&D, Maintenance, Metable, IUST TA & FardAmaan',
     0.2,
-    46.5,
-    0.128,
+    53.0,
+    0.108,
     -104,
     1.2,
     24.0,
@@ -193,8 +208,8 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'PROJECTS',
     'Six Bespoke 3D Hardware, Automotive & AI Creations',
     0.4,
-    71.0,
-    0.056,
+    76.0,
+    0.051,
     -152,
     1.0,
     26.0,
@@ -206,9 +221,9 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'SKILLS & EDU',
     '4 Skill & Academic Planets with Orbiting Capability Moons',
     0.6,
-    85.5,
-    0.037,
-    162,
+    89.0,
+    0.035,
+    168,
     -0.4,
     28.5,
     6.8
@@ -219,9 +234,9 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'CREDENTIALS',
     'Certifications, IUST Workshops & Manager Endorsement',
     0.8,
-    58.0,
-    0.086,
-    126,
+    64.0,
+    0.074,
+    136,
     1.2,
     22.5,
     5.4
@@ -232,9 +247,9 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
     'CONTACT',
     'Direct Contact Telephone & Communication Channels',
     1.0,
-    36.0,
-    0.19,
-    86,
+    43.5,
+    0.16,
+    112,
     1.8,
     21.5,
     5.6
@@ -243,6 +258,7 @@ export const SECTOR_WAYPOINTS: readonly SectorWaypoint[] = [
 
 export const SYSTEM_ORBIT_RINGS: readonly OrbitRingSpec[] = [
   STORE_ORBIT_CONFIG,
+  AI_ORBIT_CONFIG,
   BLOG_ORBIT_CONFIG,
   {
     id: 'sector:5',
@@ -325,6 +341,11 @@ export function getSectorWaypointAtTime(
 export function getStoreOrbitAngle(orbitTimeSec: number): number {
   const safeTime = Number.isFinite(orbitTimeSec) ? orbitTimeSec : 0;
   return (STORE_ORBIT_CONFIG.initialAngleDeg * Math.PI) / 180 + safeTime * STORE_ORBIT_CONFIG.speed;
+}
+
+export function getAiOrbitAngle(orbitTimeSec: number): number {
+  const safeTime = Number.isFinite(orbitTimeSec) ? orbitTimeSec : 0;
+  return (AI_ORBIT_CONFIG.initialAngleDeg * Math.PI) / 180 + safeTime * AI_ORBIT_CONFIG.speed;
 }
 
 export function getBlogOrbitAngle(orbitTimeSec: number): number {

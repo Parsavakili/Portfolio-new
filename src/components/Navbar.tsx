@@ -7,6 +7,7 @@ import {
   Menu,
   Moon,
   ShoppingBag,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { isRtl, t, data, siteSettings, toggleLanguage } = usePortfolioI18n();
   const openStoreView = useSpaceStore((s) => s.openStoreView);
   const openBlogView = useSpaceStore((s) => s.openBlogView);
+  const setAiChatOpen = useSpaceStore((s) => s.setAiChatOpen);
   const cart = useShopStore((s) => s.cart);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const profile = data.profile;
@@ -274,6 +276,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <PWAInstallButton compact />
 
+            {siteSettings.aiEnabled && (
+              <button
+                type="button"
+                onClick={() => setAiChatOpen(true)}
+                data-testid="nav-open-ai"
+                aria-label={isRtl ? 'دستیار هوش مصنوعی' : 'AI Assistant'}
+                title={isRtl ? 'دستیار هوش مصنوعی' : 'AI Assistant'}
+                className="lg-item relative hidden h-8 shrink-0 items-center justify-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/12 px-2 text-[11px] font-bold text-cyan-800 transition-transform hover:scale-105 sm:inline-flex sm:h-7.5 sm:px-2.5 dark:border-cyan-400/45 dark:bg-cyan-500/15 dark:text-cyan-200"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" />
+                <span>{isRtl ? 'هوش مصنوعی' : 'AI'}</span>
+              </button>
+            )}
+
             {siteSettings.showShop && (
               <button
                 type="button"
@@ -381,6 +397,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {link.label}
                 </a>
               )
+            )}
+
+            {siteSettings.aiEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setAiChatOpen(true);
+                }}
+                data-testid="mobile-nav-open-ai"
+                className="lg-item flex min-h-[44px] items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-500/12 px-3.5 py-2.5 text-start text-base font-bold text-indigo-800 dark:text-indigo-200"
+              >
+                <Sparkles className="h-5 w-5 shrink-0" />
+                <span>{isRtl ? 'گفتگو با دستیار هوشمند' : 'Ask AI Assistant'}</span>
+              </button>
             )}
           </nav>
 

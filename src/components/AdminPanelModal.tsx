@@ -6,6 +6,7 @@ import {
   Award,
   BarChart3,
   BookOpen,
+  Bot,
   Briefcase,
   Check,
   ChevronDown,
@@ -90,6 +91,7 @@ import {
   AdminShopBehaviorControls,
 } from './admin/AdminProjectsStoreControls';
 import { AdminSeoMaintenanceControls } from './admin/AdminSeoMaintenanceControls';
+import { AdminAiAssistantControls } from './admin/AdminAiAssistantControls';
 
 type AdminTab = AdminTabId;
 
@@ -276,6 +278,29 @@ const TAB_SETTINGS_KEYS: Partial<Record<AdminTab, Array<keyof SiteSettings>>> = 
     'shopPaymentInstructionsFa',
   ],
   cms_projects: ['projectCategories'],
+  ai_assistant: [
+    'aiEnabled',
+    'aiShowInSolarSystem',
+    'aiAssistantNameEn',
+    'aiAssistantNameFa',
+    'aiWelcomeMessageEn',
+    'aiWelcomeMessageFa',
+    'aiPersonaTone',
+    'aiReplyLanguage',
+    'aiResponseDetail',
+    'aiPromptOptimizerEnabled',
+    'aiIncludeLiveBlogContext',
+    'aiIncludeLiveProjectsContext',
+    'aiSystemInstructionsEn',
+    'aiSystemInstructionsFa',
+    'aiScientificScopeEn',
+    'aiScientificScopeFa',
+    'aiSiteOwnerContextEn',
+    'aiSiteOwnerContextFa',
+    'aiKnowledgeBase',
+    'aiQuickPromptsEn',
+    'aiQuickPromptsFa',
+  ],
 };
 
 const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
@@ -356,6 +381,14 @@ const IMMEDIATE_PERSIST_KEYS = new Set<keyof SiteSettings>([
   'shopAutoApproveReviews',
   'robotsNoIndex',
   'maintenanceMode',
+  'aiEnabled',
+  'aiShowInSolarSystem',
+  'aiPromptOptimizerEnabled',
+  'aiIncludeLiveBlogContext',
+  'aiIncludeLiveProjectsContext',
+  'aiPersonaTone',
+  'aiReplyLanguage',
+  'aiResponseDetail',
 ]);
 
 type SliderFieldKey =
@@ -691,7 +724,8 @@ export const AdminPanelModal: React.FC = () => {
     tab === 'scene3d' ||
     tab === 'sections' ||
     tab === 'shop_behavior' ||
-    tab === 'seo';
+    tab === 'seo' ||
+    tab === 'ai_assistant';
 
   const hasUnsavedChanges = useMemo(
     () =>
@@ -1002,6 +1036,11 @@ export const AdminPanelModal: React.FC = () => {
       id: 'seo',
       label: isFa ? 'سئو، رزومه و تعمیرات' : 'SEO, CV & Maintenance',
       icon: <Globe className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'ai_assistant',
+      label: isFa ? 'دستیار هوش مصنوعی (Gemini)' : 'AI Assistant (Gemini)',
+      icon: <Bot className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: 'security',
@@ -2693,6 +2732,23 @@ export const AdminPanelModal: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                )}
+
+                {/* ============ TAB: AI ASSISTANT (GEMINI 3.5) ============ */}
+                {tab === 'ai_assistant' && (
+                  <AdminAiAssistantControls
+                    draft={draft}
+                    updateField={updateField}
+                    toggleImmediate={(key, next, labelFa, labelEn) =>
+                      persistSingleSetting(
+                        key,
+                        next as SiteSettings[typeof key],
+                        isFa ? `${labelFa} ذخیره شد.` : `${labelEn} saved.`
+                      )
+                    }
+                    persistSingleSetting={persistSingleSetting}
+                    isFa={isFa}
+                  />
                 )}
 
                 {/* ============ TAB 5: ACCOUNT SECURITY & CREDENTIALS ============ */}
