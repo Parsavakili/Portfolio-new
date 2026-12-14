@@ -1,14 +1,19 @@
 import type {
+  AdminCustomerSummary,
   CartItem,
   CheckoutFormInput,
+  CouponValidationResult,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
   ProductCategoryId,
   ProductRatingSummary,
   ShippingMethod,
+  ShopAdminAnalytics,
   ShopCategory,
+  ShopCoupon,
   ShopCurrency,
+  ShopCustomerProfile,
   ShopOrder,
   ShopProduct,
   ShopProductReview,
@@ -239,9 +244,11 @@ export interface CartTotalsResult {
   itemCount: number;
   resolvedItems: ResolvedCartLine[];
   subtotalToman: number;
+  discountToman: number;
   shippingToman: number;
   totalToman: number;
   subtotalUsd: number;
+  discountUsd: number;
   shippingUsd: number;
   totalUsd: number;
   freeShippingQualified: boolean;
@@ -322,7 +329,8 @@ export function calculateCartTotals(
   cart: CartItem[],
   products: ShopProduct[],
   shippingMethod: ShippingMethod,
-  pricing: ShippingPricing = DEFAULT_SHIPPING_PRICING
+  pricing: ShippingPricing = DEFAULT_SHIPPING_PRICING,
+  discount?: { discountToman?: number; discountUsd?: number }
 ): CartTotalsResult {
   const productMap = new Map(products.map((p) => [p.id, p]));
   const resolvedItems: ResolvedCartLine[] = [];
@@ -361,9 +369,11 @@ export function calculateCartTotals(
       itemCount: 0,
       resolvedItems: [],
       subtotalToman: 0,
+      discountToman: 0,
       shippingToman: 0,
       totalToman: 0,
       subtotalUsd: 0,
+      discountUsd: 0,
       shippingUsd: 0,
       totalUsd: 0,
       freeShippingQualified: false,
@@ -388,15 +398,29 @@ export function calculateCartTotals(
   const shippingUsd =
     shippingMethod === 'post' && freeShippingQualified ? 0 : rate.usd;
 
+  const rawDiscountToman =
+    typeof discount?.discountToman === 'number' && Number.isFinite(discount.discountToman)
+      ? Math.max(0, Math.round(discount.discountToman))
+      : 0;
+  const rawDiscountUsd =
+    typeof discount?.discountUsd === 'number' && Number.isFinite(discount.discountUsd)
+      ? Math.max(0, Math.round(discount.discountUsd * 100) / 100)
+      : 0;
+
+  const discountToman = Math.min(subtotalToman, rawDiscountToman);
+  const discountUsd = Math.min(subtotalUsd, rawDiscountUsd);
+
   return {
     itemCount,
     resolvedItems,
     subtotalToman,
+    discountToman,
     shippingToman,
-    totalToman: subtotalToman + shippingToman,
+    totalToman: Math.max(0, subtotalToman - discountToman) + shippingToman,
     subtotalUsd,
+    discountUsd,
     shippingUsd,
-    totalUsd: Math.round((subtotalUsd + shippingUsd) * 100) / 100,
+    totalUsd: Math.max(0, Math.round((subtotalUsd - discountUsd + shippingUsd) * 100) / 100),
     freeShippingQualified,
     amountToFreeShippingToman: Math.max(0, pricing.freeThresholdToman - subtotalToman),
     amountToFreeShippingUsd: Math.max(
@@ -936,6 +960,366 @@ export function sortShopProducts(
     return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || a.sortOrder - b.sortOrder;
   });
   return list;
+}
+
+export function normalizeCouponCode(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
+export function computeCouponDiscount(
+  coupon: ShopCoupon | null | undefined,
+  subtotalToman: number,
+  subtotalUsd: number,
+  nowIso: string = new Date().toISOString()
+): CouponValidationResult {
+  const safeSubToman = Math.max(0, Math.round(Number.isFinite(subtotalToman) ? subtotalToman : 0));
+  const safeSubUsd = Math.max(0, Math.round((Number.isFinite(subtotalUsd) ? subtotalUsd : 0) * 100) / 100);
+
+  if (safeSubToman <= 0 && safeSubUsd <= 0) {
+    return {
+      valid: false,
+      code: coupon?.code ?? '',
+      discountToman: 0,
+      discountUsd: 0,
+      reason: 'empty_cart',
+      messageEn: 'Your cart is empty.',
+      messageFa: 'سبد خرید خالی است.',
+    };
+  }
+
+  if (!coupon) {
+    return {
+      valid: false,
+      code: '',
+      discountToman: 0,
+      discountUsd: 0,
+      reason: 'not_found',
+      messageEn: 'Promo code was not found.',
+      messageFa: 'کد تخفیف یافت نشد.',
+    };
+  }
+
+  const normalizedCode = normalizeCouponCode(coupon.code);
+
+  if (!coupon.isActive) {
+    return {
+      valid: false,
+      code: normalizedCode,
+      discountToman: 0,
+      discountUsd: 0,
+      coupon,
+      reason: 'inactive',
+      messageEn: 'This promo code is currently inactive.',
+      messageFa: 'این کد تخفیف در حال حاضر غیرفعال است.',
+    };
+  }
+
+  if (coupon.expiresAt) {
+    const expTime = new Date(coupon.expiresAt).getTime();
+    const nowTime = new Date(nowIso).getTime();
+    if (Number.isFinite(expTime) && Number.isFinite(nowTime) && expTime < nowTime) {
+      return {
+        valid: false,
+        code: normalizedCode,
+        discountToman: 0,
+        discountUsd: 0,
+        coupon,
+        reason: 'expired',
+        messageEn: 'This promo code has expired.',
+        messageFa: 'مهلت استفاده از این کد تخفیف به پایان رسیده است.',
+      };
+    }
+  }
+
+  if (coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses) {
+    return {
+      valid: false,
+      code: normalizedCode,
+      discountToman: 0,
+      discountUsd: 0,
+      coupon,
+      reason: 'usage_limit',
+      messageEn: 'This promo code has reached its usage limit.',
+      messageFa: 'ظرفیت استفاده از این کد تخفیف تکمیل شده است.',
+    };
+  }
+
+  if (coupon.minSubtotalToman > 0 && safeSubToman < coupon.minSubtotalToman) {
+    return {
+      valid: false,
+      code: normalizedCode,
+      discountToman: 0,
+      discountUsd: 0,
+      coupon,
+      reason: 'min_subtotal',
+      messageEn: `Minimum order of ${new Intl.NumberFormat('en-US').format(coupon.minSubtotalToman)} Toman required.`,
+      messageFa: `حداقل مبلغ سبد خرید برای این کد ${new Intl.NumberFormat('fa-IR').format(coupon.minSubtotalToman)} تومان است.`,
+    };
+  }
+
+  if (coupon.minSubtotalUsd > 0 && safeSubUsd < coupon.minSubtotalUsd) {
+    return {
+      valid: false,
+      code: normalizedCode,
+      discountToman: 0,
+      discountUsd: 0,
+      coupon,
+      reason: 'min_subtotal',
+      messageEn: `Minimum order of $${coupon.minSubtotalUsd} required.`,
+      messageFa: `حداقل مبلغ سبد خرید برای این کد ${coupon.minSubtotalUsd} دلار است.`,
+    };
+  }
+
+  let discountToman = 0;
+  let discountUsd = 0;
+
+  if (coupon.discountType === 'percent') {
+    const pct = Math.min(100, Math.max(0, Number(coupon.discountValue) || 0));
+    discountToman = Math.min(safeSubToman, Math.round((safeSubToman * pct) / 100));
+    discountUsd = Math.min(safeSubUsd, Math.round(safeSubUsd * (pct / 100) * 100) / 100);
+  } else if (coupon.discountType === 'fixed_toman') {
+    const val = Math.max(0, Math.round(Number(coupon.discountValue) || 0));
+    discountToman = Math.min(safeSubToman, val);
+    discountUsd =
+      safeSubToman > 0
+        ? Math.min(
+            safeSubUsd,
+            Math.round((discountToman / safeSubToman) * safeSubUsd * 100) / 100
+          )
+        : 0;
+  } else if (coupon.discountType === 'fixed_usd') {
+    const val = Math.max(0, Math.round((Number(coupon.discountValue) || 0) * 100) / 100);
+    discountUsd = Math.min(safeSubUsd, val);
+    discountToman =
+      safeSubUsd > 0
+        ? Math.min(safeSubToman, Math.round((discountUsd / safeSubUsd) * safeSubToman))
+        : 0;
+  }
+
+  return {
+    valid: true,
+    code: normalizedCode,
+    discountToman,
+    discountUsd,
+    coupon,
+  };
+}
+
+export function computeShopAnalytics(
+  products: ReadonlyArray<ShopProduct>,
+  orders: ReadonlyArray<ShopOrder>,
+  customers: ReadonlyArray<Pick<ShopCustomerProfile | AdminCustomerSummary, 'id' | 'emailVerified'>>,
+  reviews: ReadonlyArray<Pick<ShopProductReview, 'status'>>
+): ShopAdminAnalytics {
+  const statusBreakdown: Record<OrderStatus, number> = {
+    pending: 0,
+    confirmed: 0,
+    processing: 0,
+    shipped: 0,
+    delivered: 0,
+    cancelled: 0,
+  };
+
+  let totalRevenueToman = 0;
+  let totalRevenueUsd = 0;
+  let verifiedRevenueToman = 0;
+  let verifiedRevenueUsd = 0;
+  let pendingPaymentOrders = 0;
+  let activeOrders = 0;
+
+  const productStats = new Map<
+    string,
+    {
+      productId: string;
+      sku: string;
+      titleEn: string;
+      titleFa: string;
+      unitsSold: number;
+      revenueToman: number;
+      revenueUsd: number;
+    }
+  >();
+
+  for (const order of orders) {
+    statusBreakdown[order.status] = (statusBreakdown[order.status] ?? 0) + 1;
+    if (order.status === 'cancelled') continue;
+
+    activeOrders += 1;
+    totalRevenueToman += order.totalToman;
+    totalRevenueUsd = Math.round((totalRevenueUsd + order.totalUsd) * 100) / 100;
+
+    if (order.paymentStatus === 'verified') {
+      verifiedRevenueToman += order.totalToman;
+      verifiedRevenueUsd = Math.round((verifiedRevenueUsd + order.totalUsd) * 100) / 100;
+    } else if (order.paymentStatus === 'unpaid' || order.paymentStatus === 'submitted') {
+      pendingPaymentOrders += 1;
+    }
+
+    for (const item of order.items) {
+      const existing = productStats.get(item.productId) ?? {
+        productId: item.productId,
+        sku: item.sku,
+        titleEn: item.titleEn,
+        titleFa: item.titleFa,
+        unitsSold: 0,
+        revenueToman: 0,
+        revenueUsd: 0,
+      };
+      existing.unitsSold += item.quantity;
+      existing.revenueToman += item.unitPriceToman * item.quantity;
+      existing.revenueUsd =
+        Math.round((existing.revenueUsd + item.unitPriceUsd * item.quantity) * 100) / 100;
+      productStats.set(item.productId, existing);
+    }
+  }
+
+  const topProducts = Array.from(productStats.values())
+    .sort((a, b) => b.unitsSold - a.unitsSold || b.revenueToman - a.revenueToman)
+    .slice(0, 6);
+
+  const lowStockProducts = products.filter(
+    (p) => p.isPublic && p.stockCount > 0 && p.stockCount <= 5
+  );
+  const outOfStockProducts = products.filter((p) => p.stockCount <= 0);
+
+  let verifiedCustomers = 0;
+  for (const cust of customers) {
+    if (cust.emailVerified) verifiedCustomers += 1;
+  }
+
+  let approvedReviewsCount = 0;
+  let pendingReviewsCount = 0;
+  for (const rev of reviews) {
+    if (rev.status === 'pending') pendingReviewsCount += 1;
+    else if (!rev.status || rev.status === 'approved') approvedReviewsCount += 1;
+  }
+
+  return {
+    totalRevenueToman,
+    totalRevenueUsd,
+    verifiedRevenueToman,
+    verifiedRevenueUsd,
+    totalOrders: orders.length,
+    activeOrders,
+    pendingPaymentOrders,
+    shippedOrders: statusBreakdown.shipped,
+    deliveredOrders: statusBreakdown.delivered,
+    cancelledOrders: statusBreakdown.cancelled,
+    statusBreakdown,
+    topProducts,
+    lowStockProducts,
+    outOfStockProducts,
+    totalCustomers: customers.length,
+    verifiedCustomers,
+    approvedReviewsCount,
+    pendingReviewsCount,
+  };
+}
+
+export function escapeCsvCell(raw: unknown): string {
+  const str = raw == null ? '' : String(raw).replace(/\r\n|\r|\n/g, ' ');
+  const needsFormulaGuard = /^[=+\-@\t\r]/.test(str.trimStart()) || /^[=+\-@\t\r]/.test(str);
+  const safe = needsFormulaGuard ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildOrdersCsv(orders: ReadonlyArray<ShopOrder>): string {
+  const headers = [
+    'Order Code',
+    'Status',
+    'Payment Status',
+    'Payment Method',
+    'Shipping Method',
+    'Tracking Code',
+    'Customer Name',
+    'Email',
+    'Phone',
+    'City',
+    'Postal Code',
+    'Address',
+    'Coupon Code',
+    'Discount Toman',
+    'Discount USD',
+    'Subtotal Toman',
+    'Shipping Toman',
+    'Total Toman',
+    'Total USD',
+    'Currency',
+    'Items',
+    'Created At',
+  ];
+  const rows = orders.map((order) => [
+    order.orderCode,
+    order.status,
+    order.paymentStatus ?? 'unpaid',
+    order.paymentMethod,
+    order.shippingMethod,
+    order.trackingCode ?? '',
+    order.customerName,
+    order.email,
+    order.phone,
+    order.city,
+    order.postalCode,
+    order.address,
+    order.couponCode ?? '',
+    order.discountToman ?? 0,
+    order.discountUsd ?? 0,
+    order.subtotalToman,
+    order.shippingToman,
+    order.totalToman,
+    order.totalUsd,
+    order.currency,
+    order.items.map((it) => `${it.titleEn} x${it.quantity}`).join(' | '),
+    order.createdAt,
+  ]);
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  return `\uFEFF${lines.join('\n')}`;
+}
+
+export function buildProductsCsv(products: ReadonlyArray<ShopProduct>): string {
+  const headers = [
+    'ID',
+    'SKU',
+    'Category',
+    'Title EN',
+    'Title FA',
+    'Price Toman',
+    'Price USD',
+    'Compare At Toman',
+    'Compare At USD',
+    'Stock Count',
+    'Public',
+    'Featured',
+    'Sort Order',
+  ];
+  const rows = products.map((p) => [
+    p.id,
+    p.sku,
+    p.category,
+    p.titleEn,
+    p.titleFa,
+    p.priceToman,
+    p.priceUsd,
+    p.compareAtToman ?? 0,
+    p.compareAtUsd ?? 0,
+    p.stockCount,
+    p.isPublic ? 'yes' : 'no',
+    p.featured ? 'yes' : 'no',
+    p.sortOrder,
+  ]);
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  return `\uFEFF${lines.join('\n')}`;
 }
 
 

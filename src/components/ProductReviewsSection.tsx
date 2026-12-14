@@ -9,6 +9,7 @@ import {
 import { usePortfolioI18n } from '../i18n/translations';
 import { computeProductRatingSummary } from '../shop/shopLogic';
 import type { ShopProduct } from '../shop/shopTypes';
+import { useCustomerStore } from '../store/useCustomerStore';
 import { useShopStore } from '../store/useShopStore';
 
 const INPUT_CLASS =
@@ -29,6 +30,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   const reviewsBusy = useShopStore((s) => s.reviewsBusy);
   const loadReviews = useShopStore((s) => s.loadReviews);
   const submitReview = useShopStore((s) => s.submitReview);
+  const signedInCustomer = useCustomerStore((s) => s.customer);
 
   const [formOpen, setFormOpen] = useState(false);
   const [rating, setRating] = useState(5);
@@ -46,6 +48,12 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
     setErrorMsg(null);
     setSubmitNotice(null);
   }, [product.id, loadReviews]);
+
+  useEffect(() => {
+    if (signedInCustomer?.fullName && !authorName.trim()) {
+      setAuthorName(signedInCustomer.fullName);
+    }
+  }, [signedInCustomer, authorName]);
 
   const reviews = useMemo(
     () => reviewsByProduct[product.id] ?? [],
@@ -309,31 +317,42 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
             />
           </div>
 
-          <details className="rounded-xl border border-slate-200/70 bg-white/40 px-3 py-2 text-xs dark:border-slate-800 dark:bg-white/[0.02]">
-            <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
-              {isFa
-                ? 'ثبت به‌عنوان خریدار تأییدشده (اختیاری — با کد سفارش)'
-                : 'Purchased this item? Enter order code for Verified badge (optional)'}
-            </summary>
-            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-              <input
-                type="text"
-                dir="ltr"
-                value={orderCode}
-                onChange={(e) => setOrderCode(e.target.value)}
-                placeholder={isFa ? 'کد سفارش (مثلاً PV-XXXXXX)' : 'Order Code (e.g. PV-XXXXXX)'}
-                className={`${INPUT_CLASS} font-mono uppercase`}
-              />
-              <input
-                type="tel"
-                dir="ltr"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder={isFa ? '۴ رقم آخر یا شماره تماس سفارش' : 'Phone or last 4 digits'}
-                className={INPUT_CLASS}
-              />
-            </div>
-          </details>
+          {signedInCustomer ? (
+            <p className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {isFa
+                  ? `واردشده با حساب ${signedInCustomer.fullName} — در صورت خرید این کالا، نشان «خریدار تأییدشده» به‌طور خودکار ثبت می‌شود.`
+                  : `Signed in as ${signedInCustomer.fullName} — Verified Buyer badge applies automatically if you purchased this item.`}
+              </span>
+            </p>
+          ) : (
+            <details className="rounded-xl border border-slate-200/70 bg-white/40 px-3 py-2 text-xs dark:border-slate-800 dark:bg-white/[0.02]">
+              <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                {isFa
+                  ? 'ثبت به‌عنوان خریدار تأییدشده (اختیاری — با کد سفارش)'
+                  : 'Purchased this item? Enter order code for Verified badge (optional)'}
+              </summary>
+              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={orderCode}
+                  onChange={(e) => setOrderCode(e.target.value)}
+                  placeholder={isFa ? 'کد سفارش (مثلاً PV-XXXXXX)' : 'Order Code (e.g. PV-XXXXXX)'}
+                  className={`${INPUT_CLASS} font-mono uppercase`}
+                />
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={isFa ? '۴ رقم آخر یا شماره تماس سفارش' : 'Phone or last 4 digits'}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </details>
+          )}
 
           {errorMsg && (
             <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">

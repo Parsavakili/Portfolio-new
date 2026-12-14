@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Box,
   Check,
   CheckCircle2,
   Cpu,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { isMiniCcsProduct } from '../utils/miniccsDetection';
 import {
   SHOP_CATEGORY_LABELS,
   type ShopSortMode,
@@ -36,6 +38,11 @@ import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 import { Tilt3DCard } from './Tilt3DCard';
+import { CustomerAccountBar } from './CustomerAccountBar';
+
+const LazyMiniCcs3DViewer = lazy(() =>
+  import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
+);
 
 interface ShopSectionProps {
   onOpenLightbox: (images: ImageAsset[], index?: number) => void;
@@ -74,6 +81,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<
     Record<string, string>
   >({});
+  const [cardMediaMode, setCardMediaMode] = useState<Record<string, '3d' | 'gallery'>>({});
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
   const publicProducts = useMemo(
@@ -208,6 +216,9 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     ? getDiscountPercent(featuredProduct, featuredProduct.variants[0]?.id)
     : null;
   const featuredAdded = featuredProduct ? justAddedId === featuredProduct.id : false;
+  const featuredIsMiniCcs = isMiniCcsProduct(featuredProduct);
+  const featuredShow3d =
+    featuredIsMiniCcs && (cardMediaMode['featured-spotlight'] ?? '3d') === '3d';
 
   const guarantees = isFa
     ? [
@@ -255,6 +266,11 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
       }
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        {/* ===================================================================
+            STORE CUSTOMER AUTH & ACCOUNT PORTAL (Separate from Admin Panel)
+        =================================================================== */}
+        <CustomerAccountBar />
+
         {/* ===================================================================
             FLAGSHIP STOREFRONT HERO SHOWCASE (Liquid Glass Architectural Frame)
         =================================================================== */}
@@ -442,15 +458,75 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     </span>
                   </div>
 
-                  <div className="group relative overflow-hidden rounded-xl border border-slate-200/70 dark:border-white/10">
-                    <div className="transition-transform duration-300 group-hover:scale-[1.03]">
-                      <PortfolioImage
-                        asset={toImageAsset(featuredProduct)}
-                        aspectClass="aspect-[4/3]"
-                        priority
-                        onOpenLightbox={() => openProductModal(featuredProduct.id)}
-                      />
-                    </div>
+                  <div
+                    dir="ltr"
+                    className="group relative overflow-hidden rounded-xl border border-slate-200/70 dark:border-white/10"
+                  >
+                    {featuredShow3d ? (
+                      <Suspense
+                        fallback={
+                          <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-300">
+                            {isFa
+                              ? 'در حال بارگذاری مدل سه‌بعدی MINICCS...'
+                              : 'Loading 3D MINICCS PCB...'}
+                          </div>
+                        }
+                      >
+                        <LazyMiniCcs3DViewer
+                          language={language}
+                          compact
+                          aspectClassName="aspect-[4/3]"
+                        />
+                      </Suspense>
+                    ) : (
+                      <div className="transition-transform duration-300 group-hover:scale-[1.03]">
+                        <PortfolioImage
+                          asset={toImageAsset(featuredProduct)}
+                          aspectClass="aspect-[4/3]"
+                          hideExpandHint={featuredIsMiniCcs}
+                          priority
+                          onOpenLightbox={() => openProductModal(featuredProduct.id)}
+                        />
+                      </div>
+                    )}
+                    {featuredIsMiniCcs && (
+                      <div className="absolute right-2 top-2 z-20 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/82 p-0.5 shadow-lg backdrop-blur-md">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCardMediaMode((prev) => ({
+                              ...prev,
+                              'featured-spotlight': '3d',
+                            }))
+                          }
+                          className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                            featuredShow3d
+                              ? 'bg-cyan-400 text-[#020617]'
+                              : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                          }`}
+                        >
+                          <Box className="h-3 w-3 shrink-0" />
+                          <span>3D</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCardMediaMode((prev) => ({
+                              ...prev,
+                              'featured-spotlight': 'gallery',
+                            }))
+                          }
+                          className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                            !featuredShow3d
+                              ? 'bg-cyan-400 text-[#020617]'
+                              : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                          }`}
+                        >
+                          <Images className="h-3 w-3 shrink-0" />
+                          <span>{isFa ? 'تصاویر' : 'Photos'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3.5 px-1">
@@ -853,6 +929,9 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   const discountPct = getDiscountPercent(product, activeVariantId);
                   const galleryCount =
                     product.galleryUrls.length > 0 ? product.galleryUrls.length : 1;
+                  const isMiniCcs = isMiniCcsProduct(product);
+                  const show3dViewer =
+                    isMiniCcs && (cardMediaMode[product.id] ?? '3d') === '3d';
 
                   return (
                     <div
@@ -865,7 +944,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       className="lg-scroll-reveal h-full"
                     >
                     <Tilt3DCard
-                      disabled={!siteSettings.enableCardTilt}
+                      disabled={!siteSettings.enableCardTilt || show3dViewer}
                       maxTilt={3.2}
                       className="group flex h-full flex-col rounded-2xl transition-transform duration-200 hover:-translate-y-1"
                     >
@@ -875,31 +954,52 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                       >
                         {/* Uniform 4:3 Studio Media Area */}
                         <div className="relative overflow-hidden border-b border-slate-200/70 dark:border-white/10">
-                          <div className="transition-transform duration-300 group-hover:scale-[1.03]">
-                            <PortfolioImage
-                              asset={toImageAsset(product)}
-                              aspectClass="aspect-[4/3]"
-                              onOpenLightbox={() =>
-                                onOpenLightbox(
-                                  (product.galleryUrls.length > 0
-                                    ? product.galleryUrls
-                                    : [product.imageUrl]
-                                  ).map((src) => ({
-                                    src,
-                                    alt: title,
-                                    caption: subtitle,
-                                    slotLabel: product.sku,
-                                    blueprint: product.blueprint as ImageAsset['blueprint'],
-                                    label: product.sku,
-                                  })),
-                                  0
-                                )
-                              }
-                            />
-                          </div>
+                          {show3dViewer ? (
+                            <div dir="ltr">
+                              <Suspense
+                                fallback={
+                                  <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-300">
+                                    {isFa
+                                      ? 'در حال بارگذاری مدل سه‌بعدی MINICCS...'
+                                      : 'Loading 3D MINICCS PCB...'}
+                                  </div>
+                                }
+                              >
+                                <LazyMiniCcs3DViewer
+                                  language={language}
+                                  compact
+                                  aspectClassName="aspect-[4/3]"
+                                />
+                              </Suspense>
+                            </div>
+                          ) : (
+                            <div className="transition-transform duration-300 group-hover:scale-[1.03]">
+                              <PortfolioImage
+                                asset={toImageAsset(product)}
+                                aspectClass="aspect-[4/3]"
+                                hideExpandHint={isMiniCcs}
+                                onOpenLightbox={() =>
+                                  onOpenLightbox(
+                                    (product.galleryUrls.length > 0
+                                      ? product.galleryUrls
+                                      : [product.imageUrl]
+                                    ).map((src) => ({
+                                      src,
+                                      alt: title,
+                                      caption: subtitle,
+                                      slotLabel: product.sku,
+                                      blueprint: product.blueprint as ImageAsset['blueprint'],
+                                      label: product.sku,
+                                    })),
+                                    0
+                                  )
+                                }
+                              />
+                            </div>
+                          )}
 
                           {/* Top Corner Badges + Wishlist Heart */}
-                          {(badgeText || discountPct) && (
+                          {!show3dViewer && (badgeText || discountPct) && (
                             <div className="pointer-events-none absolute start-2.5 top-2.5 z-10 flex flex-wrap gap-1.5">
                               {badgeText && (
                                 <span className="rounded-full border border-white/25 bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-bold text-cyan-200 backdrop-blur-md">
@@ -920,7 +1020,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             aria-pressed={isWishlisted}
                             aria-label={isWishlisted ? t.shop.wishlistRemove : t.shop.wishlistAdd}
                             data-testid={`wishlist-btn-${product.id}`}
-                            className={`absolute end-2.5 top-2.5 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
+                            className={`absolute end-2.5 top-2.5 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 ${
                               isWishlisted
                                 ? 'border-rose-400/60 bg-rose-500/20 text-rose-400'
                                 : 'border-white/25 bg-slate-950/65 text-slate-200 hover:border-rose-400/60 hover:text-rose-300'
@@ -929,15 +1029,59 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
                           </button>
 
-                          {/* Subtle Photo Count + Quick-View Overlay Affordances */}
-                          {galleryCount > 1 && (
+                          {/* 3D / Photos Switcher on MiniCCS Product Cards OR Subtle Photo Count */}
+                          {isMiniCcs ? (
                             <div
                               dir="ltr"
-                              className="pointer-events-none absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/70 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-100 backdrop-blur-md"
+                              className="absolute bottom-2.5 start-2.5 z-20 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/82 p-0.5 shadow-lg backdrop-blur-md"
                             >
-                              <Images className="h-3 w-3" aria-hidden="true" />
-                              <span>{galleryCount}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCardMediaMode((prev) => ({
+                                    ...prev,
+                                    [product.id]: '3d',
+                                  }));
+                                }}
+                                className={`inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
+                                  show3dViewer
+                                    ? 'bg-cyan-400 text-[#020617]'
+                                    : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                                }`}
+                              >
+                                <Box className="h-3 w-3 shrink-0" />
+                                <span>3D</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCardMediaMode((prev) => ({
+                                    ...prev,
+                                    [product.id]: 'gallery',
+                                  }));
+                                }}
+                                className={`inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
+                                  !show3dViewer
+                                    ? 'bg-cyan-400 text-[#020617]'
+                                    : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                                }`}
+                              >
+                                <Images className="h-3 w-3 shrink-0" />
+                                <span>{isFa ? 'تصاویر' : 'Photos'}</span>
+                              </button>
                             </div>
+                          ) : (
+                            galleryCount > 1 && (
+                              <div
+                                dir="ltr"
+                                className="pointer-events-none absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/70 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-100 backdrop-blur-md"
+                              >
+                                <Images className="h-3 w-3" aria-hidden="true" />
+                                <span>{galleryCount}</span>
+                              </div>
+                            )
                           )}
 
                           <button

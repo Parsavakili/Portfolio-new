@@ -5,19 +5,22 @@ import { useSpaceStore } from '../../store/useSpaceStore';
 import {
   attachOrbitalTelemetryRig,
   createMicrocontrollerModel,
-  createPcbBoardModel,
 } from '../electronicComponents';
+import { createMiniCcsAssembly } from '../miniccs/MiniCcsAssembly';
 import { INTERACTIVE_LAYER } from '../engine/InteractionRaycaster';
 import { isSectorEnabled } from '../engine/engineBridge';
 import {
+  BLOG_ORBIT_CONFIG,
   SECTOR_WAYPOINTS,
   STORE_ORBIT_CONFIG,
   SYSTEM_ORBIT_RINGS,
+  getBlogOrbitAngle,
   getSectorWaypoint,
   getSectorWaypointAtTime,
   getStoreOrbitAngle,
 } from '../engine/flightPath';
 import type { CosmicSectorModule, SpaceEngine } from '../engine/SpaceEngine';
+import { createBlogStationModel } from '../blogStationModel';
 import { createStoreStationModel } from '../storeStationModel';
 
 function createIdentityNameplateTexture(
@@ -223,11 +226,20 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   satOrbitGroup.add(mcuSat.group);
   disposables.push(...mcuSat.disposables);
 
-  const pcbSat = createPcbBoardModel(engine.renderer);
-  pcbSat.group.scale.setScalar(0.75);
-  pcbSat.group.position.set(6.2, -1.2, -1.2);
-  satOrbitGroup.add(pcbSat.group);
-  disposables.push(...pcbSat.disposables);
+  const miniCcsAniso = Math.min(
+    engine.renderer.capabilities.getMaxAnisotropy() || 4,
+    engine.isMobile ? 2 : 4
+  );
+  const pcbSatAssembly = createMiniCcsAssembly(miniCcsAniso, {
+    includeShadowPlane: false,
+  });
+  const pcbSatGroup = new THREE.Group();
+  pcbSatGroup.scale.setScalar(0.42);
+  pcbSatGroup.position.set(6.2, -1.2, -1.2);
+  pcbSatGroup.rotation.set(0.36, 0, -0.18);
+  pcbSatGroup.add(pcbSatAssembly.root);
+  satOrbitGroup.add(pcbSatGroup);
+  disposables.push({ dispose: () => pcbSatAssembly.dispose() });
 
   // =========================================================================
   // 3. DEDICATED CONCENTRIC ORBITAL RINGS & REVOLVING RADIAL CONDUITS
@@ -399,11 +411,77 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
 
   disposables.push(storeConduitGeo, storePadMat, ...storeStation.disposables);
 
+  // =========================================================================
+  // 5. CLICKABLE ORBITAL BLOG, CLOUD MEDIA & DISCUSSION OBSERVATORY
+  // =========================================================================
+  const initialBlogAngle = getBlogOrbitAngle(0);
+  const blogLocalPos: [number, number, number] = [
+    0,
+    BLOG_ORBIT_CONFIG.elevationY,
+    BLOG_ORBIT_CONFIG.radius,
+  ];
+  const initialBlogWorldPos: [number, number, number] = [
+    Number((Math.sin(initialBlogAngle) * BLOG_ORBIT_CONFIG.radius).toFixed(2)),
+    BLOG_ORBIT_CONFIG.elevationY,
+    Number((Math.cos(initialBlogAngle) * BLOG_ORBIT_CONFIG.radius).toFixed(2)),
+  ];
+
+  const blogDockGroup = new THREE.Group();
+  blogDockGroup.rotation.y = initialBlogAngle;
+  group.add(blogDockGroup);
+
+  const blogStart = new THREE.Vector3(0, 0, 5.2);
+  const blogEnd = new THREE.Vector3(
+    0,
+    BLOG_ORBIT_CONFIG.elevationY,
+    BLOG_ORBIT_CONFIG.radius - 4.8
+  );
+  const blogMid = blogStart.clone().lerp(blogEnd, 0.5);
+  blogMid.y -= 1.05;
+
+  const blogConduitCurve = new THREE.CatmullRomCurve3([blogStart, blogMid, blogEnd]);
+  const blogConduitGeo = new THREE.TubeGeometry(blogConduitCurve, 24, 0.046, 6, false);
+  const blogConduitMat = new THREE.MeshStandardMaterial({
+    color: 0xa855f7,
+    emissive: 0x9333ea,
+    emissiveIntensity: 1.2,
+    roughness: 0.25,
+  });
+  const blogConduitMesh = new THREE.Mesh(blogConduitGeo, blogConduitMat);
+  blogDockGroup.add(blogConduitMesh);
+
+  const blogPadMat = new THREE.MeshBasicMaterial({
+    color: 0xa855f7,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const blogPad = new THREE.Mesh(nodePadGeo, blogPadMat);
+  blogPad.rotation.x = -Math.PI / 2;
+  blogPad.position.set(0, blogLocalPos[1] - 4.2, blogLocalPos[2]);
+  blogDockGroup.add(blogPad);
+
+  const blogStation = createBlogStationModel(engine.renderer);
+  blogStation.group.position.set(...blogLocalPos);
+  blogStation.group.scale.setScalar(1.48);
+  blogStation.group.rotation.y = -0.26;
+  blogDockGroup.add(blogStation.group);
+
+  disposables.push(
+    blogConduitGeo,
+    blogConduitMat,
+    blogPadMat,
+    ...blogStation.disposables
+  );
+
   // Register interactive Central Core target
   let hoverTarget = 0;
   let hoverValue = 0;
   let storeHoverTarget = 0;
   let storeHoverValue = 0;
+  let blogHoverTarget = 0;
+  let blogHoverValue = 0;
 
   unregisterFns.push(
     engine.registerInteractive(
@@ -449,12 +527,35 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
     )
   );
 
+  unregisterFns.push(
+    engine.registerInteractive(
+      blogStation.group,
+      {
+        id: 'blog:hub',
+        kind: 'blog',
+        sector: 0,
+        label: 'Blog & Stories',
+        subtitle: 'Click to Read Notes, Music & Chat',
+        worldPosition: initialBlogWorldPos,
+      },
+      {
+        onHover: (hovered) => {
+          blogHoverTarget = hovered ? 1 : 0;
+        },
+        onClick: () => {
+          useSpaceStore.getState().openBlogView();
+        },
+      }
+    )
+  );
+
   return {
     id: 0,
     group,
     update: (dt, elapsed, _warp, orbitTime = elapsed) => {
       hoverValue = THREE.MathUtils.damp(hoverValue, hoverTarget, 7, dt);
       storeHoverValue = THREE.MathUtils.damp(storeHoverValue, storeHoverTarget, 7, dt);
+      blogHoverValue = THREE.MathUtils.damp(blogHoverValue, blogHoverTarget, 7, dt);
 
       corePivot.position.y = Math.sin(elapsed * 0.85) * 0.28;
       // Gentle slow breathing sway so Parsa's portrait stays clearly legible from front & orbits smoothly
@@ -540,9 +641,27 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         storeStation.innerRing.rotation.z = elapsed * 0.54;
       }
 
+      // Animate Blog, Cloud Media & Discussion Observatory on its dedicated orbit
+      blogDockGroup.rotation.y = getBlogOrbitAngle(orbitTime);
+      blogStation.group.position.y =
+        blogLocalPos[1] + Math.sin(elapsed * 1.05 + 2.1) * 0.28 + blogHoverValue * 0.38;
+      blogStation.group.scale.setScalar(1.48 + blogHoverValue * 0.18);
+      blogStation.codexGroup.position.y = 1.38 + Math.sin(elapsed * 1.9) * 0.14;
+      blogStation.codexGroup.rotation.y = Math.sin(elapsed * 0.65) * 0.22;
+      blogStation.dishGroup.rotation.y = elapsed * 0.55;
+      blogStation.signalRingInner.scale.setScalar(0.92 + Math.sin(elapsed * 3.1) * 0.14);
+      blogStation.signalRingOuter.scale.setScalar(0.9 + Math.sin(elapsed * 3.1 - 1.1) * 0.16);
+      for (let i = 0; i < blogStation.eqBars.length; i++) {
+        const wave = 0.5 + 0.5 * Math.sin(elapsed * 3.6 + i * 1.15);
+        blogStation.eqBars[i].scale.y = 0.28 + wave * 0.92;
+      }
+      blogStation.outerRing.rotation.z = elapsed * 0.38;
+      blogStation.innerRing.rotation.z = -elapsed * 0.52;
+
       satOrbitGroup.rotation.y = elapsed * 0.22;
       mcuSat.group.rotation.y = elapsed * 0.65;
-      pcbSat.group.rotation.y = -elapsed * 0.55;
+      pcbSatGroup.rotation.y = -elapsed * 0.55;
+      pcbSatAssembly.update(Math.min(dt, 0.05), elapsed, 0, null);
       dustInst.rotation.y = -elapsed * 0.06;
     },
     dispose: () => {

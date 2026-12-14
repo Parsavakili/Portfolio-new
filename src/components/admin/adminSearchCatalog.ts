@@ -16,8 +16,11 @@ export type AdminTabId =
   | 'cms_custom'
   | 'messages'
   | 'guestbook'
+  | 'blog'
+  | 'shop_analytics'
   | 'shop_products'
   | 'shop_orders'
+  | 'shop_customers'
   | 'shop_behavior'
   | 'shop_alerts';
 
@@ -88,6 +91,17 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
     groupEn: 'Navigation & Footer',
     groupFa: 'ناوبری و فوتر',
     keywords: ['footer', 'social', 'top', 'loading', 'splash', 'فوتر', 'پایین صفحه', 'بارگذاری'],
+  },
+
+  // Blog & Community
+  {
+    id: 'blog-posts-discussions',
+    tab: 'blog',
+    labelEn: 'Blog Posts, Cloud Drive Media & Discussions',
+    labelFa: 'وبلاگ، فایل‌های گوگل درایو و تأیید نظرات',
+    groupEn: 'Content Manager',
+    groupFa: 'مدیریت محتوا',
+    keywords: ['blog', 'news', 'music', 'drive', 'google drive', 'comment', 'discussion', 'وبلاگ', 'اخبار', 'آهنگ', 'گوگل درایو', 'نظرات', 'گفتگو'],
   },
 
   // Theme, Typography & Effects
@@ -199,6 +213,24 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
 
   // Storefront
   {
+    id: 'shop-analytics-coupons',
+    tab: 'shop_analytics',
+    labelEn: 'Store Analytics, Revenue KPIs, Low-Stock & Promo Coupons',
+    labelFa: 'آمار فروش، درآمد، هشدار موجودی و کدهای تخفیف فروشگاه',
+    groupEn: 'Storefront & Orders',
+    groupFa: 'فروشگاه و سفارش‌ها',
+    keywords: ['analytics', 'revenue', 'sales', 'coupon', 'promo', 'discount', 'kpi', 'stock', 'آمار', 'فروش', 'درآمد', 'تخفیف', 'کوپن'],
+  },
+  {
+    id: 'shop-customers',
+    tab: 'shop_customers',
+    labelEn: 'Registered Store Customers & Account Status',
+    labelFa: 'مشتریان عضو فروشگاه، ایمیل‌های تأییدشده و مدیریت حساب‌ها',
+    groupEn: 'Storefront & Orders',
+    groupFa: 'فروشگاه و سفارش‌ها',
+    keywords: ['customer', 'buyer', 'user', 'member', 'account', 'suspend', 'مشتری', 'کاربر', 'عضو', 'حساب'],
+  },
+  {
     id: 'shop-behavior-controls',
     tab: 'shop_behavior',
     labelEn: 'Storefront Display, Currency, Grid, Express & Customer Reviews',
@@ -210,11 +242,11 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
   {
     id: 'shop-products',
     tab: 'shop_products',
-    labelEn: 'Products Catalog, Photo Upload, Inventory & Reviews',
-    labelFa: 'کاتالوگ محصولات، آپلود عکس، موجودی و مدیریت نظرات',
+    labelEn: 'Products Catalog, Photo Upload, Batch Actions, Inventory & Reviews',
+    labelFa: 'کاتالوگ محصولات، آپلود عکس، ویرایش گروهی، موجودی و مدیریت نظرات',
     groupEn: 'Storefront & Orders',
     groupFa: 'فروشگاه و سفارش‌ها',
-    keywords: ['product', 'sku', 'price', 'inventory', 'upload', 'image', 'photo', 'review', 'محصول', 'قیمت', 'انبار', 'آپلود', 'عکس', 'نظر'],
+    keywords: ['product', 'sku', 'price', 'inventory', 'upload', 'image', 'photo', 'review', 'batch', 'csv', 'محصول', 'قیمت', 'انبار', 'آپلود', 'عکس', 'نظر'],
   },
   {
     id: 'shop-alerts',

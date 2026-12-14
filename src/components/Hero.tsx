@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowDownRight, Globe, Mail, MapPin } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { sanitizeSafeHref } from '../utils/safeUrl';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
@@ -100,9 +101,9 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               announcementToneClass.emerald
             }`}
           >
-            {siteSettings.announcementLinkUrl ? (
+            {sanitizeSafeHref(siteSettings.announcementLinkUrl) ? (
               <a
-                href={siteSettings.announcementLinkUrl}
+                href={sanitizeSafeHref(siteSettings.announcementLinkUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 underline decoration-current/40 underline-offset-4 hover:decoration-current"

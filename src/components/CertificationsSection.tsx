@@ -2,6 +2,7 @@ import React from 'react';
 import { Expand, ExternalLink } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { sanitizeSafeHref } from '../utils/safeUrl';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 
@@ -100,9 +101,9 @@ export const CertificationsSection: React.FC<CertificationsSectionProps> = ({
                       {t.certifications.preview}
                     </button>
 
-                    {cert.verifyUrl && (
+                    {sanitizeSafeHref(cert.verifyUrl) && (
                       <a
-                        href={cert.verifyUrl}
+                        href={sanitizeSafeHref(cert.verifyUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="typo-hud inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-emerald-700 transition-colors hover:underline dark:text-[#10B981]"

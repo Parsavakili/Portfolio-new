@@ -5,7 +5,7 @@
  * Kept pure and dependency-free so it can be unit tested without a DOM.
  */
 
-export type AppViewMode = '3D' | '2D' | 'STORE';
+export type AppViewMode = '3D' | '2D' | 'STORE' | 'BLOG';
 export type AppLanguage = 'en' | 'fa';
 
 export interface ParsedRoute {
@@ -13,6 +13,7 @@ export interface ParsedRoute {
   language: AppLanguage | null;
   projectId: string | null;
   productId: string | null;
+  blogSlug: string | null;
   isExplicitRoute: boolean;
 }
 
@@ -21,6 +22,7 @@ export interface RouteBuildInput {
   language: AppLanguage;
   projectId?: string | null;
   productId?: string | null;
+  blogSlug?: string | null;
   hash?: string;
 }
 
@@ -44,6 +46,7 @@ export function parseAppRoute(
   let viewMode: AppViewMode | null = null;
   let projectId: string | null = null;
   let productId: string | null = null;
+  let blogSlug: string | null = null;
   let isExplicitRoute = false;
 
   // Query param ?lang=fa|en
@@ -97,6 +100,13 @@ export function parseAppRoute(
     if (slug) {
       productId = slug;
     }
+  } else if (first === 'blog' || first === 'journal') {
+    viewMode = 'BLOG';
+    isExplicitRoute = true;
+    const slug = second ? safeDecodeSlug(second) : null;
+    if (slug) {
+      blogSlug = slug;
+    }
   }
 
   const cleanHash = hash.toLowerCase();
@@ -109,6 +119,9 @@ export function parseAppRoute(
   ) {
     viewMode = 'STORE';
     isExplicitRoute = true;
+  } else if (!viewMode && (cleanHash === '#blog' || cleanHash === '#/blog')) {
+    viewMode = 'BLOG';
+    isExplicitRoute = true;
   }
 
   return {
@@ -116,6 +129,7 @@ export function parseAppRoute(
     language,
     projectId,
     productId,
+    blogSlug,
     isExplicitRoute,
   };
 }
@@ -128,6 +142,11 @@ export function buildAppUrl(input: RouteBuildInput): string {
     path = `${prefix}/product/${encodeURIComponent(input.productId)}`;
   } else if (input.projectId && SAFE_SLUG_RE.test(input.projectId)) {
     path = `${prefix}/project/${encodeURIComponent(input.projectId)}`;
+  } else if (input.viewMode === 'BLOG') {
+    path =
+      input.blogSlug && SAFE_SLUG_RE.test(input.blogSlug)
+        ? `${prefix}/blog/${encodeURIComponent(input.blogSlug)}`
+        : `${prefix}/blog`;
   } else if (input.viewMode === 'STORE') {
     path = `${prefix}/shop`;
   } else if (input.viewMode === '2D') {
@@ -139,7 +158,9 @@ export function buildAppUrl(input: RouteBuildInput): string {
   const keepHash =
     input.hash &&
     input.hash.startsWith('#') &&
-    !['#store', '#shop', '#/store', '#/shop'].includes(input.hash.toLowerCase())
+    !['#store', '#shop', '#/store', '#/shop', '#blog', '#/blog'].includes(
+      input.hash.toLowerCase()
+    )
       ? input.hash
       : '';
 

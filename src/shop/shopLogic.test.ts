@@ -7,11 +7,16 @@ import {
   buildOrderShareMessage,
   buildOrderTelegramUrl,
   buildOrderWhatsappUrl,
+  buildOrdersCsv,
+  buildProductsCsv,
   calculateCartTotals,
   canTransitionOrderStatus,
   clampQuantityForStock,
+  computeCouponDiscount,
   computeDiscountPercent,
   computeProductRatingSummary,
+  computeShopAnalytics,
+  escapeCsvCell,
   extractTelegramHandle,
   filterShopProducts,
   formatBankCardNumber,
@@ -19,6 +24,7 @@ import {
   formatShopPrice,
   getUnitPrices,
   matchStorePolicyAnswer,
+  normalizeCouponCode,
   normalizeDigitsForPhone,
   normalizeSearchText,
   resolveInvoiceNumber,
@@ -27,7 +33,7 @@ import {
   validateCheckoutForm,
 } from './shopLogic';
 import { DEFAULT_SHOP_PRODUCTS } from '../data/shopDefaults';
-import type { CheckoutFormInput, ShopProduct } from './shopTypes';
+import type { CheckoutFormInput, ShopCoupon, ShopOrder, ShopProduct } from './shopTypes';
 
 const SAMPLE_PRODUCTS: ShopProduct[] = [
   {
@@ -470,4 +476,212 @@ test('computeDiscountPercent, computeProductRatingSummary, and sortShopProducts 
   assert.equal(byPriceAsc[0].id, 'hidden-draft');
 });
 
+test('normalizeCouponCode, computeCouponDiscount, and calculateCartTotals handle promo codes and bounds', () => {
+  assert.equal(normalizeCouponCode('  summer-20! '), 'SUMMER-20');
 
+  const percentCoupon: ShopCoupon = {
+    id: 'cp-1',
+    code: 'LAB15',
+    descriptionEn: '15% Lab discount',
+    descriptionFa: '۱۵ درصد تخفیف آزمایشگاه',
+    discountType: 'percent',
+    discountValue: 15,
+    minSubtotalToman: 1_000_000,
+    minSubtotalUsd: 0,
+    maxUses: 10,
+    usedCount: 2,
+    expiresAt: '2099-01-01T00:00:00.000Z',
+    isActive: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  const validPercent = computeCouponDiscount(
+    percentCoupon,
+    2_000_000,
+    35,
+    '2026-06-01T00:00:00.000Z'
+  );
+  assert.equal(validPercent.valid, true);
+  assert.equal(validPercent.discountToman, 300_000);
+  assert.equal(validPercent.discountUsd, 5.25);
+
+  const totalsWithDiscount = calculateCartTotals(
+    [{ productId: 'miniccs-usb-can', variantId: 'std', quantity: 1 }],
+    SAMPLE_PRODUCTS,
+    'post',
+    DEFAULT_SHIPPING_PRICING,
+    validPercent
+  );
+  assert.equal(totalsWithDiscount.subtotalToman, 2_000_000);
+  assert.equal(totalsWithDiscount.discountToman, 300_000);
+  assert.equal(totalsWithDiscount.shippingToman, 95_000);
+  assert.equal(totalsWithDiscount.totalToman, 1_795_000);
+  assert.equal(totalsWithDiscount.totalUsd, 33.75);
+
+  // Reject inactive, expired, usage-limited, and min subtotal
+  assert.equal(
+    computeCouponDiscount({ ...percentCoupon, isActive: false }, 2_000_000, 35).reason,
+    'inactive'
+  );
+  assert.equal(
+    computeCouponDiscount(
+      { ...percentCoupon, expiresAt: '2025-01-01T00:00:00.000Z' },
+      2_000_000,
+      35,
+      '2026-06-01T00:00:00.000Z'
+    ).reason,
+    'expired'
+  );
+  assert.equal(
+    computeCouponDiscount({ ...percentCoupon, maxUses: 5, usedCount: 5 }, 2_000_000, 35).reason,
+    'usage_limit'
+  );
+  assert.equal(
+    computeCouponDiscount(percentCoupon, 500_000, 10, '2026-06-01T00:00:00.000Z').reason,
+    'min_subtotal'
+  );
+
+  // Fixed toman coupon converts proportionally to USD
+  const fixedTomanCoupon: ShopCoupon = {
+    ...percentCoupon,
+    discountType: 'fixed_toman',
+    discountValue: 500_000,
+    minSubtotalToman: 0,
+  };
+  const fixedRes = computeCouponDiscount(fixedTomanCoupon, 2_000_000, 40, '2026-06-01T00:00:00.000Z');
+  assert.equal(fixedRes.valid, true);
+  assert.equal(fixedRes.discountToman, 500_000);
+  assert.equal(fixedRes.discountUsd, 10);
+});
+
+test('computeShopAnalytics summarizes revenue, top products, stock alerts, customers, and reviews', () => {
+  const sampleOrders: ShopOrder[] = [
+    {
+      id: 'ord-1',
+      orderCode: 'PV-1001',
+      status: 'delivered',
+      paymentStatus: 'verified',
+      currency: 'TOMAN',
+      items: [
+        {
+          productId: 'miniccs-usb-can',
+          sku: 'PV-CAN-01',
+          titleEn: 'MiniCCS Dual-CAN Adapter',
+          titleFa: 'مبدل CAN',
+          quantity: 2,
+          unitPriceToman: 2_000_000,
+          unitPriceUsd: 35,
+        },
+      ],
+      subtotalToman: 4_000_000,
+      shippingToman: 0,
+      totalToman: 4_000_000,
+      subtotalUsd: 70,
+      shippingUsd: 0,
+      totalUsd: 70,
+      customerName: 'Ali',
+      phone: '09121112233',
+      email: 'ali@test.com',
+      city: 'Tehran',
+      postalCode: '1234567890',
+      address: 'Address 1',
+      shippingMethod: 'post',
+      paymentMethod: 'card_to_card',
+      notes: '',
+      adminNote: '',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    },
+    {
+      id: 'ord-2',
+      orderCode: 'PV-1002',
+      status: 'cancelled',
+      paymentStatus: 'unpaid',
+      currency: 'TOMAN',
+      items: [],
+      subtotalToman: 1_000_000,
+      shippingToman: 0,
+      totalToman: 1_000_000,
+      subtotalUsd: 20,
+      shippingUsd: 0,
+      totalUsd: 20,
+      customerName: 'Cancelled',
+      phone: '09121112234',
+      email: 'can@test.com',
+      city: 'Tehran',
+      postalCode: '1234567890',
+      address: 'Address 2',
+      shippingMethod: 'post',
+      paymentMethod: 'card_to_card',
+      notes: '',
+      adminNote: '',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    },
+  ];
+
+  const analytics = computeShopAnalytics(
+    SAMPLE_PRODUCTS,
+    sampleOrders,
+    [
+      { id: 'c1', emailVerified: true },
+      { id: 'c2', emailVerified: false },
+    ],
+    [{ status: 'approved' }, { status: 'pending' }]
+  );
+
+  assert.equal(analytics.totalOrders, 2);
+  assert.equal(analytics.activeOrders, 1);
+  assert.equal(analytics.cancelledOrders, 1);
+  assert.equal(analytics.totalRevenueToman, 4_000_000);
+  assert.equal(analytics.verifiedRevenueToman, 4_000_000);
+  assert.equal(analytics.topProducts[0]?.unitsSold, 2);
+  assert.equal(analytics.lowStockProducts.length, 1);
+  assert.equal(analytics.outOfStockProducts.length, 1);
+  assert.equal(analytics.totalCustomers, 2);
+  assert.equal(analytics.verifiedCustomers, 1);
+  assert.equal(analytics.approvedReviewsCount, 1);
+  assert.equal(analytics.pendingReviewsCount, 1);
+});
+
+test('escapeCsvCell, buildOrdersCsv, and buildProductsCsv neutralize spreadsheet formula prefixes', () => {
+  assert.equal(escapeCsvCell('=CMD("calc")'), '"\'=CMD(""calc"")"');
+  assert.equal(escapeCsvCell('+1234'), '"\'+1234"');
+  assert.equal(escapeCsvCell('  -1+1'), '"\'  -1+1"');
+  assert.equal(escapeCsvCell('@SUM(A1)'), '"\'@SUM(A1)"');
+  assert.equal(escapeCsvCell('Normal Text'), '"Normal Text"');
+
+  const ordersCsv = buildOrdersCsv([
+    {
+      id: '1',
+      orderCode: 'PV-1',
+      status: 'pending',
+      currency: 'TOMAN',
+      items: [],
+      subtotalToman: 100,
+      shippingToman: 0,
+      totalToman: 100,
+      subtotalUsd: 2,
+      shippingUsd: 0,
+      totalUsd: 2,
+      customerName: '=HYPERLINK("http://evil")',
+      phone: '09120000000',
+      email: 'a@b.com',
+      city: 'Tehran',
+      postalCode: '1111111111',
+      address: 'Street 1',
+      shippingMethod: 'post',
+      paymentMethod: 'card_to_card',
+      notes: '',
+      adminNote: '',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    },
+  ]);
+  assert.ok(ordersCsv.startsWith('\uFEFF'));
+  assert.ok(ordersCsv.includes('"\'=HYPERLINK(""http://evil"")"'));
+
+  const productsCsv = buildProductsCsv(SAMPLE_PRODUCTS);
+  assert.ok(productsCsv.includes('PV-CAN-01'));
+});

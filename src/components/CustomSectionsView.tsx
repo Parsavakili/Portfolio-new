@@ -2,6 +2,7 @@ import React from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { sanitizeSafeHref } from '../utils/safeUrl';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 
@@ -95,7 +96,7 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
                       </div>
                     )}
 
-                    {sec.linkUrl && (
+                    {sanitizeSafeHref(sec.linkUrl) && (
                       <div className="pt-2">
                         <LiquidGlassSurface
                           as="div"
@@ -106,7 +107,7 @@ export const CustomSectionsView: React.FC<CustomSectionsViewProps> = ({
                           className="inline-flex rounded-full"
                         >
                           <a
-                            href={sec.linkUrl}
+                            href={sanitizeSafeHref(sec.linkUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="lg-pill-btn typo-hud inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"

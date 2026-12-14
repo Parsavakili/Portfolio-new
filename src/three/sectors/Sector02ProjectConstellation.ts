@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { makeBuiltInItemId } from '../../cms/cmsTypes';
 import { PROJECTS } from '../../data/portfolio';
 import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
+import { createMiniCcsAssembly } from '../miniccs/MiniCcsAssembly';
 import {
   attachSubjectPedestal,
-  createAutomotiveCarModel,
   createInstrumentClusterModel,
   createLineFollowerRobotModel,
   createStereoMicModel,
@@ -25,7 +25,7 @@ interface ProjectSubjectNode {
   cmsId: string;
   pivot: THREE.Group;
   ringMat: THREE.MeshBasicMaterial;
-  animateModel?: (elapsed: number, hover: number) => void;
+  animateModel?: (elapsed: number, hover: number, dt?: number) => void;
   basePos: THREE.Vector3;
   phase: number;
   hoverTarget: number;
@@ -78,12 +78,23 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
     let secondaryHex = 0x10b981;
 
     if (project.id === 'miniccs') {
-      bundle = createAutomotiveCarModel({
-        paintHex: 0x0e3b5c,
-        accentHex: 0x22d3ee,
-        includeUsbCanProbe: true,
-      });
-      bundle.group.scale.setScalar(1.04);
+      const maxAniso = Math.min(
+        engine.renderer.capabilities.getMaxAnisotropy() || 4,
+        engine.isMobile ? 2 : 6
+      );
+      const miniCcs = createMiniCcsAssembly(maxAniso, { includeShadowPlane: false });
+      const holder = new THREE.Group();
+      holder.position.set(0, 0.28, 0);
+      holder.rotation.set(0.32, -0.25, 0.08);
+      holder.scale.setScalar(0.58);
+      holder.add(miniCcs.root);
+      bundle = {
+        group: holder,
+        disposables: [{ dispose: () => miniCcs.dispose() }],
+        animate: (elapsed, hover, dt = 0.016) => {
+          miniCcs.update(Math.min(dt, 0.05), elapsed, hover > 0.35 ? 1 : 0, null);
+        },
+      };
       accentHex = 0x22d3ee;
       secondaryHex = 0x10b981;
     } else if (project.id === 'instrument-cluster') {
@@ -181,7 +192,7 @@ export function createSector02ProjectConstellation(engine: SpaceEngine): CosmicS
         n.pivot.position.y = n.basePos.y + Math.sin(elapsed * bobRate + n.phase) * 0.28;
         n.pivot.rotation.y = elapsed * spinRate + n.phase;
         n.pivot.scale.setScalar(1 + n.hoverValue * 0.14);
-        n.animateModel?.(elapsed, n.hoverValue);
+        n.animateModel?.(elapsed, n.hoverValue, dt);
       }
     },
     dispose: () => {

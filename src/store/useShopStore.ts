@@ -12,12 +12,16 @@ import {
 } from '../shop/shopLiveSync';
 import { ShopRealtimeClient } from '../shop/shopRealtimeClient';
 import type {
+  AdminCustomerSummary,
   CartItem,
   CheckoutFormInput,
+  CouponValidationResult,
   OrderStatus,
   PaymentStatus,
   ProductRatingSummary,
   ShippingMethod,
+  ShopCoupon,
+  ShopCouponDiscountType,
   ShopCurrency,
   ShopOrder,
   ShopPaymentInstructions,
@@ -26,6 +30,7 @@ import type {
   ShopReviewStatus,
   TrackedOrderSummary,
 } from '../shop/shopTypes';
+import { useCustomerStore } from './useCustomerStore';
 import {
   getBootstrapPromise,
   registerBootstrapShopConsumer,
@@ -213,6 +218,10 @@ interface ShopState {
   reviewsBusy: boolean;
   adminReviews: ShopProductReview[];
   adminReviewsBusy: boolean;
+  coupons: ShopCoupon[];
+  couponsBusy: boolean;
+  customers: AdminCustomerSummary[];
+  customersBusy: boolean;
 
   setCurrency: (currency: ShopCurrency) => void;
   setShippingMethod: (method: ShippingMethod) => void;
@@ -235,6 +244,11 @@ interface ShopState {
   saveProduct: (product: ShopProduct) => Promise<boolean>;
   deleteProduct: (id: string) => Promise<boolean>;
   resetDefaultProducts: () => Promise<boolean>;
+  batchUpdateProducts: (
+    ids: string[],
+    action: 'publish' | 'hide' | 'stock_add' | 'delete',
+    delta?: number
+  ) => Promise<boolean>;
 
   sendCheckoutEmailOtp: (
     email: string,
@@ -277,7 +291,8 @@ interface ShopState {
     status: OrderStatus,
     adminNote: string,
     restoreStockOnCancel?: boolean,
-    paymentStatus?: PaymentStatus
+    paymentStatus?: PaymentStatus,
+    trackingCode?: string
   ) => Promise<boolean>;
   sendAdminOrderMessage: (orderId: string, message: string) => Promise<boolean>;
   resendOrderEmail: (
@@ -350,6 +365,31 @@ interface ShopState {
     productId: string,
     summary?: ProductRatingSummary
   ) => void;
+
+  validateCoupon: (
+    code: string,
+    subtotalToman: number,
+    subtotalUsd: number,
+    isFa?: boolean
+  ) => Promise<CouponValidationResult>;
+  loadAdminCoupons: () => Promise<void>;
+  saveCoupon: (input: {
+    id?: string;
+    code: string;
+    descriptionEn?: string;
+    descriptionFa?: string;
+    discountType: ShopCouponDiscountType;
+    discountValue: number;
+    minSubtotalToman?: number;
+    minSubtotalUsd?: number;
+    maxUses?: number;
+    expiresAt?: string | null;
+    isActive?: boolean;
+  }) => Promise<boolean>;
+  deleteCoupon: (id: string) => Promise<boolean>;
+
+  loadAdminCustomers: () => Promise<void>;
+  toggleCustomerActive: (id: string, isActive: boolean) => Promise<boolean>;
 }
 
 let shopInitialized = false;
@@ -406,6 +446,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
   reviewsBusy: false,
   adminReviews: [],
   adminReviewsBusy: false,
+  coupons: [],
+  couponsBusy: false,
+  customers: [],
+  customersBusy: false,
 
   setCurrency: (currency) => {
     writeStoredCurrency(currency);
@@ -752,9 +796,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
 
     set({ checkoutBusy: true, checkoutError: null });
     try {
+      const custToken = useCustomerStore.getState().token;
       const res = await fetch('/api/shop/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(custToken),
         body: JSON.stringify({
           items: cart,
           currency: get().currency,
@@ -807,6 +852,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
       });
       realtimeClient?.refreshScope();
       void get().loadProducts(useSiteSettingsStore.getState().isAdmin);
+      if (custToken) {
+        useCustomerStore.getState().syncOrderUpdate(data.order);
+        void useCustomerStore.getState().refreshMe();
+      }
       return data.order;
     } catch {
       set({
@@ -1025,7 +1074,8 @@ export const useShopStore = create<ShopState>((set, get) => ({
     status,
     adminNote,
     restoreStockOnCancel = true,
-    paymentStatus
+    paymentStatus,
+    trackingCode
   ) => {
     const token = useSiteSettingsStore.getState().sessionToken;
     if (!token) return false;
@@ -1039,6 +1089,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
           adminNote,
           restoreStockOnCancel,
           ...(paymentStatus ? { paymentStatus } : {}),
+          ...(trackingCode !== undefined ? { trackingCode } : {}),
         }),
       });
       const data = await parseJsonSafe<{
@@ -1435,9 +1486,10 @@ export const useShopStore = create<ShopState>((set, get) => ({
   submitReview: async (input, isFa = false) => {
     set({ reviewsBusy: true });
     try {
+      const custToken = useCustomerStore.getState().token;
       const res = await fetch('/api/shop/reviews', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(custToken),
         body: JSON.stringify(input),
       });
       const data = await parseJsonSafe<{
@@ -1473,6 +1525,9 @@ export const useShopStore = create<ShopState>((set, get) => ({
             : state.ratingSummaries,
         };
       });
+      if (custToken) {
+        void useCustomerStore.getState().refreshMe();
+      }
       return {
         ok: true,
         status: data.status,
@@ -1628,6 +1683,211 @@ export const useShopStore = create<ShopState>((set, get) => ({
       void get().loadAdminReviews();
     }
   },
+
+  batchUpdateProducts: async (ids, action, delta) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token || ids.length === 0) return false;
+    set({ productsBusy: true, adminError: null });
+    try {
+      const res = await fetch('/api/shop/products/batch', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ ids, action, ...(delta !== undefined ? { delta } : {}) }),
+      });
+      const data = await parseJsonSafe<{
+        products?: ShopProduct[];
+        error?: string;
+      }>(res);
+      if (!res.ok || !Array.isArray(data?.products)) {
+        set({
+          productsBusy: false,
+          adminError: data?.error ?? 'Batch product update failed.',
+        });
+        return false;
+      }
+      writeCachedProducts(data.products.filter((p) => p.isPublic));
+      set({ products: data.products, productsBusy: false });
+      return true;
+    } catch {
+      set({ productsBusy: false, adminError: 'Network error during batch update.' });
+      return false;
+    }
+  },
+
+  validateCoupon: async (code, subtotalToman, subtotalUsd, isFa = false) => {
+    try {
+      const res = await fetch('/api/shop/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotalToman, subtotalUsd }),
+      });
+      const data = await parseJsonSafe<CouponValidationResult>(res);
+      if (!data) {
+        return {
+          valid: false,
+          code,
+          discountToman: 0,
+          discountUsd: 0,
+          messageEn: 'Could not validate coupon right now.',
+          messageFa: 'بررسی کد تخفیف ممکن نشد.',
+        };
+      }
+      return data;
+    } catch {
+      return {
+        valid: false,
+        code,
+        discountToman: 0,
+        discountUsd: 0,
+        messageEn: isFa
+          ? 'خطای ارتباط با سرور هنگام بررسی کد تخفیف.'
+          : 'Network error validating coupon.',
+        messageFa: 'خطای ارتباط با سرور هنگام بررسی کد تخفیف.',
+      };
+    }
+  },
+
+  loadAdminCoupons: async () => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return;
+    set({ couponsBusy: true, adminError: null });
+    try {
+      const res = await fetch('/api/shop/coupons/admin', {
+        headers: authHeaders(token),
+        cache: 'no-store',
+      });
+      const data = await parseJsonSafe<{ coupons?: ShopCoupon[]; error?: string }>(res);
+      if (!res.ok || !Array.isArray(data?.coupons)) {
+        set({
+          couponsBusy: false,
+          adminError: data?.error ?? 'Could not load coupons.',
+        });
+        return;
+      }
+      set({ coupons: data.coupons, couponsBusy: false });
+    } catch {
+      set({ couponsBusy: false });
+    }
+  },
+
+  saveCoupon: async (input) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ couponsBusy: true, adminError: null });
+    try {
+      const res = await fetch('/api/shop/coupons/admin', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify(input),
+      });
+      const data = await parseJsonSafe<{
+        coupons?: ShopCoupon[];
+        error?: string;
+      }>(res);
+      if (!res.ok || !Array.isArray(data?.coupons)) {
+        set({
+          couponsBusy: false,
+          adminError: data?.error ?? 'Could not save coupon.',
+        });
+        return false;
+      }
+      set({ coupons: data.coupons, couponsBusy: false });
+      return true;
+    } catch {
+      set({ couponsBusy: false, adminError: 'Network error saving coupon.' });
+      return false;
+    }
+  },
+
+  deleteCoupon: async (id) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ couponsBusy: true, adminError: null });
+    try {
+      const res = await fetch(`/api/shop/coupons/admin/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeaders(token),
+      });
+      const data = await parseJsonSafe<{
+        coupons?: ShopCoupon[];
+        error?: string;
+      }>(res);
+      if (!res.ok) {
+        set({
+          couponsBusy: false,
+          adminError: data?.error ?? 'Could not delete coupon.',
+        });
+        return false;
+      }
+      set((state) => ({
+        coupons: Array.isArray(data?.coupons)
+          ? data.coupons
+          : state.coupons.filter((c) => c.id !== id),
+        couponsBusy: false,
+      }));
+      return true;
+    } catch {
+      set({ couponsBusy: false, adminError: 'Network error deleting coupon.' });
+      return false;
+    }
+  },
+
+  loadAdminCustomers: async () => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return;
+    set({ customersBusy: true, adminError: null });
+    try {
+      const res = await fetch('/api/shop/customers/admin', {
+        headers: authHeaders(token),
+        cache: 'no-store',
+      });
+      const data = await parseJsonSafe<{
+        customers?: AdminCustomerSummary[];
+        error?: string;
+      }>(res);
+      if (!res.ok || !Array.isArray(data?.customers)) {
+        set({
+          customersBusy: false,
+          adminError: data?.error ?? 'Could not load customers.',
+        });
+        return;
+      }
+      set({ customers: data.customers, customersBusy: false });
+    } catch {
+      set({ customersBusy: false });
+    }
+  },
+
+  toggleCustomerActive: async (id, isActive) => {
+    const token = useSiteSettingsStore.getState().sessionToken;
+    if (!token) return false;
+    set({ customersBusy: true, adminError: null });
+    try {
+      const res = await fetch(`/api/shop/customers/admin/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({ isActive }),
+      });
+      const data = await parseJsonSafe<{ ok?: boolean; error?: string }>(res);
+      if (!res.ok || !data?.ok) {
+        set({
+          customersBusy: false,
+          adminError: data?.error ?? 'Could not update customer status.',
+        });
+        return false;
+      }
+      set((state) => ({
+        customers: state.customers.map((c) =>
+          c.id === id ? { ...c, isActive } : c
+        ),
+        customersBusy: false,
+      }));
+      return true;
+    } catch {
+      set({ customersBusy: false, adminError: 'Network error updating customer.' });
+      return false;
+    }
+  },
 }));
 
 registerBootstrapShopConsumer((products) => {
@@ -1686,9 +1946,13 @@ function startShopRealtimeClient(): void {
     },
     onOrderUpdated: (order) => {
       useShopStore.getState().applyLiveOrderUpdated(order);
+      useCustomerStore.getState().syncOrderUpdate(order);
     },
     onTrackedOrderUpdated: (summary) => {
       useShopStore.getState().applyLiveTrackedOrderSummary(summary);
+      if (useCustomerStore.getState().token) {
+        void useCustomerStore.getState().refreshMe();
+      }
     },
     onOrderDeleted: (orderId, orderCode) => {
       useShopStore.getState().applyLiveOrderDeleted(orderId, orderCode);
@@ -1716,6 +1980,9 @@ function startShopRealtimeClient(): void {
           tasks.push(useShopStore.getState().loadOrders());
         }
         tasks.push(useShopStore.getState().refreshTrackedOrdersSilently());
+        if (useCustomerStore.getState().token) {
+          tasks.push(useCustomerStore.getState().refreshMe());
+        }
       }
       if (reviews) {
         tasks.push(useShopStore.getState().loadReviews());
@@ -1741,6 +2008,8 @@ function startShopRealtimeClient(): void {
       if (state.isAdmin && state.sessionToken) {
         void useShopStore.getState().loadOrders();
         void useShopStore.getState().loadAdminReviews();
+        void useShopStore.getState().loadAdminCoupons();
+        void useShopStore.getState().loadAdminCustomers();
       }
     }
   });

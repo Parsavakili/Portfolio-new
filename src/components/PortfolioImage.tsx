@@ -10,6 +10,7 @@ interface PortfolioImageProps {
   imgClassName?: string;
   onOpenLightbox?: () => void;
   showSlotHint?: boolean;
+  hideExpandHint?: boolean;
   compact?: boolean;
   priority?: boolean;
 }
@@ -321,6 +322,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
   imgClassName = '',
   onOpenLightbox,
   showSlotHint = true,
+  hideExpandHint = false,
   compact = false,
   priority = false,
 }) => {
@@ -407,7 +409,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
         </div>
       )}
 
-      {interactive && (
+      {interactive && !hideExpandHint && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute top-2.5 right-2.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-950/75 text-slate-100 opacity-85 transition-opacity duration-200 sm:top-3 sm:right-3 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"

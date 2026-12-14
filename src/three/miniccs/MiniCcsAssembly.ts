@@ -76,7 +76,15 @@ function applyPlanarPcbUVs(geo: THREE.ShapeGeometry, isBottom: boolean): void {
   uv.needsUpdate = true;
 }
 
-export function createMiniCcsAssembly(maxAnisotropy: number): MiniCcsAssemblyHandle {
+export interface CreateMiniCcsAssemblyOptions {
+  includeShadowPlane?: boolean;
+}
+
+export function createMiniCcsAssembly(
+  maxAnisotropy: number,
+  options?: CreateMiniCcsAssemblyOptions
+): MiniCcsAssemblyHandle {
+  const includeShadowPlane = options?.includeShadowPlane ?? true;
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -1129,20 +1137,23 @@ export function createMiniCcsAssembly(maxAnisotropy: number): MiniCcsAssemblyHan
   root.add(guideLines);
 
   // ── 5. SOFT STUDIO CONTACT SHADOW PLANE ────────────────────────────────────
-  const shadowPlane = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(9.2, 4.1)),
-    trackMat(
-      new THREE.MeshBasicMaterial({
-        map: pcbTextures.contactShadowMap,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      })
-    )
-  );
-  shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.set(0.35, -1.65, 0);
-  root.add(shadowPlane);
+  let shadowPlane: THREE.Mesh | null = null;
+  if (includeShadowPlane) {
+    shadowPlane = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(9.2, 4.1)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: pcbTextures.contactShadowMap,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        })
+      )
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(0.35, -1.65, 0);
+    root.add(shadowPlane);
+  }
 
   // ── 6. ZERO-GC RUNTIME UPDATE LOOP ─────────────────────────────────────────
   let holdTimer = 0;
@@ -1249,9 +1260,11 @@ export function createMiniCcsAssembly(maxAnisotropy: number): MiniCcsAssemblyHan
       posAttr.needsUpdate = true;
     }
 
-    const shadowMat = shadowPlane.material as THREE.MeshBasicMaterial;
-    shadowMat.opacity = 0.42 - maxExplode * 0.14;
-    shadowPlane.scale.set(1 + maxExplode * 0.14, 1 + maxExplode * 0.14, 1);
+    if (shadowPlane) {
+      const shadowMat = shadowPlane.material as THREE.MeshBasicMaterial;
+      shadowMat.opacity = 0.42 - maxExplode * 0.14;
+      shadowPlane.scale.set(1 + maxExplode * 0.14, 1 + maxExplode * 0.14, 1);
+    }
 
     return { maxExplode, isSettled };
   };

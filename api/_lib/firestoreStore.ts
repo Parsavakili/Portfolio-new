@@ -158,6 +158,104 @@ export interface ContactMessageStoredRecord {
   [key: string]: unknown;
 }
 
+export interface ShopCustomerStoredRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  normalizedEmail: string;
+  emailVerified: boolean;
+  passwordHash: string;
+  passwordSalt: string;
+  tokenVersion: number;
+  phone: string;
+  city: string;
+  postalCode: string;
+  address: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ShopCouponStoredRecord {
+  id: string;
+  code: string;
+  descriptionEn: string;
+  descriptionFa: string;
+  discountType: 'percent' | 'fixed_toman' | 'fixed_usd';
+  discountValue: number;
+  minSubtotalToman: number;
+  minSubtotalUsd: number;
+  maxUses: number;
+  usedCount: number;
+  expiresAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface BlogMediaStoredItem {
+  id: string;
+  kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+  provider:
+    | 'google-drive'
+    | 'dropbox'
+    | 'onedrive'
+    | 'youtube'
+    | 'aparat'
+    | 'soundcloud'
+    | 'spotify'
+    | 'mega'
+    | 'direct';
+  titleEn: string;
+  titleFa: string;
+  url: string;
+  captionEn?: string;
+  captionFa?: string;
+  duration?: string;
+}
+
+export interface BlogPostStoredRecord {
+  id: string;
+  slug: string;
+  category: 'article' | 'news' | 'music' | 'interesting' | 'tutorial';
+  titleEn: string;
+  titleFa: string;
+  excerptEn: string;
+  excerptFa: string;
+  contentEn: string;
+  contentFa: string;
+  coverImageUrl: string;
+  tags: string[];
+  mediaItems: BlogMediaStoredItem[];
+  allowComments: boolean;
+  isPublic: boolean;
+  pinned: boolean;
+  publishedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
+export interface BlogCommentStoredRecord {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  authorId: string;
+  authorName: string;
+  authorEmail: string;
+  authorRole: 'member' | 'admin';
+  authorVerified: boolean;
+  body: string;
+  status: 'pending' | 'approved' | 'rejected';
+  moderationNote?: string;
+  createdAt: string;
+  updatedAt: string;
+  [key: string]: unknown;
+}
+
 export interface AdminNotificationConfig {
   [key: string]: unknown;
 }
@@ -172,6 +270,10 @@ export interface StoreCollections {
   shopProducts: Record<string, ShopProductRow>;
   shopOrders: Record<string, ShopOrderRow>;
   shopReviews: Record<string, ShopReviewStoredRecord>;
+  shopCustomers: Record<string, ShopCustomerStoredRecord>;
+  shopCoupons: Record<string, ShopCouponStoredRecord>;
+  blogPosts: Record<string, BlogPostStoredRecord>;
+  blogComments: Record<string, BlogCommentStoredRecord>;
   adminNotifyConfig: AdminNotificationConfig | null;
   guestbook: Record<string, GuestbookStoredRecord>;
   contactMessages: Record<string, ContactMessageStoredRecord>;
@@ -221,6 +323,10 @@ export const COLLECTIONS = {
   shopProducts: 'pv_shop_products',
   shopOrders: 'pv_shop_orders',
   shopReviews: 'pv_shop_reviews',
+  shopCustomers: 'pv_shop_customers',
+  shopCoupons: 'pv_shop_coupons',
+  blogPosts: 'pv_blog_posts',
+  blogComments: 'pv_blog_comments',
   adminNotifyConfig: 'pv_admin_notify_config',
   guestbook: 'pv_guestbook',
   contactMessages: 'pv_contact_messages',
@@ -533,6 +639,10 @@ const EMPTY_COLLECTIONS: StoreCollections = {
   shopProducts: {},
   shopOrders: {},
   shopReviews: {},
+  shopCustomers: {},
+  shopCoupons: {},
+  blogPosts: {},
+  blogComments: {},
   adminNotifyConfig: null,
   guestbook: {},
   contactMessages: {},
@@ -547,6 +657,10 @@ export function emptyCollections(): StoreCollections {
     shopProducts: {},
     shopOrders: {},
     shopReviews: {},
+    shopCustomers: {},
+    shopCoupons: {},
+    blogPosts: {},
+    blogComments: {},
     guestbook: {},
     contactMessages: {},
   };
@@ -574,6 +688,10 @@ async function hydrateFromFirestore(
     productDocs,
     orderDocs,
     reviewDocs,
+    customerDocs,
+    couponDocs,
+    blogPostDocs,
+    blogCommentDocs,
     guestDocs,
     contactDocs,
   ] = await Promise.all([
@@ -583,6 +701,10 @@ async function hydrateFromFirestore(
     readCollection(db, COLLECTIONS.shopProducts),
     readCollection(db, COLLECTIONS.shopOrders),
     readCollection(db, COLLECTIONS.shopReviews),
+    readCollection(db, COLLECTIONS.shopCustomers),
+    readCollection(db, COLLECTIONS.shopCoupons),
+    readCollection(db, COLLECTIONS.blogPosts),
+    readCollection(db, COLLECTIONS.blogComments),
     readCollection(db, COLLECTIONS.guestbook),
     readCollection(db, COLLECTIONS.contactMessages),
   ]);
@@ -612,6 +734,22 @@ async function hydrateFromFirestore(
   for (const doc of reviewDocs) {
     const data = doc.data();
     if (data) state.shopReviews[doc.id] = data as unknown as ShopReviewStoredRecord;
+  }
+  for (const doc of customerDocs) {
+    const data = doc.data();
+    if (data) state.shopCustomers[doc.id] = data as unknown as ShopCustomerStoredRecord;
+  }
+  for (const doc of couponDocs) {
+    const data = doc.data();
+    if (data) state.shopCoupons[doc.id] = data as unknown as ShopCouponStoredRecord;
+  }
+  for (const doc of blogPostDocs) {
+    const data = doc.data();
+    if (data) state.blogPosts[doc.id] = data as unknown as BlogPostStoredRecord;
+  }
+  for (const doc of blogCommentDocs) {
+    const data = doc.data();
+    if (data) state.blogComments[doc.id] = data as unknown as BlogCommentStoredRecord;
   }
   for (const doc of guestDocs) {
     const data = doc.data();

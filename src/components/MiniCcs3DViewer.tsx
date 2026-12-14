@@ -17,13 +17,19 @@ import {
 import { createMiniCcsAssembly, type MiniCcsAssemblyHandle } from '../three/miniccs/MiniCcsAssembly';
 import type { MiniCcsComponentSpec } from '../three/miniccs/miniccsSpec';
 
-interface MiniCcs3DViewerProps {
+export interface MiniCcs3DViewerProps {
   language: 'en' | 'fa';
+  compact?: boolean;
+  aspectClassName?: string;
+  heightStyle?: string;
+  className?: string;
+  defaultDockExpanded?: boolean;
+  lazyMountInViewport?: boolean;
 }
 
 type CameraPresetKey = 'iso' | 'top' | 'bottom';
 
-const CAMERA_PRESETS: Record<
+const CAMERA_PRESETS_FULL: Record<
   CameraPresetKey,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
@@ -32,29 +38,59 @@ const CAMERA_PRESETS: Record<
   bottom: { pos: [0.25, -6.9, -0.45], target: [0.25, 0.0, 0] },
 };
 
+const CAMERA_PRESETS_COMPACT: Record<
+  CameraPresetKey,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  iso: { pos: [3.55, 3.7, 6.1], target: [0.25, 0.08, 0] },
+  top: { pos: [0.25, 7.6, 0.5], target: [0.25, 0.0, 0] },
+  bottom: { pos: [0.25, -7.6, -0.5], target: [0.25, 0.0, 0] },
+};
+
+let cachedIsSoftwareGl: boolean | null = null;
+
 function detectSoftwareWebGL(): boolean {
+  if (cachedIsSoftwareGl !== null) return cachedIsSoftwareGl;
   try {
     const probeCanvas = document.createElement('canvas');
     const gl = probeCanvas.getContext('webgl2');
-    if (!gl) return true;
+    if (!gl) {
+      cachedIsSoftwareGl = true;
+      return true;
+    }
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    cachedIsSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return cachedIsSoftwareGl;
   } catch {
+    cachedIsSoftwareGl = true;
     return true;
   }
 }
 
-export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) => {
+export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
+  language,
+  compact = false,
+  aspectClassName,
+  heightStyle,
+  className,
+  defaultDockExpanded,
+  lazyMountInViewport = true,
+}) => {
   const isFa = language === 'fa';
+  const outerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const presets = compact ? CAMERA_PRESETS_COMPACT : CAMERA_PRESETS_FULL;
 
+  const [inViewport, setInViewport] = useState(!lazyMountInViewport);
   const [isHolding, setIsHolding] = useState(false);
   const [lockedExplode, setLockedExplode] = useState(false);
   const [activePreset, setActivePreset] = useState<CameraPresetKey>('iso');
-  const [dockExpanded, setDockExpanded] = useState(true);
+  const [dockExpanded, setDockExpanded] = useState(
+    defaultDockExpanded ?? !compact
+  );
   const [inspectedPart, setInspectedPart] = useState<MiniCcsComponentSpec | null>(null);
 
   // Refs shared with the imperative Three.js animation loop (never remounts canvas)
@@ -70,37 +106,69 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
     lockedExplodeRef.current = lockedExplode;
   }, [lockedExplode]);
 
-  const applyCameraPreset = useCallback((preset: CameraPresetKey) => {
-    setActivePreset(preset);
-    const cfg = CAMERA_PRESETS[preset];
-    cameraGoalRef.current = {
-      pos: new THREE.Vector3(cfg.pos[0], cfg.pos[1], cfg.pos[2]),
-      target: new THREE.Vector3(cfg.target[0], cfg.target[1], cfg.target[2]),
+  // Viewport IntersectionObserver prevents WebGL context exhaustion across multiple cards
+  useEffect(() => {
+    if (!lazyMountInViewport) {
+      setInViewport(true);
+      return;
+    }
+    const el = outerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setInViewport(entry.isIntersecting);
+      },
+      { rootMargin: '480px 0px', threshold: 0.01 }
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
     };
-  }, []);
+  }, [lazyMountInViewport]);
+
+  const applyCameraPreset = useCallback(
+    (preset: CameraPresetKey) => {
+      setActivePreset(preset);
+      const cfg = presets[preset];
+      cameraGoalRef.current = {
+        pos: new THREE.Vector3(cfg.pos[0], cfg.pos[1], cfg.pos[2]),
+        target: new THREE.Vector3(cfg.target[0], cfg.target[1], cfg.target[2]),
+      };
+    },
+    [presets]
+  );
 
   useEffect(() => {
+    if (!inViewport) return;
     const container = mountRef.current;
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
+    const initialPresets = compact ? CAMERA_PRESETS_COMPACT : CAMERA_PRESETS_FULL;
 
     // ── Renderer & Studio Color Pipeline ────────────────────────────────────
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
+      powerPreference: compact ? 'default' : 'high-performance',
       alpha: false,
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, compact ? 1.75 : 2)
+    );
+    renderer.shadowMap.enabled = !isSoftwareGl && !compact;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    const initW = Math.max(container.clientWidth, 320);
-    const initH = Math.max(container.clientHeight, 260);
-    renderer.setSize(initW, initH);
+    const initW = Math.max(container.clientWidth, 260);
+    const initH = Math.max(container.clientHeight, compact ? 180 : 260);
+    renderer.setSize(initW, initH, false);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -112,24 +180,27 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
     scene.background = new THREE.Color(0x0b1322);
     scene.fog = new THREE.FogExp2(0x0b1322, 0.022);
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    roomEnv.dispose();
-    pmremGenerator.dispose();
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    if (!isSoftwareGl) {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+      scene.environment = envTarget.texture;
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    }
 
     // ── Camera & OrbitControls (Full 360° Top + Bottom Inspection) ──────────
     const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.1, 80);
-    camera.position.set(...CAMERA_PRESETS.iso.pos);
+    camera.position.set(...initialPresets.iso.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(...CAMERA_PRESETS.iso.target);
+    controls.target.set(...initialPresets.iso.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
     controls.minDistance = 3.2;
-    controls.maxDistance = 12.5;
+    controls.maxDistance = 13.0;
     controls.minPolarAngle = 0.08;
     controls.maxPolarAngle = Math.PI - 0.08;
     controls.rotateSpeed = 0.85;
@@ -142,12 +213,16 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
     controls.addEventListener('start', cancelCameraGoal);
 
     // ── Industrial Studio 3-Point Lighting + Balanced Softbox ───────────────
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.72);
+    const hemiLight = new THREE.HemisphereLight(
+      0xdbeafe,
+      0x1e293b,
+      isSoftwareGl ? 1.25 : 0.72
+    );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.55);
+    const keyLight = new THREE.DirectionalLight(0xfff5e8, isSoftwareGl ? 1.95 : 1.55);
     keyLight.position.set(5.5, 9.0, 5.2);
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !compact) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1.0;
@@ -161,11 +236,14 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xb8e6ff, 0.95);
+    const rimLight = new THREE.DirectionalLight(0xb8e6ff, isSoftwareGl ? 1.35 : 0.95);
     rimLight.position.set(-6.5, 4.2, -5.5);
     scene.add(rimLight);
 
-    const underFillLight = new THREE.DirectionalLight(0xe2f3ff, 1.05);
+    const underFillLight = new THREE.DirectionalLight(
+      0xe2f3ff,
+      isSoftwareGl ? 1.25 : 1.05
+    );
     underFillLight.position.set(1.5, -7.5, -2.5);
     scene.add(underFillLight);
 
@@ -266,7 +344,8 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
       const h = Math.max(Math.floor(entry.contentRect.height), 1);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, camera);
     });
     resizeObserver.observe(container);
 
@@ -351,20 +430,33 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
       window.removeEventListener('pointercancel', releasePointer);
       window.removeEventListener('blur', releasePointer);
       assembly.dispose();
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [inViewport, compact]);
 
   const explodedActive = isHolding || lockedExplode;
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded-2xl border border-slate-700/70 bg-[#0b1322] shadow-2xl select-none"
-      style={{ height: 'clamp(330px, 50dvh, 490px)' }}
+      ref={outerRef}
+      data-testid="miniccs-3d-viewer"
+      className={
+        className ??
+        `relative w-full overflow-hidden bg-[#0b1322] select-none ${
+          aspectClassName
+            ? aspectClassName
+            : 'rounded-2xl border border-slate-700/70 shadow-2xl'
+        }`
+      }
+      style={
+        aspectClassName
+          ? undefined
+          : { height: heightStyle ?? 'clamp(330px, 50dvh, 490px)' }
+      }
     >
       {/* Dedicated Isolated WebGL Canvas Mount */}
       <div
@@ -377,63 +469,88 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
         }
       />
 
+      {!inViewport && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-400">
+          {isFa ? 'مدل سه‌بعدی MINICCS V.1' : '3D MINICCS V.1'}
+        </div>
+      )}
+
       {/* Compact Top Hardware Spec / Inspected Part Readout */}
       <div
         dir={isFa ? 'rtl' : 'ltr'}
         className="pointer-events-none absolute top-2 left-2 right-2 z-10 flex items-start justify-between gap-2 sm:top-3 sm:left-3 sm:right-3"
       >
-        <div className="min-w-0 max-w-[70%] rounded-xl border border-white/14 bg-[#091120]/84 px-2.5 py-1.5 text-white shadow-lg sm:max-w-[72%] sm:px-3 sm:py-2">
+        <div
+          className={`min-w-0 rounded-xl border border-white/14 bg-[#091120]/84 text-white shadow-lg ${
+            compact
+              ? 'max-w-[54%] px-2 py-1'
+              : 'max-w-[70%] px-2.5 py-1.5 sm:max-w-[72%] sm:px-3 sm:py-2'
+          }`}
+        >
           {inspectedPart ? (
             <div className="space-y-0.5">
               <div className="typo-hud flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 sm:text-xs">
                 <Cpu className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span className="truncate">{isFa ? inspectedPart.titleFa : inspectedPart.titleEn}</span>
               </div>
-              <p className="line-clamp-2 text-[10px] leading-snug text-slate-200 sm:text-xs">
-                {isFa ? inspectedPart.roleFa : inspectedPart.roleEn}
-              </p>
+              {!compact && (
+                <p className="line-clamp-2 text-[10px] leading-snug text-slate-200 sm:text-xs">
+                  {isFa ? inspectedPart.roleFa : inspectedPart.roleEn}
+                </p>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <div className="min-w-0">
-                <p className="typo-telemetry truncate text-[11px] font-semibold text-white sm:text-xs">
+                <p
+                  className={`typo-telemetry truncate font-semibold text-white ${
+                    compact ? 'text-[10px]' : 'text-[11px] sm:text-xs'
+                  }`}
+                >
                   {isFa ? 'MINICCS V.1 · رابط CAN' : 'MINICCS V.1 · CAN Interface'}
                 </p>
-                <p className="hidden text-[11px] text-slate-300 sm:block">
-                  {explodedActive
-                    ? isFa
-                      ? 'رها کنید تا قطعات سر جایشان برگردند'
-                      : 'Release to snap components back'
-                    : isFa
-                      ? 'نگه دارید تا قطعات بیرون بپرند · بکشید برای چرخش'
-                      : 'Hold to explode parts · Drag to orbit 360°'}
-                </p>
+                {!compact && (
+                  <p className="hidden text-[11px] text-slate-300 sm:block">
+                    {explodedActive
+                      ? isFa
+                        ? 'رها کنید تا قطعات سر جایشان برگردند'
+                        : 'Release to snap components back'
+                      : isFa
+                        ? 'نگه دارید تا قطعات بیرون بپرند · بکشید برای چرخش'
+                        : 'Hold to explode parts · Drag to orbit 360°'}
+                  </p>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Static State Indicator Badge (No pulsing dot) */}
-        <div className="typo-hud inline-flex shrink-0 items-center gap-1 rounded-full border border-white/14 bg-[#091120]/84 px-2 py-1 text-[10px] font-medium text-slate-200 shadow-lg sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-[11px]">
-          <Hand className="h-3 w-3 text-cyan-400 sm:h-3.5 sm:w-3.5" />
-          <span>
-            {explodedActive
-              ? isFa
-                ? 'باز'
-                : 'EXPLODED'
-              : isFa
-                ? 'مونتاژ'
-                : 'ASSEMBLED'}
-          </span>
-        </div>
+        {/* Static State Indicator Badge (Hidden in compact cards to avoid overlaying card actions) */}
+        {!compact && (
+          <div className="typo-hud inline-flex shrink-0 items-center gap-1 rounded-full border border-white/14 bg-[#091120]/84 px-2 py-1 text-[10px] font-medium text-slate-200 shadow-lg sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-[11px]">
+            <Hand className="h-3 w-3 text-cyan-400 sm:h-3.5 sm:w-3.5" />
+            <span>
+              {explodedActive
+                ? isFa
+                  ? 'باز'
+                  : 'EXPLODED'
+                : isFa
+                  ? 'مونتاژ'
+                  : 'ASSEMBLED'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Collapsible Unified Bottom Control Dock (Zero Viewport Occlusion) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-10 flex flex-col items-center px-2.5 sm:bottom-3">
+      <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center px-2 sm:bottom-2.5 sm:px-2.5">
         <button
           type="button"
-          onClick={() => setDockExpanded((v) => !v)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setDockExpanded((v) => !v);
+          }}
           aria-label={
             dockExpanded
               ? isFa
@@ -456,7 +573,8 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
         {dockExpanded && (
           <div
             dir={isFa ? 'rtl' : 'ltr'}
-            className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none rounded-full border border-white/16 bg-[#091120]/90 p-1 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-2xl border border-white/16 bg-[#091120]/90 p-1 shadow-xl sm:flex-nowrap sm:gap-1 sm:rounded-full"
           >
             {(
               [
@@ -469,7 +587,11 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
                 key={item.key}
                 type="button"
                 onClick={() => applyCameraPreset(item.key)}
-                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full px-3 font-mono text-[11px] font-medium transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full font-mono font-medium transition-colors ${
+                  compact
+                    ? 'min-h-[28px] px-2 text-[10px]'
+                    : 'min-h-[28px] px-2 text-[10px] sm:min-h-[32px] sm:px-3 sm:text-[11px]'
+                } ${
                   activePreset === item.key
                     ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -480,12 +602,16 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
               </button>
             ))}
 
-            <span className="mx-0.5 h-4 w-px shrink-0 bg-white/15" aria-hidden="true" />
+            <span className="mx-0.5 hidden h-4 w-px shrink-0 bg-white/15 sm:inline-block" aria-hidden="true" />
 
             <button
               type="button"
               onClick={() => setLockedExplode((v) => !v)}
-              className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full font-mono font-medium transition-colors sm:gap-1.5 ${
+                compact
+                  ? 'min-h-[28px] px-2 text-[10px]'
+                  : 'min-h-[28px] px-2 text-[10px] sm:min-h-[32px] sm:px-3 sm:text-[11px]'
+              } ${
                 lockedExplode
                   ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/55'
                   : 'text-slate-200 hover:bg-white/10 hover:text-white'
@@ -514,7 +640,9 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({ language }) =>
                 applyCameraPreset('iso');
               }}
               aria-label={isFa ? 'بازنشانی نما' : 'Reset view'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
+                compact ? 'h-7 w-7' : 'h-7 w-7 sm:h-8 sm:w-8'
+              }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>

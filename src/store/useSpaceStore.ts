@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { parseAppRoute } from '../utils/routing';
 
 export type SectorIndex = 0 | 1 | 2 | 3 | 4 | 5;
-export type ViewMode = '3D' | '2D' | 'STORE';
+export type ViewMode = '3D' | '2D' | 'STORE' | 'BLOG';
 export type QualityTier = 'high' | 'medium' | 'low';
 export type Language = 'en' | 'fa';
 
@@ -17,7 +17,8 @@ export interface ArtifactMeta {
     | 'workshop'
     | 'testimonial'
     | 'comms'
-    | 'store';
+    | 'store'
+    | 'blog';
   sector: SectorIndex;
   label: string;
   subtitle?: string;
@@ -91,6 +92,8 @@ interface SpaceStoreState {
   toggleViewMode: () => void;
   openStoreView: () => void;
   exitStoreView: (target?: '3D' | '2D') => void;
+  openBlogView: () => void;
+  exitBlogView: (target?: '3D' | '2D') => void;
   setQualityTier: (tier: QualityTier) => void;
   setFps: (fps: number) => void;
   setBootProgress: (progress: number) => void;
@@ -244,7 +247,7 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
     set((s) => ({
       viewMode,
       previousPortfolioView:
-        viewMode === 'STORE'
+        viewMode === 'STORE' || viewMode === 'BLOG'
           ? s.previousPortfolioView
           : viewMode,
     }));
@@ -262,7 +265,9 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   openStoreView: () =>
     set((s) => {
       const prev: '3D' | '2D' =
-        s.viewMode === 'STORE' ? s.previousPortfolioView : s.viewMode;
+        s.viewMode === 'STORE' || s.viewMode === 'BLOG'
+          ? s.previousPortfolioView
+          : s.viewMode;
       return {
         viewMode: 'STORE',
         previousPortfolioView: prev,
@@ -271,6 +276,29 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
       };
     }),
   exitStoreView: (target) =>
+    set((s) => {
+      const resolved =
+        target ?? (s.webglSupported ? s.previousPortfolioView : '2D');
+      return {
+        viewMode: resolved === '3D' && !s.webglSupported ? '2D' : resolved,
+        previousPortfolioView:
+          resolved === '3D' && !s.webglSupported ? '2D' : resolved,
+      };
+    }),
+  openBlogView: () =>
+    set((s) => {
+      const prev: '3D' | '2D' =
+        s.viewMode === 'STORE' || s.viewMode === 'BLOG'
+          ? s.previousPortfolioView
+          : s.viewMode;
+      return {
+        viewMode: 'BLOG',
+        previousPortfolioView: prev,
+        inspectionTarget: null,
+        hoveredTarget: null,
+      };
+    }),
+  exitBlogView: (target) =>
     set((s) => {
       const resolved =
         target ?? (s.webglSupported ? s.previousPortfolioView : '2D');

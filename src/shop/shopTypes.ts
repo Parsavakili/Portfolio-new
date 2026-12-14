@@ -82,6 +82,7 @@ export type ShopReviewStatus = 'pending' | 'approved' | 'rejected';
 export interface ShopProductReview {
   id: string;
   productId: string;
+  customerId?: string;
   rating: number;
   authorName: string;
   title?: string;
@@ -111,6 +112,7 @@ export interface CheckoutFormInput {
   phone: string;
   email: string;
   emailVerificationToken?: string;
+  couponCode?: string;
   city: string;
   postalCode: string;
   address: string;
@@ -151,11 +153,16 @@ export interface OrderEmailDelivery {
 export interface ShopOrder {
   id: string;
   orderCode: string;
+  customerId?: string;
   status: OrderStatus;
   paymentStatus?: PaymentStatus;
   paymentRef?: string;
   paymentSubmittedAt?: string;
   receiptImageDataUrl?: string;
+  trackingCode?: string;
+  couponCode?: string;
+  discountToman?: number;
+  discountUsd?: number;
   invoiceNumber?: string;
   invoiceIssuedAt?: string;
   currency: ShopCurrency;
@@ -184,11 +191,16 @@ export interface ShopOrder {
 
 export interface TrackedOrderSummary {
   orderCode: string;
+  customerId?: string;
   status: OrderStatus;
   paymentStatus?: PaymentStatus;
   paymentRef?: string;
   paymentSubmittedAt?: string;
   receiptImageDataUrl?: string;
+  trackingCode?: string;
+  couponCode?: string;
+  discountToman?: number;
+  discountUsd?: number;
   invoiceNumber?: string;
   invoiceIssuedAt?: string;
   currency: ShopCurrency;
@@ -215,5 +227,100 @@ export interface ShopPaymentInstructions {
   cardNumber: string;
   iban: string;
   paymentLink: string;
+}
+
+export interface ShopCustomerProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  emailVerified: boolean;
+  phone: string;
+  city: string;
+  postalCode: string;
+  address: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string | null;
+}
+
+export interface AdminCustomerSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  emailVerified: boolean;
+  phone: string;
+  city: string;
+  isActive: boolean;
+  orderCount: number;
+  totalSpentToman: number;
+  totalSpentUsd: number;
+  createdAt: string;
+  lastLoginAt?: string | null;
+}
+
+export type ShopCouponDiscountType = 'percent' | 'fixed_toman' | 'fixed_usd';
+
+export interface ShopCoupon {
+  id: string;
+  code: string;
+  descriptionEn: string;
+  descriptionFa: string;
+  discountType: ShopCouponDiscountType;
+  discountValue: number;
+  minSubtotalToman: number;
+  minSubtotalUsd: number;
+  maxUses: number;
+  usedCount: number;
+  expiresAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CouponValidationResult {
+  valid: boolean;
+  code: string;
+  discountToman: number;
+  discountUsd: number;
+  coupon?: ShopCoupon;
+  reason?:
+    | 'not_found'
+    | 'inactive'
+    | 'expired'
+    | 'usage_limit'
+    | 'min_subtotal'
+    | 'empty_cart';
+  messageEn?: string;
+  messageFa?: string;
+}
+
+export interface ShopAdminAnalytics {
+  totalRevenueToman: number;
+  totalRevenueUsd: number;
+  verifiedRevenueToman: number;
+  verifiedRevenueUsd: number;
+  totalOrders: number;
+  activeOrders: number;
+  pendingPaymentOrders: number;
+  shippedOrders: number;
+  deliveredOrders: number;
+  cancelledOrders: number;
+  statusBreakdown: Record<OrderStatus, number>;
+  topProducts: Array<{
+    productId: string;
+    sku: string;
+    titleEn: string;
+    titleFa: string;
+    unitsSold: number;
+    revenueToman: number;
+    revenueUsd: number;
+  }>;
+  lowStockProducts: ShopProduct[];
+  outOfStockProducts: ShopProduct[];
+  totalCustomers: number;
+  verifiedCustomers: number;
+  approvedReviewsCount: number;
+  pendingReviewsCount: number;
 }
 

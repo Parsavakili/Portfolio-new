@@ -1,10 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Box, ChevronLeft, ChevronRight, Images, Play, X } from 'lucide-react';
 import type { ImageAsset } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { isMiniCcsAsset } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { useBodyScrollLock } from '../utils/scrollLock';
+
+const LazyMiniCcs3DViewer = lazy(() =>
+  import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
+);
 
 interface LightboxModalProps {
   images: ImageAsset[];
@@ -17,12 +22,15 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   initialIndex = 0,
   onClose,
 }) => {
-  const { t } = usePortfolioI18n();
+  const { language, t } = usePortfolioI18n();
+  const isFa = language === 'fa';
   const [index, setIndex] = useState(initialIndex);
+  const [show3d, setShow3d] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     setIndex(initialIndex);
+    setShow3d(false);
   }, [initialIndex, images]);
 
   useBodyScrollLock(true);
@@ -55,6 +63,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
   const active = images[index];
   if (!active) return null;
+  const miniCcsAvailable = isMiniCcsAsset(active);
+  const is3dActive = miniCcsAvailable && show3d;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1 || images.length <= 1) return;
@@ -110,52 +120,104 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             )}
           </LiquidGlassSurface>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.lightbox.closeViewer}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 bg-slate-950/80 text-slate-100 shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/60 hover:bg-slate-900 active:scale-95 sm:h-10 sm:w-10"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {miniCcsAvailable && (
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/80 p-0.5 shadow-lg backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setShow3d(true)}
+                  className={`inline-flex min-h-[30px] items-center gap-1 rounded-full px-3 font-mono text-xs font-semibold transition-colors ${
+                    is3dActive
+                      ? 'bg-cyan-400 text-[#020617]'
+                      : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isFa ? 'سه‌بعدی' : '3D'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShow3d(false)}
+                  className={`inline-flex min-h-[30px] items-center gap-1 rounded-full px-3 font-mono text-xs font-semibold transition-colors ${
+                    !is3dActive
+                      ? 'bg-cyan-400 text-[#020617]'
+                      : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                  }`}
+                >
+                  <Images className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isFa ? 'تصویر' : 'Photo'}</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.lightbox.closeViewer}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 bg-slate-950/80 text-slate-100 shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/60 hover:bg-slate-900 active:scale-95 sm:h-10 sm:w-10"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div
           dir="ltr"
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
+          onTouchStart={is3dActive ? undefined : handleTouchStart}
+          onTouchEnd={is3dActive ? undefined : handleTouchEnd}
           className="relative overflow-hidden rounded-2xl border border-white/16 bg-[#0D1321] shadow-2xl"
         >
-          <PortfolioImage
-            asset={active}
-            aspectClass="aspect-[4/3] sm:aspect-[16/10] max-h-[62dvh] sm:max-h-[72dvh]"
-            imgClassName={active.bgClass ? 'object-contain' : 'object-contain bg-slate-950'}
-            showSlotHint
-          />
-
-          {images.length > 1 && (
+          {is3dActive ? (
+            <Suspense
+              fallback={
+                <div
+                  className="flex w-full items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-300"
+                  style={{ height: 'clamp(340px, 58dvh, 540px)' }}
+                >
+                  {isFa ? 'در حال بارگذاری مدل سه‌بعدی MINICCS...' : 'Loading 3D MINICCS PCB...'}
+                </div>
+              }
+            >
+              <LazyMiniCcs3DViewer
+                language={language}
+                heightStyle="clamp(340px, 58dvh, 540px)"
+                lazyMountInViewport={false}
+              />
+            </Suspense>
+          ) : (
             <>
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label={t.lightbox.prevImage}
-                className="absolute left-2.5 top-1/2 z-20 inline-flex h-11 w-11 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:left-3.5"
-              >
-                <ChevronLeft className="h-5 w-5 shrink-0" />
-              </button>
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label={t.lightbox.nextImage}
-                className="absolute right-2.5 top-1/2 z-20 inline-flex h-11 w-11 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:right-3.5"
-              >
-                <ChevronRight className="h-5 w-5 shrink-0" />
-              </button>
+              <PortfolioImage
+                asset={active}
+                aspectClass="aspect-[4/3] sm:aspect-[16/10] max-h-[62dvh] sm:max-h-[72dvh]"
+                imgClassName={active.bgClass ? 'object-contain' : 'object-contain bg-slate-950'}
+                showSlotHint
+              />
+
+              {images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label={t.lightbox.prevImage}
+                    className="absolute left-2.5 top-1/2 z-20 inline-flex h-11 w-11 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:left-3.5"
+                  >
+                    <ChevronLeft className="h-5 w-5 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label={t.lightbox.nextImage}
+                    className="absolute right-2.5 top-1/2 z-20 inline-flex h-11 w-11 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition-all hover:border-cyan-400/70 hover:bg-slate-900/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:right-3.5"
+                  >
+                    <ChevronRight className="h-5 w-5 shrink-0" />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
 
-        {images.length > 1 && (
+        {!is3dActive && images.length > 1 && (
           <div className="flex max-w-full justify-center">
             <LiquidGlassSurface
               as="div"

@@ -21,7 +21,9 @@ import {
   Send,
   ShieldCheck,
   ShoppingBag,
+  Tag,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
@@ -44,12 +46,14 @@ import {
 } from '../shop/shopLogic';
 import type {
   CheckoutFormInput,
+  CouponValidationResult,
   PaymentMethod,
   PaymentStatus,
   ShippingMethod,
   ShopOrder,
   TrackedOrderSummary,
 } from '../shop/shopTypes';
+import { useCustomerStore } from '../store/useCustomerStore';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 
@@ -97,6 +101,8 @@ export const CartCheckoutDrawer: React.FC = () => {
   const trackOrder = useShopStore((s) => s.trackOrder);
   const submitPaymentProof = useShopStore((s) => s.submitPaymentProof);
   const sendCustomerOrderMessage = useShopStore((s) => s.sendCustomerOrderMessage);
+  const validateCoupon = useShopStore((s) => s.validateCoupon);
+  const signedInCustomer = useCustomerStore((s) => s.customer);
 
   const [form, setForm] = useState<CheckoutFormInput>({
     customerName: '',
@@ -132,6 +138,11 @@ export const CartCheckoutDrawer: React.FC = () => {
   const [paymentSavedNotice, setPaymentSavedNotice] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
 
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidationResult | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+
   const availableShippingMethods: ShippingMethod[] =
     siteSettings.shopEnableExpressShipping
       ? ['post', 'express', 'pickup']
@@ -159,6 +170,20 @@ export const CartCheckoutDrawer: React.FC = () => {
     if (!drawerOpen) return;
     void loadSettings();
   }, [drawerOpen, loadSettings]);
+
+  // Auto-fill checkout fields from signed-in customer profile when empty
+  useEffect(() => {
+    if (!drawerOpen || !signedInCustomer) return;
+    setForm((prev) => ({
+      ...prev,
+      customerName: prev.customerName || signedInCustomer.fullName || '',
+      phone: prev.phone || signedInCustomer.phone || '',
+      email: prev.email || signedInCustomer.email || '',
+      city: prev.city || signedInCustomer.city || '',
+      postalCode: prev.postalCode || signedInCustomer.postalCode || '',
+      address: prev.address || signedInCustomer.address || '',
+    }));
+  }, [drawerOpen, signedInCustomer]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -203,19 +228,67 @@ export const CartCheckoutDrawer: React.FC = () => {
   ).trim();
 
   const shippingPricing = resolveShippingPricing(siteSettings);
-  const totals = calculateCartTotals(
+  const baseTotals = calculateCartTotals(
     cart,
     products,
     form.shippingMethod,
     shippingPricing
   );
+  const totals = calculateCartTotals(
+    cart,
+    products,
+    form.shippingMethod,
+    shippingPricing,
+    appliedCoupon?.valid
+      ? {
+          discountToman: appliedCoupon.discountToman,
+          discountUsd: appliedCoupon.discountUsd,
+        }
+      : undefined
+  );
+
+  const handleApplyCoupon = async () => {
+    const clean = couponInput.trim();
+    if (!clean) return;
+    setCouponBusy(true);
+    setCouponFeedback(null);
+    const res = await validateCoupon(
+      clean,
+      baseTotals.subtotalToman,
+      baseTotals.subtotalUsd,
+      isFa
+    );
+    setCouponBusy(false);
+    if (!res.valid) {
+      setAppliedCoupon(null);
+      setCouponFeedback(isFa ? res.messageFa ?? res.messageEn ?? null : res.messageEn ?? null);
+      return;
+    }
+    setAppliedCoupon(res);
+    setCouponInput(res.code);
+    setCouponFeedback(isFa ? res.messageFa ?? null : res.messageEn ?? null);
+  };
+
+  const handleClearCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponFeedback(null);
+  };
 
   const normalizedFormEmail = form.email.trim().toLowerCase();
-  const isEmailVerified = Boolean(
-    otpVerifiedToken &&
-      otpVerifiedEmail &&
-      otpVerifiedEmail === normalizedFormEmail
+  const isVerifiedByCustomerAccount = Boolean(
+    signedInCustomer &&
+      signedInCustomer.emailVerified &&
+      signedInCustomer.email.trim().toLowerCase() === normalizedFormEmail &&
+      normalizedFormEmail.length > 0
   );
+  const isEmailVerified =
+    isVerifiedByCustomerAccount ||
+    Boolean(
+      otpVerifiedToken &&
+        otpVerifiedEmail &&
+        otpVerifiedEmail === normalizedFormEmail
+    );
 
   const handleSendEmailOtp = async () => {
     const emailTrimmed = form.email.trim();
@@ -307,7 +380,11 @@ export const CartCheckoutDrawer: React.FC = () => {
     if (Object.keys(nextErrors).length > 0) return;
 
     const order = await submitOrder(
-      { ...form, emailVerificationToken: otpVerifiedToken },
+      {
+        ...form,
+        emailVerificationToken: otpVerifiedToken,
+        ...(appliedCoupon?.valid ? { couponCode: appliedCoupon.code } : {}),
+      },
       isFa
     );
     if (order) {
@@ -324,6 +401,9 @@ export const CartCheckoutDrawer: React.FC = () => {
       setOtpError(null);
       setOtpNotice(null);
       setOtpCooldownSec(0);
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponFeedback(null);
     }
   };
 
@@ -1750,6 +1830,18 @@ export const CartCheckoutDrawer: React.FC = () => {
                     {renderStatusPill(trackedOrder.status)}
                   </div>
 
+                  {trackedOrder.trackingCode && (
+                    <div className="flex items-center gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 p-2.5 text-[11px] text-sky-900 dark:text-sky-200">
+                      <Truck className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span>
+                        <strong>{isFa ? 'کد رهگیری مرسوله: ' : 'Courier Tracking: '}</strong>
+                        <span dir="ltr" className="font-mono font-bold">
+                          {trackedOrder.trackingCode}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+
                   {trackedOrder.adminNote && (
                     <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2.5 text-[11px] text-cyan-900 dark:text-cyan-200">
                       <PackageCheck className="mb-1 inline-block me-1.5 h-3.5 w-3.5" />
@@ -1818,6 +1910,65 @@ export const CartCheckoutDrawer: React.FC = () => {
         {(drawerMode === 'cart' || drawerMode === 'checkout') &&
           totals.resolvedItems.length > 0 && (
             <footer className="shrink-0 space-y-3 border-t border-slate-200/70 bg-white/55 px-4 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
+              {/* Promo / Discount Code Box */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Tag className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      data-testid="checkout-coupon-input"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        if (appliedCoupon) setAppliedCoupon(null);
+                        setCouponFeedback(null);
+                      }}
+                      placeholder={isFa ? 'کد تخفیف (مثلاً OFF15)' : 'Promo code (e.g. OFF15)'}
+                      className="h-9 w-full rounded-lg border border-slate-300 bg-white ps-8 pe-2.5 font-mono text-xs uppercase text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none dark:border-slate-700 dark:bg-[#090F1E] dark:text-slate-100"
+                    />
+                  </div>
+                  {appliedCoupon?.valid ? (
+                    <button
+                      type="button"
+                      onClick={handleClearCoupon}
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-700 dark:text-rose-300"
+                    >
+                      {isFa ? 'حذف' : 'Remove'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={couponBusy || !couponInput.trim()}
+                      onClick={() => void handleApplyCoupon()}
+                      data-testid="checkout-coupon-apply-btn"
+                      className="lg-btn--adaptive inline-flex h-9 shrink-0 items-center justify-center rounded-lg px-3 text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      {couponBusy
+                        ? isFa
+                          ? 'بررسی...'
+                          : 'Checking...'
+                        : isFa
+                          ? 'اعمال کد'
+                          : 'Apply'}
+                    </button>
+                  )}
+                </div>
+                {couponFeedback && (
+                  <p
+                    data-testid="checkout-coupon-feedback"
+                    className={`text-[11px] ${
+                      appliedCoupon?.valid
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-rose-600 dark:text-rose-300'
+                    }`}
+                  >
+                    {couponFeedback}
+                  </p>
+                )}
+              </div>
+
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.subtotal}</span>
@@ -1830,6 +1981,23 @@ export const CartCheckoutDrawer: React.FC = () => {
                     )}
                   </span>
                 </div>
+                {(totals.discountToman > 0 || totals.discountUsd > 0) && (
+                  <div className="flex justify-between font-medium text-emerald-700 dark:text-emerald-300">
+                    <span>
+                      {isFa ? 'تخفیف' : 'Discount'}
+                      {appliedCoupon?.code ? ` (${appliedCoupon.code})` : ''}
+                    </span>
+                    <span className="typo-telemetry tabular-nums">
+                      -
+                      {formatShopPrice(
+                        totals.discountToman,
+                        totals.discountUsd,
+                        currency,
+                        language
+                      )}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t.shop.shipping}</span>
                   <span className="typo-telemetry tabular-nums">

@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BLOG_ORBIT_CONFIG,
   SECTOR_WAYPOINTS,
   STORE_ORBIT_CONFIG,
   SYSTEM_ORBIT_RINGS,
+  getBlogOrbitAngle,
   getSectorWaypointAtTime,
   getStoreOrbitAngle,
 } from './flightPath';
 
-test('each orbiting planet and store station has a strictly unique orbital radius and speed', () => {
+test('each orbiting planet, store station, and blog observatory has a strictly unique orbital radius and speed', () => {
   const orbitingBodies = [
     ...SECTOR_WAYPOINTS.filter((wp) => wp.id !== 0).map((wp) => ({
       id: wp.code,
@@ -19,6 +21,11 @@ test('each orbiting planet and store station has a strictly unique orbital radiu
       id: STORE_ORBIT_CONFIG.id,
       radius: STORE_ORBIT_CONFIG.radius,
       speed: STORE_ORBIT_CONFIG.speed,
+    },
+    {
+      id: BLOG_ORBIT_CONFIG.id,
+      radius: BLOG_ORBIT_CONFIG.radius,
+      speed: BLOG_ORBIT_CONFIG.speed,
     },
   ];
 
@@ -87,4 +94,8 @@ test('getSectorWaypointAtTime keeps Core centered and revolves outer planets on 
   const a0 = getStoreOrbitAngle(0);
   const a10 = getStoreOrbitAngle(10);
   assert.ok(Math.abs(a10 - a0 - STORE_ORBIT_CONFIG.speed * 10) < 1e-6);
+
+  const b0 = getBlogOrbitAngle(0);
+  const b10 = getBlogOrbitAngle(10);
+  assert.ok(Math.abs(b10 - b0 - BLOG_ORBIT_CONFIG.speed * 10) < 1e-6);
 });

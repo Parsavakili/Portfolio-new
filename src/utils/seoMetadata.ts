@@ -26,7 +26,7 @@ export interface RouteJsonLdInput {
   origin: string;
   canonicalUrl: string;
   language: 'en' | 'fa';
-  viewMode: '3D' | '2D' | 'STORE';
+  viewMode: '3D' | '2D' | 'STORE' | 'BLOG';
   siteName: string;
   description: string;
   product?: {
@@ -100,6 +100,25 @@ export function buildRouteJsonLd(input: RouteJsonLdInput): Record<string, unknow
       url: storeUrl,
       description: input.description,
       currenciesAccepted: 'IRR, USD',
+    });
+  } else if (input.viewMode === 'BLOG') {
+    const blogUrl = buildCanonicalUrl(cleanOrigin, {
+      viewMode: 'BLOG',
+      language: input.language,
+    });
+    breadcrumbs.push({
+      '@type': 'ListItem',
+      position: 2,
+      name: isFa ? 'وبلاگ و رسانه' : 'Blog & Media',
+      item: blogUrl,
+    });
+    graph.push({
+      '@type': 'Blog',
+      '@id': `${blogUrl}#blog`,
+      name: isFa ? `وبلاگ ${input.siteName}` : `${input.siteName} Blog`,
+      url: blogUrl,
+      description: input.description,
+      inLanguage: ['en', 'fa'],
     });
   } else if (input.viewMode === '2D') {
     breadcrumbs.push({

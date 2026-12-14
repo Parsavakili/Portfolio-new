@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Images, Play } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Box, ChevronLeft, ChevronRight, Images, Play } from 'lucide-react';
 import {
   type ImageAsset,
   type ProjectCategory,
   type ProjectItem,
 } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { isMiniCcsProject } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { Tilt3DCard } from './Tilt3DCard';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { LiquidSliderIndicator } from './LiquidSliderIndicator';
+
+const LazyMiniCcs3DViewer = lazy(() =>
+  import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
+);
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -22,8 +27,9 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onOpenLightbox,
   effects3D,
 }) => {
-  const { isRtl, t, data, projectCategories, getProjectCategoryLabel, siteSettings } =
+  const { language, isRtl, t, data, projectCategories, getProjectCategoryLabel, siteSettings } =
     usePortfolioI18n();
+  const isFa = language === 'fa';
   const filterTablistRef = useRef<HTMLElement | null>(null);
 
   // 'All' + the admin-edited category names, in the admin's order.
@@ -44,6 +50,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     resolvedDefaultCategory
   );
   const [cardImageIndex, setCardImageIndex] = useState<Record<string, number>>({});
+  const [cardMediaMode, setCardMediaMode] = useState<Record<string, '3d' | 'gallery'>>({});
 
   useEffect(() => {
     setActiveCategory(resolvedDefaultCategory);
@@ -135,6 +142,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             }`}
           >
             {filteredProjects.map((project) => {
+              const isMiniCcs = isMiniCcsProject(project);
+              const mediaMode = isMiniCcs
+                ? cardMediaMode[project.id] ?? '3d'
+                : 'gallery';
+              const show3dViewer = isMiniCcs && mediaMode === '3d';
               const rawIdx = cardImageIndex[project.id] ?? 0;
               const activeImgIdx =
                 rawIdx >= 0 && rawIdx < project.images.length ? rawIdx : 0;
@@ -146,6 +158,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   disabled={
                     !effects3D ||
                     !siteSettings.enableCardTilt ||
+                    show3dViewer ||
                     activeAsset?.mediaType === 'video'
                   }
                   maxTilt={4.5}
@@ -157,13 +170,75 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       dir="ltr"
                       className="relative border-b border-slate-200/70 dark:border-white/10"
                     >
-                      <PortfolioImage
-                        asset={activeAsset}
-                        aspectClass="aspect-[16/10]"
-                        onOpenLightbox={() => onOpenLightbox(project.images, activeImgIdx)}
-                      />
+                      {show3dViewer ? (
+                        <Suspense
+                          fallback={
+                            <div className="flex aspect-[16/10] w-full items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-300">
+                              {isFa
+                                ? 'در حال بارگذاری مدل سه‌بعدی MINICCS...'
+                                : 'Loading 3D MINICCS PCB...'}
+                            </div>
+                          }
+                        >
+                          <LazyMiniCcs3DViewer
+                            language={language}
+                            compact
+                            aspectClassName="aspect-[16/10]"
+                          />
+                        </Suspense>
+                      ) : (
+                        <PortfolioImage
+                          asset={activeAsset}
+                          aspectClass="aspect-[16/10]"
+                          hideExpandHint={isMiniCcs}
+                          onOpenLightbox={() => onOpenLightbox(project.images, activeImgIdx)}
+                        />
+                      )}
 
-                      {project.images.length > 1 && activeAsset?.mediaType !== 'video' && (
+                      {isMiniCcs && (
+                        <div className="absolute right-2 top-2 z-20 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/82 p-0.5 shadow-lg backdrop-blur-md sm:right-2.5 sm:top-2.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCardMediaMode((prev) => ({
+                                ...prev,
+                                [project.id]: '3d',
+                              }));
+                            }}
+                            className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                              show3dViewer
+                                ? 'bg-cyan-400 text-[#020617]'
+                                : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                            }`}
+                          >
+                            <Box className="h-3 w-3 shrink-0" />
+                            <span>3D</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCardMediaMode((prev) => ({
+                                ...prev,
+                                [project.id]: 'gallery',
+                              }));
+                            }}
+                            className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                              !show3dViewer
+                                ? 'bg-cyan-400 text-[#020617]'
+                                : 'text-slate-200 hover:bg-white/12 hover:text-white'
+                            }`}
+                          >
+                            <Images className="h-3 w-3 shrink-0" />
+                            <span>{isFa ? 'تصاویر' : 'Photos'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {!show3dViewer &&
+                        project.images.length > 1 &&
+                        activeAsset?.mediaType !== 'video' && (
                         <>
                           <button
                             type="button"
@@ -199,7 +274,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                         </>
                       )}
 
-                      {project.images.length > 1 && (
+                      {!show3dViewer && project.images.length > 1 && (
                         <div
                           dir="ltr"
                           className={`absolute z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto scrollbar-none rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 shadow-lg ${

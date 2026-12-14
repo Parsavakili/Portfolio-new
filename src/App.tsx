@@ -7,6 +7,7 @@ import {
   useSiteSettingsStore,
 } from './store/useSiteSettingsStore';
 import { initShopSync, useShopStore } from './store/useShopStore';
+import { useBlogStore } from './store/useBlogStore';
 import {
   AppLoadingScreen,
   SuspenseLoadingView,
@@ -73,6 +74,11 @@ const LazyCartCheckoutDrawer = lazyWithRetry(() =>
 const LazyStandaloneStoreView = lazyWithRetry(() =>
   import('./components/StandaloneStoreView').then((m) => ({
     default: m.StandaloneStoreView,
+  }))
+);
+const LazyStandaloneBlogView = lazyWithRetry(() =>
+  import('./components/StandaloneBlogView').then((m) => ({
+    default: m.StandaloneBlogView,
   }))
 );
 const LazyCardPaymentPortalModal = lazyWithRetry(() =>
@@ -163,6 +169,9 @@ export function App() {
     setViewChunkReady(true);
   }, []);
 
+  const selectedBlogSlug = useBlogStore((s) => s.selectedPostSlug);
+  const setSelectedBlogSlug = useBlogStore((s) => s.setSelectedPostSlug);
+
   const initialRouteRef = useRef(
     typeof window !== 'undefined'
       ? parseAppRoute(
@@ -175,6 +184,7 @@ export function App() {
           language: null,
           projectId: null,
           productId: null,
+          blogSlug: null,
           isExplicitRoute: false,
         }
   );
@@ -229,14 +239,17 @@ export function App() {
     ? (shopProducts.find((p) => p.id === selectedShopProductId) ?? null)
     : null;
 
-  // Boot auth listener, site settings, hardware store catalog, and initial /product/:id deep link
+  // Boot auth listener, site settings, hardware store catalog, and initial /product/:id or /blog/:slug deep link
   useEffect(() => {
     initSiteSettingsSync();
     initShopSync();
     if (initialRouteRef.current.productId) {
       openProductModal(initialRouteRef.current.productId);
     }
-  }, [openProductModal]);
+    if (initialRouteRef.current.blogSlug) {
+      setSelectedBlogSlug(initialRouteRef.current.blogSlug);
+    }
+  }, [openProductModal, setSelectedBlogSlug]);
 
   // Track full page readiness (window load + minimum beat + 4.5s hard failsafe)
   useEffect(() => {
@@ -322,6 +335,12 @@ export function App() {
         return;
       }
       setSelectedProjectId(null);
+      if (route.viewMode === 'BLOG') {
+        setSelectedBlogSlug(route.blogSlug);
+        setViewMode('BLOG', false);
+        return;
+      }
+      setSelectedBlogSlug(null);
       if (route.viewMode) {
         const targetMode =
           route.viewMode === '3D' && !useSpaceStore.getState().webglSupported
@@ -336,9 +355,9 @@ export function App() {
 
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [closeProductModal, openProductModal, setLanguage, setViewMode]);
+  }, [closeProductModal, openProductModal, setLanguage, setSelectedBlogSlug, setViewMode]);
 
-  // Push / replace clean browser URLs whenever viewMode, language, project, or product changes
+  // Push / replace clean browser URLs whenever viewMode, language, project, product, or blog post changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const nextUrl = buildAppUrl({
@@ -346,6 +365,7 @@ export function App() {
       language,
       projectId: selectedProjectId,
       productId: selectedShopProductId,
+      blogSlug: viewMode === 'BLOG' ? selectedBlogSlug : null,
       hash: window.location.hash,
     });
     const currentUrl = `${window.location.pathname}${window.location.hash}`;
@@ -365,7 +385,7 @@ export function App() {
     }
     historyInitializedRef.current = true;
     suppressNextPushRef.current = false;
-  }, [viewMode, language, selectedProjectId, selectedShopProductId]);
+  }, [viewMode, language, selectedProjectId, selectedShopProductId, selectedBlogSlug]);
 
   // Apply admin-configured defaults ONLY for visitors without explicit local or URL overrides,
   // and live-apply whenever an admin updates defaultLanguage / defaultTheme / defaultViewMode!
@@ -409,7 +429,7 @@ export function App() {
             Boolean(localStorage.getItem('pv-view'));
           if (!hasExplicitView) {
             const curView = useSpaceStore.getState().viewMode;
-            if (curView !== 'STORE') {
+            if (curView !== 'STORE' && curView !== 'BLOG') {
               const targetMode =
                 siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
               if (targetMode === '3D' && !webglSupported) {
@@ -435,7 +455,7 @@ export function App() {
       if (prev.defaultViewMode !== siteSettings.defaultViewMode) {
         localStorage.removeItem('pv-view');
         const curView = useSpaceStore.getState().viewMode;
-        if (curView !== 'STORE') {
+        if (curView !== 'STORE' && curView !== 'BLOG') {
           const targetMode =
             siteSettings.defaultViewMode === 'classic' ? '2D' : '3D';
           if (targetMode === '3D' && !webglSupported) {
@@ -517,6 +537,12 @@ export function App() {
     } else if (viewMode === 'STORE') {
       resolvedTitle = `${resolvedShopTitle} | ${data.profile.name}`;
       resolvedDescription = resolvedShopSubtitle || baseDescription;
+    } else if (viewMode === 'BLOG') {
+      const blogLabel = isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Journal';
+      resolvedTitle = `${blogLabel} | ${data.profile.name}`;
+      resolvedDescription = isRtl
+        ? 'نوشته‌ها، خبرهای تازه، موزیک‌های منتخب و گپ‌وگفت صمیمی در وبلاگ پارسا وکیلی.'
+        : 'Personal notes, fresh news, favorite music, and friendly conversations on Parsa Vakili’s blog.';
     }
 
     document.title = resolvedTitle;
@@ -551,6 +577,7 @@ export function App() {
       language,
       projectId: selectedProjectId,
       productId: selectedShopProductId,
+      blogSlug: viewMode === 'BLOG' ? selectedBlogSlug : null,
     });
     setMeta('property', 'og:url', canonicalUrl);
     let canonicalLink = document.head.querySelector<HTMLLinkElement>(
@@ -569,6 +596,7 @@ export function App() {
       language,
       projectId: selectedProjectId,
       productId: selectedShopProductId,
+      blogSlug: viewMode === 'BLOG' ? selectedBlogSlug : null,
     });
     for (const alt of alternates) {
       let altLink = document.head.querySelector<HTMLLinkElement>(
@@ -656,6 +684,7 @@ export function App() {
     selectedProjectId,
     selectedProduct,
     selectedShopProductId,
+    selectedBlogSlug,
     siteSettings.accentColor,
     siteSettings.secondaryAccentColor,
     siteSettings.surfacePreset,
@@ -693,7 +722,7 @@ export function App() {
   useBodyScrollLock(viewMode === '3D');
 
   useEffect(() => {
-    if (viewMode === 'STORE' && typeof window !== 'undefined') {
+    if ((viewMode === 'STORE' || viewMode === 'BLOG') && typeof window !== 'undefined') {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
   }, [viewMode]);
@@ -834,6 +863,21 @@ export function App() {
             theme={theme}
             onToggleTheme={handleToggleTheme}
             onOpenLightbox={openLightbox}
+          />
+          <ViewReadyBeacon onReady={markViewReady} />
+        </Suspense>
+      ) : viewMode === 'BLOG' ? (
+        <Suspense
+          fallback={
+            <SuspenseLoadingView
+              label={isRtl ? 'در حال بارگذاری وبلاگ...' : 'Loading Blog...'}
+              theme={theme}
+            />
+          }
+        >
+          <LazyStandaloneBlogView
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
           />
           <ViewReadyBeacon onReady={markViewReady} />
         </Suspense>

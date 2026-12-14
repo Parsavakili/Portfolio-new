@@ -7,6 +7,7 @@ import {
 } from '../cms/cmsTypes';
 import { PROFILE } from '../data/portfolio';
 import { isTransientNetworkError } from '../utils/networkErrors';
+import { sanitizeSafeHref, sanitizeSafeImageSrc } from '../utils/safeUrl';
 
 const SETTINGS_CACHE_KEY = 'pv-site-settings-cache-v3';
 const CMS_CACHE_KEY = 'pv-cms-items-cache-v3';
@@ -37,32 +38,27 @@ function writeCachedSettings(settings: SiteSettings | null): void {
   }
 }
 
-// Session token is kept in sessionStorage (survives F5 / same-tab reload, is
-// dropped when the tab closes) instead of dying with the JS heap on every
-// reload. Without this, a page reload silently signed the admin out and any
-// unsaved admin-panel draft was lost.
-const SESSION_TOKEN_KEY = 'pv-admin-session-token-v1';
+// Admin Bearer tokens MUST stay strictly in JS/Zustand memory (never written
+// to localStorage or sessionStorage). Purge any legacy storage entry on boot.
+const LEGACY_SESSION_TOKEN_KEY = 'pv-admin-session-token-v1';
 
 function readSessionToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage?.getItem(SESSION_TOKEN_KEY);
-    return raw && raw.length > 16 ? raw : null;
-  } catch {
-    return null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.removeItem(LEGACY_SESSION_TOKEN_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
   }
+  return null;
 }
 
-function writeSessionToken(token: string | null): void {
+function writeSessionToken(_token: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    if (token) {
-      window.sessionStorage?.setItem(SESSION_TOKEN_KEY, token);
-    } else {
-      window.sessionStorage?.removeItem(SESSION_TOKEN_KEY);
-    }
+    window.sessionStorage?.removeItem(LEGACY_SESSION_TOKEN_KEY);
   } catch {
-    // Ignore storage quota / iframe restrictions
+    // Ignore storage restrictions
   }
 }
 
@@ -658,11 +654,20 @@ const SOCIAL_LINK_HOSTS: Record<string, string> = {
 function normalizeSocialLink(value: string, kind: string, max: number): string {
   const trimmed = value.trim().slice(0, max);
   if (!trimmed) return '';
+  const lowerClean = trimmed.replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
+  if (
+    lowerClean.startsWith('javascript:') ||
+    lowerClean.startsWith('vbscript:') ||
+    lowerClean.startsWith('data:')
+  ) {
+    return '';
+  }
   const host = SOCIAL_LINK_HOSTS[kind];
-  if (!host) return trimmed;
-  if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed.slice(1)}`;
-  if (/^[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
-  if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  if (host) {
+    if (/^@[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed.slice(1)}`;
+    if (/^[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+    if (/^(in|company)\/[A-Za-z0-9._-]+$/.test(trimmed)) return `https://${host}/${trimmed}`;
+  }
   return trimmed;
 }
 
@@ -803,12 +808,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.locationFa.min,
       SITE_SETTINGS_LIMITS.locationFa.max
     ),
-    profileImageUrl: clampString(
-      raw.profileImageUrl,
-      d.profileImageUrl,
-      SITE_SETTINGS_LIMITS.profileImageUrl.min,
-      SITE_SETTINGS_LIMITS.profileImageUrl.max
-    ),
+    profileImageUrl: sanitizeSafeImageSrc(
+      clampString(
+        raw.profileImageUrl,
+        d.profileImageUrl,
+        SITE_SETTINGS_LIMITS.profileImageUrl.min,
+        SITE_SETTINGS_LIMITS.profileImageUrl.max
+      )
+    ) || d.profileImageUrl,
     announcementEn: clampString(
       raw.announcementEn,
       d.announcementEn,
@@ -827,11 +834,13 @@ export function sanitizeSiteSettings(
       ['emerald', 'cyan', 'amber', 'rose'] as const,
       d.announcementTone
     ),
-    announcementLinkUrl: clampString(
-      raw.announcementLinkUrl,
-      d.announcementLinkUrl,
-      SITE_SETTINGS_LIMITS.announcementLinkUrl.min,
-      SITE_SETTINGS_LIMITS.announcementLinkUrl.max
+    announcementLinkUrl: sanitizeSafeHref(
+      clampString(
+        raw.announcementLinkUrl,
+        d.announcementLinkUrl,
+        SITE_SETTINGS_LIMITS.announcementLinkUrl.min,
+        SITE_SETTINGS_LIMITS.announcementLinkUrl.max
+      )
     ),
     heroTaglineEn: clampString(
       raw.heroTaglineEn,
@@ -1014,23 +1023,32 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.githubDisplay.min,
       SITE_SETTINGS_LIMITS.githubDisplay.max
     ),
-    website: clampString(
-      raw.website,
-      d.website,
-      SITE_SETTINGS_LIMITS.website.min,
-      SITE_SETTINGS_LIMITS.website.max
+    website: sanitizeSafeHref(
+      clampString(
+        raw.website,
+        d.website,
+        SITE_SETTINGS_LIMITS.website.min,
+        SITE_SETTINGS_LIMITS.website.max
+      ),
+      { allowRelative: false, allowHash: false }
     ),
-    cvUrl: clampString(
-      raw.cvUrl,
-      d.cvUrl,
-      SITE_SETTINGS_LIMITS.cvUrl.min,
-      SITE_SETTINGS_LIMITS.cvUrl.max
+    cvUrl: sanitizeSafeHref(
+      clampString(
+        raw.cvUrl,
+        d.cvUrl,
+        SITE_SETTINGS_LIMITS.cvUrl.min,
+        SITE_SETTINGS_LIMITS.cvUrl.max
+      ),
+      { allowRelative: true, allowHash: false }
     ),
-    whatsappUrl: clampString(
-      raw.whatsappUrl,
-      d.whatsappUrl,
-      SITE_SETTINGS_LIMITS.whatsappUrl.min,
-      SITE_SETTINGS_LIMITS.whatsappUrl.max
+    whatsappUrl: sanitizeSafeHref(
+      clampString(
+        raw.whatsappUrl,
+        d.whatsappUrl,
+        SITE_SETTINGS_LIMITS.whatsappUrl.min,
+        SITE_SETTINGS_LIMITS.whatsappUrl.max
+      ),
+      { allowRelative: false, allowHash: false }
     ),
     youtubeUrl: normalizeSocialLink(
       clampString(
@@ -1319,11 +1337,14 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.shopIban.min,
       SITE_SETTINGS_LIMITS.shopIban.max
     ),
-    shopPaymentLink: clampString(
-      raw.shopPaymentLink,
-      d.shopPaymentLink,
-      SITE_SETTINGS_LIMITS.shopPaymentLink.min,
-      SITE_SETTINGS_LIMITS.shopPaymentLink.max
+    shopPaymentLink: sanitizeSafeHref(
+      clampString(
+        raw.shopPaymentLink,
+        d.shopPaymentLink,
+        SITE_SETTINGS_LIMITS.shopPaymentLink.min,
+        SITE_SETTINGS_LIMITS.shopPaymentLink.max
+      ),
+      { allowRelative: false, allowHash: false }
     ),
     shopSupportWhatsapp: clampString(
       raw.shopSupportWhatsapp,

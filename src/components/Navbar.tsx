@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Box,
   Download,
   Languages as LanguagesIcon,
@@ -48,6 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { isRtl, t, data, siteSettings, toggleLanguage } = usePortfolioI18n();
   const openStoreView = useSpaceStore((s) => s.openStoreView);
+  const openBlogView = useSpaceStore((s) => s.openBlogView);
   const cart = useShopStore((s) => s.cart);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const profile = data.profile;
@@ -69,7 +71,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   });
 
   useEffect(() => {
-    const sectionLinks = visibleLinks.filter((l) => l.href !== '#shop');
+    const sectionLinks = visibleLinks.filter(
+      (l) => l.href !== '#shop' && l.href !== '#blog'
+    );
     const handleScrollSpy = () => {
       const triggerOffset = Math.min(260, window.innerHeight * 0.32);
       const positioned: Array<{ href: string; top: number }> = [];
@@ -165,6 +169,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {cartCount}
                   </span>
                 )}
+              </button>
+            ) : link.href === '#blog' ? (
+              <button
+                key={link.href}
+                type="button"
+                onClick={openBlogView}
+                data-testid="nav-open-blog"
+                className="lg-item relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-cyan-500/40 bg-cyan-500/12 px-3 text-[12.5px] font-bold text-cyan-800 transition-all hover:scale-[1.03] hover:bg-cyan-500/20 dark:border-cyan-400/45 dark:bg-cyan-500/15 dark:text-cyan-300"
+              >
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" />
+                {renderWaveWords(link.label)}
               </button>
             ) : (
               <a
@@ -340,6 +355,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="lg-item flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-start text-base font-bold text-emerald-700 dark:text-emerald-300"
                 >
                   <ShoppingBag className="h-5 w-5 shrink-0" />
+                  <span>{link.label}</span>
+                </button>
+              ) : link.href === '#blog' ? (
+                <button
+                  key={link.href}
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    openBlogView();
+                  }}
+                  data-testid="mobile-nav-open-blog"
+                  className="lg-item flex min-h-[44px] items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/12 px-3.5 py-2.5 text-start text-base font-bold text-cyan-800 dark:text-cyan-300"
+                >
+                  <BookOpen className="h-5 w-5 shrink-0" />
                   <span>{link.label}</span>
                 </button>
               ) : (

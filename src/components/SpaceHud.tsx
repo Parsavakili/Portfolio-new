@@ -61,6 +61,7 @@ import {
   computeRelativeClickPoint,
   splitLabelForLiquidWave,
 } from '../utils/navLiquidWave';
+import { sanitizeSafeHref } from '../utils/safeUrl';
 
 const LazyGuestbookModal = lazyWithRetry(() =>
   import('./GuestbookModal').then((m) => ({ default: m.GuestbookModal }))
@@ -91,6 +92,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const markInteracted = useSpaceStore((s) => s.markInteracted);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
+  const openBlogView = useSpaceStore((s) => s.openBlogView);
 
   const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.quantity, 0));
   const {
@@ -700,6 +702,26 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             </LiquidGlassSurface>
           )}
 
+          {/* Blog & Cloud Media Portal Capsule */}
+          <LiquidGlassSurface
+            as="div"
+            bezel={10}
+            scale={22}
+            className="pointer-events-auto inline-flex shrink-0 rounded-full border border-cyan-400/35 bg-cyan-500/12"
+          >
+            <button
+              type="button"
+              onClick={openBlogView}
+              data-testid="hud-open-blog"
+              aria-label={isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
+              title={isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
+              className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold text-cyan-100 transition-transform hover:scale-[1.03] hover:text-white sm:h-9.5 sm:gap-1.5 sm:px-3.5 sm:text-[13px]"
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-300 sm:h-4 sm:w-4" />
+              <span>{isRtl ? 'وبلاگ' : 'Blog'}</span>
+            </button>
+          </LiquidGlassSurface>
+
           {/* Prominent Dedicated Storefront CTA Capsule */}
           {siteSettings.showShop && (
             <LiquidGlassSurface
@@ -941,7 +963,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             dir={isRtl ? 'rtl' : 'ltr'}
             bezel={10}
             scale={22}
-            className="pointer-events-auto absolute bottom-2 left-1/2 hidden max-w-[calc(100vw-5rem)] -translate-x-1/2 items-center gap-2.5 rounded-full px-3 py-1 text-[11px] text-slate-100 xl:flex"
+            className={`pointer-events-auto absolute bottom-2 hidden -translate-x-1/2 items-center gap-2.5 rounded-full px-3 py-1 text-[11px] text-slate-100 transition-all duration-300 xl:flex ${
+              panelOpen
+                ? 'left-[calc(50%-225px)] max-w-[calc(100vw-31rem)]'
+                : 'left-1/2 max-w-[calc(100vw-5rem)]'
+            }`}
           >
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Move className="h-3 w-3 shrink-0 text-[#10b981]" />
@@ -1136,6 +1162,24 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                         {t.hud.contactMe}
                       </button>
                     )}
+                    {siteSettings.showShop && (
+                      <button
+                        type="button"
+                        onClick={openStoreView}
+                        className="lg-btn inline-flex items-center justify-center gap-1.5 border-emerald-400/35 px-3 py-2 text-xs font-semibold text-emerald-200 hover:border-emerald-300/60"
+                      >
+                        <ShoppingBag className="h-3.5 w-3.5 text-emerald-400" />
+                        {isRtl ? 'فروشگاه' : 'Store'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openBlogView}
+                      className="lg-btn inline-flex items-center justify-center gap-1.5 border-violet-400/35 px-3 py-2 text-xs font-semibold text-violet-200 hover:border-violet-300/60"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-violet-400" />
+                      {isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
+                    </button>
                     <a
                       href={profile.linkedin}
                       target="_blank"
@@ -1218,9 +1262,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                                 {sec.tags.join(' · ')}
                               </p>
                             )}
-                            {sec.linkUrl && (
+                            {sanitizeSafeHref(sec.linkUrl) && (
                               <a
-                                href={sec.linkUrl}
+                                href={sanitizeSafeHref(sec.linkUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] text-cyan-500 hover:underline"
@@ -1289,12 +1333,32 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                           </div>
                         )}
 
-                        <p
-                          dir="ltr"
-                          className="mt-2 font-mono text-[10px] text-slate-400"
-                        >
-                          {exp.tags.join(' · ')}
-                        </p>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <p
+                            dir="ltr"
+                            className="font-mono text-[10px] text-slate-400"
+                          >
+                            {exp.tags.join(' · ')}
+                          </p>
+                          {(exp.id === 'crouse-rd' ||
+                            exp.tags.some((tag) => /miniccs/i.test(tag)) ||
+                            exp.summaryPoints.some((pt) => /miniccs/i.test(pt))) &&
+                            (() => {
+                              const miniProject = projects.find(
+                                (p) => p.id === 'miniccs' || /miniccs/i.test(p.title)
+                              );
+                              if (!miniProject) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectProject(miniProject)}
+                                  className="inline-flex items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/25"
+                                >
+                                  <span>{isRtl ? 'مدل 3D MiniCCS' : 'MiniCCS 3D'}</span>
+                                </button>
+                              );
+                            })()}
+                        </div>
                       </div>
                     );
                   })}
@@ -1338,36 +1402,44 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   </div>
 
                   <div className="space-y-2.5">
-                    {filteredProjects.map((project) => (
-                      <button
-                        key={project.id}
-                        type="button"
-                        onClick={() => onSelectProject(project)}
-                        className="lg-tile lg-tile--interactive group block w-full p-3.5 text-start"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-mono text-[10px] text-cyan-500">
-                            {getProjectCategoryLabel(project.category)} ·{' '}
-                            {project.organization}
-                          </p>
-                          <span className="shrink-0 font-mono text-[10px] text-[#f59e0b] opacity-85 group-hover:opacity-100">
-                            {t.hud.openCard}
-                          </span>
-                        </div>
-                        <h3 className="typo-card mt-1 text-xs font-bold text-white">
-                          {project.title}
-                        </h3>
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-                          {project.tagline}
-                        </p>
-                        <p
-                          dir="ltr"
-                          className="mt-2 font-mono text-[10px] text-slate-400"
+                    {filteredProjects.map((project) => {
+                      const isMiniCcs =
+                        project.id === 'miniccs' || /miniccs/i.test(project.title);
+                      return (
+                        <button
+                          key={project.id}
+                          type="button"
+                          onClick={() => onSelectProject(project)}
+                          className="lg-tile lg-tile--interactive group block w-full p-3.5 text-start"
                         >
-                          {project.techStack.join(' · ')}
-                        </p>
-                      </button>
-                    ))}
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-mono text-[10px] text-cyan-500">
+                              {getProjectCategoryLabel(project.category)} ·{' '}
+                              {project.organization}
+                            </p>
+                            <span className="shrink-0 font-mono text-[10px] text-[#f59e0b] opacity-85 group-hover:opacity-100">
+                              {isMiniCcs
+                                ? isRtl
+                                  ? 'مدل 3D تعاملی ↗'
+                                  : 'Interactive 3D ↗'
+                                : t.hud.openCard}
+                            </span>
+                          </div>
+                          <h3 className="typo-card mt-1 text-xs font-bold text-white">
+                            {project.title}
+                          </h3>
+                          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                            {project.tagline}
+                          </p>
+                          <p
+                            dir="ltr"
+                            className="mt-2 font-mono text-[10px] text-slate-400"
+                          >
+                            {project.techStack.join(' · ')}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1646,9 +1718,9 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                               {t.hud.viewBtn}
                             </button>
                           </div>
-                          {cert.verifyUrl && (
+                          {sanitizeSafeHref(cert.verifyUrl) && (
                             <a
-                              href={cert.verifyUrl}
+                              href={sanitizeSafeHref(cert.verifyUrl)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] text-[#10b981] hover:underline"

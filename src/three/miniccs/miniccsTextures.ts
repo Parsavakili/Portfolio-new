@@ -761,11 +761,27 @@ export function createCleanIcTopTexture(
   return tex;
 }
 
+let cachedPcbCanvases: {
+  top: ReturnType<typeof buildTopPcbCanvases>;
+  bottom: ReturnType<typeof buildBottomPcbCanvases>;
+  brushedCanvas: HTMLCanvasElement;
+  shadowCanvas: HTMLCanvasElement;
+} | null = null;
+
+function getSharedPcbCanvases() {
+  if (!cachedPcbCanvases) {
+    cachedPcbCanvases = {
+      top: buildTopPcbCanvases(),
+      bottom: buildBottomPcbCanvases(),
+      brushedCanvas: buildBrushedMetalRoughnessCanvas(),
+      shadowCanvas: buildContactShadowCanvas(),
+    };
+  }
+  return cachedPcbCanvases;
+}
+
 export function createMiniCcsPcbTextures(maxAnisotropy: number): PcbTextureBundle {
-  const top = buildTopPcbCanvases();
-  const bottom = buildBottomPcbCanvases();
-  const brushedCanvas = buildBrushedMetalRoughnessCanvas();
-  const shadowCanvas = buildContactShadowCanvas();
+  const { top, bottom, brushedCanvas, shadowCanvas } = getSharedPcbCanvases();
 
   const makeTex = (canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture => {
     const tex = new THREE.CanvasTexture(canvas);

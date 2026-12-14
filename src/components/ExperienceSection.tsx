@@ -1,9 +1,20 @@
 import React from 'react';
+import { Box } from 'lucide-react';
+import type { ProjectItem } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { isMiniCcsExperience, isMiniCcsProject } from '../utils/miniccsDetection';
 
-export const ExperienceSection: React.FC = () => {
-  const { t, data } = usePortfolioI18n();
+interface ExperienceSectionProps {
+  onSelectProject?: (project: ProjectItem) => void;
+}
+
+export const ExperienceSection: React.FC<ExperienceSectionProps> = ({
+  onSelectProject,
+}) => {
+  const { language, t, data } = usePortfolioI18n();
+  const isFa = language === 'fa';
   const experiences = data.experiences;
+  const miniCcsProject = data.projects.find((p) => isMiniCcsProject(p));
 
   return (
     <section
@@ -95,13 +106,25 @@ export const ExperienceSection: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Unboxed Monospace Focus Line */}
-                  <p
-                    dir="ltr"
-                    className="typo-spec mt-4 border-t border-slate-200/60 pt-3 text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400"
-                  >
-                    {exp.tags.join(' · ')}
-                  </p>
+                  {/* Unboxed Monospace Focus Line + MiniCCS 3D Quick Launch */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/60 pt-3 dark:border-white/10">
+                    <p
+                      dir="ltr"
+                      className="typo-spec text-[11px] text-slate-500 dark:text-slate-400"
+                    >
+                      {exp.tags.join(' · ')}
+                    </p>
+                    {onSelectProject && miniCcsProject && isMiniCcsExperience(exp) && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectProject(miniCcsProject)}
+                        className="typo-hud inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-cyan-500/45 bg-cyan-500/12 px-3 py-1 text-[11px] font-semibold text-cyan-700 transition-colors hover:bg-cyan-500/20 dark:border-cyan-400/45 dark:text-cyan-300"
+                      >
+                        <Box className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isFa ? 'نمای سه‌بعدی MiniCCS' : 'MiniCCS 3D View'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </li>
             ))}

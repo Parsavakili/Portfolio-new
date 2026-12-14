@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Box, CheckCircle2, ChevronLeft, ChevronRight, Expand, Images, Play, X } from 'lucide-react';
 import type { ImageAsset, ProjectItem } from '../data/portfolio';
 import { usePortfolioI18n } from '../i18n/translations';
+import { isMiniCcsProject } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { useBodyScrollLock } from '../utils/scrollLock';
@@ -25,13 +26,13 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [mediaView, setMediaView] = useState<'3d' | 'gallery'>('3d');
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const isMiniCcs = project?.id === 'miniccs';
+  const isMiniCcs = isMiniCcsProject(project);
   const isFa = language === 'fa';
 
   useEffect(() => {
     setActiveImageIndex(0);
-    setMediaView(project?.id === 'miniccs' ? '3d' : 'gallery');
-  }, [project?.id]);
+    setMediaView(isMiniCcsProject(project) ? '3d' : 'gallery');
+  }, [project]);
 
   useBodyScrollLock(Boolean(project));
 
@@ -179,7 +180,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 </div>
               }
             >
-              <LazyMiniCcs3DViewer language={language} />
+              <LazyMiniCcs3DViewer
+                language={language}
+                lazyMountInViewport={false}
+              />
             </Suspense>
           ) : (
             /* Gallery */

@@ -223,6 +223,7 @@ export const UI_STRINGS = {
         { label: 'About', href: '#about' },
         { label: 'Projects', href: '#projects' },
         { label: 'Shop', href: '#shop' },
+        { label: 'Blog', href: '#blog' },
         { label: 'Experience', href: '#experience' },
         { label: 'Teaching', href: '#teaching' },
         { label: 'Certifications', href: '#certifications' },
@@ -559,6 +560,7 @@ export const UI_STRINGS = {
         { label: 'درباره من', href: '#about' },
         { label: 'پروژه‌ها', href: '#projects' },
         { label: 'فروشگاه', href: '#shop' },
+        { label: 'وبلاگ', href: '#blog' },
         { label: 'تجربه کاری', href: '#experience' },
         { label: 'کارگاه‌ها', href: '#teaching' },
         { label: 'مدارک', href: '#certifications' },
@@ -1211,7 +1213,7 @@ const FA_DATA: PortfolioDataBundle = {
       'اطمینان دارم پارسا ظرفیت تبدیل شدن به یک مهندس بسیار توانمند و چندبعدی را دارد و او را با قاطعیت به تیم‌هایی که به دنبال فردی باانگیزه، یادگیرنده و علاقه‌مند واقعی به سیستم‌های نهفته و الکترونیک خودرو هستند توصیه می‌کنم.',
     ],
     author: 'بهروز نوریان',
-    role: 'سرپرست سیستم‌های مالتی‌مدیا (Infotainment) در شرکت کروز (CROUSE)',
+    role: 'رئیس سیستم‌های مالتی‌مدیا (Infotainment) در شرکت کروز (CROUSE)',
     relationship: 'مدیر مستقیم',
     date: '۲۸ مهر ۱۴۰۵',
     logo: {
@@ -1301,6 +1303,13 @@ export function translateArtifactMeta(
     };
   }
 
+  if (meta.kind === 'blog') {
+    return {
+      label: 'وبلاگ و گپ‌وگفت',
+      subtitle: 'برای خوندن نوشته‌ها، شنیدن موزیک‌ها و گپ‌وگفت کلیک کنید',
+    };
+  }
+
   if (meta.kind === 'comms') {
     return {
       label: 'تلفن ارتباط مستقیم',
@@ -1311,7 +1320,7 @@ export function translateArtifactMeta(
   if (meta.kind === 'testimonial') {
     return {
       label: 'توصیه‌نامه بهروز نوریان',
-      subtitle: 'سرپرست سیستم‌های مالتی‌مدیا — شرکت کروز',
+      subtitle: 'رئیس سیستم‌های مالتی‌مدیا — شرکت کروز',
     };
   }
 

@@ -4,6 +4,8 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  BarChart3,
+  BookOpen,
   Briefcase,
   Check,
   ChevronDown,
@@ -33,6 +35,7 @@ import {
   Store,
   Upload,
   User as UserIcon,
+  Users,
   X,
 } from 'lucide-react';
 import type { CmsItemKind, CmsItemRecord } from '../cms/cmsTypes';
@@ -62,11 +65,15 @@ import { LiquidSliderIndicator } from './LiquidSliderIndicator';
 import { OrdersAdminManager } from './OrdersAdminManager';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ShopAdminManager } from './ShopAdminManager';
+import { ShopAnalyticsCouponsManager } from './ShopAnalyticsCouponsManager';
+import { ShopCustomersAdminManager } from './ShopCustomersAdminManager';
 import { StoreAlertsPaymentManager } from './StoreAlertsPaymentManager';
 import { GuestbookAdminManager } from './GuestbookAdminManager';
 import { ContactMessagesAdminManager } from './ContactMessagesAdminManager';
+import { BlogAdminManager } from './BlogAdminManager';
 import { useGuestbookStore } from '../store/useGuestbookStore';
 import { useContactMessagesStore } from '../store/useContactMessagesStore';
+import { useBlogStore } from '../store/useBlogStore';
 import {
   searchAdminSettings,
   type AdminTabId,
@@ -493,12 +500,20 @@ export const AdminPanelModal: React.FC = () => {
   const unreadMessagesCount = useContactMessagesStore((s) => s.unreadCount);
   const loadContactMessages = useContactMessagesStore((s) => s.loadMessages);
 
+  // Blog discussions moderation badge
+  const blogAdminComments = useBlogStore((s) => s.adminComments);
+  const loadBlogAdminComments = useBlogStore((s) => s.loadAdminComments);
+  const pendingBlogCommentsCount = blogAdminComments.filter(
+    (c) => c.status === 'pending'
+  ).length;
+
   useEffect(() => {
     if (isAdmin) {
       void loadShopOrders();
       void loadAdminReviews();
       void loadGuestbookAdmin(sessionToken);
       void loadContactMessages(sessionToken);
+      void loadBlogAdminComments('all');
     }
   }, [
     isAdmin,
@@ -506,6 +521,7 @@ export const AdminPanelModal: React.FC = () => {
     loadAdminReviews,
     loadGuestbookAdmin,
     loadContactMessages,
+    loadBlogAdminComments,
     sessionToken,
   ]);
 
@@ -1047,6 +1063,12 @@ export const AdminPanelModal: React.FC = () => {
       icon: <MessagesSquare className="h-3.5 w-3.5 shrink-0" />,
       badge: pendingGuestbookCount > 0 ? pendingGuestbookCount : undefined,
     },
+    {
+      id: 'blog',
+      label: isFa ? 'وبلاگ و گفت‌وگو' : 'Blog & Discussions',
+      icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />,
+      badge: pendingBlogCommentsCount > 0 ? pendingBlogCommentsCount : undefined,
+    },
   ];
 
   const storeTabs: Array<{
@@ -1055,6 +1077,11 @@ export const AdminPanelModal: React.FC = () => {
     icon: React.ReactNode;
     badge?: number;
   }> = [
+    {
+      id: 'shop_analytics',
+      label: isFa ? 'آمار فروش و کد تخفیف' : 'Analytics & Coupons',
+      icon: <BarChart3 className="h-3.5 w-3.5 shrink-0" />,
+    },
     {
       id: 'shop_products',
       label: isFa ? 'محصولات و نظرات فروشگاه' : 'Store Products & Reviews',
@@ -1066,6 +1093,11 @@ export const AdminPanelModal: React.FC = () => {
       label: isFa ? 'سفارش‌های مشتریان' : 'Customer Orders',
       icon: <ReceiptText className="h-3.5 w-3.5 shrink-0" />,
       badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+    },
+    {
+      id: 'shop_customers',
+      label: isFa ? 'مشتریان فروشگاه' : 'Store Customers',
+      icon: <Users className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: 'shop_behavior',
@@ -3239,8 +3271,16 @@ export const AdminPanelModal: React.FC = () => {
                   </div>
                 )}
 
+                {tab === 'blog' && <BlogAdminManager isFa={isFa} />}
+
+                {tab === 'shop_analytics' && (
+                  <ShopAnalyticsCouponsManager isFa={isFa} />
+                )}
                 {tab === 'shop_products' && <ShopAdminManager isFa={isFa} />}
                 {tab === 'shop_orders' && <OrdersAdminManager isFa={isFa} />}
+                {tab === 'shop_customers' && (
+                  <ShopCustomersAdminManager isFa={isFa} />
+                )}
                 {tab === 'shop_behavior' && (
                   <AdminShopBehaviorControls
                     draft={draft}

@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  Box,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Expand,
   Heart,
+  Images,
   Minus,
   Plus,
   Share2,
@@ -24,9 +26,14 @@ import {
   getUnitPrices,
 } from '../shop/shopLogic';
 import { useShopStore } from '../store/useShopStore';
+import { isMiniCcsProduct } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { ProductReviewsSection } from './ProductReviewsSection';
 import { useBodyScrollLock } from '../utils/scrollLock';
+
+const LazyMiniCcs3DViewer = lazy(() =>
+  import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
+);
 
 interface ProductDetailModalProps {
   onOpenLightbox: (images: ImageAsset[], index: number) => void;
@@ -55,15 +62,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     : null;
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [mediaView, setMediaView] = useState<'3d' | 'gallery'>('gallery');
   const [variantId, setVariantId] = useState<string | undefined>(undefined);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const isMiniCcs = isMiniCcsProduct(product);
 
   // Reset modal selection state ONLY when opening a different product (not on live price/stock updates)
   useEffect(() => {
     if (!product) return;
     setActiveImageIdx(0);
+    setMediaView(isMiniCcsProduct(product) ? '3d' : 'gallery');
     setVariantId(product.variants[0]?.id);
     setQty(1);
     setAdded(false);
@@ -292,83 +302,144 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         </div>
 
         <div className="grid gap-5 p-4 sm:gap-8 sm:p-6 lg:grid-cols-12">
-          {/* Left Sticky Media Gallery */}
-          <div className="space-y-3 lg:col-span-6">
-            <div
-              dir="ltr"
-              className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800"
-            >
-              <PortfolioImage
-                asset={currentAsset}
-                aspectClass="aspect-[4/3]"
-                onOpenLightbox={() => onOpenLightbox(imageAssets, activeImageIdx)}
-              />
-              {discountPct > 0 && (
-                <span className="absolute start-2.5 top-2.5 z-10 rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white shadow">
-                  {isFa ? `${discountPct}٪ تخفیف` : `${discountPct}% OFF`}
-                </span>
-              )}
-              {imageAssets.length > 1 && (
-                <>
+          {/* Left Sticky Media Gallery / Interactive 3D PCB */}
+          <div className="min-w-0 space-y-3 lg:col-span-6">
+            {isMiniCcs && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-slate-100/80 p-1 dark:border-white/15 dark:bg-white/[0.06]">
                   <button
                     type="button"
-                    aria-label={t.lightbox.prevImage}
-                    onClick={() =>
-                      setActiveImageIdx(
-                        (prev) => (prev - 1 + imageAssets.length) % imageAssets.length
-                      )
-                    }
-                    className="absolute left-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                    onClick={() => setMediaView('3d')}
+                    className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                      mediaView === '3d'
+                        ? 'bg-cyan-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
                   >
-                    <ChevronLeft className="h-5 w-5 shrink-0" />
+                    <Box className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isFa ? 'مدل سه‌بعدی تعاملی' : 'Interactive 3D'}</span>
                   </button>
                   <button
                     type="button"
-                    aria-label={t.lightbox.nextImage}
-                    onClick={() =>
-                      setActiveImageIdx((prev) => (prev + 1) % imageAssets.length)
-                    }
-                    className="absolute right-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                    onClick={() => setMediaView('gallery')}
+                    className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                      mediaView === 'gallery'
+                        ? 'bg-cyan-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
                   >
-                    <ChevronRight className="h-5 w-5 shrink-0" />
+                    <Images className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isFa ? 'تصاویر محصول' : 'Photos'}</span>
                   </button>
-                </>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {imageAssets.length > 1 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {imageAssets.map((img, i) => (
-                    <button
-                      key={`${img.src}-${i}`}
-                      type="button"
-                      onClick={() => setActiveImageIdx(i)}
-                      className={`min-h-[36px] min-w-[36px] rounded-md border px-2.5 py-1 font-mono text-xs transition-colors ${
-                        i === activeImageIdx
-                          ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-400'
-                          : 'border-slate-200 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      {i + 1}
-                    </button>
-                  ))}
                 </div>
-              )}
+                {discountPct > 0 && (
+                  <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white shadow">
+                    {isFa ? `${discountPct}٪ تخفیف` : `${discountPct}% OFF`}
+                  </span>
+                )}
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => onOpenLightbox(imageAssets, activeImageIdx)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 font-mono text-xs text-cyan-700 hover:underline dark:text-cyan-400"
+            {isMiniCcs && mediaView === '3d' ? (
+              <div
+                dir="ltr"
+                className="relative overflow-hidden rounded-xl border border-slate-700/70 bg-[#0b1322]"
               >
-                <Expand className="h-3.5 w-3.5" />
-                {t.projects.openFullscreen}
-              </button>
-            </div>
+                <Suspense
+                  fallback={
+                    <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-300">
+                      {isFa
+                        ? 'در حال بارگذاری مدل سه‌بعدی MINICCS...'
+                        : 'Loading 3D MINICCS V.1...'}
+                    </div>
+                  }
+                >
+                  <LazyMiniCcs3DViewer
+                    language={language}
+                    aspectClassName="aspect-[4/3]"
+                    lazyMountInViewport={false}
+                  />
+                </Suspense>
+              </div>
+            ) : (
+              <>
+                <div
+                  dir="ltr"
+                  className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800"
+                >
+                  <PortfolioImage
+                    asset={currentAsset}
+                    aspectClass="aspect-[4/3]"
+                    onOpenLightbox={() => onOpenLightbox(imageAssets, activeImageIdx)}
+                  />
+                  {!isMiniCcs && discountPct > 0 && (
+                    <span className="absolute start-2.5 top-2.5 z-10 rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white shadow">
+                      {isFa ? `${discountPct}٪ تخفیف` : `${discountPct}% OFF`}
+                    </span>
+                  )}
+                  {imageAssets.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={t.lightbox.prevImage}
+                        onClick={() =>
+                          setActiveImageIdx(
+                            (prev) => (prev - 1 + imageAssets.length) % imageAssets.length
+                          )
+                        }
+                        className="absolute left-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                      >
+                        <ChevronLeft className="h-5 w-5 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.lightbox.nextImage}
+                        onClick={() =>
+                          setActiveImageIdx((prev) => (prev + 1) % imageAssets.length)
+                        }
+                        className="absolute right-2.5 top-1/2 z-20 inline-flex h-10 w-10 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition-all hover:border-cyan-400/70 active:scale-95"
+                      >
+                        <ChevronRight className="h-5 w-5 shrink-0" />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {imageAssets.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {imageAssets.map((img, i) => (
+                        <button
+                          key={`${img.src}-${i}`}
+                          type="button"
+                          onClick={() => setActiveImageIdx(i)}
+                          className={`min-h-[36px] min-w-[36px] rounded-md border px-2.5 py-1 font-mono text-xs transition-colors ${
+                            i === activeImageIdx
+                              ? 'border-cyan-600 bg-cyan-50 text-cyan-900 dark:border-cyan-500 dark:bg-cyan-500/15 dark:text-cyan-400'
+                              : 'border-slate-200 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white'
+                          }`}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenLightbox(imageAssets, activeImageIdx)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 font-mono text-xs text-cyan-700 hover:underline dark:text-cyan-400"
+                  >
+                    <Expand className="h-3.5 w-3.5" />
+                    {t.projects.openFullscreen}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Right Purchase Module */}
-          <div className="flex flex-col lg:col-span-6">
+          <div className="flex min-w-0 flex-col lg:col-span-6">
             {reviewsEnabled && ratingSummary && ratingSummary.totalCount > 0 && (
               <button
                 type="button"

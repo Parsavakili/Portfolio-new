@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   FileText,
   Image as ImageIcon,
   Mail,
@@ -11,8 +12,11 @@ import {
   Phone,
   RefreshCw,
   Save,
+  Search,
   Send,
+  Tag,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +25,7 @@ import {
   PAYMENT_STATUS_META,
   SHIPPING_RATES,
   buildOrderShareMessage,
+  buildOrdersCsv,
   formatShopPrice,
   resolveInvoiceNumber,
 } from '../shop/shopLogic';
@@ -162,7 +167,15 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
   const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
 
   const [filterStatus, setFilterStatus] = useState<'all' | OrderStatus>('all');
+  const [filterPayment, setFilterPayment] = useState<'all' | PaymentStatus>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<
+    'newest' | 'oldest' | 'highest_total' | 'lowest_total'
+  >('newest');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [draftTrackingCodes, setDraftTrackingCodes] = useState<Record<string, string>>(
+    {}
+  );
   const [draftStatuses, setDraftStatuses] = useState<Record<string, OrderStatus>>({});
   const [draftPaymentStatuses, setDraftPaymentStatuses] = useState<
     Record<string, PaymentStatus>
@@ -181,10 +194,51 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
     void loadOrders();
   }, [loadOrders]);
 
-  const filtered =
-    filterStatus === 'all'
-      ? orders
-      : orders.filter((o) => o.status === filterStatus);
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = orders.filter((o) => {
+      if (filterStatus !== 'all' && o.status !== filterStatus) return false;
+      const pStatus: PaymentStatus =
+        o.paymentStatus ?? (o.paymentMethod === 'cod' ? 'cod' : 'unpaid');
+      if (filterPayment !== 'all' && pStatus !== filterPayment) return false;
+      if (!q) return true;
+      return (
+        o.orderCode.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        (o.email && o.email.toLowerCase().includes(q)) ||
+        o.phone.toLowerCase().includes(q) ||
+        (o.city && o.city.toLowerCase().includes(q)) ||
+        (o.trackingCode && o.trackingCode.toLowerCase().includes(q)) ||
+        (o.couponCode && o.couponCode.toLowerCase().includes(q))
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      }
+      if (sortBy === 'highest_total') {
+        return (b.totalToman || 0) - (a.totalToman || 0);
+      }
+      if (sortBy === 'lowest_total') {
+        return (a.totalToman || 0) - (b.totalToman || 0);
+      }
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+  }, [orders, filterStatus, filterPayment, searchQuery, sortBy]);
+
+  const handleExportOrdersCsv = () => {
+    const csv = buildOrdersCsv(filtered);
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `store-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleSaveOrder = async (order: ShopOrder) => {
     const nextStatus = draftStatuses[order.id] ?? order.status;
@@ -194,12 +248,17 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       (order.paymentMethod === 'cod' ? 'cod' : 'unpaid');
     const nextNote =
       draftNotes[order.id] !== undefined ? draftNotes[order.id] : order.adminNote;
+    const nextTrackingCode =
+      draftTrackingCodes[order.id] !== undefined
+        ? draftTrackingCodes[order.id].trim()
+        : (order.trackingCode ?? '');
     const ok = await updateOrderStatus(
       order.id,
       nextStatus,
       nextNote,
       true,
-      nextPaymentStatus
+      nextPaymentStatus,
+      nextTrackingCode
     );
     if (ok) {
       setDraftStatuses((prev) => {
@@ -215,6 +274,12 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
         return next;
       });
       setDraftNotes((prev) => {
+        if (!(order.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      setDraftTrackingCodes((prev) => {
         if (!(order.id in prev)) return prev;
         const next = { ...prev };
         delete next[order.id];
@@ -336,15 +401,85 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={ordersBusy}
-          onClick={() => void loadOrders()}
-          className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-3 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExportOrdersCsv}
+            data-testid="admin-export-orders-csv-btn"
+            className="inline-flex h-8 items-center gap-1.5 border border-emerald-500/45 bg-emerald-500/10 px-3 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{isFa ? 'خروجی CSV' : 'Export CSV'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={ordersBusy}
+            onClick={() => void loadOrders()}
+            className="inline-flex h-8 items-center gap-1.5 border border-slate-700 bg-[#050914] px-3 text-xs text-slate-200 hover:border-cyan-500 hover:text-cyan-500"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${ordersBusy ? 'animate-spin' : ''}`} />
+            <span>{isFa ? 'به‌روزرسانی' : 'Refresh'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Search, Payment Status Filter & Sort Bar */}
+      <div className="grid gap-2 sm:grid-cols-12">
+        <div className="relative sm:col-span-6">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            data-testid="admin-orders-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={
+              isFa
+                ? 'جستجو با کد سفارش، نام مشتری، ایمیل، تلفن، شهر یا کد رهگیری...'
+                : 'Search order code, name, email, phone, city, or tracking...'
+            }
+            className="h-9 w-full border border-slate-700 bg-[#050914] ps-8 pe-3 text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+          />
+        </div>
+        <select
+          value={filterPayment}
+          onChange={(e) =>
+            setFilterPayment(e.target.value as 'all' | PaymentStatus)
+          }
+          className="lg-select h-9 text-xs sm:col-span-3"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${ordersBusy ? 'animate-spin' : ''}`} />
-          <span>{isFa ? 'به‌روزرسانی' : 'Refresh'}</span>
-        </button>
+          <option value="all">
+            {isFa ? 'همه وضعیت‌های پرداخت' : 'All Payments'}
+          </option>
+          {ALL_PAYMENT_STATUSES.map((pst) => (
+            <option key={pst} value={pst}>
+              {isFa ? PAYMENT_STATUS_META[pst].labelFa : PAYMENT_STATUS_META[pst].labelEn}
+            </option>
+          ))}
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) =>
+            setSortBy(
+              e.target.value as
+                | 'newest'
+                | 'oldest'
+                | 'highest_total'
+                | 'lowest_total'
+            )
+          }
+          className="lg-select h-9 text-xs sm:col-span-3"
+        >
+          <option value="newest">{isFa ? 'جدیدترین سفارش' : 'Newest First'}</option>
+          <option value="oldest">{isFa ? 'قدیمی‌ترین سفارش' : 'Oldest First'}</option>
+          <option value="highest_total">
+            {isFa ? 'بیشترین مبلغ' : 'Highest Total'}
+          </option>
+          <option value="lowest_total">
+            {isFa ? 'کمترین مبلغ' : 'Lowest Total'}
+          </option>
+        </select>
       </div>
 
       {/* Status Filter */}
@@ -457,6 +592,10 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
               draftNotes[order.id] !== undefined
                 ? draftNotes[order.id]
                 : order.adminNote;
+            const currentTracking =
+              draftTrackingCodes[order.id] !== undefined
+                ? draftTrackingCodes[order.id]
+                : (order.trackingCode ?? '');
             const paymentMeta =
               PAYMENT_STATUS_META[resolvedPaymentStatus] ??
               PAYMENT_STATUS_META.unpaid;
@@ -491,6 +630,18 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                       >
                         {isFa ? paymentMeta.labelFa : paymentMeta.labelEn}
                       </span>
+                      {order.couponCode && (
+                        <span className="inline-flex items-center gap-1 border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                          <Tag className="h-2.5 w-2.5" />
+                          {order.couponCode}
+                        </span>
+                      )}
+                      {order.trackingCode && (
+                        <span className="inline-flex items-center gap-1 border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                          <Truck className="h-2.5 w-2.5" />
+                          {order.trackingCode}
+                        </span>
+                      )}
                       <span className="font-mono text-[10px] text-slate-500">
                         {new Date(order.createdAt).toLocaleString()}
                       </span>
@@ -838,7 +989,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                   </div>
                 </div>
 
-                {/* Status, Payment Status & Admin Note Controls */}
+                {/* Status, Payment Status, Courier Tracking & Admin Note Controls */}
                 <div className="grid gap-2 border-t border-slate-800 pt-3 sm:grid-cols-12">
                   <div className="sm:col-span-3">
                     <select
@@ -885,10 +1036,30 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                   <div className="sm:col-span-3">
                     <input
                       type="text"
+                      dir="ltr"
+                      data-testid={`admin-order-tracking-${order.orderCode}`}
                       placeholder={
                         isFa
-                          ? 'یادداشت مدیر / کد رهگیری مرسوله...'
-                          : 'Admin note or parcel tracking...'
+                          ? 'کد رهگیری پستی / تیپاکس...'
+                          : 'Parcel tracking code...'
+                      }
+                      value={currentTracking}
+                      onChange={(e) =>
+                        setDraftTrackingCodes((prev) => ({
+                          ...prev,
+                          [order.id]: e.target.value,
+                        }))
+                      }
+                      className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2.5 font-mono text-xs text-sky-200 placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <input
+                      type="text"
+                      placeholder={
+                        isFa
+                          ? 'یادداشت مدیر برای مشتری...'
+                          : 'Admin note for customer...'
                       }
                       value={currentNote}
                       onChange={(e) =>
@@ -900,7 +1071,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                       className="h-8 w-full border border-slate-700 bg-[#090F1E] px-2.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                     />
                   </div>
-                  <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
+                  <div className="flex items-center justify-end gap-1.5 sm:col-span-12">
                     {confirmDeleteId === order.id ? (
                       <>
                         <button

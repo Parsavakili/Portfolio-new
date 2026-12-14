@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Box,
   Languages as LanguagesIcon,
   Layers,
@@ -47,6 +48,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
   const webglSupported = useSpaceStore((s) => s.webglSupported);
   const previousPortfolioView = useSpaceStore((s) => s.previousPortfolioView);
   const exitStoreView = useSpaceStore((s) => s.exitStoreView);
+  const openBlogView = useSpaceStore((s) => s.openBlogView);
   const openDrawer = useShopStore((s) => s.openDrawer);
   const cartCount = useShopStore((s) =>
     s.cart.reduce((sum, item) => sum + item.quantity, 0)
@@ -132,6 +134,16 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 {renderWaveWords(t.shop.portfolioShort)}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={openBlogView}
+              data-testid="store-open-blog-btn"
+              className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold sm:inline-flex"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+              {renderWaveWords(isRtl ? 'وبلاگ' : 'Blog')}
+            </button>
           </LiquidGlassSurface>
 
           {/* Center Capsule: Storefront Identity */}

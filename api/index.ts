@@ -573,7 +573,7 @@ const {
       "img-src 'self' data: blob: https:",
       "media-src 'self' data: blob: https:",
       connectSrc,
-      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
+      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://drive.google.com https://docs.google.com https://www.youtube-nocookie.com https://www.aparat.com https://w.soundcloud.com https://open.spotify.com https://onedrive.live.com https://*.sharepoint.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -1833,6 +1833,104 @@ const {
     [key: string]: unknown;
   }
 
+  interface ShopCustomerStoredRecord {
+    id: string;
+    fullName: string;
+    email: string;
+    normalizedEmail: string;
+    emailVerified: boolean;
+    passwordHash: string;
+    passwordSalt: string;
+    tokenVersion: number;
+    phone: string;
+    city: string;
+    postalCode: string;
+    address: string;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+    lastLoginAt?: string | null;
+    [key: string]: unknown;
+  }
+
+  interface ShopCouponStoredRecord {
+    id: string;
+    code: string;
+    descriptionEn: string;
+    descriptionFa: string;
+    discountType: 'percent' | 'fixed_toman' | 'fixed_usd';
+    discountValue: number;
+    minSubtotalToman: number;
+    minSubtotalUsd: number;
+    maxUses: number;
+    usedCount: number;
+    expiresAt?: string | null;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+    [key: string]: unknown;
+  }
+
+  interface BlogMediaStoredItem {
+    id: string;
+    kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+    provider:
+      | 'google-drive'
+      | 'dropbox'
+      | 'onedrive'
+      | 'youtube'
+      | 'aparat'
+      | 'soundcloud'
+      | 'spotify'
+      | 'mega'
+      | 'direct';
+    titleEn: string;
+    titleFa: string;
+    url: string;
+    captionEn?: string;
+    captionFa?: string;
+    duration?: string;
+  }
+
+  interface BlogPostStoredRecord {
+    id: string;
+    slug: string;
+    category: 'article' | 'news' | 'music' | 'interesting' | 'tutorial';
+    titleEn: string;
+    titleFa: string;
+    excerptEn: string;
+    excerptFa: string;
+    contentEn: string;
+    contentFa: string;
+    coverImageUrl: string;
+    tags: string[];
+    mediaItems: BlogMediaStoredItem[];
+    allowComments: boolean;
+    isPublic: boolean;
+    pinned: boolean;
+    publishedAt: string;
+    createdAt: string;
+    updatedAt: string;
+    [key: string]: unknown;
+  }
+
+  interface BlogCommentStoredRecord {
+    id: string;
+    postId: string;
+    parentId: string | null;
+    authorId: string;
+    authorName: string;
+    authorEmail: string;
+    authorRole: 'member' | 'admin';
+    authorVerified: boolean;
+    body: string;
+    status: 'pending' | 'approved' | 'rejected';
+    moderationNote?: string;
+    createdAt: string;
+    updatedAt: string;
+    [key: string]: unknown;
+  }
+
   interface AdminNotificationConfig {
     [key: string]: unknown;
   }
@@ -1847,6 +1945,10 @@ const {
     shopProducts: Record<string, ShopProductRow>;
     shopOrders: Record<string, ShopOrderRow>;
     shopReviews: Record<string, ShopReviewStoredRecord>;
+    shopCustomers: Record<string, ShopCustomerStoredRecord>;
+    shopCoupons: Record<string, ShopCouponStoredRecord>;
+    blogPosts: Record<string, BlogPostStoredRecord>;
+    blogComments: Record<string, BlogCommentStoredRecord>;
     adminNotifyConfig: AdminNotificationConfig | null;
     guestbook: Record<string, GuestbookStoredRecord>;
     contactMessages: Record<string, ContactMessageStoredRecord>;
@@ -1896,6 +1998,10 @@ const {
     shopProducts: 'pv_shop_products',
     shopOrders: 'pv_shop_orders',
     shopReviews: 'pv_shop_reviews',
+    shopCustomers: 'pv_shop_customers',
+    shopCoupons: 'pv_shop_coupons',
+    blogPosts: 'pv_blog_posts',
+    blogComments: 'pv_blog_comments',
     adminNotifyConfig: 'pv_admin_notify_config',
     guestbook: 'pv_guestbook',
     contactMessages: 'pv_contact_messages',
@@ -2208,6 +2314,10 @@ const {
     shopProducts: {},
     shopOrders: {},
     shopReviews: {},
+    shopCustomers: {},
+    shopCoupons: {},
+    blogPosts: {},
+    blogComments: {},
     adminNotifyConfig: null,
     guestbook: {},
     contactMessages: {},
@@ -2222,6 +2332,10 @@ const {
       shopProducts: {},
       shopOrders: {},
       shopReviews: {},
+      shopCustomers: {},
+      shopCoupons: {},
+      blogPosts: {},
+      blogComments: {},
       guestbook: {},
       contactMessages: {},
     };
@@ -2249,6 +2363,10 @@ const {
       productDocs,
       orderDocs,
       reviewDocs,
+      customerDocs,
+      couponDocs,
+      blogPostDocs,
+      blogCommentDocs,
       guestDocs,
       contactDocs,
     ] = await Promise.all([
@@ -2258,6 +2376,10 @@ const {
       readCollection(db, COLLECTIONS.shopProducts),
       readCollection(db, COLLECTIONS.shopOrders),
       readCollection(db, COLLECTIONS.shopReviews),
+      readCollection(db, COLLECTIONS.shopCustomers),
+      readCollection(db, COLLECTIONS.shopCoupons),
+      readCollection(db, COLLECTIONS.blogPosts),
+      readCollection(db, COLLECTIONS.blogComments),
       readCollection(db, COLLECTIONS.guestbook),
       readCollection(db, COLLECTIONS.contactMessages),
     ]);
@@ -2287,6 +2409,22 @@ const {
     for (const doc of reviewDocs) {
       const data = doc.data();
       if (data) state.shopReviews[doc.id] = data as unknown as ShopReviewStoredRecord;
+    }
+    for (const doc of customerDocs) {
+      const data = doc.data();
+      if (data) state.shopCustomers[doc.id] = data as unknown as ShopCustomerStoredRecord;
+    }
+    for (const doc of couponDocs) {
+      const data = doc.data();
+      if (data) state.shopCoupons[doc.id] = data as unknown as ShopCouponStoredRecord;
+    }
+    for (const doc of blogPostDocs) {
+      const data = doc.data();
+      if (data) state.blogPosts[doc.id] = data as unknown as BlogPostStoredRecord;
+    }
+    for (const doc of blogCommentDocs) {
+      const data = doc.data();
+      if (data) state.blogComments[doc.id] = data as unknown as BlogCommentStoredRecord;
     }
     for (const doc of guestDocs) {
       const data = doc.data();
@@ -2462,6 +2600,8 @@ const {
   interface PlaceShopOrderInput {
     items: Array<{ productId: string; variantId?: string; quantity: number }>;
     currency: string;
+    customerId?: string;
+    couponCode?: string;
     customerName: string;
     phone: string;
     phoneDigits: string;
@@ -2506,6 +2646,7 @@ const {
         ok: true;
         order: BuiltOrderLike;
         stockDeductions: Array<{ productId: string; qty: number }>;
+        appliedCouponId?: string;
       }
     | { ok: false; status: number; error: string };
 
@@ -2519,7 +2660,9 @@ const {
     rowToShopProduct: (row: ShopProductRow) => Product;
     buildAndVerifyServerOrder: (
       input: never,
-      lookup: (id: string) => Product | null
+      lookup: (id: string) => Product | null,
+      shippingSettings?: never,
+      lookupCoupon?: (code: string) => ShopCouponStoredRecord | null
     ) => BuildOrderResult;
   }
 
@@ -2849,6 +2992,15 @@ const {
           (id) => {
             const row = state.shopProducts[id];
             return row ? rowToShopProduct(row) : null;
+          },
+          undefined,
+          (code) => {
+            const norm = code.trim().toUpperCase();
+            return (
+              Object.values(state.shopCoupons ?? {}).find(
+                (c) => c.code.trim().toUpperCase() === norm
+              ) ?? null
+            );
           }
         );
         if (!built.ok) {
@@ -2896,6 +3048,17 @@ const {
           });
         }
 
+        if (built.appliedCouponId && state.shopCoupons?.[built.appliedCouponId]) {
+          const existingCoupon = state.shopCoupons[built.appliedCouponId];
+          const nextCoupon: ShopCouponStoredRecord = {
+            ...existingCoupon,
+            usedCount: (Number(existingCoupon.usedCount) || 0) + 1,
+            updatedAt: nowIso,
+          };
+          state.shopCoupons[built.appliedCouponId] = nextCoupon;
+          persistDoc(COLLECTIONS.shopCoupons, built.appliedCouponId, { ...nextCoupon });
+        }
+
         state.shopOrders[built.order.id] = orderRow;
         persistDoc(COLLECTIONS.shopOrders, built.order.id, {
           ...state.shopOrders[built.order.id],
@@ -2928,8 +3091,17 @@ const {
           )
         );
 
+        const couponNorm =
+          typeof input.couponCode === 'string' ? input.couponCode.trim().toUpperCase() : '';
+        const candidateCoupon = couponNorm
+          ? Object.values(state.shopCoupons ?? {}).find(
+              (c) => c.code.trim().toUpperCase() === couponNorm
+            )
+          : undefined;
+
         let committedProducts: Record<string, ShopProductRow> = {};
         let committedOrderRow: ShopOrderRow | null = null;
+        let committedCoupon: ShopCouponStoredRecord | null = null;
 
         const result = await docStore.runTransaction<OrderResult>(async (tx) => {
           const freshRows: Record<string, ShopProductRow> = {};
@@ -2939,12 +3111,26 @@ const {
               freshRows[pid] = doc as unknown as ShopProductRow;
             }
           }
+          let freshCoupon: ShopCouponStoredRecord | null = null;
+          if (candidateCoupon) {
+            const cDoc = await tx.getDoc(COLLECTIONS.shopCoupons, candidateCoupon.id);
+            if (cDoc) {
+              freshCoupon = cDoc as unknown as ShopCouponStoredRecord;
+            }
+          }
 
           const built = deps.buildAndVerifyServerOrder(
             input as never,
             (id) => {
               const row = freshRows[id];
               return row ? rowToShopProduct(row) : null;
+            },
+            undefined,
+            (code) => {
+              if (!freshCoupon) return null;
+              return freshCoupon.code.trim().toUpperCase() === code.trim().toUpperCase()
+                ? freshCoupon
+                : null;
             }
           );
           if (!built.ok) {
@@ -2987,6 +3173,16 @@ const {
             tx.setDoc(COLLECTIONS.shopProducts, row.id, { ...updatedRow });
           }
 
+          if (built.appliedCouponId && freshCoupon && freshCoupon.id === built.appliedCouponId) {
+            const nextCoupon: ShopCouponStoredRecord = {
+              ...freshCoupon,
+              usedCount: (Number(freshCoupon.usedCount) || 0) + 1,
+              updatedAt: nowIso,
+            };
+            committedCoupon = nextCoupon;
+            tx.setDoc(COLLECTIONS.shopCoupons, nextCoupon.id, { ...nextCoupon });
+          }
+
           tx.setDoc(COLLECTIONS.shopOrders, built.order.id, { ...orderRow });
           committedProducts = nextProducts;
           committedOrderRow = orderRow;
@@ -2996,6 +3192,11 @@ const {
         if (result.ok && committedOrderRow) {
           for (const [pid, prow] of Object.entries(committedProducts)) {
             state.shopProducts[pid] = prow;
+          }
+          if (committedCoupon) {
+            const c = committedCoupon as ShopCouponStoredRecord;
+            if (!state.shopCoupons) state.shopCoupons = {};
+            state.shopCoupons[c.id] = c;
           }
           state.shopOrders[result.order.id] = committedOrderRow;
         }
@@ -3030,7 +3231,8 @@ const {
         status: string,
         adminNote: string,
         restoreStockOnCancel: boolean,
-        paymentStatus?: string
+        paymentStatus?: string,
+        trackingCode?: string
       ): { ok: true; order: DecodedOrder } | { ok: false; status: number; error: string } {
         const row = state.shopOrders[id];
         if (!row) {
@@ -3040,6 +3242,7 @@ const {
           status: string;
           items: Array<{ productId: string; quantity: number }>;
           adminNote?: string;
+          trackingCode?: string;
           paymentStatus?: string;
           invoiceNumber?: string;
           invoiceIssuedAt?: string;
@@ -3078,6 +3281,9 @@ const {
         }
         order.status = status;
         order.adminNote = adminNote;
+        if (trackingCode !== undefined) {
+          order.trackingCode = trackingCode;
+        }
         if (paymentStatus) {
           order.paymentStatus = paymentStatus;
           if (paymentStatus === 'verified') {
@@ -3102,12 +3308,13 @@ const {
         orderCode: string,
         phoneSuffix: string,
         paymentRef?: string,
-        receiptImageDataUrl?: string
+        receiptImageDataUrl?: string,
+        options?: { skipPhoneCheck?: boolean }
       ): { ok: true; order: DecodedOrder } | { ok: false; status: number; error: string } {
         const normCode = orderCode.trim().toUpperCase();
         for (const [id, row] of Object.entries(state.shopOrders)) {
           if (row.order_code.toUpperCase() !== normCode) continue;
-          if (!row.phone_digits.endsWith(phoneSuffix)) {
+          if (!options?.skipPhoneCheck && !row.phone_digits.endsWith(phoneSuffix)) {
             return {
               ok: false,
               status: 403,
@@ -3399,6 +3606,169 @@ const {
           delete state.contactMessages[id];
         }
         persistDoc(COLLECTIONS.contactMessages, id, null);
+      },
+
+      // -- shop customers -----------------------------------------------------
+
+      listShopCustomers(): ShopCustomerStoredRecord[] {
+        return Object.values(state.shopCustomers ?? {})
+          .slice()
+          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      },
+
+      getShopCustomerById(id: string): ShopCustomerStoredRecord | null {
+        return state.shopCustomers?.[id] ?? null;
+      },
+
+      getShopCustomerByEmail(normalizedEmail: string): ShopCustomerStoredRecord | null {
+        const norm = normalizedEmail.trim().toLowerCase();
+        return (
+          Object.values(state.shopCustomers ?? {}).find(
+            (c) => c.normalizedEmail === norm
+          ) ?? null
+        );
+      },
+
+      createShopCustomer(customer: ShopCustomerStoredRecord): void {
+        if (!state.shopCustomers) state.shopCustomers = {};
+        state.shopCustomers[customer.id] = customer;
+        persistDoc(COLLECTIONS.shopCustomers, customer.id, { ...customer });
+      },
+
+      updateShopCustomer(
+        id: string,
+        patch: Partial<ShopCustomerStoredRecord>
+      ): ShopCustomerStoredRecord | null {
+        const existing = state.shopCustomers?.[id];
+        if (!existing) return null;
+        const updated: ShopCustomerStoredRecord = { ...existing, ...patch };
+        state.shopCustomers[id] = updated;
+        persistDoc(COLLECTIONS.shopCustomers, id, { ...updated });
+        return updated;
+      },
+
+      // -- shop coupons -------------------------------------------------------
+
+      listShopCoupons(): ShopCouponStoredRecord[] {
+        return Object.values(state.shopCoupons ?? {})
+          .slice()
+          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      },
+
+      getShopCouponByCode(normalizedCode: string): ShopCouponStoredRecord | null {
+        const norm = normalizedCode.trim().toUpperCase();
+        return (
+          Object.values(state.shopCoupons ?? {}).find(
+            (c) => c.code.trim().toUpperCase() === norm
+          ) ?? null
+        );
+      },
+
+      upsertShopCoupon(coupon: ShopCouponStoredRecord): void {
+        if (!state.shopCoupons) state.shopCoupons = {};
+        state.shopCoupons[coupon.id] = coupon;
+        persistDoc(COLLECTIONS.shopCoupons, coupon.id, { ...coupon });
+      },
+
+      deleteShopCoupon(id: string): void {
+        if (state.shopCoupons) {
+          delete state.shopCoupons[id];
+        }
+        persistDoc(COLLECTIONS.shopCoupons, id, null);
+      },
+
+      // -- blog posts & threaded comments ------------------------------------
+
+      listBlogPosts(includeHidden = false): BlogPostStoredRecord[] {
+        const items = Object.values(state.blogPosts ?? {}).filter(
+          (p) => includeHidden || p.isPublic
+        );
+        return items.slice().sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return b.publishedAt.localeCompare(a.publishedAt);
+        });
+      },
+
+      getBlogPost(idOrSlug: string): BlogPostStoredRecord | null {
+        const key = idOrSlug.trim();
+        if (!key) return null;
+        if (state.blogPosts?.[key]) return state.blogPosts[key];
+        const lower = key.toLowerCase();
+        return (
+          Object.values(state.blogPosts ?? {}).find(
+            (p) => p.slug.toLowerCase() === lower
+          ) ?? null
+        );
+      },
+
+      upsertBlogPost(post: BlogPostStoredRecord): void {
+        if (!state.blogPosts) state.blogPosts = {};
+        state.blogPosts[post.id] = post;
+        persistDoc(COLLECTIONS.blogPosts, post.id, { ...post });
+      },
+
+      deleteBlogPost(id: string): void {
+        if (state.blogPosts) {
+          delete state.blogPosts[id];
+        }
+        persistDoc(COLLECTIONS.blogPosts, id, null);
+        // Cascade-delete comments belonging to this post
+        for (const [cid, c] of Object.entries(state.blogComments ?? {})) {
+          if (c.postId === id) {
+            delete state.blogComments[cid];
+            persistDoc(COLLECTIONS.blogComments, cid, null);
+          }
+        }
+      },
+
+      listBlogComments(filter?: {
+        postId?: string;
+        status?: BlogCommentStoredRecord['status'];
+      }): BlogCommentStoredRecord[] {
+        let items = Object.values(state.blogComments ?? {});
+        if (filter?.postId) {
+          items = items.filter((c) => c.postId === filter.postId);
+        }
+        if (filter?.status) {
+          items = items.filter((c) => c.status === filter.status);
+        }
+        return items
+          .slice()
+          .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+      },
+
+      getBlogComment(id: string): BlogCommentStoredRecord | null {
+        return state.blogComments?.[id] ?? null;
+      },
+
+      createBlogComment(comment: BlogCommentStoredRecord): void {
+        if (!state.blogComments) state.blogComments = {};
+        state.blogComments[comment.id] = comment;
+        persistDoc(COLLECTIONS.blogComments, comment.id, { ...comment });
+      },
+
+      updateBlogComment(
+        id: string,
+        patch: Partial<
+          Pick<
+            BlogCommentStoredRecord,
+            'status' | 'moderationNote' | 'body' | 'updatedAt'
+          >
+        >
+      ): BlogCommentStoredRecord | null {
+        const existing = state.blogComments?.[id];
+        if (!existing) return null;
+        const updated: BlogCommentStoredRecord = { ...existing, ...patch };
+        state.blogComments[id] = updated;
+        persistDoc(COLLECTIONS.blogComments, id, { ...updated });
+        return updated;
+      },
+
+      deleteBlogComment(id: string): void {
+        if (state.blogComments) {
+          delete state.blogComments[id];
+        }
+        persistDoc(COLLECTIONS.blogComments, id, null);
       },
     };
 
@@ -3941,6 +4311,7 @@ type ShopReviewStatus = 'pending' | 'approved' | 'rejected';
 interface ShopProductReviewStoredRecord {
   id: string;
   productId: string;
+  customerId?: string;
   rating: number;
   authorName: string;
   title: string;
@@ -4240,6 +4611,20 @@ interface AuthenticatedRequest extends Request {
   adminSession?: SessionPayload;
 }
 
+interface CustomerSessionPayload {
+  aud: 'shop-customer';
+  sub: string;
+  email: string;
+  tv: number;
+  iat: number;
+  exp: number;
+}
+
+interface CustomerAuthenticatedRequest extends Request {
+  customerSession?: CustomerSessionPayload;
+  customerRecord?: ShopCustomerStoredRecord;
+}
+
 interface AdminCredentialRow {
   id: number;
   username: string;
@@ -4442,11 +4827,16 @@ interface ShopOrderItem {
 interface ShopOrderRecord {
   id: string;
   orderCode: string;
+  customerId?: string;
   status: OrderStatus;
   paymentStatus?: PaymentStatus;
   paymentRef?: string;
   paymentSubmittedAt?: string;
   receiptImageDataUrl?: string;
+  trackingCode?: string;
+  couponCode?: string;
+  discountToman?: number;
+  discountUsd?: number;
   invoiceNumber?: string;
   invoiceIssuedAt?: string;
   currency: ShopCurrency;
@@ -4481,6 +4871,100 @@ interface ShopOrderRow {
   payload_json: string;
   created_at: string;
   updated_at: string;
+}
+
+interface ShopCustomerStoredRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  normalizedEmail: string;
+  emailVerified: boolean;
+  passwordHash: string;
+  passwordSalt: string;
+  tokenVersion: number;
+  phone: string;
+  city: string;
+  postalCode: string;
+  address: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string | null;
+}
+
+interface ShopCouponStoredRecord {
+  id: string;
+  code: string;
+  descriptionEn: string;
+  descriptionFa: string;
+  discountType: 'percent' | 'fixed_toman' | 'fixed_usd';
+  discountValue: number;
+  minSubtotalToman: number;
+  minSubtotalUsd: number;
+  maxUses: number;
+  usedCount: number;
+  expiresAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BlogMediaStoredItem {
+  id: string;
+  kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+  provider:
+    | 'google-drive'
+    | 'dropbox'
+    | 'onedrive'
+    | 'youtube'
+    | 'aparat'
+    | 'soundcloud'
+    | 'spotify'
+    | 'mega'
+    | 'direct';
+  titleEn: string;
+  titleFa: string;
+  url: string;
+  captionEn?: string;
+  captionFa?: string;
+  duration?: string;
+}
+
+interface BlogPostStoredRecord {
+  id: string;
+  slug: string;
+  category: 'article' | 'news' | 'music' | 'interesting' | 'tutorial';
+  titleEn: string;
+  titleFa: string;
+  excerptEn: string;
+  excerptFa: string;
+  contentEn: string;
+  contentFa: string;
+  coverImageUrl: string;
+  tags: string[];
+  mediaItems: BlogMediaStoredItem[];
+  allowComments: boolean;
+  isPublic: boolean;
+  pinned: boolean;
+  publishedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BlogCommentStoredRecord {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  authorId: string;
+  authorName: string;
+  authorEmail: string;
+  authorRole: 'member' | 'admin';
+  authorVerified: boolean;
+  body: string;
+  status: 'pending' | 'approved' | 'rejected';
+  moderationNote?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // Storefront starts empty by default so only products/projects explicitly added via Admin are listed.
@@ -4574,6 +5058,8 @@ interface StorageAdapter {
   placeShopOrder(input: {
     items: Array<{ productId: string; variantId?: string; quantity: number }>;
     currency: ShopCurrency;
+    customerId?: string;
+    couponCode?: string;
     customerName: string;
     phone: string;
     phoneDigits: string;
@@ -4594,13 +5080,15 @@ interface StorageAdapter {
     status: OrderStatus,
     adminNote: string,
     restoreStockOnCancel: boolean,
-    paymentStatus?: PaymentStatus
+    paymentStatus?: PaymentStatus,
+    trackingCode?: string
   ): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
   submitOrderPaymentProof(
     orderCode: string,
     phoneSuffix: string,
     paymentRef: string,
-    receiptImageDataUrl?: string
+    receiptImageDataUrl?: string,
+    options?: { skipPhoneCheck?: boolean }
   ): { ok: true; order: ShopOrderRecord } | { ok: false; status: number; error: string };
   appendOrderMessage(opts: {
     idOrCode: string;
@@ -4663,6 +5151,41 @@ interface StorageAdapter {
     >
   ): ContactMessageStoredRecord | null;
   deleteContactMessage(id: string): void;
+
+  listShopCustomers(): ShopCustomerStoredRecord[];
+  getShopCustomerById(id: string): ShopCustomerStoredRecord | null;
+  getShopCustomerByEmail(normalizedEmail: string): ShopCustomerStoredRecord | null;
+  createShopCustomer(customer: ShopCustomerStoredRecord): void;
+  updateShopCustomer(
+    id: string,
+    patch: Partial<ShopCustomerStoredRecord>
+  ): ShopCustomerStoredRecord | null;
+
+  listShopCoupons(): ShopCouponStoredRecord[];
+  getShopCouponByCode(normalizedCode: string): ShopCouponStoredRecord | null;
+  upsertShopCoupon(coupon: ShopCouponStoredRecord): void;
+  deleteShopCoupon(id: string): void;
+
+  listBlogPosts(includeHidden?: boolean): BlogPostStoredRecord[];
+  getBlogPost(idOrSlug: string): BlogPostStoredRecord | null;
+  upsertBlogPost(post: BlogPostStoredRecord): void;
+  deleteBlogPost(id: string): void;
+  listBlogComments(filter?: {
+    postId?: string;
+    status?: BlogCommentStoredRecord['status'];
+  }): BlogCommentStoredRecord[];
+  getBlogComment(id: string): BlogCommentStoredRecord | null;
+  createBlogComment(comment: BlogCommentStoredRecord): void;
+  updateBlogComment(
+    id: string,
+    patch: Partial<
+      Pick<
+        BlogCommentStoredRecord,
+        'status' | 'moderationNote' | 'body' | 'updatedAt'
+      >
+    >
+  ): BlogCommentStoredRecord | null;
+  deleteBlogComment(id: string): void;
 }
 
 interface JsonStoreShape {
@@ -4674,6 +5197,10 @@ interface JsonStoreShape {
   shopProducts: Record<string, ShopProductRow>;
   shopOrders: Record<string, ShopOrderRow>;
   shopReviews?: Record<string, ShopProductReviewStoredRecord>;
+  shopCustomers?: Record<string, ShopCustomerStoredRecord>;
+  shopCoupons?: Record<string, ShopCouponStoredRecord>;
+  blogPosts?: Record<string, BlogPostStoredRecord>;
+  blogComments?: Record<string, BlogCommentStoredRecord>;
   adminNotifyConfig?: AdminNotificationConfig | null;
   guestbook: Record<string, GuestbookStoredRecord>;
   contactMessages?: Record<string, ContactMessageStoredRecord>;
@@ -4698,6 +5225,10 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           shopProducts: parsed.shopProducts ?? {},
           shopOrders: parsed.shopOrders ?? {},
           shopReviews: parsed.shopReviews ?? {},
+          shopCustomers: parsed.shopCustomers ?? {},
+          shopCoupons: parsed.shopCoupons ?? {},
+          blogPosts: parsed.blogPosts ?? {},
+          blogComments: parsed.blogComments ?? {},
           adminNotifyConfig: parsed.adminNotifyConfig ?? null,
           guestbook: parsed.guestbook ?? {},
           contactMessages: parsed.contactMessages ?? {},
@@ -4716,6 +5247,10 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       shopProducts: {},
       shopOrders: {},
       shopReviews: {},
+      shopCustomers: {},
+      shopCoupons: {},
+      blogPosts: {},
+      blogComments: {},
       adminNotifyConfig: null,
       guestbook: {},
       contactMessages: {},
@@ -4914,6 +5449,15 @@ function createJsonFileStore(filePath: string): StorageAdapter {
         (id) => {
           const row = state.shopProducts[id];
           return row ? rowToShopProduct(row) : null;
+        },
+        undefined,
+        (code) => {
+          const norm = code.trim().toUpperCase();
+          return (
+            Object.values(state.shopCoupons ?? {}).find(
+              (c) => c.code.trim().toUpperCase() === norm
+            ) ?? null
+          );
         }
       );
       if (!built.ok) return built;
@@ -4930,6 +5474,15 @@ function createJsonFileStore(filePath: string): StorageAdapter {
           stock_count: parsed.stockCount,
           payload_json: JSON.stringify(parsed),
           updated_at: nowIso,
+        };
+      }
+
+      if (built.appliedCouponId && state.shopCoupons?.[built.appliedCouponId]) {
+        const existingCoupon = state.shopCoupons[built.appliedCouponId];
+        state.shopCoupons[built.appliedCouponId] = {
+          ...existingCoupon,
+          usedCount: (Number(existingCoupon.usedCount) || 0) + 1,
+          updatedAt: nowIso,
         };
       }
 
@@ -4962,7 +5515,7 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       }
       return null;
     },
-    updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus) {
+    updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus, trackingCode) {
       const state = load();
       const row = state.shopOrders[id];
       if (!row) {
@@ -4991,6 +5544,9 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       }
       order.status = status;
       order.adminNote = adminNote;
+      if (trackingCode !== undefined) {
+        order.trackingCode = trackingCode;
+      }
       if (paymentStatus) {
         order.paymentStatus = paymentStatus;
         if (paymentStatus === 'verified') {
@@ -5012,12 +5568,12 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       persist(state);
       return { ok: true, order };
     },
-    submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl) {
+    submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl, options) {
       const state = load();
       const normCode = orderCode.trim().toUpperCase();
       for (const [id, row] of Object.entries(state.shopOrders)) {
         if (row.order_code.toUpperCase() === normCode) {
-          if (!row.phone_digits.endsWith(phoneSuffix)) {
+          if (!options?.skipPhoneCheck && !row.phone_digits.endsWith(phoneSuffix)) {
             return { ok: false, status: 403, error: 'Phone verification failed for this order.' };
           }
           const order = JSON.parse(row.payload_json) as ShopOrderRecord;
@@ -5224,6 +5780,125 @@ function createJsonFileStore(filePath: string): StorageAdapter {
       }
       persist(state);
     },
+    listShopCustomers() {
+      return Object.values(load().shopCustomers ?? {})
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    getShopCustomerById(id) {
+      return load().shopCustomers?.[id] ?? null;
+    },
+    getShopCustomerByEmail(normalizedEmail) {
+      const norm = normalizedEmail.trim().toLowerCase();
+      return (
+        Object.values(load().shopCustomers ?? {}).find(
+          (c) => c.normalizedEmail === norm
+        ) ?? null
+      );
+    },
+    createShopCustomer(customer) {
+      const state = load();
+      if (!state.shopCustomers) state.shopCustomers = {};
+      state.shopCustomers[customer.id] = customer;
+      persist(state);
+    },
+    updateShopCustomer(id, patch) {
+      const state = load();
+      const existing = state.shopCustomers?.[id];
+      if (!existing) return null;
+      const updated: ShopCustomerStoredRecord = { ...existing, ...patch };
+      if (!state.shopCustomers) state.shopCustomers = {};
+      state.shopCustomers[id] = updated;
+      persist(state);
+      return updated;
+    },
+    listShopCoupons() {
+      return Object.values(load().shopCoupons ?? {})
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    getShopCouponByCode(normalizedCode) {
+      const norm = normalizedCode.trim().toUpperCase();
+      return (
+        Object.values(load().shopCoupons ?? {}).find(
+          (c) => c.code.trim().toUpperCase() === norm
+        ) ?? null
+      );
+    },
+    upsertShopCoupon(coupon) {
+      const state = load();
+      if (!state.shopCoupons) state.shopCoupons = {};
+      state.shopCoupons[coupon.id] = coupon;
+      persist(state);
+    },
+    deleteShopCoupon(id) {
+      const state = load();
+      if (state.shopCoupons) {
+        delete state.shopCoupons[id];
+      }
+      persist(state);
+    },
+    listBlogPosts(includeHidden = false) {
+      return Object.values(load().blogPosts ?? {})
+        .filter((p) => includeHidden || p.isPublic)
+        .slice()
+        .sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return b.publishedAt.localeCompare(a.publishedAt);
+        });
+    },
+    getBlogPost(idOrSlug) {
+      const key = idOrSlug.trim();
+      const map = load().blogPosts ?? {};
+      if (map[key]) return map[key];
+      const lower = key.toLowerCase();
+      return Object.values(map).find((p) => p.slug.toLowerCase() === lower) ?? null;
+    },
+    upsertBlogPost(post) {
+      const state = load();
+      if (!state.blogPosts) state.blogPosts = {};
+      state.blogPosts[post.id] = post;
+      persist(state);
+    },
+    deleteBlogPost(id) {
+      const state = load();
+      if (state.blogPosts) delete state.blogPosts[id];
+      if (state.blogComments) {
+        for (const [cid, c] of Object.entries(state.blogComments)) {
+          if (c.postId === id) delete state.blogComments[cid];
+        }
+      }
+      persist(state);
+    },
+    listBlogComments(filter) {
+      let items = Object.values(load().blogComments ?? {});
+      if (filter?.postId) items = items.filter((c) => c.postId === filter.postId);
+      if (filter?.status) items = items.filter((c) => c.status === filter.status);
+      return items.slice().sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    },
+    getBlogComment(id) {
+      return load().blogComments?.[id] ?? null;
+    },
+    createBlogComment(comment) {
+      const state = load();
+      if (!state.blogComments) state.blogComments = {};
+      state.blogComments[comment.id] = comment;
+      persist(state);
+    },
+    updateBlogComment(id, patch) {
+      const state = load();
+      const existing = state.blogComments?.[id];
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      state.blogComments![id] = updated;
+      persist(state);
+      return updated;
+    },
+    deleteBlogComment(id) {
+      const state = load();
+      if (state.blogComments) delete state.blogComments[id];
+      persist(state);
+    },
   };
 }
 
@@ -5350,6 +6025,53 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       );
       CREATE INDEX IF NOT EXISTS idx_shop_reviews_product_status
         ON shop_product_reviews (product_id, status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS shop_customers (
+        id TEXT PRIMARY KEY,
+        normalized_email TEXT NOT NULL UNIQUE,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_shop_customers_email
+        ON shop_customers (normalized_email);
+
+      CREATE TABLE IF NOT EXISTS shop_coupons (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_shop_coupons_code
+        ON shop_coupons (code);
+
+      CREATE TABLE IF NOT EXISTS blog_posts (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL,
+        is_public INTEGER NOT NULL DEFAULT 1,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        published_at TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_blog_posts_pub
+        ON blog_posts (is_public, pinned DESC, published_at DESC);
+
+      CREATE TABLE IF NOT EXISTS blog_comments (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        parent_id TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_blog_comments_post_status
+        ON blog_comments (post_id, status, created_at ASC);
     `);
 
     function ensureSeededShopProducts(): void {
@@ -5605,12 +6327,27 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       placeShopOrder(input) {
         ensureSeededShopProducts();
         return db.transaction(() => {
-          const built = buildAndVerifyServerOrder(input, (id) => {
-            const row = db
-              .prepare('SELECT * FROM shop_products WHERE id = ?')
-              .get(id) as ShopProductRow | undefined;
-            return row ? rowToShopProduct(row) : null;
-          });
+          const built = buildAndVerifyServerOrder(
+            input,
+            (id) => {
+              const row = db
+                .prepare('SELECT * FROM shop_products WHERE id = ?')
+                .get(id) as ShopProductRow | undefined;
+              return row ? rowToShopProduct(row) : null;
+            },
+            undefined,
+            (code) => {
+              const row = db
+                .prepare('SELECT payload_json FROM shop_coupons WHERE UPPER(code) = ?')
+                .get(code.trim().toUpperCase()) as { payload_json: string } | undefined;
+              if (!row) return null;
+              try {
+                return JSON.parse(row.payload_json) as ShopCouponStoredRecord;
+              } catch {
+                return null;
+              }
+            }
+          );
           if (!built.ok) return built;
 
           const nowIso = built.order.createdAt;
@@ -5636,6 +6373,26 @@ function tryCreateSqliteStore(): StorageAdapter | null {
                SET stock_count = ?, payload_json = ?, updated_at = ?
                WHERE id = ?`
             ).run(parsed.stockCount, JSON.stringify(parsed), nowIso, row.id);
+          }
+
+          if (built.appliedCouponId) {
+            const couponRow = db
+              .prepare('SELECT payload_json FROM shop_coupons WHERE id = ?')
+              .get(built.appliedCouponId) as { payload_json: string } | undefined;
+            if (couponRow) {
+              try {
+                const parsedCoupon = JSON.parse(
+                  couponRow.payload_json
+                ) as ShopCouponStoredRecord;
+                parsedCoupon.usedCount = (Number(parsedCoupon.usedCount) || 0) + 1;
+                parsedCoupon.updatedAt = nowIso;
+                db.prepare(
+                  `UPDATE shop_coupons SET payload_json = ?, updated_at = ? WHERE id = ?`
+                ).run(JSON.stringify(parsedCoupon), nowIso, parsedCoupon.id);
+              } catch {
+                // Ignore malformed coupon row
+              }
+            }
           }
 
           db.prepare(
@@ -5668,7 +6425,7 @@ function tryCreateSqliteStore(): StorageAdapter | null {
         if (!row.phone_digits.endsWith(phoneSuffix)) return null;
         return JSON.parse(row.payload_json) as ShopOrderRecord;
       },
-      updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus) {
+      updateShopOrderStatus(id, status, adminNote, restoreStockOnCancel, paymentStatus, trackingCode) {
         return db.transaction(() => {
           const row = db
             .prepare('SELECT * FROM shop_orders WHERE id = ?')
@@ -5706,6 +6463,9 @@ function tryCreateSqliteStore(): StorageAdapter | null {
           }
           order.status = status;
           order.adminNote = adminNote;
+          if (trackingCode !== undefined) {
+            order.trackingCode = trackingCode;
+          }
           if (paymentStatus) {
             order.paymentStatus = paymentStatus;
             if (paymentStatus === 'verified') {
@@ -5724,7 +6484,7 @@ function tryCreateSqliteStore(): StorageAdapter | null {
           return { ok: true as const, order };
         })();
       },
-      submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl) {
+      submitOrderPaymentProof(orderCode, phoneSuffix, paymentRef, receiptImageDataUrl, options) {
         return db.transaction(() => {
           const normCode = orderCode.trim().toUpperCase();
           const row = db
@@ -5733,7 +6493,7 @@ function tryCreateSqliteStore(): StorageAdapter | null {
           if (!row) {
             return { ok: false as const, status: 404, error: 'No matching order was found.' };
           }
-          if (!row.phone_digits.endsWith(phoneSuffix)) {
+          if (!options?.skipPhoneCheck && !row.phone_digits.endsWith(phoneSuffix)) {
             return { ok: false as const, status: 403, error: 'Phone verification failed for this order.' };
           }
           const order = JSON.parse(row.payload_json) as ShopOrderRecord;
@@ -6038,6 +6798,251 @@ function tryCreateSqliteStore(): StorageAdapter | null {
       },
       deleteContactMessage(id) {
         db.prepare('DELETE FROM contact_messages WHERE id = ?').run(id);
+      },
+      listShopCustomers() {
+        const rows = db
+          .prepare('SELECT payload_json FROM shop_customers ORDER BY created_at DESC LIMIT 1000')
+          .all() as Array<{ payload_json: string }>;
+        const out: ShopCustomerStoredRecord[] = [];
+        for (const row of rows) {
+          try {
+            out.push(JSON.parse(row.payload_json) as ShopCustomerStoredRecord);
+          } catch {
+            // Skip corrupt row
+          }
+        }
+        return out;
+      },
+      getShopCustomerById(id) {
+        const row = db
+          .prepare('SELECT payload_json FROM shop_customers WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as ShopCustomerStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      getShopCustomerByEmail(normalizedEmail) {
+        const row = db
+          .prepare('SELECT payload_json FROM shop_customers WHERE normalized_email = ?')
+          .get(normalizedEmail.trim().toLowerCase()) as
+          | { payload_json: string }
+          | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as ShopCustomerStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      createShopCustomer(customer) {
+        db.prepare(
+          `INSERT INTO shop_customers (id, normalized_email, is_active, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          customer.id,
+          customer.normalizedEmail,
+          customer.isActive ? 1 : 0,
+          JSON.stringify(customer),
+          customer.createdAt,
+          customer.updatedAt
+        );
+      },
+      updateShopCustomer(id, patch) {
+        const existing = this.getShopCustomerById(id);
+        if (!existing) return null;
+        const updated: ShopCustomerStoredRecord = { ...existing, ...patch };
+        db.prepare(
+          `UPDATE shop_customers
+           SET normalized_email = ?, is_active = ?, payload_json = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          updated.normalizedEmail,
+          updated.isActive ? 1 : 0,
+          JSON.stringify(updated),
+          updated.updatedAt,
+          id
+        );
+        return updated;
+      },
+      listShopCoupons() {
+        const rows = db
+          .prepare('SELECT payload_json FROM shop_coupons ORDER BY created_at DESC LIMIT 300')
+          .all() as Array<{ payload_json: string }>;
+        const out: ShopCouponStoredRecord[] = [];
+        for (const row of rows) {
+          try {
+            out.push(JSON.parse(row.payload_json) as ShopCouponStoredRecord);
+          } catch {
+            // Skip corrupt row
+          }
+        }
+        return out;
+      },
+      getShopCouponByCode(normalizedCode) {
+        const row = db
+          .prepare('SELECT payload_json FROM shop_coupons WHERE UPPER(code) = ?')
+          .get(normalizedCode.trim().toUpperCase()) as
+          | { payload_json: string }
+          | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as ShopCouponStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      upsertShopCoupon(coupon) {
+        db.prepare(
+          `INSERT INTO shop_coupons (id, code, is_active, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             code = excluded.code,
+             is_active = excluded.is_active,
+             payload_json = excluded.payload_json,
+             updated_at = excluded.updated_at`
+        ).run(
+          coupon.id,
+          coupon.code.trim().toUpperCase(),
+          coupon.isActive ? 1 : 0,
+          JSON.stringify(coupon),
+          coupon.createdAt,
+          coupon.updatedAt
+        );
+      },
+      deleteShopCoupon(id) {
+        db.prepare('DELETE FROM shop_coupons WHERE id = ?').run(id);
+      },
+      listBlogPosts(includeHidden = false) {
+        const rows = (
+          includeHidden
+            ? db
+                .prepare(
+                  'SELECT payload_json FROM blog_posts ORDER BY pinned DESC, published_at DESC LIMIT 300'
+                )
+                .all()
+            : db
+                .prepare(
+                  'SELECT payload_json FROM blog_posts WHERE is_public = 1 ORDER BY pinned DESC, published_at DESC LIMIT 300'
+                )
+                .all()
+        ) as Array<{ payload_json: string }>;
+        const out: BlogPostStoredRecord[] = [];
+        for (const r of rows) {
+          try {
+            out.push(JSON.parse(r.payload_json) as BlogPostStoredRecord);
+          } catch {
+            // Skip malformed
+          }
+        }
+        return out;
+      },
+      getBlogPost(idOrSlug) {
+        const key = idOrSlug.trim();
+        const row = db
+          .prepare(
+            'SELECT payload_json FROM blog_posts WHERE id = ? OR LOWER(slug) = LOWER(?) LIMIT 1'
+          )
+          .get(key, key) as { payload_json: string } | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as BlogPostStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      upsertBlogPost(post) {
+        db.prepare(
+          `INSERT INTO blog_posts (id, slug, category, is_public, pinned, published_at, payload_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             slug = excluded.slug,
+             category = excluded.category,
+             is_public = excluded.is_public,
+             pinned = excluded.pinned,
+             published_at = excluded.published_at,
+             payload_json = excluded.payload_json,
+             updated_at = excluded.updated_at`
+        ).run(
+          post.id,
+          post.slug,
+          post.category,
+          post.isPublic ? 1 : 0,
+          post.pinned ? 1 : 0,
+          post.publishedAt,
+          JSON.stringify(post),
+          post.updatedAt
+        );
+      },
+      deleteBlogPost(id) {
+        db.prepare('DELETE FROM blog_posts WHERE id = ?').run(id);
+        db.prepare('DELETE FROM blog_comments WHERE post_id = ?').run(id);
+      },
+      listBlogComments(filter) {
+        const clauses: string[] = [];
+        const params: unknown[] = [];
+        if (filter?.postId) {
+          clauses.push('post_id = ?');
+          params.push(filter.postId);
+        }
+        if (filter?.status) {
+          clauses.push('status = ?');
+          params.push(filter.status);
+        }
+        const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+        const rows = db
+          .prepare(
+            `SELECT payload_json FROM blog_comments ${where} ORDER BY created_at ASC LIMIT 2000`
+          )
+          .all(...params) as Array<{ payload_json: string }>;
+        const out: BlogCommentStoredRecord[] = [];
+        for (const r of rows) {
+          try {
+            out.push(JSON.parse(r.payload_json) as BlogCommentStoredRecord);
+          } catch {
+            // Skip malformed
+          }
+        }
+        return out;
+      },
+      getBlogComment(id) {
+        const row = db
+          .prepare('SELECT payload_json FROM blog_comments WHERE id = ?')
+          .get(id) as { payload_json: string } | undefined;
+        if (!row) return null;
+        try {
+          return JSON.parse(row.payload_json) as BlogCommentStoredRecord;
+        } catch {
+          return null;
+        }
+      },
+      createBlogComment(comment) {
+        db.prepare(
+          `INSERT INTO blog_comments (id, post_id, parent_id, status, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          comment.id,
+          comment.postId,
+          comment.parentId,
+          comment.status,
+          JSON.stringify(comment),
+          comment.createdAt,
+          comment.updatedAt
+        );
+      },
+      updateBlogComment(id, patch) {
+        const existing = this.getBlogComment(id);
+        if (!existing) return null;
+        const updated: BlogCommentStoredRecord = { ...existing, ...patch };
+        db.prepare(
+          `UPDATE blog_comments SET status = ?, payload_json = ?, updated_at = ? WHERE id = ?`
+        ).run(updated.status, JSON.stringify(updated), updated.updatedAt, id);
+        return updated;
+      },
+      deleteBlogComment(id) {
+        db.prepare('DELETE FROM blog_comments WHERE id = ?').run(id);
       },
     };
   } catch {
@@ -6369,6 +7374,249 @@ function verifyBearerToken(authHeader: string | undefined): SessionPayload | nul
   } catch {
     return null;
   }
+}
+
+const CUSTOMER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const CUSTOMER_TOKEN_PREFIX = 'cust_';
+
+function isValidCustomerPassword(password: string, email: string): boolean {
+  if (typeof password !== 'string') return false;
+  if (password.length < 8 || password.length > 128) return false;
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return false;
+  if (email && password.trim().toLowerCase() === email.trim().toLowerCase()) return false;
+  return true;
+}
+
+function toSafeCustomerProfile(c: ShopCustomerStoredRecord) {
+  return {
+    id: c.id,
+    fullName: c.fullName,
+    email: c.email,
+    emailVerified: Boolean(c.emailVerified),
+    phone: c.phone || '',
+    city: c.city || '',
+    postalCode: c.postalCode || '',
+    address: c.address || '',
+    isActive: c.isActive !== false,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    lastLoginAt: c.lastLoginAt ?? null,
+  };
+}
+
+function issueCustomerSessionToken(customer: ShopCustomerStoredRecord): string {
+  const now = Math.floor(Date.now() / 1000);
+  const payload: CustomerSessionPayload = {
+    aud: 'shop-customer',
+    sub: customer.id,
+    email: customer.normalizedEmail,
+    tv: customer.tokenVersion,
+    iat: now,
+    exp: now + CUSTOMER_TOKEN_TTL_SECONDS,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(`${CUSTOMER_TOKEN_PREFIX}${encodedPayload}`)
+    .digest('base64url');
+  return `${CUSTOMER_TOKEN_PREFIX}${encodedPayload}.${sig}`;
+}
+
+function verifyCustomerBearerToken(
+  authHeader: string | undefined
+): { session: CustomerSessionPayload; customer: ShopCustomerStoredRecord } | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token.startsWith(CUSTOMER_TOKEN_PREFIX)) return null;
+  const bodyToken = token.slice(CUSTOMER_TOKEN_PREFIX.length);
+  const dotIdx = bodyToken.indexOf('.');
+  if (dotIdx <= 0 || dotIdx === bodyToken.length - 1) return null;
+
+  const encodedPayload = bodyToken.slice(0, dotIdx);
+  const providedSig = bodyToken.slice(dotIdx + 1);
+  const expectedSig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(`${CUSTOMER_TOKEN_PREFIX}${encodedPayload}`)
+    .digest('base64url');
+
+  const sigA = Buffer.from(providedSig, 'utf8');
+  const sigB = Buffer.from(expectedSig, 'utf8');
+  if (sigA.length !== sigB.length || !crypto.timingSafeEqual(sigA, sigB)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encodedPayload, 'base64url').toString('utf8')
+    ) as Partial<CustomerSessionPayload>;
+    if (
+      parsed.aud !== 'shop-customer' ||
+      typeof parsed.sub !== 'string' ||
+      typeof parsed.email !== 'string' ||
+      typeof parsed.tv !== 'number' ||
+      typeof parsed.exp !== 'number' ||
+      typeof parsed.iat !== 'number'
+    ) {
+      return null;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    if (parsed.exp <= now) return null;
+    const customer = getStore().getShopCustomerById(parsed.sub);
+    if (!customer || customer.isActive === false) return null;
+    if (customer.tokenVersion !== parsed.tv) return null;
+    return { session: parsed as CustomerSessionPayload, customer };
+  } catch {
+    return null;
+  }
+}
+
+function requireCustomer(
+  req: CustomerAuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void {
+  const verified = verifyCustomerBearerToken(req.headers.authorization);
+  if (!verified) {
+    res.status(401).json({ error: 'Customer authentication required.' });
+    return;
+  }
+  req.customerSession = verified.session;
+  req.customerRecord = verified.customer;
+  next();
+}
+
+function normalizeCouponCodeServer(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+}
+
+function evaluateServerCoupon(
+  coupon: ShopCouponStoredRecord | null,
+  subtotalToman: number,
+  subtotalUsd: number
+):
+  | {
+      valid: true;
+      coupon: ShopCouponStoredRecord;
+      discountToman: number;
+      discountUsd: number;
+    }
+  | {
+      valid: false;
+      reason: 'not_found' | 'inactive' | 'expired' | 'usage_limit' | 'min_subtotal';
+      messageEn: string;
+      messageFa: string;
+    } {
+  if (!coupon) {
+    return {
+      valid: false,
+      reason: 'not_found',
+      messageEn: 'Coupon code not found.',
+      messageFa: 'کد تخفیف یافت نشد.',
+    };
+  }
+  if (!coupon.isActive) {
+    return {
+      valid: false,
+      reason: 'inactive',
+      messageEn: 'This coupon is currently inactive.',
+      messageFa: 'این کد تخفیف در حال حاضر غیرفعال است.',
+    };
+  }
+  if (coupon.expiresAt) {
+    const exp = Date.parse(coupon.expiresAt);
+    if (Number.isFinite(exp) && exp < Date.now()) {
+      return {
+        valid: false,
+        reason: 'expired',
+        messageEn: 'This coupon has expired.',
+        messageFa: 'مهلت استفاده از این کد تخفیف به پایان رسیده است.',
+      };
+    }
+  }
+  if (coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses) {
+    return {
+      valid: false,
+      reason: 'usage_limit',
+      messageEn: 'This coupon has reached its maximum usage limit.',
+      messageFa: 'ظرفیت استفاده از این کد تخفیف تکمیل شده است.',
+    };
+  }
+  if (coupon.minSubtotalToman > 0 && subtotalToman < coupon.minSubtotalToman) {
+    return {
+      valid: false,
+      reason: 'min_subtotal',
+      messageEn: `Minimum order of ${coupon.minSubtotalToman.toLocaleString('en-US')} Toman is required.`,
+      messageFa: `حداقل مبلغ سفارش برای این کد ${coupon.minSubtotalToman.toLocaleString('fa-IR')} تومان است.`,
+    };
+  }
+  if (coupon.minSubtotalUsd > 0 && subtotalUsd < coupon.minSubtotalUsd) {
+    return {
+      valid: false,
+      reason: 'min_subtotal',
+      messageEn: `Minimum order of $${coupon.minSubtotalUsd} is required.`,
+      messageFa: `حداقل مبلغ سفارش برای این کد ${coupon.minSubtotalUsd} دلار است.`,
+    };
+  }
+
+  let discountToman = 0;
+  let discountUsd = 0;
+  if (coupon.discountType === 'percent') {
+    const pct = Math.min(100, Math.max(0, Number(coupon.discountValue) || 0));
+    discountToman = Math.min(subtotalToman, Math.round((subtotalToman * pct) / 100));
+    discountUsd = Math.min(
+      subtotalUsd,
+      Math.round(((subtotalUsd * pct) / 100) * 100) / 100
+    );
+  } else if (coupon.discountType === 'fixed_toman') {
+    discountToman = Math.min(
+      subtotalToman,
+      Math.max(0, Math.round(Number(coupon.discountValue) || 0))
+    );
+    if (subtotalToman > 0 && subtotalUsd > 0) {
+      const ratio = discountToman / subtotalToman;
+      discountUsd = Math.min(subtotalUsd, Math.round(subtotalUsd * ratio * 100) / 100);
+    }
+  } else if (coupon.discountType === 'fixed_usd') {
+    discountUsd = Math.min(
+      subtotalUsd,
+      Math.round(Math.max(0, Number(coupon.discountValue) || 0) * 100) / 100
+    );
+    if (subtotalUsd > 0 && subtotalToman > 0) {
+      const ratio = discountUsd / subtotalUsd;
+      discountToman = Math.min(subtotalToman, Math.round(subtotalToman * ratio));
+    }
+  }
+
+  return { valid: true, coupon, discountToman, discountUsd };
+}
+
+function listOrdersForCustomer(customer: ShopCustomerStoredRecord): ShopOrderRecord[] {
+  const emailNorm = customer.normalizedEmail;
+  const out: ShopOrderRecord[] = [];
+  for (const row of getStore().listShopOrders()) {
+    try {
+      const parsed = JSON.parse(row.payload_json) as ShopOrderRecord;
+      if (
+        parsed.customerId === customer.id ||
+        (parsed.email && parsed.email.trim().toLowerCase() === emailNorm)
+      ) {
+        out.push(parsed);
+      }
+    } catch {
+      // skip malformed row
+    }
+  }
+  return out.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+function listReviewsForCustomer(
+  customer: ShopCustomerStoredRecord
+): ShopProductReviewStoredRecord[] {
+  return getStore()
+    .listShopReviews()
+    .filter((rev) => rev.customerId === customer.id)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
 function getAuthStatus(session: SessionPayload | null) {
@@ -7351,6 +8599,7 @@ function buildAndVerifyServerOrder(
   input: {
     items: Array<{ productId: string; variantId?: string; quantity: number }>;
     currency: ShopCurrency;
+    customerId?: string;
     customerName: string;
     phone: string;
     email: string;
@@ -7359,15 +8608,18 @@ function buildAndVerifyServerOrder(
     address: string;
     shippingMethod: ShippingMethod;
     paymentMethod: PaymentMethod;
+    couponCode?: string;
     notes: string;
   },
   getProduct: (id: string) => ShopProductRecord | null,
-  shippingSettings: ShippingSettings = resolveShippingSettings()
+  shippingSettings: ShippingSettings = resolveShippingSettings(),
+  getCoupon?: (code: string) => ShopCouponStoredRecord | null
 ):
   | {
       ok: true;
       order: ShopOrderRecord;
       stockDeductions: Array<{ productId: string; qty: number }>;
+      appliedCouponId?: string;
     }
   | { ok: false; status: number; error: string } {
   if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 25) {
@@ -7436,6 +8688,27 @@ function buildAndVerifyServerOrder(
       orderItems.reduce((sum, item) => sum + item.unitPriceUsd * item.quantity, 0) * 100
     ) / 100;
 
+  let appliedCouponId: string | undefined;
+  let appliedCouponCode: string | undefined;
+  let discountToman = 0;
+  let discountUsd = 0;
+  const rawCouponCode = normalizeCouponCodeServer(input.couponCode);
+  if (rawCouponCode) {
+    const foundCoupon = getCoupon ? getCoupon(rawCouponCode) : null;
+    const evalRes = evaluateServerCoupon(foundCoupon, subtotalToman, subtotalUsd);
+    if (!evalRes.valid) {
+      return { ok: false, status: 400, error: evalRes.messageEn };
+    }
+    appliedCouponId = evalRes.coupon.id;
+    appliedCouponCode = evalRes.coupon.code;
+    discountToman = evalRes.discountToman;
+    discountUsd = evalRes.discountUsd;
+  }
+
+  const discountedSubtotalToman = Math.max(0, subtotalToman - discountToman);
+  const discountedSubtotalUsd =
+    Math.round(Math.max(0, subtotalUsd - discountUsd) * 100) / 100;
+
   // Fees and the free-shipping thresholds come from the admin panel, so the
   // amount charged always matches what the storefront displayed.
   const freeShipping =
@@ -7462,17 +8735,21 @@ function buildAndVerifyServerOrder(
   const order: ShopOrderRecord = {
     id,
     orderCode,
+    ...(input.customerId ? { customerId: input.customerId } : {}),
     status: 'pending',
     paymentStatus: input.paymentMethod === 'cod' ? 'cod' : 'unpaid',
     invoiceNumber: `INV-${codeSuffix}`,
     currency: input.currency === 'USD' ? 'USD' : 'TOMAN',
     items: orderItems,
     subtotalToman,
+    ...(appliedCouponCode ? { couponCode: appliedCouponCode } : {}),
+    ...(discountToman > 0 ? { discountToman } : {}),
     shippingToman,
-    totalToman: subtotalToman + shippingToman,
+    totalToman: discountedSubtotalToman + shippingToman,
     subtotalUsd,
+    ...(discountUsd > 0 ? { discountUsd } : {}),
     shippingUsd,
-    totalUsd: Math.round((subtotalUsd + shippingUsd) * 100) / 100,
+    totalUsd: Math.round((discountedSubtotalUsd + shippingUsd) * 100) / 100,
     customerName: input.customerName,
     phone: input.phone,
     email: input.email,
@@ -7492,12 +8769,13 @@ function buildAndVerifyServerOrder(
     ([productId, qty]) => ({ productId, qty })
   );
 
-  return { ok: true, order, stockDeductions };
+  return { ok: true, order, stockDeductions, appliedCouponId };
 }
 
 function toTrackedOrderSummary(matched: ShopOrderRecord) {
   return {
     orderCode: matched.orderCode,
+    ...(matched.customerId ? { customerId: matched.customerId } : {}),
     status: matched.status,
     paymentStatus:
       matched.paymentStatus ?? (matched.paymentMethod === 'cod' ? 'cod' : 'unpaid'),
@@ -7507,6 +8785,10 @@ function toTrackedOrderSummary(matched: ShopOrderRecord) {
     invoiceNumber:
       matched.invoiceNumber ?? matched.orderCode.replace(/^PV-/, 'INV-'),
     invoiceIssuedAt: matched.invoiceIssuedAt,
+    ...(matched.trackingCode ? { trackingCode: matched.trackingCode } : {}),
+    ...(matched.couponCode ? { couponCode: matched.couponCode } : {}),
+    ...(matched.discountToman ? { discountToman: matched.discountToman } : {}),
+    ...(matched.discountUsd ? { discountUsd: matched.discountUsd } : {}),
     currency: matched.currency,
     items: matched.items,
     subtotalToman: matched.subtotalToman,
@@ -8842,7 +10124,13 @@ export function createApiApp(): Express {
       req.path.startsWith('/api/auth') ||
       req.path.startsWith('/api/admin') ||
       req.path.startsWith('/api/diagnostics') ||
-      req.path.startsWith('/api/shop')
+      req.path.startsWith('/api/shop') ||
+      req.path.startsWith('/api/blog') ||
+      req.path.startsWith('/api/guestbook') ||
+      req.path.startsWith('/api/contact') ||
+      req.path.startsWith('/api/backup') ||
+      req.path.startsWith('/api/settings') ||
+      req.path.startsWith('/api/cms')
     ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('Pragma', 'no-cache');
@@ -9880,7 +11168,7 @@ export function createApiApp(): Express {
         return;
       }
       const senderName =
-        cleanText(body.senderName, 80) || req.adminUsername || 'Parsa Vakili';
+        cleanText(body.senderName, 80) || req.adminSession?.sub || 'Parsa Vakili';
 
       const replyMail = buildContactAdminReplyEmail({
         referenceCode: existing.referenceCode,
@@ -10284,6 +11572,86 @@ export function createApiApp(): Express {
     }
   );
 
+  app.post(
+    '/api/shop/products/batch',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as {
+        ids?: unknown;
+        action?: unknown;
+        delta?: unknown;
+      };
+      const rawIds = Array.isArray(body.ids) ? body.ids : [];
+      const ids = Array.from(
+        new Set(
+          rawIds
+            .filter((x): x is string => typeof x === 'string')
+            .map((s) => s.trim())
+            .filter((s) => VALID_DOC_ID_RE.test(s))
+        )
+      ).slice(0, 100);
+      if (ids.length === 0) {
+        res.status(400).json({ error: 'Select at least one valid product ID.' });
+        return;
+      }
+      const action = typeof body.action === 'string' ? body.action : '';
+      if (
+        action !== 'publish' &&
+        action !== 'hide' &&
+        action !== 'stock_add' &&
+        action !== 'delete'
+      ) {
+        res.status(400).json({ error: 'Unsupported batch action.' });
+        return;
+      }
+      const deltaRaw = Number(body.delta);
+      const delta = Number.isFinite(deltaRaw)
+        ? Math.max(-5000, Math.min(5000, Math.round(deltaRaw)))
+        : 5;
+
+      const store = getStore();
+      const existingRows = store.listShopProducts(true);
+      const byId = new Map(existingRows.map((r) => [r.id, rowToShopProduct(r)]));
+      const nowIso = new Date().toISOString();
+
+      for (const id of ids) {
+        if (action === 'delete') {
+          store.deleteShopProduct(id);
+          continue;
+        }
+        const prod = byId.get(id);
+        if (!prod) continue;
+        const updated: ShopProductRecord = {
+          ...prod,
+          isPublic:
+            action === 'publish' ? true : action === 'hide' ? false : prod.isPublic,
+          stockCount:
+            action === 'stock_add'
+              ? Math.max(0, Math.min(99999, prod.stockCount + delta))
+              : prod.stockCount,
+          updatedAt: nowIso,
+        };
+        store.upsertShopProduct({
+          id: updated.id,
+          sort_order: updated.sortOrder,
+          is_public: updated.isPublic ? 1 : 0,
+          stock_count: updated.stockCount,
+          payload_json: JSON.stringify(updated),
+          updated_at: nowIso,
+        });
+      }
+
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not save batch changes right now.' });
+        return;
+      }
+      const products = store.listShopProducts(true).map(rowToShopProduct);
+      shopLiveHub.broadcastProductsSynced(products);
+      res.json({ ok: true, count: ids.length, products });
+    }
+  );
+
   // Rate limit order placement & order lookup per IP (lightweight in-memory sliding window)
   const publicOrderWindow = new Map<string, number[]>();
   function isOrderRateLimited(ip: string, limit: number, windowMs: number): boolean {
@@ -10623,6 +11991,7 @@ export function createApiApp(): Express {
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const customerAuth = verifyCustomerBearerToken(req.headers.authorization);
     const customerName = clampString(body.customerName, '', 0, 120);
     const phone = clampString(body.phone, '', 0, 40);
     const phoneDigits = normalizePhoneDigits(phone);
@@ -10631,6 +12000,7 @@ export function createApiApp(): Express {
       typeof body.emailVerificationToken === 'string'
         ? body.emailVerificationToken.trim()
         : '';
+    const couponCode = normalizeCouponCodeServer(body.couponCode);
     const city = clampString(body.city, '', 0, 80);
     const postalCode = clampString(body.postalCode, '', 0, 24);
     const postalDigits = normalizePhoneDigits(postalCode);
@@ -10661,7 +12031,15 @@ export function createApiApp(): Express {
       });
       return;
     }
-    if (!emailVerificationToken || !verifyCheckoutEmailToken(emailVerificationToken, email)) {
+    const verifiedViaCustomerAccount = Boolean(
+      customerAuth &&
+        customerAuth.customer.emailVerified &&
+        customerAuth.customer.normalizedEmail === email.toLowerCase()
+    );
+    const verifiedViaCheckoutOtp = Boolean(
+      emailVerificationToken && verifyCheckoutEmailToken(emailVerificationToken, email)
+    );
+    if (!verifiedViaCustomerAccount && !verifiedViaCheckoutOtp) {
       res.status(403).json({
         error: 'Email verification is required before placing an order. Please verify the 6-digit code sent to your email.',
         errorCode: 'email_not_verified',
@@ -10695,6 +12073,7 @@ export function createApiApp(): Express {
     const orderInput = {
       items,
       currency,
+      ...(customerAuth ? { customerId: customerAuth.customer.id } : {}),
       customerName,
       phone,
       phoneDigits,
@@ -10704,6 +12083,7 @@ export function createApiApp(): Express {
       address,
       shippingMethod,
       paymentMethod,
+      ...(couponCode ? { couponCode } : {}),
       notes,
     };
 
@@ -11021,6 +12401,7 @@ export function createApiApp(): Express {
         adminNote?: unknown;
         restoreStockOnCancel?: unknown;
         paymentStatus?: unknown;
+        trackingCode?: unknown;
       };
       const validStatuses: readonly OrderStatus[] = [
         'pending',
@@ -11047,6 +12428,10 @@ export function createApiApp(): Express {
           ? (body.paymentStatus as PaymentStatus)
           : undefined;
       const adminNote = clampString(body.adminNote, '', 0, 500);
+      const trackingCode =
+        typeof body.trackingCode === 'string'
+          ? clampString(body.trackingCode, '', 0, 80)
+          : undefined;
       const restoreStock = body.restoreStockOnCancel !== false;
 
       // Snapshot previous order state so we send the official invoice once on verification
@@ -11068,7 +12453,8 @@ export function createApiApp(): Express {
         statusRaw as OrderStatus,
         adminNote,
         restoreStock,
-        paymentStatus
+        paymentStatus,
+        trackingCode
       );
       if (!updated.ok) {
         res.status(updated.status).json({ error: updated.error });
@@ -11088,6 +12474,8 @@ export function createApiApp(): Express {
       const statusChanged = prevOrder ? prevOrder.status !== updated.order.status : true;
       const noteChanged =
         Boolean(adminNote) && adminNote !== (prevOrder?.adminNote ?? '');
+      const trackingChanged =
+        Boolean(trackingCode) && trackingCode !== (prevOrder?.trackingCode ?? '');
 
       let customerInvoiceEmailSent = false;
       let customerEmailSent = false;
@@ -11105,7 +12493,7 @@ export function createApiApp(): Express {
         finalOrder =
           (await persistOrderEmailDelivery(updated.order.id, 'invoice', mailRes)) ??
           updated.order;
-      } else if (statusChanged || noteChanged) {
+      } else if (statusChanged || noteChanged || trackingChanged) {
         const mailRes = await dispatchCustomerOrderStatusEmail(updated.order, false);
         customerEmailSent = mailRes.sent;
         customerEmailChannel = mailRes.channel;
@@ -11444,11 +12832,25 @@ export function createApiApp(): Express {
       return;
     }
 
-    // Optional verified purchase lookup via orderCode + phone suffix
+    // Optional verified purchase lookup via signed-in customer account OR orderCode + phone suffix
+    const customerAuth = verifyCustomerBearerToken(req.headers.authorization);
     let verifiedPurchase = false;
+    if (customerAuth) {
+      const custOrders = listOrdersForCustomer(customerAuth.customer);
+      if (
+        custOrders.some(
+          (o) =>
+            o.status !== 'cancelled' &&
+            Array.isArray(o.items) &&
+            o.items.some((it) => it.productId === productId)
+        )
+      ) {
+        verifiedPurchase = true;
+      }
+    }
     const orderCodeRaw = clampString(body.orderCode, '', 0, 40).toUpperCase();
     const phoneDigits = normalizePhoneDigits(clampString(body.phone, '', 0, 40));
-    if (orderCodeRaw && phoneDigits.length >= 4) {
+    if (!verifiedPurchase && orderCodeRaw && phoneDigits.length >= 4) {
       const matchedOrder = getStore().findShopOrderForTracking(
         orderCodeRaw,
         phoneDigits.slice(-4)
@@ -11469,6 +12871,7 @@ export function createApiApp(): Express {
     const entry: ShopProductReviewStoredRecord = {
       id: `rev_${crypto.randomBytes(8).toString('hex')}`,
       productId,
+      ...(customerAuth ? { customerId: customerAuth.customer.id } : {}),
       rating,
       authorName,
       title,
@@ -12017,8 +13420,1249 @@ export function createApiApp(): Express {
     }
   );
 
+  // =========================================================================
+  // Shop Promo / Discount Coupons (Public validate + Admin CRUD)
+  // =========================================================================
+
+  app.post('/api/shop/coupons/validate', (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`coupon-val:${clientIp}`, 30, 10 * 60 * 1000)) {
+      res.status(429).json({
+        valid: false,
+        code: '',
+        discountToman: 0,
+        discountUsd: 0,
+        messageEn: 'Too many coupon checks. Please wait briefly.',
+        messageFa: 'تعداد بررسی کد تخفیف زیاد است. لطفاً کمی صبر کنید.',
+      });
+      return;
+    }
+    const body = (req.body ?? {}) as {
+      code?: unknown;
+      subtotalToman?: unknown;
+      subtotalUsd?: unknown;
+    };
+    const code = normalizeCouponCodeServer(body.code);
+    if (!code) {
+      res.json({
+        valid: false,
+        code: '',
+        discountToman: 0,
+        discountUsd: 0,
+        reason: 'not_found',
+        messageEn: 'Please enter a coupon code.',
+        messageFa: 'لطفاً کد تخفیف را وارد کنید.',
+      });
+      return;
+    }
+    const subtotalToman = Math.max(0, Math.round(Number(body.subtotalToman) || 0));
+    const subtotalUsd = Math.max(0, Math.round((Number(body.subtotalUsd) || 0) * 100) / 100);
+    const coupon = getStore().getShopCouponByCode(code);
+    const evalRes = evaluateServerCoupon(coupon, subtotalToman, subtotalUsd);
+    if (!evalRes.valid) {
+      res.json({
+        valid: false,
+        code,
+        discountToman: 0,
+        discountUsd: 0,
+        reason: evalRes.reason,
+        messageEn: evalRes.messageEn,
+        messageFa: evalRes.messageFa,
+      });
+      return;
+    }
+    res.json({
+      valid: true,
+      code: evalRes.coupon.code,
+      discountToman: evalRes.discountToman,
+      discountUsd: evalRes.discountUsd,
+      coupon: {
+        id: evalRes.coupon.id,
+        code: evalRes.coupon.code,
+        descriptionEn: evalRes.coupon.descriptionEn,
+        descriptionFa: evalRes.coupon.descriptionFa,
+        discountType: evalRes.coupon.discountType,
+        discountValue: evalRes.coupon.discountValue,
+      },
+      messageEn: 'Coupon applied successfully.',
+      messageFa: 'کد تخفیف با موفقیت اعمال شد.',
+    });
+  });
+
+  app.get(
+    '/api/shop/coupons/admin',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json({ coupons: getStore().listShopCoupons() });
+    }
+  );
+
+  app.post(
+    '/api/shop/coupons/admin',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const code = normalizeCouponCodeServer(body.code);
+      if (code.length < 3) {
+        res.status(400).json({ error: 'Coupon code must be at least 3 alphanumeric characters.' });
+        return;
+      }
+      const discountTypeRaw = typeof body.discountType === 'string' ? body.discountType : 'percent';
+      const discountType: 'percent' | 'fixed_toman' | 'fixed_usd' =
+        discountTypeRaw === 'fixed_toman' || discountTypeRaw === 'fixed_usd'
+          ? discountTypeRaw
+          : 'percent';
+      const rawVal = Number(body.discountValue);
+      if (!Number.isFinite(rawVal) || rawVal <= 0) {
+        res.status(400).json({ error: 'Discount value must be greater than zero.' });
+        return;
+      }
+      const discountValue =
+        discountType === 'percent'
+          ? Math.min(100, Math.max(1, Math.round(rawVal)))
+          : discountType === 'fixed_usd'
+            ? Math.round(Math.min(100000, rawVal) * 100) / 100
+            : Math.round(Math.min(500000000, rawVal));
+
+      const minSubtotalToman = Math.max(
+        0,
+        Math.round(Number(body.minSubtotalToman) || 0)
+      );
+      const minSubtotalUsd = Math.max(
+        0,
+        Math.round((Number(body.minSubtotalUsd) || 0) * 100) / 100
+      );
+      const maxUses = Math.max(0, Math.min(1000000, Math.floor(Number(body.maxUses) || 0)));
+      const rawExpires =
+        typeof body.expiresAt === 'string' && body.expiresAt.trim()
+          ? body.expiresAt.trim()
+          : null;
+      let expiresAt: string | null = null;
+      if (rawExpires) {
+        const parsedTs = Date.parse(rawExpires);
+        if (!Number.isFinite(parsedTs)) {
+          res.status(400).json({ error: 'Invalid expiration date format.' });
+          return;
+        }
+        expiresAt = new Date(parsedTs).toISOString();
+      }
+
+      const rawId = typeof body.id === 'string' ? body.id.trim() : '';
+      const existingAll = getStore().listShopCoupons();
+      const existingById = rawId ? existingAll.find((c) => c.id === rawId) : undefined;
+      const duplicateByCode = existingAll.find(
+        (c) => c.code.toUpperCase() === code && c.id !== existingById?.id
+      );
+      if (duplicateByCode) {
+        res.status(409).json({ error: `Coupon code "${code}" already exists.` });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const record: ShopCouponStoredRecord = {
+        id: existingById?.id ?? `cpn_${crypto.randomBytes(6).toString('hex')}`,
+        code,
+        descriptionEn: clampString(body.descriptionEn, '', 0, 160),
+        descriptionFa: clampString(body.descriptionFa, '', 0, 160),
+        discountType,
+        discountValue,
+        minSubtotalToman,
+        minSubtotalUsd,
+        maxUses,
+        usedCount: existingById?.usedCount ?? 0,
+        expiresAt,
+        isActive: body.isActive !== false,
+        createdAt: existingById?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+
+      getStore().upsertShopCoupon(record);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not save coupon right now.' });
+        return;
+      }
+      res.status(existingById ? 200 : 201).json({
+        coupon: record,
+        coupons: getStore().listShopCoupons(),
+      });
+    }
+  );
+
+  app.delete(
+    '/api/shop/coupons/admin/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid coupon ID.' });
+        return;
+      }
+      getStore().deleteShopCoupon(id);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not delete coupon right now.' });
+        return;
+      }
+      res.json({ ok: true, coupons: getStore().listShopCoupons() });
+    }
+  );
+
+  // =========================================================================
+  // Admin Store Customers Directory
+  // =========================================================================
+
+  app.get(
+    '/api/shop/customers/admin',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const customers = getStore().listShopCustomers();
+      const orders: ShopOrderRecord[] = [];
+      for (const row of getStore().listShopOrders()) {
+        try {
+          orders.push(JSON.parse(row.payload_json) as ShopOrderRecord);
+        } catch {
+          // ignore malformed
+        }
+      }
+      const enriched = customers.map((c) => {
+        const matchedOrders = orders.filter(
+          (o) =>
+            o.customerId === c.id ||
+            (o.email && o.email.trim().toLowerCase() === c.normalizedEmail)
+        );
+        const nonCancelled = matchedOrders.filter((o) => o.status !== 'cancelled');
+        const totalSpentToman = nonCancelled.reduce(
+          (sum, o) => sum + (Number(o.totalToman) || 0),
+          0
+        );
+        const totalSpentUsd =
+          Math.round(
+            nonCancelled.reduce((sum, o) => sum + (Number(o.totalUsd) || 0), 0) * 100
+          ) / 100;
+        const lastOrderAt = matchedOrders.reduce<string | null>((latest, o) => {
+          if (!latest || (o.createdAt && o.createdAt > latest)) return o.createdAt;
+          return latest;
+        }, null);
+        return {
+          ...toSafeCustomerProfile(c),
+          orderCount: matchedOrders.length,
+          totalSpentToman,
+          totalSpentUsd,
+          lastOrderAt,
+        };
+      });
+      res.json({ customers: enriched });
+    }
+  );
+
+  app.patch(
+    '/api/shop/customers/admin/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid customer ID.' });
+        return;
+      }
+      const existing = getStore().getShopCustomerById(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Customer not found.' });
+        return;
+      }
+      const body = (req.body ?? {}) as { isActive?: unknown };
+      if (typeof body.isActive !== 'boolean') {
+        res.status(400).json({ error: 'isActive boolean is required.' });
+        return;
+      }
+      const nextActive = body.isActive;
+      const updated: ShopCustomerStoredRecord = {
+        ...existing,
+        isActive: nextActive,
+        // Revoke active sessions immediately when suspending an account
+        tokenVersion: nextActive ? existing.tokenVersion : existing.tokenVersion + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      getStore().updateShopCustomer(updated.id, updated);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not update customer status.' });
+        return;
+      }
+      res.json({ ok: true, customer: toSafeCustomerProfile(updated) });
+    }
+  );
+
+  // =========================================================================
+  // Store Customer Accounts (Separate from Admin Panel)
+  // =========================================================================
+
+  app.post('/api/shop/customer/register', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`cust-reg:${clientIp}`, 10, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many registration attempts. Please wait a few minutes.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fullName = cleanText(body.fullName, 100);
+    const email = clampString(body.email, '', 0, 160).trim();
+    const normalizedEmail = email.toLowerCase();
+    const password = typeof body.password === 'string' ? body.password : '';
+    const phone = clampString(body.phone, '', 0, 40);
+    const emailVerificationToken =
+      typeof body.emailVerificationToken === 'string'
+        ? body.emailVerificationToken.trim()
+        : '';
+
+    if (fullName.length < 2) {
+      res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (
+      !emailVerificationToken ||
+      !verifyCheckoutEmailToken(emailVerificationToken, email)
+    ) {
+      res.status(403).json({
+        error: 'Please verify your email address with the 6-digit code before registering.',
+        errorCode: 'email_not_verified',
+      });
+      return;
+    }
+    if (!isValidCustomerPassword(password, email)) {
+      res.status(400).json({
+        error:
+          'Password must be 8–128 characters and contain at least one letter and one number.',
+      });
+      return;
+    }
+    if (getStore().getShopCustomerByEmail(normalizedEmail)) {
+      res.status(409).json({
+        error: 'An account with this email already exists. Please sign in instead.',
+      });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(password);
+    const nowIso = new Date().toISOString();
+    const customer: ShopCustomerStoredRecord = {
+      id: `cust_${crypto.randomBytes(8).toString('hex')}`,
+      fullName,
+      email,
+      normalizedEmail,
+      emailVerified: true,
+      passwordHash: hash,
+      passwordSalt: salt,
+      tokenVersion: 1,
+      phone,
+      city: '',
+      postalCode: '',
+      address: '',
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      lastLoginAt: nowIso,
+    };
+
+    getStore().createShopCustomer(customer);
+    const flushed = await flushStorage();
+    if (!flushed.ok) {
+      res.status(502).json({ error: 'Could not create your account right now.' });
+      return;
+    }
+
+    const token = issueCustomerSessionToken(customer);
+    res.status(201).json({
+      token,
+      customer: toSafeCustomerProfile(customer),
+      orders: listOrdersForCustomer(customer),
+      reviews: listReviewsForCustomer(customer),
+      paymentInstructions: resolvePaymentInstructionsForEmail(),
+    });
+  });
+
+  app.post('/api/shop/customer/login', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = clampString(body.email, '', 0, 160).trim();
+    const normalizedEmail = email.toLowerCase();
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (
+      isOrderRateLimited(`cust-login-ip:${clientIp}`, 20, 15 * 60 * 1000) ||
+      (normalizedEmail &&
+        isOrderRateLimited(`cust-login-email:${normalizedEmail}`, 10, 15 * 60 * 1000))
+    ) {
+      res.status(429).json({
+        error: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+
+    const customer = getStore().getShopCustomerByEmail(normalizedEmail);
+    if (
+      !customer ||
+      !verifyPasswordHash(password, customer.passwordHash, customer.passwordSalt)
+    ) {
+      res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+    if (customer.isActive === false) {
+      res.status(403).json({
+        error: 'This customer account is currently suspended. Please contact store support.',
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updated: ShopCustomerStoredRecord = {
+      ...customer,
+      lastLoginAt: nowIso,
+      updatedAt: nowIso,
+    };
+    getStore().updateShopCustomer(updated.id, updated);
+    await flushStorage().catch(() => undefined);
+
+    const token = issueCustomerSessionToken(updated);
+    res.json({
+      token,
+      customer: toSafeCustomerProfile(updated),
+      orders: listOrdersForCustomer(updated),
+      reviews: listReviewsForCustomer(updated),
+      paymentInstructions: resolvePaymentInstructionsForEmail(),
+    });
+  });
+
+  app.post('/api/shop/customer/reset-password', async (req: Request, res: Response) => {
+    const clientIp = getClientIp(req);
+    if (isOrderRateLimited(`cust-reset:${clientIp}`, 10, 15 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many password reset attempts. Please wait a few minutes.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = clampString(body.email, '', 0, 160).trim();
+    const normalizedEmail = email.toLowerCase();
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    const emailVerificationToken =
+      typeof body.emailVerificationToken === 'string'
+        ? body.emailVerificationToken.trim()
+        : '';
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Valid email address is required.' });
+      return;
+    }
+    if (
+      !emailVerificationToken ||
+      !verifyCheckoutEmailToken(emailVerificationToken, email)
+    ) {
+      res.status(403).json({
+        error: 'Please verify your email with the 6-digit code first.',
+        errorCode: 'email_not_verified',
+      });
+      return;
+    }
+    if (!isValidCustomerPassword(newPassword, email)) {
+      res.status(400).json({
+        error:
+          'New password must be 8–128 characters and include at least one letter and one number.',
+      });
+      return;
+    }
+
+    const customer = getStore().getShopCustomerByEmail(normalizedEmail);
+    if (!customer) {
+      res.status(404).json({ error: 'No customer account found for this email.' });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(newPassword);
+    const nowIso = new Date().toISOString();
+    const updated: ShopCustomerStoredRecord = {
+      ...customer,
+      passwordHash: hash,
+      passwordSalt: salt,
+      tokenVersion: customer.tokenVersion + 1,
+      emailVerified: true,
+      updatedAt: nowIso,
+    };
+    getStore().updateShopCustomer(updated.id, updated);
+    const flushed = await flushStorage();
+    if (!flushed.ok) {
+      res.status(502).json({ error: 'Could not reset password right now.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.get(
+    '/api/shop/customer/me',
+    requireCustomer,
+    (req: CustomerAuthenticatedRequest, res: Response) => {
+      const customer = req.customerRecord!;
+      res.json({
+        customer: toSafeCustomerProfile(customer),
+        orders: listOrdersForCustomer(customer),
+        reviews: listReviewsForCustomer(customer),
+        paymentInstructions: resolvePaymentInstructionsForEmail(),
+      });
+    }
+  );
+
+  app.patch(
+    '/api/shop/customer/profile',
+    requireCustomer,
+    async (req: CustomerAuthenticatedRequest, res: Response) => {
+      const existing = req.customerRecord!;
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const fullName =
+        typeof body.fullName === 'string' ? cleanText(body.fullName, 100) : existing.fullName;
+      if (fullName.length < 2) {
+        res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+        return;
+      }
+      const phone =
+        typeof body.phone === 'string'
+          ? clampString(body.phone, '', 0, 40)
+          : existing.phone;
+      const city =
+        typeof body.city === 'string' ? clampString(body.city, '', 0, 80) : existing.city;
+      const postalCode =
+        typeof body.postalCode === 'string'
+          ? clampString(body.postalCode, '', 0, 24)
+          : existing.postalCode;
+      const address =
+        typeof body.address === 'string'
+          ? clampString(body.address, '', 0, 400)
+          : existing.address;
+
+      const updated: ShopCustomerStoredRecord = {
+        ...existing,
+        fullName,
+        phone,
+        city,
+        postalCode,
+        address,
+        updatedAt: new Date().toISOString(),
+      };
+      getStore().updateShopCustomer(updated.id, updated);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not update profile right now.' });
+        return;
+      }
+      res.json({ customer: toSafeCustomerProfile(updated) });
+    }
+  );
+
+  app.post(
+    '/api/shop/customer/change-password',
+    requireCustomer,
+    async (req: CustomerAuthenticatedRequest, res: Response) => {
+      const existing = req.customerRecord!;
+      const body = (req.body ?? {}) as {
+        currentPassword?: unknown;
+        newPassword?: unknown;
+      };
+      const currentPassword =
+        typeof body.currentPassword === 'string' ? body.currentPassword : '';
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      if (!verifyPasswordHash(currentPassword, existing.passwordHash, existing.passwordSalt)) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+      if (!isValidCustomerPassword(newPassword, existing.email)) {
+        res.status(400).json({
+          error:
+            'New password must be 8–128 characters and include at least one letter and one number.',
+        });
+        return;
+      }
+      const { hash, salt } = hashPassword(newPassword);
+      const updated: ShopCustomerStoredRecord = {
+        ...existing,
+        passwordHash: hash,
+        passwordSalt: salt,
+        tokenVersion: existing.tokenVersion + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      getStore().updateShopCustomer(updated.id, updated);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not update password right now.' });
+        return;
+      }
+      const token = issueCustomerSessionToken(updated);
+      res.json({ token, customer: toSafeCustomerProfile(updated) });
+    }
+  );
+
+  app.post(
+    '/api/shop/customer/orders/:id/payment-proof',
+    requireCustomer,
+    async (req: CustomerAuthenticatedRequest, res: Response) => {
+      const customer = req.customerRecord!;
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      const owned = listOrdersForCustomer(customer).find((o) => o.id === id);
+      if (!owned) {
+        res.status(404).json({ error: 'Order not found in your account.' });
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        paymentRef?: unknown;
+        receiptImageDataUrl?: unknown;
+      };
+      const paymentRef = clampString(body.paymentRef, '', 0, 120);
+      const receiptCheck = sanitizeReceiptImageDataUrl(body.receiptImageDataUrl);
+      if (!receiptCheck.valid) {
+        res.status(400).json({ error: receiptCheck.error });
+        return;
+      }
+      if (paymentRef.length < 3 && !receiptCheck.value) {
+        res.status(400).json({
+          error: 'Enter a payment tracking reference (min 3 chars) or attach a receipt image.',
+        });
+        return;
+      }
+      const result = getStore().submitOrderPaymentProof(
+        owned.orderCode,
+        '',
+        paymentRef,
+        receiptCheck.value,
+        { skipPhoneCheck: true }
+      );
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not save payment proof right now.' });
+        return;
+      }
+      shopLiveHub.broadcastOrderUpdated(result.order, toTrackedOrderSummary);
+      await dispatchSellerNotification({
+        eventType: 'payment_proof',
+        title: `ثبت رسید پرداخت مشتری: ${result.order.orderCode}`,
+        titleEn: `Customer Payment Proof: ${result.order.orderCode}`,
+        order: result.order,
+        lines: [
+          `مشتری: ${result.order.customerName}`,
+          paymentRef ? `کد پیگیری: ${paymentRef}` : '',
+          receiptCheck.value ? 'تصویر رسید پیوست شده است.' : '',
+        ].filter(Boolean),
+      }).catch(() => undefined);
+      res.json({ order: result.order });
+    }
+  );
+
+  app.post(
+    '/api/shop/customer/orders/:id/message',
+    requireCustomer,
+    async (req: CustomerAuthenticatedRequest, res: Response) => {
+      const customer = req.customerRecord!;
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      const owned = listOrdersForCustomer(customer).find((o) => o.id === id);
+      if (!owned) {
+        res.status(404).json({ error: 'Order not found in your account.' });
+        return;
+      }
+      const body = (req.body ?? {}) as { text?: unknown; body?: unknown };
+      const text = cleanText(body.text ?? body.body, 1000);
+      if (text.length < 2) {
+        res.status(400).json({ error: 'Message text is too short.' });
+        return;
+      }
+      const senderName = customer.fullName || owned.customerName;
+      const result = getStore().appendOrderMessage({
+        idOrCode: owned.id,
+        sender: 'customer',
+        senderName,
+        body: text,
+      });
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not send message right now.' });
+        return;
+      }
+      shopLiveHub.broadcastOrderUpdated(result.order, toTrackedOrderSummary);
+      await dispatchSellerNotification({
+        eventType: 'customer_message',
+        title: `پیام جدید مشتری درباره سفارش ${result.order.orderCode}`,
+        titleEn: `Customer Message on Order ${result.order.orderCode}`,
+        order: result.order,
+        lines: [`از طرف: ${senderName}`, `پیام: ${text}`],
+      }).catch(() => undefined);
+      res.json({ order: result.order });
+    }
+  );
+
+  // =========================================================================
+  // BLOG & CLOUD MEDIA + MEMBER-ONLY MODERATED THREADED DISCUSSIONS
+  // =========================================================================
+
+  const VALID_BLOG_CATEGORIES = new Set([
+    'article',
+    'news',
+    'music',
+    'interesting',
+    'tutorial',
+  ]);
+  const VALID_MEDIA_KINDS = new Set(['audio', 'video', 'image', 'document', 'link']);
+  const VALID_MEDIA_PROVIDERS = new Set([
+    'google-drive',
+    'dropbox',
+    'onedrive',
+    'youtube',
+    'aparat',
+    'soundcloud',
+    'spotify',
+    'mega',
+    'direct',
+  ]);
+
+  function isSafeBlogMediaUrl(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 2000) return false;
+    if (trimmed.startsWith('/assets/')) return true;
+    try {
+      const u = new URL(trimmed);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+
+  function detectServerMediaProvider(rawUrl: string): BlogMediaStoredItem['provider'] {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
+      if (host === 'drive.google.com' || host === 'docs.google.com') return 'google-drive';
+      if (host === 'dropbox.com' || host.endsWith('.dropbox.com') || host === 'dl.dropboxusercontent.com') return 'dropbox';
+      if (host === '1drv.ms' || host === 'onedrive.live.com' || host.endsWith('.sharepoint.com')) return 'onedrive';
+      if (host === 'youtube.com' || host === 'youtu.be' || host === 'm.youtube.com') return 'youtube';
+      if (host === 'aparat.com') return 'aparat';
+      if (host === 'soundcloud.com' || host.endsWith('.soundcloud.com')) return 'soundcloud';
+      if (host === 'open.spotify.com') return 'spotify';
+      if (host === 'mega.nz' || host === 'mega.co.nz') return 'mega';
+      return 'direct';
+    } catch {
+      return 'direct';
+    }
+  }
+
+  function slugifyBlogPost(raw: string, fallbackId: string): string {
+    const base = raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64);
+    return base.length >= 2 ? base : fallbackId;
+  }
+
+  function toPublicBlogComment(c: BlogCommentStoredRecord) {
+    return {
+      id: c.id,
+      postId: c.postId,
+      parentId: c.parentId,
+      authorId: c.authorId,
+      authorName: c.authorName,
+      authorRole: c.authorRole,
+      authorVerified: c.authorVerified,
+      body: c.body,
+      status: c.status,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    };
+  }
+
+  app.get('/api/blog/posts', (_req: Request, res: Response) => {
+    const posts = getStore().listBlogPosts(false);
+    const approvedComments = getStore().listBlogComments({ status: 'approved' });
+    const countByPost = new Map<string, number>();
+    for (const c of approvedComments) {
+      countByPost.set(c.postId, (countByPost.get(c.postId) ?? 0) + 1);
+    }
+    res.json({
+      posts: posts.map((p) => ({
+        ...p,
+        approvedCommentCount: countByPost.get(p.id) ?? 0,
+      })),
+    });
+  });
+
+  app.get('/api/blog/posts/:id/comments', (req: Request, res: Response) => {
+    const idOrSlug = String(req.params.id ?? '').trim();
+    const post = getStore().getBlogPost(idOrSlug);
+    if (!post || !post.isPublic) {
+      res.status(404).json({ error: 'Blog post not found.' });
+      return;
+    }
+    const currentCustomer = verifyCustomerBearerToken(req.headers.authorization);
+
+    const allForPost = getStore().listBlogComments({ postId: post.id });
+    const visible = allForPost.filter((c) => {
+      if (c.status === 'approved') return true;
+      if (
+        c.status === 'pending' &&
+        currentCustomer &&
+        c.authorId === currentCustomer.customer.id
+      ) {
+        return true;
+      }
+      return false;
+    });
+
+    res.json({
+      postId: post.id,
+      comments: visible.map(toPublicBlogComment),
+    });
+  });
+
+  app.post(
+    '/api/blog/posts/:id/comments',
+    requireCustomer,
+    async (req: CustomerAuthenticatedRequest, res: Response) => {
+      const customer = req.customerRecord!;
+      if (!customer.emailVerified || !customer.isActive) {
+        res.status(403).json({
+          error: 'Verified site membership is required to join discussions.',
+        });
+        return;
+      }
+
+      const idOrSlug = String(req.params.id ?? '').trim();
+      const post = getStore().getBlogPost(idOrSlug);
+      if (!post || !post.isPublic) {
+        res.status(404).json({ error: 'Blog post not found.' });
+        return;
+      }
+      if (!post.allowComments) {
+        res.status(403).json({ error: 'Comments are closed for this post.' });
+        return;
+      }
+
+      if (
+        isOrderRateLimited(
+          `blog-comment:${customer.id}:${getClientIp(req)}`,
+          12,
+          10 * 60_000
+        )
+      ) {
+        res.status(429).json({
+          error: 'Too many comments submitted recently. Please wait a few minutes.',
+        });
+        return;
+      }
+
+      const body = (req.body ?? {}) as { body?: unknown; parentId?: unknown };
+      const commentBody = cleanText(body.body, 2000);
+      if (commentBody.length < 2) {
+        res.status(400).json({ error: 'Comment text must be at least 2 characters.' });
+        return;
+      }
+
+      let parentId: string | null = null;
+      if (typeof body.parentId === 'string' && body.parentId.trim()) {
+        const candidate = body.parentId.trim();
+        const parent = getStore().getBlogComment(candidate);
+        if (!parent || parent.postId !== post.id || parent.status !== 'approved') {
+          res.status(400).json({ error: 'Parent comment not found or not yet approved.' });
+          return;
+        }
+        parentId = parent.id;
+      }
+
+      const nowIso = new Date().toISOString();
+      const comment: BlogCommentStoredRecord = {
+        id: `bcmt_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+        postId: post.id,
+        parentId,
+        authorId: customer.id,
+        authorName: customer.fullName,
+        authorEmail: customer.email,
+        authorRole: 'member',
+        authorVerified: true,
+        body: commentBody,
+        status: 'pending',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      getStore().createBlogComment(comment);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not save your comment right now.' });
+        return;
+      }
+
+      res.status(201).json({
+        comment: toPublicBlogComment(comment),
+        requiresApproval: true,
+      });
+    }
+  );
+
+  app.get(
+    '/api/blog/admin/posts',
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const posts = getStore().listBlogPosts(true);
+      const allComments = getStore().listBlogComments();
+      const approvedMap = new Map<string, number>();
+      const pendingMap = new Map<string, number>();
+      for (const c of allComments) {
+        if (c.status === 'approved') {
+          approvedMap.set(c.postId, (approvedMap.get(c.postId) ?? 0) + 1);
+        } else if (c.status === 'pending') {
+          pendingMap.set(c.postId, (pendingMap.get(c.postId) ?? 0) + 1);
+        }
+      }
+      res.json({
+        posts: posts.map((p) => ({
+          ...p,
+          approvedCommentCount: approvedMap.get(p.id) ?? 0,
+          pendingCommentCount: pendingMap.get(p.id) ?? 0,
+        })),
+      });
+    }
+  );
+
+  app.post(
+    '/api/blog/admin/posts',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rawId = typeof body.id === 'string' ? body.id.trim() : '';
+      const existing = rawId ? getStore().getBlogPost(rawId) : null;
+      const id =
+        existing?.id ??
+        (rawId && VALID_DOC_ID_RE.test(rawId)
+          ? rawId
+          : `post_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`);
+
+      const titleFa = cleanText(body.titleFa, 200);
+      const titleEn = cleanText(body.titleEn, 200);
+      if (!titleFa && !titleEn) {
+        res.status(400).json({ error: 'Provide a title in Persian or English.' });
+        return;
+      }
+
+      const categoryRaw = typeof body.category === 'string' ? body.category.trim() : 'article';
+      const category = (
+        VALID_BLOG_CATEGORIES.has(categoryRaw) ? categoryRaw : 'article'
+      ) as BlogPostStoredRecord['category'];
+
+      const coverRaw = typeof body.coverImageUrl === 'string' ? body.coverImageUrl.trim() : '';
+      if (coverRaw && !isSafeBlogMediaUrl(coverRaw)) {
+        res.status(400).json({ error: 'Cover image URL must use https:// or /assets/.' });
+        return;
+      }
+
+      const rawMedia = Array.isArray(body.mediaItems) ? body.mediaItems.slice(0, 16) : [];
+      const mediaItems: BlogMediaStoredItem[] = [];
+      for (const item of rawMedia) {
+        if (!item || typeof item !== 'object') continue;
+        const m = item as Record<string, unknown>;
+        const url = typeof m.url === 'string' ? m.url.trim() : '';
+        if (!url || !isSafeBlogMediaUrl(url)) continue;
+        const kindRaw = typeof m.kind === 'string' ? m.kind.trim() : 'link';
+        const kind = (
+          VALID_MEDIA_KINDS.has(kindRaw) ? kindRaw : 'link'
+        ) as BlogMediaStoredItem['kind'];
+        const provRaw = typeof m.provider === 'string' ? m.provider.trim() : '';
+        const provider = (
+          VALID_MEDIA_PROVIDERS.has(provRaw) ? provRaw : detectServerMediaProvider(url)
+        ) as BlogMediaStoredItem['provider'];
+        mediaItems.push({
+          id:
+            typeof m.id === 'string' && VALID_DOC_ID_RE.test(m.id.trim())
+              ? m.id.trim()
+              : `med_${crypto.randomBytes(4).toString('hex')}`,
+          kind,
+          provider,
+          titleEn: cleanText(m.titleEn, 140) || cleanText(m.titleFa, 140) || 'Attachment',
+          titleFa: cleanText(m.titleFa, 140) || cleanText(m.titleEn, 140) || 'فایل پیوست',
+          url,
+          captionEn: cleanText(m.captionEn, 300) || undefined,
+          captionFa: cleanText(m.captionFa, 300) || undefined,
+          duration: cleanText(m.duration, 24) || undefined,
+        });
+      }
+
+      const rawTags = Array.isArray(body.tags) ? body.tags : [];
+      const tags = Array.from(
+        new Set(
+          rawTags
+            .map((t) => cleanText(t, 40))
+            .filter(Boolean)
+            .slice(0, 12)
+        )
+      );
+
+      const nowIso = new Date().toISOString();
+      const desiredSlug = slugifyBlogPost(
+        typeof body.slug === 'string' && body.slug.trim()
+          ? body.slug
+          : titleEn || id,
+        id
+      );
+      const slugConflict = getStore().getBlogPost(desiredSlug);
+      const finalSlug =
+        slugConflict && slugConflict.id !== id
+          ? `${desiredSlug}-${crypto.randomBytes(2).toString('hex')}`
+          : desiredSlug;
+
+      const post: BlogPostStoredRecord = {
+        id,
+        slug: finalSlug,
+        category,
+        titleEn: titleEn || titleFa,
+        titleFa: titleFa || titleEn,
+        excerptEn: cleanText(body.excerptEn, 500),
+        excerptFa: cleanText(body.excerptFa, 500),
+        contentEn: cleanText(body.contentEn, 25_000),
+        contentFa: cleanText(body.contentFa, 25_000),
+        coverImageUrl: coverRaw,
+        tags,
+        mediaItems,
+        allowComments: body.allowComments !== false,
+        isPublic: body.isPublic !== false,
+        pinned: body.pinned === true,
+        publishedAt:
+          typeof body.publishedAt === 'string' && !Number.isNaN(Date.parse(body.publishedAt))
+            ? new Date(body.publishedAt).toISOString()
+            : existing?.publishedAt ?? nowIso,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+
+      getStore().upsertBlogPost(post);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not save blog post right now.' });
+        return;
+      }
+      res.status(existing ? 200 : 201).json({ post });
+    }
+  );
+
+  app.delete(
+    '/api/blog/admin/posts/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid post ID.' });
+        return;
+      }
+      getStore().deleteBlogPost(id);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not delete blog post right now.' });
+        return;
+      }
+      res.json({ deleted: true, id });
+    }
+  );
+
+  app.get(
+    '/api/blog/admin/comments',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const statusRaw = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+      const postId = typeof req.query.postId === 'string' ? req.query.postId.trim() : undefined;
+      const status =
+        statusRaw === 'pending' || statusRaw === 'approved' || statusRaw === 'rejected'
+          ? statusRaw
+          : undefined;
+      const comments = getStore().listBlogComments({ postId, status });
+      const posts = getStore().listBlogPosts(true);
+      const postTitleMap = new Map(
+        posts.map((p) => [p.id, { titleFa: p.titleFa, titleEn: p.titleEn, slug: p.slug }])
+      );
+      res.json({
+        comments: comments
+          .slice()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((c) => ({
+            ...c,
+            postTitleFa: postTitleMap.get(c.postId)?.titleFa ?? '',
+            postTitleEn: postTitleMap.get(c.postId)?.titleEn ?? '',
+          })),
+      });
+    }
+  );
+
+  app.patch(
+    '/api/blog/admin/comments/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid comment ID.' });
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        status?: unknown;
+        moderationNote?: unknown;
+      };
+      const patch: Partial<
+        Pick<BlogCommentStoredRecord, 'status' | 'moderationNote' | 'updatedAt'>
+      > = {
+        updatedAt: new Date().toISOString(),
+      };
+      if (
+        body.status === 'pending' ||
+        body.status === 'approved' ||
+        body.status === 'rejected'
+      ) {
+        patch.status = body.status;
+      }
+      if (typeof body.moderationNote === 'string') {
+        patch.moderationNote = cleanText(body.moderationNote, 400);
+      }
+      const updated = getStore().updateBlogComment(id, patch);
+      if (!updated) {
+        res.status(404).json({ error: 'Comment not found.' });
+        return;
+      }
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not update comment right now.' });
+        return;
+      }
+      res.json({ comment: updated });
+    }
+  );
+
+  app.post(
+    '/api/blog/admin/posts/:id/comments',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const idOrSlug = String(req.params.id ?? '').trim();
+      const post = getStore().getBlogPost(idOrSlug);
+      if (!post) {
+        res.status(404).json({ error: 'Blog post not found.' });
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        body?: unknown;
+        parentId?: unknown;
+        autoApproveParent?: unknown;
+      };
+      const replyBody = cleanText(body.body, 2500);
+      if (replyBody.length < 2) {
+        res.status(400).json({ error: 'Reply text is too short.' });
+        return;
+      }
+      let parentId: string | null = null;
+      if (typeof body.parentId === 'string' && body.parentId.trim()) {
+        const parent = getStore().getBlogComment(body.parentId.trim());
+        if (!parent || parent.postId !== post.id) {
+          res.status(400).json({ error: 'Parent comment not found.' });
+          return;
+        }
+        parentId = parent.id;
+        // If admin replies to a pending comment and requests autoApproveParent, approve it too
+        if (parent.status === 'pending' && body.autoApproveParent !== false) {
+          getStore().updateBlogComment(parent.id, {
+            status: 'approved',
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const adminComment: BlogCommentStoredRecord = {
+        id: `bcmt_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+        postId: post.id,
+        parentId,
+        authorId: `admin:${req.adminSession?.sub || 'admin'}`,
+        authorName: 'Parsa Vakili',
+        authorEmail: '',
+        authorRole: 'admin',
+        authorVerified: true,
+        body: replyBody,
+        status: 'approved',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      getStore().createBlogComment(adminComment);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not post admin reply right now.' });
+        return;
+      }
+      res.status(201).json({ comment: adminComment });
+    }
+  );
+
+  app.delete(
+    '/api/blog/admin/comments/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '').trim();
+      if (!VALID_DOC_ID_RE.test(id)) {
+        res.status(400).json({ error: 'Invalid comment ID.' });
+        return;
+      }
+      getStore().deleteBlogComment(id);
+      const flushed = await flushStorage();
+      if (!flushed.ok) {
+        res.status(502).json({ error: 'Could not delete comment right now.' });
+        return;
+      }
+      res.json({ deleted: true, id });
+    }
+  );
+
   app.use(
     (err: unknown, req: Request, res: Response, _next: NextFunction) => {
+      if (
+        err instanceof SyntaxError &&
+        typeof (err as { status?: unknown }).status === 'number' &&
+        (err as { status: number }).status === 400
+      ) {
+        if (!res.headersSent) {
+          res.status(400).json({ error: 'Invalid JSON payload.' });
+        }
+        return;
+      }
+      if (
+        err &&
+        typeof err === 'object' &&
+        (err as { type?: unknown }).type === 'entity.too.large'
+      ) {
+        if (!res.headersSent) {
+          res.status(413).json({ error: 'Request payload too large.' });
+        }
+        return;
+      }
       const isProdError =
         err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       console.error(

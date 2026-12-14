@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   Copy,
+  Download,
   Edit3,
   Eye,
   EyeOff,
   FolderKanban,
   ImagePlus,
+  Images,
   Loader2,
   MessageSquareText,
   Minus,
@@ -29,6 +33,7 @@ import {
 import { getPortfolioData } from '../i18n/translations';
 import {
   SHOP_CATEGORY_LABELS,
+  buildProductsCsv,
   computeDiscountPercent,
   formatShopPrice,
 } from '../shop/shopLogic';
@@ -117,6 +122,19 @@ const WARRANTY_PRESETS = [
   { en: 'Lifetime direct engineer support', fa: 'پشتیبانی مادام‌العمر طراح' },
 ];
 
+const BUILTIN_GALLERY_ASSETS = [
+  '/assets/aistudio/image.png__1__fe8edbf3.jpeg',
+  '/assets/aistudio/image.png__2__4bac2a0f.jpeg',
+  '/assets/aistudio/image.png__5__760629ab.jpeg',
+  '/assets/aistudio/image.png__6__4bac2a0f.jpeg',
+  '/assets/aistudio/image.png__8__280c1a5e.jpeg',
+  '/assets/aistudio/instrument-cluster-bench.jpg',
+  '/assets/aistudio/robot-hardware-cropped.jpg',
+  '/assets/aistudio/robot-bluetooth-test-cropped.jpg',
+  '/assets/aistudio/altium-workshop-cropped.jpg',
+  '/assets/aistudio/face-recognition-cropped.jpg',
+];
+
 interface ShopAdminManagerProps {
   isFa: boolean;
 }
@@ -132,6 +150,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
   const saveProduct = useShopStore((s) => s.saveProduct);
   const deleteProduct = useShopStore((s) => s.deleteProduct);
   const resetDefaultProducts = useShopStore((s) => s.resetDefaultProducts);
+  const batchUpdateProducts = useShopStore((s) => s.batchUpdateProducts);
   const loadAdminReviews = useShopStore((s) => s.loadAdminReviews);
   const createAdminReview = useShopStore((s) => s.createAdminReview);
   const moderateReview = useShopStore((s) => s.moderateReview);
@@ -139,12 +158,14 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
 
   const [subTab, setSubTab] = useState<'products' | 'reviews'>('products');
 
-  // Catalog search & filter controls
+  // Catalog search, filter & batch selection controls
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategoryId>('all');
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'public' | 'hidden' | 'low-stock' | 'out-of-stock'
   >('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
 
   // Product editor state
   const [editing, setEditing] = useState<ShopProduct | null>(null);
@@ -216,6 +237,56 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
       );
     });
   }, [products, searchQuery, categoryFilter, statusFilter]);
+
+  const toggleSelectProduct = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+    setConfirmBatchDelete(false);
+  };
+
+  const handleBatchAction = async (
+    action: 'publish' | 'hide' | 'stock_add' | 'delete',
+    delta?: number
+  ) => {
+    if (selectedIds.length === 0) return;
+    const count = selectedIds.length;
+    const ok = await batchUpdateProducts(selectedIds, action, delta);
+    if (ok) {
+      setSelectedIds([]);
+      setConfirmBatchDelete(false);
+      showToast(
+        isFa
+          ? `عملیات گروهی روی ${count} محصول انجام شد.`
+          : `Batch action applied to ${count} product(s).`
+      );
+    }
+  };
+
+  const handleMoveProductOrder = async (indexInFiltered: number, dir: -1 | 1) => {
+    const targetIdx = indexInFiltered + dir;
+    if (targetIdx < 0 || targetIdx >= filteredProducts.length) return;
+    const current = filteredProducts[indexInFiltered];
+    const neighbor = filteredProducts[targetIdx];
+    const orderA = current.sortOrder;
+    const orderB =
+      neighbor.sortOrder === orderA ? orderA + dir * 10 : neighbor.sortOrder;
+    await saveProduct({ ...current, sortOrder: orderB });
+    await saveProduct({ ...neighbor, sortOrder: orderA });
+  };
+
+  const handleExportProductsCsv = () => {
+    const csv = buildProductsCsv(filteredProducts);
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `store-catalog-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const startEdit = (product: ShopProduct) => {
     const cloned = JSON.parse(JSON.stringify(product)) as ShopProduct;
@@ -781,6 +852,60 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? '+ افزودن لینک' : '+ Add URL'}
             </button>
           </div>
+
+          {/* Built-in Local Gallery Asset Picker */}
+          <details className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+            <summary className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
+              <Images className="h-3.5 w-3.5" />
+              <span>
+                {isFa
+                  ? 'انتخاب سریع از گالری تصاویر داخلی سایت'
+                  : 'Pick from built-in site image gallery'}
+              </span>
+            </summary>
+            <div className="mt-2.5 grid grid-cols-5 gap-2 sm:grid-cols-5">
+              {BUILTIN_GALLERY_ASSETS.map((assetUrl) => {
+                const alreadyAdded = editing.galleryUrls.includes(assetUrl);
+                return (
+                  <button
+                    key={assetUrl}
+                    type="button"
+                    disabled={
+                      alreadyAdded ||
+                      editing.galleryUrls.length >= MAX_GALLERY_PHOTOS
+                    }
+                    onClick={() => {
+                      const nextGallery = [...editing.galleryUrls, assetUrl].slice(
+                        0,
+                        MAX_GALLERY_PHOTOS
+                      );
+                      setEditing({
+                        ...editing,
+                        galleryUrls: nextGallery,
+                        imageUrl: editing.imageUrl || assetUrl,
+                      });
+                    }}
+                    className={`group relative overflow-hidden rounded-lg border transition-all disabled:opacity-40 ${
+                      alreadyAdded
+                        ? 'border-emerald-500'
+                        : 'border-slate-700 hover:border-cyan-400'
+                    }`}
+                  >
+                    <img
+                      src={assetUrl}
+                      alt="Gallery preset"
+                      className="aspect-square w-full object-cover"
+                    />
+                    {alreadyAdded && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-emerald-300">
+                        <Check className="h-4 w-4" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         </div>
 
         {/* Titles */}
@@ -1425,6 +1550,17 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
 
         {subTab === 'products' && (
           <div className="flex flex-wrap items-center gap-2">
+            {filteredProducts.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportProductsCsv}
+                data-testid="admin-export-products-csv-btn"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{isFa ? 'خروجی CSV' : 'CSV'}</span>
+              </button>
+            )}
             {products.length > 0 &&
               (confirmReset ? (
                 <div className="flex items-center gap-1">
@@ -1543,6 +1679,75 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             </div>
           )}
 
+          {/* Multi-Select Batch Actions Bar */}
+          {selectedIds.length > 0 && (
+            <div
+              data-testid="admin-products-batch-bar"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/45 bg-cyan-500/10 px-3.5 py-2.5 text-xs"
+            >
+              <span className="font-bold text-cyan-200">
+                {isFa
+                  ? `${selectedIds.length} محصول انتخاب شده`
+                  : `${selectedIds.length} selected`}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={productsBusy}
+                  onClick={() => void handleBatchAction('publish')}
+                  className="min-h-[34px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                >
+                  {isFa ? 'انتشار' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  disabled={productsBusy}
+                  onClick={() => void handleBatchAction('hide')}
+                  className="min-h-[34px] rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
+                >
+                  {isFa ? 'مخفی‌سازی' : 'Hide'}
+                </button>
+                <button
+                  type="button"
+                  disabled={productsBusy}
+                  onClick={() => void handleBatchAction('stock_add', 5)}
+                  className="min-h-[34px] rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  {isFa ? '+۵ موجودی' : '+5 Stock'}
+                </button>
+                {confirmBatchDelete ? (
+                  <button
+                    type="button"
+                    disabled={productsBusy}
+                    onClick={() => void handleBatchAction('delete')}
+                    className="min-h-[34px] rounded-lg border border-rose-500 bg-rose-500/25 px-2.5 text-[11px] font-bold text-rose-100"
+                  >
+                    {isFa ? 'تأیید حذف گروهی' : 'Confirm Delete'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={productsBusy}
+                    onClick={() => setConfirmBatchDelete(true)}
+                    className="min-h-[34px] rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
+                  >
+                    {isFa ? 'حذف گروهی' : 'Delete'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIds([]);
+                    setConfirmBatchDelete(false);
+                  }}
+                  className="min-h-[34px] rounded-lg border border-slate-700 px-2 text-[11px] text-slate-300 hover:text-white"
+                >
+                  {isFa ? 'لغو' : 'Clear'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {products.length === 0 ? (
             <div className="rounded-xl border border-slate-800 bg-[#050914] p-6 text-center">
               <p className="text-xs font-semibold text-slate-200">
@@ -1560,19 +1765,51 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             </div>
           ) : (
             <div className="space-y-2">
-              {filteredProducts.map((p) => {
+              {filteredProducts.map((p, rowIdx) => {
                 const disc = computeDiscountPercent(p.priceToman, p.compareAtToman);
                 const photoCount = Math.max(
                   p.galleryUrls.length,
                   p.imageUrl ? 1 : 0
                 );
+                const isSelected = selectedIds.includes(p.id);
                 return (
                   <div
                     key={p.id}
                     data-testid={`admin-product-row-${p.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#050914] p-3"
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-[#050914] p-3 ${
+                      isSelected ? 'border-cyan-500/70' : 'border-slate-800'
+                    }`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectProduct(p.id)}
+                        aria-label={`Select ${p.titleEn}`}
+                        className="h-4 w-4 shrink-0 accent-cyan-500"
+                      />
+                      <div className="flex shrink-0 flex-col gap-0.5">
+                        <button
+                          type="button"
+                          disabled={productsBusy || rowIdx === 0}
+                          onClick={() => void handleMoveProductOrder(rowIdx, -1)}
+                          aria-label={isFa ? 'انتقال به بالا' : 'Move up'}
+                          className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-800 text-slate-400 hover:border-cyan-500 hover:text-white disabled:opacity-25"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            productsBusy || rowIdx === filteredProducts.length - 1
+                          }
+                          onClick={() => void handleMoveProductOrder(rowIdx, 1)}
+                          aria-label={isFa ? 'انتقال به پایین' : 'Move down'}
+                          className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-800 text-slate-400 hover:border-cyan-500 hover:text-white disabled:opacity-25"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                      </div>
                       <div className="relative shrink-0">
                         <img
                           src={p.imageUrl}

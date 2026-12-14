@@ -15,6 +15,7 @@ import { GuestbookSection } from './GuestbookSection';
 import { GuestbookErrorBoundary } from './GuestbookModal';
 import { ContactSection } from './ContactSection';
 import { CustomSectionsView } from './CustomSectionsView';
+import { BlogSpotlightSection } from './BlogSpotlightSection';
 import { Footer } from './Footer';
 import { ScrollCircuitRail } from './ScrollCircuitRail';
 
@@ -182,7 +183,9 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                     effects3D={effectiveTilt3D}
                   />
                 )}
-                {sectionId === 'experience' && <ExperienceSection />}
+                {sectionId === 'experience' && (
+                  <ExperienceSection onSelectProject={onSelectProject} />
+                )}
                 {sectionId === 'workshops' && (
                   <WorkshopsSection
                     onOpenLightbox={onOpenLightbox}
@@ -214,10 +217,24 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
                 {sectionId === 'customSections' && (
                   <CustomSectionsView onOpenLightbox={onOpenLightbox} />
                 )}
-                {sectionId === 'contact' && <ContactSection />}
+                {sectionId === 'contact' && (
+                  <>
+                    <BlogSpotlightSection />
+                    <ContactSection />
+                  </>
+                )}
               </div>
             );
           })}
+          {!siteSettings.showContact && (
+            <div
+              className={`reveal-section ${
+                siteSettings.enableScrollReveal ? '' : 'is-visible'
+              }`}
+            >
+              <BlogSpotlightSection />
+            </div>
+          )}
         </main>
 
         <div

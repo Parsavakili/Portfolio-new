@@ -7,11 +7,15 @@ import {
   withinDocLimit,
   type AdminCredentialRow,
   type AdminNotificationConfig,
+  type BlogCommentStoredRecord,
+  type BlogPostStoredRecord,
   type CmsItemRow,
   type ContactMessageStoredRecord,
   type GuestbookStoredRecord,
   type LoginAttemptRow,
   type RemoteDocStore,
+  type ShopCouponStoredRecord,
+  type ShopCustomerStoredRecord,
   type ShopOrderRow,
   type ShopProductRow,
   type ShopReviewStoredRecord,
@@ -105,6 +109,8 @@ type OrderResult =
 interface PlaceShopOrderInput {
   items: Array<{ productId: string; variantId?: string; quantity: number }>;
   currency: string;
+  customerId?: string;
+  couponCode?: string;
   customerName: string;
   phone: string;
   phoneDigits: string;
@@ -149,6 +155,7 @@ export type BuildOrderResult =
       ok: true;
       order: BuiltOrderLike;
       stockDeductions: Array<{ productId: string; qty: number }>;
+      appliedCouponId?: string;
     }
   | { ok: false; status: number; error: string };
 
@@ -162,7 +169,9 @@ export interface AdapterDeps<
   rowToShopProduct: (row: ShopProductRow) => Product;
   buildAndVerifyServerOrder: (
     input: never,
-    lookup: (id: string) => Product | null
+    lookup: (id: string) => Product | null,
+    shippingSettings?: never,
+    lookupCoupon?: (code: string) => ShopCouponStoredRecord | null
   ) => BuildOrderResult;
 }
 
@@ -492,6 +501,15 @@ export function createFirestoreAdapter<
         (id) => {
           const row = state.shopProducts[id];
           return row ? rowToShopProduct(row) : null;
+        },
+        undefined,
+        (code) => {
+          const norm = code.trim().toUpperCase();
+          return (
+            Object.values(state.shopCoupons ?? {}).find(
+              (c) => c.code.trim().toUpperCase() === norm
+            ) ?? null
+          );
         }
       );
       if (!built.ok) {
@@ -539,6 +557,17 @@ export function createFirestoreAdapter<
         });
       }
 
+      if (built.appliedCouponId && state.shopCoupons?.[built.appliedCouponId]) {
+        const existingCoupon = state.shopCoupons[built.appliedCouponId];
+        const nextCoupon: ShopCouponStoredRecord = {
+          ...existingCoupon,
+          usedCount: (Number(existingCoupon.usedCount) || 0) + 1,
+          updatedAt: nowIso,
+        };
+        state.shopCoupons[built.appliedCouponId] = nextCoupon;
+        persistDoc(COLLECTIONS.shopCoupons, built.appliedCouponId, { ...nextCoupon });
+      }
+
       state.shopOrders[built.order.id] = orderRow;
       persistDoc(COLLECTIONS.shopOrders, built.order.id, {
         ...state.shopOrders[built.order.id],
@@ -571,8 +600,17 @@ export function createFirestoreAdapter<
         )
       );
 
+      const couponNorm =
+        typeof input.couponCode === 'string' ? input.couponCode.trim().toUpperCase() : '';
+      const candidateCoupon = couponNorm
+        ? Object.values(state.shopCoupons ?? {}).find(
+            (c) => c.code.trim().toUpperCase() === couponNorm
+          )
+        : undefined;
+
       let committedProducts: Record<string, ShopProductRow> = {};
       let committedOrderRow: ShopOrderRow | null = null;
+      let committedCoupon: ShopCouponStoredRecord | null = null;
 
       const result = await docStore.runTransaction<OrderResult>(async (tx) => {
         const freshRows: Record<string, ShopProductRow> = {};
@@ -582,12 +620,26 @@ export function createFirestoreAdapter<
             freshRows[pid] = doc as unknown as ShopProductRow;
           }
         }
+        let freshCoupon: ShopCouponStoredRecord | null = null;
+        if (candidateCoupon) {
+          const cDoc = await tx.getDoc(COLLECTIONS.shopCoupons, candidateCoupon.id);
+          if (cDoc) {
+            freshCoupon = cDoc as unknown as ShopCouponStoredRecord;
+          }
+        }
 
         const built = deps.buildAndVerifyServerOrder(
           input as never,
           (id) => {
             const row = freshRows[id];
             return row ? rowToShopProduct(row) : null;
+          },
+          undefined,
+          (code) => {
+            if (!freshCoupon) return null;
+            return freshCoupon.code.trim().toUpperCase() === code.trim().toUpperCase()
+              ? freshCoupon
+              : null;
           }
         );
         if (!built.ok) {
@@ -630,6 +682,16 @@ export function createFirestoreAdapter<
           tx.setDoc(COLLECTIONS.shopProducts, row.id, { ...updatedRow });
         }
 
+        if (built.appliedCouponId && freshCoupon && freshCoupon.id === built.appliedCouponId) {
+          const nextCoupon: ShopCouponStoredRecord = {
+            ...freshCoupon,
+            usedCount: (Number(freshCoupon.usedCount) || 0) + 1,
+            updatedAt: nowIso,
+          };
+          committedCoupon = nextCoupon;
+          tx.setDoc(COLLECTIONS.shopCoupons, nextCoupon.id, { ...nextCoupon });
+        }
+
         tx.setDoc(COLLECTIONS.shopOrders, built.order.id, { ...orderRow });
         committedProducts = nextProducts;
         committedOrderRow = orderRow;
@@ -639,6 +701,11 @@ export function createFirestoreAdapter<
       if (result.ok && committedOrderRow) {
         for (const [pid, prow] of Object.entries(committedProducts)) {
           state.shopProducts[pid] = prow;
+        }
+        if (committedCoupon) {
+          const c = committedCoupon as ShopCouponStoredRecord;
+          if (!state.shopCoupons) state.shopCoupons = {};
+          state.shopCoupons[c.id] = c;
         }
         state.shopOrders[result.order.id] = committedOrderRow;
       }
@@ -673,7 +740,8 @@ export function createFirestoreAdapter<
       status: string,
       adminNote: string,
       restoreStockOnCancel: boolean,
-      paymentStatus?: string
+      paymentStatus?: string,
+      trackingCode?: string
     ): { ok: true; order: DecodedOrder } | { ok: false; status: number; error: string } {
       const row = state.shopOrders[id];
       if (!row) {
@@ -683,6 +751,7 @@ export function createFirestoreAdapter<
         status: string;
         items: Array<{ productId: string; quantity: number }>;
         adminNote?: string;
+        trackingCode?: string;
         paymentStatus?: string;
         invoiceNumber?: string;
         invoiceIssuedAt?: string;
@@ -721,6 +790,9 @@ export function createFirestoreAdapter<
       }
       order.status = status;
       order.adminNote = adminNote;
+      if (trackingCode !== undefined) {
+        order.trackingCode = trackingCode;
+      }
       if (paymentStatus) {
         order.paymentStatus = paymentStatus;
         if (paymentStatus === 'verified') {
@@ -745,12 +817,13 @@ export function createFirestoreAdapter<
       orderCode: string,
       phoneSuffix: string,
       paymentRef?: string,
-      receiptImageDataUrl?: string
+      receiptImageDataUrl?: string,
+      options?: { skipPhoneCheck?: boolean }
     ): { ok: true; order: DecodedOrder } | { ok: false; status: number; error: string } {
       const normCode = orderCode.trim().toUpperCase();
       for (const [id, row] of Object.entries(state.shopOrders)) {
         if (row.order_code.toUpperCase() !== normCode) continue;
-        if (!row.phone_digits.endsWith(phoneSuffix)) {
+        if (!options?.skipPhoneCheck && !row.phone_digits.endsWith(phoneSuffix)) {
           return {
             ok: false,
             status: 403,
@@ -1042,6 +1115,169 @@ export function createFirestoreAdapter<
         delete state.contactMessages[id];
       }
       persistDoc(COLLECTIONS.contactMessages, id, null);
+    },
+
+    // -- shop customers -----------------------------------------------------
+
+    listShopCustomers(): ShopCustomerStoredRecord[] {
+      return Object.values(state.shopCustomers ?? {})
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+
+    getShopCustomerById(id: string): ShopCustomerStoredRecord | null {
+      return state.shopCustomers?.[id] ?? null;
+    },
+
+    getShopCustomerByEmail(normalizedEmail: string): ShopCustomerStoredRecord | null {
+      const norm = normalizedEmail.trim().toLowerCase();
+      return (
+        Object.values(state.shopCustomers ?? {}).find(
+          (c) => c.normalizedEmail === norm
+        ) ?? null
+      );
+    },
+
+    createShopCustomer(customer: ShopCustomerStoredRecord): void {
+      if (!state.shopCustomers) state.shopCustomers = {};
+      state.shopCustomers[customer.id] = customer;
+      persistDoc(COLLECTIONS.shopCustomers, customer.id, { ...customer });
+    },
+
+    updateShopCustomer(
+      id: string,
+      patch: Partial<ShopCustomerStoredRecord>
+    ): ShopCustomerStoredRecord | null {
+      const existing = state.shopCustomers?.[id];
+      if (!existing) return null;
+      const updated: ShopCustomerStoredRecord = { ...existing, ...patch };
+      state.shopCustomers[id] = updated;
+      persistDoc(COLLECTIONS.shopCustomers, id, { ...updated });
+      return updated;
+    },
+
+    // -- shop coupons -------------------------------------------------------
+
+    listShopCoupons(): ShopCouponStoredRecord[] {
+      return Object.values(state.shopCoupons ?? {})
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+
+    getShopCouponByCode(normalizedCode: string): ShopCouponStoredRecord | null {
+      const norm = normalizedCode.trim().toUpperCase();
+      return (
+        Object.values(state.shopCoupons ?? {}).find(
+          (c) => c.code.trim().toUpperCase() === norm
+        ) ?? null
+      );
+    },
+
+    upsertShopCoupon(coupon: ShopCouponStoredRecord): void {
+      if (!state.shopCoupons) state.shopCoupons = {};
+      state.shopCoupons[coupon.id] = coupon;
+      persistDoc(COLLECTIONS.shopCoupons, coupon.id, { ...coupon });
+    },
+
+    deleteShopCoupon(id: string): void {
+      if (state.shopCoupons) {
+        delete state.shopCoupons[id];
+      }
+      persistDoc(COLLECTIONS.shopCoupons, id, null);
+    },
+
+    // -- blog posts & threaded comments ------------------------------------
+
+    listBlogPosts(includeHidden = false): BlogPostStoredRecord[] {
+      const items = Object.values(state.blogPosts ?? {}).filter(
+        (p) => includeHidden || p.isPublic
+      );
+      return items.slice().sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return b.publishedAt.localeCompare(a.publishedAt);
+      });
+    },
+
+    getBlogPost(idOrSlug: string): BlogPostStoredRecord | null {
+      const key = idOrSlug.trim();
+      if (!key) return null;
+      if (state.blogPosts?.[key]) return state.blogPosts[key];
+      const lower = key.toLowerCase();
+      return (
+        Object.values(state.blogPosts ?? {}).find(
+          (p) => p.slug.toLowerCase() === lower
+        ) ?? null
+      );
+    },
+
+    upsertBlogPost(post: BlogPostStoredRecord): void {
+      if (!state.blogPosts) state.blogPosts = {};
+      state.blogPosts[post.id] = post;
+      persistDoc(COLLECTIONS.blogPosts, post.id, { ...post });
+    },
+
+    deleteBlogPost(id: string): void {
+      if (state.blogPosts) {
+        delete state.blogPosts[id];
+      }
+      persistDoc(COLLECTIONS.blogPosts, id, null);
+      // Cascade-delete comments belonging to this post
+      for (const [cid, c] of Object.entries(state.blogComments ?? {})) {
+        if (c.postId === id) {
+          delete state.blogComments[cid];
+          persistDoc(COLLECTIONS.blogComments, cid, null);
+        }
+      }
+    },
+
+    listBlogComments(filter?: {
+      postId?: string;
+      status?: BlogCommentStoredRecord['status'];
+    }): BlogCommentStoredRecord[] {
+      let items = Object.values(state.blogComments ?? {});
+      if (filter?.postId) {
+        items = items.filter((c) => c.postId === filter.postId);
+      }
+      if (filter?.status) {
+        items = items.filter((c) => c.status === filter.status);
+      }
+      return items
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    },
+
+    getBlogComment(id: string): BlogCommentStoredRecord | null {
+      return state.blogComments?.[id] ?? null;
+    },
+
+    createBlogComment(comment: BlogCommentStoredRecord): void {
+      if (!state.blogComments) state.blogComments = {};
+      state.blogComments[comment.id] = comment;
+      persistDoc(COLLECTIONS.blogComments, comment.id, { ...comment });
+    },
+
+    updateBlogComment(
+      id: string,
+      patch: Partial<
+        Pick<
+          BlogCommentStoredRecord,
+          'status' | 'moderationNote' | 'body' | 'updatedAt'
+        >
+      >
+    ): BlogCommentStoredRecord | null {
+      const existing = state.blogComments?.[id];
+      if (!existing) return null;
+      const updated: BlogCommentStoredRecord = { ...existing, ...patch };
+      state.blogComments[id] = updated;
+      persistDoc(COLLECTIONS.blogComments, id, { ...updated });
+      return updated;
+    },
+
+    deleteBlogComment(id: string): void {
+      if (state.blogComments) {
+        delete state.blogComments[id];
+      }
+      persistDoc(COLLECTIONS.blogComments, id, null);
     },
   };
 

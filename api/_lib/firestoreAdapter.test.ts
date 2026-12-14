@@ -54,6 +54,18 @@ function createFakeServer() {
       for (const [id, v] of bucket(COLLECTIONS.guestbook)) {
         state.guestbook[id] = v as never;
       }
+      for (const [id, v] of bucket(COLLECTIONS.shopCustomers)) {
+        state.shopCustomers[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.shopCoupons)) {
+        state.shopCoupons[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.blogPosts)) {
+        state.blogPosts[id] = v as never;
+      }
+      for (const [id, v] of bucket(COLLECTIONS.blogComments)) {
+        state.blogComments[id] = v as never;
+      }
       return state;
     },
     async write(collection, id, value) {
@@ -374,6 +386,125 @@ test('recordOrderEmailDelivery persists delivery status and survives cold start'
   assert.equal(parsed.emailDelivery?.status, 'failed');
   assert.equal(parsed.emailDelivery?.errorCode, 'relay_denied');
   assert.equal(parsed.emailDelivery?.errorDetail, '550 Relay not permitted');
+});
+
+test('shop customers and promo coupons survive a simulated cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+
+  first.createShopCustomer({
+    id: 'cust-1',
+    fullName: 'Reza Alavi',
+    email: 'reza@example.com',
+    normalizedEmail: 'reza@example.com',
+    emailVerified: true,
+    passwordHash: 'abc',
+    passwordSalt: 'salt',
+    tokenVersion: 1,
+    phone: '09121112233',
+    city: 'Tehran',
+    postalCode: '1234567890',
+    address: 'Enghelab Sq',
+    isActive: true,
+    createdAt: '2026-06-01T00:00:00Z',
+    updatedAt: '2026-06-01T00:00:00Z',
+  });
+
+  first.upsertShopCoupon({
+    id: 'cp-1',
+    code: 'WELCOME10',
+    descriptionEn: '10% off',
+    descriptionFa: '۱۰ درصد تخفیف',
+    discountType: 'percent',
+    discountValue: 10,
+    minSubtotalToman: 0,
+    minSubtotalUsd: 0,
+    maxUses: 100,
+    usedCount: 0,
+    expiresAt: null,
+    isActive: true,
+    createdAt: '2026-06-01T00:00:00Z',
+    updatedAt: '2026-06-01T00:00:00Z',
+  });
+
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  const customer = second.getShopCustomerByEmail('REZA@example.com');
+  assert.equal(customer?.id, 'cust-1');
+  assert.equal(customer?.emailVerified, true);
+  assert.equal(second.listShopCustomers().length, 1);
+
+  const coupon = second.getShopCouponByCode('welcome10');
+  assert.equal(coupon?.discountValue, 10);
+  assert.equal(second.listShopCoupons().length, 1);
+});
+
+test('blog posts and threaded moderated comments survive a simulated cold start', async () => {
+  const server = createFakeServer();
+  const first = makeAdapter(server);
+  await first.hydrate();
+
+  first.upsertBlogPost({
+    id: 'post-1',
+    slug: 'can-bus-synthwave',
+    category: 'music',
+    titleEn: 'Late Night Lab Playlist',
+    titleFa: 'پلی‌لیست شبانه آزمایشگاه',
+    excerptEn: 'Cloud-hosted tracks from Google Drive.',
+    excerptFa: 'آهنگ‌های سبک میزبانی‌شده روی گوگل درایو.',
+    contentEn: 'Full editorial note.',
+    contentFa: 'متن کامل یادداشت.',
+    coverImageUrl: '',
+    tags: ['music', 'drive'],
+    mediaItems: [
+      {
+        id: 'm1',
+        kind: 'audio',
+        provider: 'google-drive',
+        titleEn: 'Track 1',
+        titleFa: 'قطعه ۱',
+        url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view',
+      },
+    ],
+    allowComments: true,
+    isPublic: true,
+    pinned: true,
+    publishedAt: '2026-06-05T10:00:00Z',
+    createdAt: '2026-06-05T10:00:00Z',
+    updatedAt: '2026-06-05T10:00:00Z',
+  });
+
+  first.createBlogComment({
+    id: 'cmt-1',
+    postId: 'post-1',
+    parentId: null,
+    authorId: 'cust-1',
+    authorName: 'Sara',
+    authorEmail: 'sara@example.com',
+    authorRole: 'member',
+    authorVerified: true,
+    body: 'Love this track!',
+    status: 'pending',
+    createdAt: '2026-06-05T11:00:00Z',
+    updatedAt: '2026-06-05T11:00:00Z',
+  });
+  first.updateBlogComment('cmt-1', {
+    status: 'approved',
+    updatedAt: '2026-06-05T11:05:00Z',
+  });
+  await first.flush();
+
+  const second = makeAdapter(server);
+  await second.hydrate();
+  const post = second.getBlogPost('can-bus-synthwave');
+  assert.equal(post?.id, 'post-1');
+  assert.equal(post?.mediaItems.length, 1);
+  const comments = second.listBlogComments({ postId: 'post-1', status: 'approved' });
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0].authorName, 'Sara');
 });
 
 
