@@ -114,7 +114,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <div
       className={`${
         siteSettings.stickyNavbar ? 'sticky top-0' : 'relative'
-      } z-40 px-2 pt-1.5 sm:px-4 sm:pt-2`}
+      } pwa-nav-safe-top z-40 px-2 sm:px-4`}
     >
       <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
         {/* Capsule 1: Brand Wordmark */}

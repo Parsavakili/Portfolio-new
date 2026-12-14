@@ -559,7 +559,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
       {/* =====================================================================
           TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
       ===================================================================== */}
-      <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:px-3 sm:pt-2">
+      <div className="pwa-nav-safe-top pointer-events-none flex w-full flex-col items-center gap-1 px-1.5 sm:px-3">
         <header className="pointer-events-none flex w-full max-w-full min-w-0 flex-nowrap items-center justify-center gap-1 sm:flex-wrap sm:gap-2">
           {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
           {siteSettings.showNavBrand && (

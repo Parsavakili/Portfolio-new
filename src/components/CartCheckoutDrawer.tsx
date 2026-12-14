@@ -944,7 +944,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         className="lg-modal-adaptive flex h-dvh w-full max-w-lg flex-col rounded-s-none sm:rounded-s-3xl text-slate-900 dark:text-slate-100"
       >
         {/* Drawer Header + Mode Switcher */}
-        <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4 dark:border-white/12 dark:bg-white/[0.03]">
+        <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 pb-3.5 pt-[max(0.875rem,var(--pwa-nav-pt))] sm:gap-3 sm:px-5 sm:pb-4 dark:border-white/12 dark:bg-white/[0.03]">
           <div className="flex min-w-0 items-center gap-2">
             <ShoppingBag className="h-5 w-5 shrink-0 text-cyan-700 dark:text-cyan-300" />
             <h3 className="truncate text-base font-bold tracking-tight text-slate-950 sm:text-lg dark:text-white">

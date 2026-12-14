@@ -74,7 +74,7 @@ export const GuestbookModal: React.FC<{
       aria-label={isFa ? 'دفتر مهمان' : 'Guestbook'}
       data-allow-scroll="true"
       dir={isFa ? 'rtl' : 'ltr'}
-      className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-2.5 backdrop-blur-sm sm:p-6"
+      className="pwa-modal-safe-y pointer-events-auto fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 px-2.5 backdrop-blur-sm sm:px-6"
       onClick={onClose}
     >
       <div

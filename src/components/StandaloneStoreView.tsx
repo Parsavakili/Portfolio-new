@@ -82,7 +82,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       </a>
 
       {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
-      <div className="sticky top-0 z-40 px-2 pt-1.5 sm:px-4 sm:pt-2">
+      <div className="pwa-nav-safe-top sticky top-0 z-40 px-2 sm:px-4">
         <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
           {/* Left Capsule: Back Navigation & View Switchers */}
           <LiquidGlassSurface

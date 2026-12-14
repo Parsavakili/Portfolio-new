@@ -1259,7 +1259,7 @@ export const AdminPanelModal: React.FC = () => {
         data-allow-scroll="true"
         dir={isRtl ? 'rtl' : 'ltr'}
         onClick={handleClose}
-        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-4 backdrop-blur-sm"
+        className="pwa-modal-safe-y fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 px-4 backdrop-blur-sm"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -1310,7 +1310,7 @@ export const AdminPanelModal: React.FC = () => {
       data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={requestClose}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/75 p-2 backdrop-blur-sm sm:p-5"
+      className="pwa-modal-safe-y fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/75 px-2 backdrop-blur-sm sm:px-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}

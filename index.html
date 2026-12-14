@@ -129,6 +129,15 @@
             document.documentElement.lang = 'en';
             document.documentElement.dir = 'ltr';
           }
+          var isStandalonePwa =
+            (window.matchMedia &&
+              (window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.matchMedia('(display-mode: minimal-ui)').matches)) ||
+            window.navigator.standalone === true;
+          if (isStandalonePwa) {
+            document.documentElement.classList.add('pwa-standalone');
+          }
         } catch (e) {}
       })();
     </script>

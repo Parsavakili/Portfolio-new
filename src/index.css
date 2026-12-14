@@ -2942,3 +2942,111 @@ summary:focus-visible,
 html[lang="fa"] li:not([class*="leading-"]) {
   line-height: 1.72;
 }
+
+/* ============================================================================
+   MOBILE PWA STANDALONE SAFE-AREA & STATUS BAR CLEARANCE
+   Prevents phone clock, battery, notch, and Dynamic Island from overlapping
+   top navigation bars when launched as an installed mobile Web App.
+   ============================================================================ */
+:root {
+  --pwa-status-clearance: env(safe-area-inset-top, 0px);
+  --pwa-nav-pt: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+  --pwa-nav-pt-sm: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+  --pwa-bottom-clearance: env(safe-area-inset-bottom, 0px);
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  :root {
+    --pwa-status-clearance: max(env(safe-area-inset-top, 0px), 2rem);
+    --pwa-nav-pt: calc(max(env(safe-area-inset-top, 0px), 2rem) + 0.75rem);
+    --pwa-nav-pt-sm: calc(max(env(safe-area-inset-top, 0px), 1.75rem) + 0.75rem);
+    --pwa-bottom-clearance: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+  }
+
+  section[id] {
+    scroll-margin-top: calc(5.5rem + var(--pwa-status-clearance));
+  }
+}
+
+html.pwa-standalone {
+  --pwa-status-clearance: max(env(safe-area-inset-top, 0px), 2rem);
+  --pwa-nav-pt: calc(max(env(safe-area-inset-top, 0px), 2rem) + 0.75rem);
+  --pwa-nav-pt-sm: calc(max(env(safe-area-inset-top, 0px), 1.75rem) + 0.75rem);
+  --pwa-bottom-clearance: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+}
+
+html.pwa-standalone section[id] {
+  scroll-margin-top: calc(5.5rem + var(--pwa-status-clearance));
+}
+
+.pwa-nav-safe-top {
+  padding-top: var(--pwa-nav-pt);
+}
+
+@media (min-width: 640px) {
+  .pwa-nav-safe-top {
+    padding-top: var(--pwa-nav-pt-sm);
+  }
+}
+
+/* Subtle top status-bar backdrop scrim in standalone PWA mode so scrolled
+   content never visually clashes with phone clock & battery indicators */
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  .pwa-nav-safe-top::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--pwa-status-clearance) + 0.5rem);
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      rgb(248 250 252 / 0.88) 0%,
+      rgb(248 250 252 / 0.52) 68%,
+      transparent 100%
+    );
+  }
+
+  html.dark .pwa-nav-safe-top::before {
+    background: linear-gradient(
+      to bottom,
+      rgb(2 4 10 / 0.88) 0%,
+      rgb(2 4 10 / 0.52) 68%,
+      transparent 100%
+    );
+  }
+}
+
+html.pwa-standalone .pwa-nav-safe-top::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--pwa-status-clearance) + 0.5rem);
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    rgb(248 250 252 / 0.88) 0%,
+    rgb(248 250 252 / 0.52) 68%,
+    transparent 100%
+  );
+}
+
+html.dark.pwa-standalone .pwa-nav-safe-top::before {
+  background: linear-gradient(
+    to bottom,
+    rgb(2 4 10 / 0.88) 0%,
+    rgb(2 4 10 / 0.52) 68%,
+    transparent 100%
+  );
+}
+
+.pwa-modal-safe-y {
+  padding-top: max(0.5rem, var(--pwa-nav-pt));
+  padding-bottom: max(0.5rem, var(--pwa-bottom-clearance));
+}
+
