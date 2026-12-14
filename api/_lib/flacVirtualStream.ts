@@ -301,3 +301,162 @@ export function inferStreamMediaContentType(input: {
   return null;
 }
 
+export function parseContentDispositionFilename(
+  header: string | null | undefined
+): string | null {
+  if (!header) return null;
+  const starMatch = /filename\*\s*=\s*(?:utf-8''|UTF-8'')([^;\r\n]+)/i.exec(header);
+  if (starMatch?.[1]) {
+    try {
+      return decodeURIComponent(starMatch[1].replace(/^["']|["']$/g, '').trim()).slice(0, 180) || null;
+    } catch {
+      return starMatch[1].trim().slice(0, 180) || null;
+    }
+  }
+  const plainMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(header);
+  const rawName = (plainMatch?.[1] || plainMatch?.[2] || '').trim().replace(/^["']|["']$/g, '');
+  if (!rawName) return null;
+  try {
+    return decodeURIComponent(rawName).slice(0, 180) || null;
+  } catch {
+    return rawName.slice(0, 180) || null;
+  }
+}
+
+export function detectMediaFromBytes(
+  bytes: Uint8Array
+): { kind: 'audio' | 'video' | 'image' | 'document'; mimeType: string } | null {
+  if (!bytes || bytes.length < 4) return null;
+
+  // ID3v2 tag (MP3) or raw MPEG frame sync (FF FB / FF F3 / FF F2 / FF E3)
+  if (
+    (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
+    (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 0x06) !== 0x00)
+  ) {
+    return { kind: 'audio', mimeType: 'audio/mpeg' };
+  }
+  // FLAC: "fLaC"
+  if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+    return { kind: 'audio', mimeType: 'audio/flac' };
+  }
+  // Ogg: "OggS"
+  if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+    return { kind: 'audio', mimeType: 'audio/ogg' };
+  }
+  // RIFF WAVE vs WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46
+  ) {
+    const tag = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+    if (tag === 'WAVE') return { kind: 'audio', mimeType: 'audio/wav' };
+    if (tag === 'WEBP') return { kind: 'image', mimeType: 'image/webp' };
+  }
+  // ISO BMFF (MP4 / M4A / MOV) -> "ftyp" at offset 4
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    if (brand.startsWith('m4a') || brand === 'm4b ') {
+      return { kind: 'audio', mimeType: 'audio/mp4' };
+    }
+    return { kind: 'video', mimeType: 'video/mp4' };
+  }
+  // WebM / Matroska EBML header
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    return { kind: 'video', mimeType: 'video/webm' };
+  }
+  // PNG
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return { kind: 'image', mimeType: 'image/png' };
+  }
+  // JPEG
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { kind: 'image', mimeType: 'image/jpeg' };
+  }
+  // GIF
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return { kind: 'image', mimeType: 'image/gif' };
+  }
+  // PDF
+  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+    return { kind: 'document', mimeType: 'application/pdf' };
+  }
+  return null;
+}
+
+export function resolveMediaProbeInfo(input: {
+  upstreamContentType?: string | null;
+  contentDisposition?: string | null;
+  url?: string | null;
+  bytes?: Uint8Array | null;
+}): {
+  kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+  mimeType: string;
+  filename: string | null;
+} {
+  const filename = parseContentDispositionFilename(input.contentDisposition);
+  const rawCt = (input.upstreamContentType || '').split(';')[0].trim().toLowerCase();
+  const isHtml = rawCt === 'text/html' || rawCt === 'application/xhtml+xml';
+  if (isHtml) {
+    return { kind: 'link', mimeType: rawCt, filename };
+  }
+
+  const fromHeader = inferStreamMediaContentType({
+    upstreamContentType: rawCt,
+    contentDisposition: input.contentDisposition,
+    url: input.url,
+  });
+
+  if (fromHeader && fromHeader !== 'application/octet-stream') {
+    const kind = fromHeader.startsWith('audio/')
+      ? 'audio'
+      : fromHeader.startsWith('video/')
+        ? 'video'
+        : fromHeader.startsWith('image/')
+          ? 'image'
+          : 'document';
+    return { kind, mimeType: fromHeader, filename };
+  }
+
+  if (rawCt.startsWith('image/')) {
+    return { kind: 'image', mimeType: rawCt, filename };
+  }
+  if (rawCt === 'application/pdf') {
+    return { kind: 'document', mimeType: rawCt, filename };
+  }
+
+  if (input.bytes && input.bytes.length >= 4) {
+    const sniffed = detectMediaFromBytes(input.bytes);
+    if (sniffed) {
+      return { kind: sniffed.kind, mimeType: sniffed.mimeType, filename };
+    }
+  }
+
+  if (filename) {
+    const inferredMime = mimeFromFilenameOrUrl(filename);
+    if (inferredMime) {
+      const kind = inferredMime.startsWith('audio/')
+        ? 'audio'
+        : inferredMime.startsWith('video/')
+          ? 'video'
+          : 'document';
+      return { kind, mimeType: inferredMime, filename };
+    }
+  }
+
+  return {
+    kind: rawCt.includes('pdf') || rawCt.includes('document') ? 'document' : 'link',
+    mimeType: rawCt || 'application/octet-stream',
+    filename,
+  };
+}
+
+

@@ -47,6 +47,7 @@ const {
   createShopLiveHub,
   decryptSecretDetailed,
   decryptSecretValue,
+  detectMediaFromBytes,
   encryptSecretValue,
   formatSseFrame,
   inferStreamMediaContentType,
@@ -56,6 +57,7 @@ const {
   isAllowedPublicWebhookUrl,
   normalizeSmtpPort,
   normalizeSmtpSecure,
+  parseContentDispositionFilename,
   parseHttpByteRange,
   planVirtualFlacSlice,
   readFlacBlockHeader,
@@ -63,6 +65,7 @@ const {
   resolveAndValidatePublicMediaUrl,
   resolveAndValidateSmtpHost,
   resolveAndValidateWebhookUrl,
+  resolveMediaProbeInfo,
   resolveSmtpTlsOptions,
   resolveTrustedClientIp,
   sanitizeEmailHeaderValue,
@@ -666,7 +669,7 @@ const {
       "img-src 'self' data: blob: https:",
       "media-src 'self' data: blob: https:",
       connectSrc,
-      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://drive.google.com https://docs.google.com https://www.youtube-nocookie.com https://www.aparat.com https://w.soundcloud.com https://open.spotify.com https://onedrive.live.com https://*.sharepoint.com",
+      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://drive.google.com https://docs.google.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.aparat.com https://w.soundcloud.com https://open.spotify.com https://onedrive.live.com https://*.sharepoint.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -4622,6 +4625,164 @@ const {
     return null;
   }
 
+  function parseContentDispositionFilename(
+    header: string | null | undefined
+  ): string | null {
+    if (!header) return null;
+    const starMatch = /filename\*\s*=\s*(?:utf-8''|UTF-8'')([^;\r\n]+)/i.exec(header);
+    if (starMatch?.[1]) {
+      try {
+        return decodeURIComponent(starMatch[1].replace(/^["']|["']$/g, '').trim()).slice(0, 180) || null;
+      } catch {
+        return starMatch[1].trim().slice(0, 180) || null;
+      }
+    }
+    const plainMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(header);
+    const rawName = (plainMatch?.[1] || plainMatch?.[2] || '').trim().replace(/^["']|["']$/g, '');
+    if (!rawName) return null;
+    try {
+      return decodeURIComponent(rawName).slice(0, 180) || null;
+    } catch {
+      return rawName.slice(0, 180) || null;
+    }
+  }
+
+  function detectMediaFromBytes(
+    bytes: Uint8Array
+  ): { kind: 'audio' | 'video' | 'image' | 'document'; mimeType: string } | null {
+    if (!bytes || bytes.length < 4) return null;
+
+    // ID3v2 tag (MP3) or raw MPEG frame sync (FF FB / FF F3 / FF F2 / FF E3)
+    if (
+      (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
+      (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 0x06) !== 0x00)
+    ) {
+      return { kind: 'audio', mimeType: 'audio/mpeg' };
+    }
+    // FLAC: "fLaC"
+    if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+      return { kind: 'audio', mimeType: 'audio/flac' };
+    }
+    // Ogg: "OggS"
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+      return { kind: 'audio', mimeType: 'audio/ogg' };
+    }
+    // RIFF WAVE vs WEBP
+    if (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46
+    ) {
+      const tag = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+      if (tag === 'WAVE') return { kind: 'audio', mimeType: 'audio/wav' };
+      if (tag === 'WEBP') return { kind: 'image', mimeType: 'image/webp' };
+    }
+    // ISO BMFF (MP4 / M4A / MOV) -> "ftyp" at offset 4
+    if (
+      bytes.length >= 12 &&
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70
+    ) {
+      const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+      if (brand.startsWith('m4a') || brand === 'm4b ') {
+        return { kind: 'audio', mimeType: 'audio/mp4' };
+      }
+      return { kind: 'video', mimeType: 'video/mp4' };
+    }
+    // WebM / Matroska EBML header
+    if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+      return { kind: 'video', mimeType: 'video/webm' };
+    }
+    // PNG
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return { kind: 'image', mimeType: 'image/png' };
+    }
+    // JPEG
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+      return { kind: 'image', mimeType: 'image/jpeg' };
+    }
+    // GIF
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+      return { kind: 'image', mimeType: 'image/gif' };
+    }
+    // PDF
+    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+      return { kind: 'document', mimeType: 'application/pdf' };
+    }
+    return null;
+  }
+
+  function resolveMediaProbeInfo(input: {
+    upstreamContentType?: string | null;
+    contentDisposition?: string | null;
+    url?: string | null;
+    bytes?: Uint8Array | null;
+  }): {
+    kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+    mimeType: string;
+    filename: string | null;
+  } {
+    const filename = parseContentDispositionFilename(input.contentDisposition);
+    const rawCt = (input.upstreamContentType || '').split(';')[0].trim().toLowerCase();
+    const isHtml = rawCt === 'text/html' || rawCt === 'application/xhtml+xml';
+    if (isHtml) {
+      return { kind: 'link', mimeType: rawCt, filename };
+    }
+
+    const fromHeader = inferStreamMediaContentType({
+      upstreamContentType: rawCt,
+      contentDisposition: input.contentDisposition,
+      url: input.url,
+    });
+
+    if (fromHeader && fromHeader !== 'application/octet-stream') {
+      const kind = fromHeader.startsWith('audio/')
+        ? 'audio'
+        : fromHeader.startsWith('video/')
+          ? 'video'
+          : fromHeader.startsWith('image/')
+            ? 'image'
+            : 'document';
+      return { kind, mimeType: fromHeader, filename };
+    }
+
+    if (rawCt.startsWith('image/')) {
+      return { kind: 'image', mimeType: rawCt, filename };
+    }
+    if (rawCt === 'application/pdf') {
+      return { kind: 'document', mimeType: rawCt, filename };
+    }
+
+    if (input.bytes && input.bytes.length >= 4) {
+      const sniffed = detectMediaFromBytes(input.bytes);
+      if (sniffed) {
+        return { kind: sniffed.kind, mimeType: sniffed.mimeType, filename };
+      }
+    }
+
+    if (filename) {
+      const inferredMime = mimeFromFilenameOrUrl(filename);
+      if (inferredMime) {
+        const kind = inferredMime.startsWith('audio/')
+          ? 'audio'
+          : inferredMime.startsWith('video/')
+            ? 'video'
+            : 'document';
+        return { kind, mimeType: inferredMime, filename };
+      }
+    }
+
+    return {
+      kind: rawCt.includes('pdf') || rawCt.includes('document') ? 'document' : 'link',
+      mimeType: rawCt || 'application/octet-stream',
+      filename,
+    };
+  }
+
   return {
     FLAC_COMPACT_HEADER_BYTES,
     FLAC_PROBESIZE_THRESHOLD,
@@ -4641,6 +4802,7 @@ const {
     createShopLiveHub,
     decryptSecretDetailed,
     decryptSecretValue,
+    detectMediaFromBytes,
     encryptSecretValue,
     formatSseFrame,
     inferStreamMediaContentType,
@@ -4650,6 +4812,7 @@ const {
     isAllowedPublicWebhookUrl,
     normalizeSmtpPort,
     normalizeSmtpSecure,
+    parseContentDispositionFilename,
     parseHttpByteRange,
     planVirtualFlacSlice,
     readFlacBlockHeader,
@@ -4657,6 +4820,7 @@ const {
     resolveAndValidatePublicMediaUrl,
     resolveAndValidateSmtpHost,
     resolveAndValidateWebhookUrl,
+    resolveMediaProbeInfo,
     resolveSmtpTlsOptions,
     resolveTrustedClientIp,
     sanitizeEmailHeaderValue,
@@ -14823,6 +14987,309 @@ export function createApiApp(): Express {
     nodeStream.pipe(res);
   };
 
+  interface CachedMediaInspectResult {
+    kind: 'audio' | 'video' | 'image' | 'document' | 'link';
+    mimeType: string;
+    filename: string | null;
+    provider: BlogMediaStoredItem['provider'];
+    expiresAt: number;
+  }
+  const mediaInspectCache = new Map<string, CachedMediaInspectResult>();
+
+  const setCachedMediaInspect = (key: string, val: Omit<CachedMediaInspectResult, 'expiresAt'>) => {
+    if (mediaInspectCache.size >= 128) {
+      const oldest = mediaInspectCache.keys().next().value;
+      if (oldest) mediaInspectCache.delete(oldest);
+    }
+    mediaInspectCache.set(key, {
+      ...val,
+      expiresAt: Date.now() + 15 * 60_000,
+    });
+  };
+
+  const readFirstProbeBytes = async (
+    upstream: globalThis.Response,
+    maxBytes = 64
+  ): Promise<Uint8Array> => {
+    if (!upstream.body) return new Uint8Array(0);
+    const reader = upstream.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let collected = 0;
+    try {
+      while (collected < maxBytes) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        const needed = maxBytes - collected;
+        const slice = value.byteLength > needed ? value.subarray(0, needed) : value;
+        chunks.push(slice);
+        collected += slice.byteLength;
+        if (value.byteLength >= needed) break;
+      }
+    } catch {
+      // Ignore read errors after partial probe
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    const merged = new Uint8Array(collected);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return merged;
+  };
+
+  const extractGdriveFileIdFromUrl = (rawUrl: string): string | null => {
+    try {
+      const u = new URL(rawUrl.trim());
+      const host = u.hostname.toLowerCase();
+      if (
+        host !== 'drive.google.com' &&
+        host !== 'docs.google.com' &&
+        host !== 'drive.usercontent.google.com'
+      ) {
+        return null;
+      }
+      const m = u.pathname.match(/\/(?:file|document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]{10,80})/);
+      if (m?.[1]) return m[1];
+      const q = u.searchParams.get('id');
+      if (q && /^[a-zA-Z0-9_-]{10,80}$/.test(q)) return q;
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const normalizeInspectTargetUrl = (rawUrl: string): string => {
+    try {
+      const u = new URL(rawUrl.trim());
+      const host = u.hostname.toLowerCase();
+      if (host === 'dropbox.com' || host.endsWith('.dropbox.com')) {
+        const copy = new URL(u.toString());
+        copy.searchParams.delete('dl');
+        copy.searchParams.set('raw', '1');
+        return copy.toString();
+      }
+      if (host === 'pixeldrain.com' || host === 'www.pixeldrain.com') {
+        const m = u.pathname.match(/^\/u\/([a-zA-Z0-9_-]{4,32})/);
+        if (m?.[1]) {
+          return `https://pixeldrain.com/api/file/${m[1]}`;
+        }
+      }
+      return u.toString();
+    } catch {
+      return rawUrl.trim();
+    }
+  };
+
+  const sniffUpstreamBytesSafely = async (
+    targetUrl: string,
+    followRedirectsPublicOnly: boolean,
+    signal: AbortSignal
+  ): Promise<{
+    upstreamContentType: string | null;
+    contentDisposition: string | null;
+    bytes: Uint8Array;
+    finalUrl: string;
+  } | null> => {
+    const reqHeaders = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      Accept: 'audio/*,video/*,image/*,application/pdf,*/*;q=0.8',
+      Range: 'bytes=0-63',
+    };
+
+    if (!followRedirectsPublicOnly) {
+      const resProbe = await fetch(targetUrl, {
+        method: 'GET',
+        headers: reqHeaders,
+        redirect: 'follow',
+        signal,
+      });
+      if (!resProbe.ok && resProbe.status !== 206) {
+        void resProbe.body?.cancel().catch(() => {});
+        return null;
+      }
+      const ct = resProbe.headers.get('content-type');
+      const cd = resProbe.headers.get('content-disposition');
+      const ctLow = (ct || '').split(';')[0].trim().toLowerCase();
+      const bytes =
+        ctLow === 'text/html' || ctLow === 'application/xhtml+xml'
+          ? new Uint8Array(0)
+          : await readFirstProbeBytes(resProbe, 64);
+      if (bytes.length === 0) void resProbe.body?.cancel().catch(() => {});
+      return {
+        upstreamContentType: ct,
+        contentDisposition: cd,
+        bytes,
+        finalUrl: resProbe.url || targetUrl,
+      };
+    }
+
+    let currentUrl = new URL(targetUrl);
+    for (let hop = 0; hop <= 5; hop += 1) {
+      const candidate = await fetch(currentUrl.toString(), {
+        method: 'GET',
+        headers: reqHeaders,
+        redirect: 'manual',
+        referrerPolicy: 'no-referrer',
+        signal,
+      });
+      if (
+        candidate.status >= 300 &&
+        candidate.status < 400 &&
+        candidate.headers.get('location')
+      ) {
+        void candidate.body?.cancel().catch(() => {});
+        if (hop === 5) return null;
+        const nextLoc = new URL(candidate.headers.get('location')!, currentUrl).toString();
+        const hopValidation = await resolveAndValidatePublicMediaUrl(nextLoc);
+        if (!hopValidation.ok) return null;
+        currentUrl = hopValidation.url;
+        continue;
+      }
+      if (!candidate.ok && candidate.status !== 206) {
+        void candidate.body?.cancel().catch(() => {});
+        return null;
+      }
+      const ct = candidate.headers.get('content-type');
+      const cd = candidate.headers.get('content-disposition');
+      const ctLow = (ct || '').split(';')[0].trim().toLowerCase();
+      const bytes =
+        ctLow === 'text/html' || ctLow === 'application/xhtml+xml'
+          ? new Uint8Array(0)
+          : await readFirstProbeBytes(candidate, 64);
+      if (bytes.length === 0) void candidate.body?.cancel().catch(() => {});
+      return {
+        upstreamContentType: ct,
+        contentDisposition: cd,
+        bytes,
+        finalUrl: currentUrl.toString(),
+      };
+    }
+    return null;
+  };
+
+  app.get('/api/blog/media/inspect', async (req: Request, res: Response) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 2000) {
+      res.status(400).json({ error: 'Valid media URL is required.' });
+      return;
+    }
+
+    const cacheKey = `inspect:${crypto
+      .createHash('sha256')
+      .update(rawUrl)
+      .digest('hex')
+      .slice(0, 24)}`;
+    const cached = mediaInspectCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({
+        ok: true,
+        provider: cached.provider,
+        kind: cached.kind,
+        mimeType: cached.mimeType,
+        filename: cached.filename,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12_000);
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    try {
+      const gdriveId = extractGdriveFileIdFromUrl(rawUrl);
+      if (gdriveId) {
+        const gdriveUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+          gdriveId
+        )}&export=download&confirm=t`;
+        const probed = await sniffUpstreamBytesSafely(gdriveUrl, false, controller.signal);
+        clearTimeout(timeoutId);
+        if (!probed) {
+          const fallbackVal = {
+            provider: 'google-drive' as const,
+            kind: 'document' as const,
+            mimeType: 'text/html',
+            filename: null,
+          };
+          res.json({ ok: true, ...fallbackVal });
+          return;
+        }
+        const info = resolveMediaProbeInfo({
+          upstreamContentType: probed.upstreamContentType,
+          contentDisposition: probed.contentDisposition,
+          url: probed.finalUrl,
+          bytes: probed.bytes,
+        });
+        // Google Drive confirmation / Google Docs viewer pages always play cleanly in /preview iframe
+        const resolvedKind =
+          info.kind === 'link' &&
+          (info.mimeType === 'text/html' || info.mimeType === 'application/xhtml+xml')
+            ? 'document'
+            : info.kind;
+        const resultPayload = {
+          provider: 'google-drive' as const,
+          kind: resolvedKind,
+          mimeType: info.mimeType,
+          filename: info.filename,
+        };
+        setCachedMediaInspect(cacheKey, resultPayload);
+        setCachedMediaInspect(`gdrive:${gdriveId}`, resultPayload);
+        res.json({ ok: true, ...resultPayload });
+        return;
+      }
+
+      const normalizedUrl = normalizeInspectTargetUrl(rawUrl);
+      const validation = await resolveAndValidatePublicMediaUrl(normalizedUrl);
+      if (!validation.ok) {
+        clearTimeout(timeoutId);
+        res.status(400).json({ error: validation.reason });
+        return;
+      }
+
+      const probed = await sniffUpstreamBytesSafely(
+        validation.url.toString(),
+        true,
+        controller.signal
+      );
+      clearTimeout(timeoutId);
+      const provider = detectServerMediaProvider(rawUrl);
+      if (!probed) {
+        res.json({
+          ok: true,
+          provider,
+          kind: 'link',
+          mimeType: 'application/octet-stream',
+          filename: null,
+        });
+        return;
+      }
+
+      const info = resolveMediaProbeInfo({
+        upstreamContentType: probed.upstreamContentType,
+        contentDisposition: probed.contentDisposition,
+        url: probed.finalUrl,
+        bytes: probed.bytes,
+      });
+      const resultPayload = {
+        provider,
+        kind: info.kind,
+        mimeType: info.mimeType,
+        filename: info.filename,
+      };
+      setCachedMediaInspect(cacheKey, resultPayload);
+      res.json({ ok: true, ...resultPayload });
+    } catch {
+      clearTimeout(timeoutId);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Could not inspect media metadata right now.' });
+      }
+    }
+  });
+
   app.get('/api/blog/media/gdrive/:fileId', async (req: Request, res: Response) => {
     const fileId = String(req.params.fileId ?? '').trim();
     if (!/^[a-zA-Z0-9_-]{10,80}$/.test(fileId)) {
@@ -14871,32 +15338,77 @@ export function createApiApp(): Express {
         redirect: 'follow',
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
       if (!upstream.ok && upstream.status !== 206) {
+        clearTimeout(timeoutId);
         res.status(502).json({ error: 'Media stream unavailable.' });
         return;
       }
 
-      const contentType = (upstream.headers.get('content-type') || 'application/octet-stream')
+      const rawContentType = (upstream.headers.get('content-type') || 'application/octet-stream')
         .split(';')[0]
         .trim()
         .toLowerCase();
 
       // Never proxy HTML confirmation/login pages as media
-      if (contentType === 'text/html' || contentType === 'application/xhtml+xml') {
+      if (rawContentType === 'text/html' || rawContentType === 'application/xhtml+xml') {
+        clearTimeout(timeoutId);
+        void upstream.body?.cancel().catch(() => {});
         res.status(502).json({ error: 'Media requires preview fallback.' });
         return;
       }
+
+      let contentType = rawContentType;
+      const contentDisposition = upstream.headers.get('content-disposition');
+      if (
+        contentType === 'application/octet-stream' ||
+        contentType === 'binary/octet-stream' ||
+        contentType === 'application/force-download' ||
+        contentType === 'application/download'
+      ) {
+        const probeFromDisp = resolveMediaProbeInfo({
+          upstreamContentType: rawContentType,
+          contentDisposition,
+          url: upstreamUrl,
+        });
+        if (probeFromDisp.mimeType !== 'application/octet-stream') {
+          contentType = probeFromDisp.mimeType;
+        } else {
+          const cachedMeta = mediaInspectCache.get(`gdrive:${fileId}`);
+          if (cachedMeta && cachedMeta.expiresAt > Date.now() && cachedMeta.mimeType !== 'application/octet-stream') {
+            contentType = cachedMeta.mimeType;
+          } else {
+            const probed = await sniffUpstreamBytesSafely(upstreamUrl, false, controller.signal);
+            if (probed) {
+              const info = resolveMediaProbeInfo({
+                upstreamContentType: rawContentType,
+                contentDisposition: probed.contentDisposition ?? contentDisposition,
+                url: upstreamUrl,
+                bytes: probed.bytes,
+              });
+              contentType = info.mimeType;
+              setCachedMediaInspect(`gdrive:${fileId}`, {
+                provider: 'google-drive',
+                kind: info.kind,
+                mimeType: info.mimeType,
+                filename: info.filename,
+              });
+            }
+          }
+        }
+      }
+      clearTimeout(timeoutId);
 
       const allowedPrefix =
         contentType.startsWith('audio/') ||
         contentType.startsWith('video/') ||
         contentType.startsWith('image/') ||
         contentType === 'application/octet-stream' ||
-        contentType === 'application/ogg';
+        contentType === 'application/ogg' ||
+        contentType === 'application/pdf';
 
       if (!allowedPrefix) {
+        void upstream.body?.cancel().catch(() => {});
         res.status(415).json({ error: 'Unsupported media stream type.' });
         return;
       }
@@ -15035,30 +15547,64 @@ export function createApiApp(): Express {
         break;
       }
 
-      clearTimeout(timeoutId);
       if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+        clearTimeout(timeoutId);
         res.status(502).json({ error: 'Media stream unavailable.' });
         return;
       }
 
-      const inferredMime = inferStreamMediaContentType({
+      let inferredMime = inferStreamMediaContentType({
         upstreamContentType: upstream.headers.get('content-type'),
         contentDisposition: upstream.headers.get('content-disposition'),
         url: currentUrl.toString(),
       });
 
       if (!inferredMime) {
+        clearTimeout(timeoutId);
         void upstream.body?.cancel().catch(() => {});
         res.status(415).json({ error: 'Unsupported media stream type.' });
         return;
       }
 
-      // Compact large embedded-cover FLAC streams on external hosts too
       const proxyCacheKey = `proxy:${crypto
         .createHash('sha256')
         .update(currentUrl.toString())
         .digest('hex')
         .slice(0, 24)}`;
+
+      // Upgrade extensionless binary streams using magic bytes (cached 15 min)
+      if (inferredMime === 'application/octet-stream') {
+        const cachedMeta = mediaInspectCache.get(proxyCacheKey);
+        if (cachedMeta && cachedMeta.expiresAt > Date.now() && cachedMeta.mimeType !== 'application/octet-stream') {
+          inferredMime = cachedMeta.mimeType;
+        } else {
+          const probed = await sniffUpstreamBytesSafely(
+            currentUrl.toString(),
+            true,
+            controller.signal
+          );
+          if (probed) {
+            const info = resolveMediaProbeInfo({
+              upstreamContentType: probed.upstreamContentType,
+              contentDisposition: probed.contentDisposition ?? upstream.headers.get('content-disposition'),
+              url: probed.finalUrl,
+              bytes: probed.bytes,
+            });
+            if (info.mimeType && info.mimeType !== 'application/octet-stream') {
+              inferredMime = info.mimeType;
+              setCachedMediaInspect(proxyCacheKey, {
+                provider: detectServerMediaProvider(rawUrl),
+                kind: info.kind,
+                mimeType: info.mimeType,
+                filename: info.filename,
+              });
+            }
+          }
+        }
+      }
+      clearTimeout(timeoutId);
+
+      // Compact large embedded-cover FLAC streams on external hosts too
       if (inferredMime === 'audio/flac' || inferredMime === 'audio/x-flac') {
         const cachedFlac = gdriveFlacLayoutCache.get(proxyCacheKey);
         if (cachedFlac && cachedFlac.expiresAt > Date.now() && cachedFlac.layout) {

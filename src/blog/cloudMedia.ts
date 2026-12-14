@@ -12,6 +12,7 @@ export interface ResolvedCloudMedia {
   providerLabelEn: string;
   providerLabelFa: string;
   inferredKind: BlogMediaKind;
+  needsMediaProbe: boolean;
   originalUrl: string;
   embedUrl?: string;
   directStreamUrl?: string;
@@ -34,11 +35,11 @@ export function normalizePastedMediaUrl(raw: string): string {
   if (!cleaned) return '';
   if (cleaned.startsWith('/assets/')) return cleaned;
   if (/^https?:\/\//i.test(cleaned)) {
-    return cleaned.replace(/[)"'\]،؛]+$/g, '').trim();
+    return cleaned.replace(/[)"'\]،؛.,!?]+$/g, '').trim();
   }
   const embedded = cleaned.match(/https?:\/\/\S+/i);
   if (embedded?.[0]) {
-    return embedded[0].replace(/[)"'\]،؛]+$/g, '').trim();
+    return embedded[0].replace(/[)"'\]،؛.,!?]+$/g, '').trim();
   }
   return cleaned;
 }
@@ -95,6 +96,13 @@ function extractYouTubeId(u: URL): string | null {
   return null;
 }
 
+function extractVimeoId(u: URL): string | null {
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'vimeo.com' && host !== 'player.vimeo.com') return null;
+  const match = u.pathname.match(/(?:\/video)?\/(\d{5,15})(?:$|[/?#])/);
+  return match?.[1] ?? null;
+}
+
 function extractAparatId(u: URL): string | null {
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   if (host !== 'aparat.com') return null;
@@ -110,6 +118,24 @@ function extractSpotifyEmbedUrl(u: URL): string | null {
   return `https://open.spotify.com/embed/${match[1]}/${match[2]}`;
 }
 
+function buildOneDriveEmbedUrl(u: URL, rawTrimmed: string): string | undefined {
+  if (u.pathname.includes('/embed') || u.searchParams.has('embed')) {
+    return rawTrimmed;
+  }
+  const host = u.hostname.toLowerCase();
+  if (host === 'onedrive.live.com') {
+    const resid = u.searchParams.get('resid') || u.searchParams.get('id');
+    const authkey = u.searchParams.get('authkey');
+    if (resid) {
+      const embed = new URL('https://onedrive.live.com/embed');
+      embed.searchParams.set('resid', resid);
+      if (authkey) embed.searchParams.set('authkey', authkey);
+      return embed.toString();
+    }
+  }
+  return undefined;
+}
+
 export function resolveCloudMediaUrl(
   rawUrl: string,
   preferredKind?: BlogMediaKind
@@ -122,6 +148,7 @@ export function resolveCloudMediaUrl(
       providerLabelEn: 'Invalid URL',
       providerLabelFa: 'لینک نامعتبر',
       inferredKind: preferredKind ?? 'link',
+      needsMediaProbe: false,
       originalUrl: trimmed,
     };
   }
@@ -140,6 +167,7 @@ export function resolveCloudMediaUrl(
       providerLabelEn: 'Local Asset',
       providerLabelFa: 'فایل داخلی',
       inferredKind: preferredKind ?? inferred,
+      needsMediaProbe: false,
       originalUrl: trimmed,
       directStreamUrl: trimmed,
       thumbnailUrl: inferred === 'image' ? trimmed : undefined,
@@ -153,15 +181,25 @@ export function resolveCloudMediaUrl(
   // 1. Google Drive (zero server storage — Range-capable proxy stream for audio/video + preview fallback)
   const gdriveId = extractGoogleDriveFileId(trimmed);
   if (gdriveId) {
-    const inferredKind: BlogMediaKind = preferredKind ?? 'document';
+    const isGoogleWorkspaceDoc =
+      host === 'docs.google.com' ||
+      /\/(?:document|presentation|spreadsheets)\/d\//.test(u.pathname);
+    const inferredKind: BlogMediaKind =
+      preferredKind ?? (isGoogleWorkspaceDoc ? 'document' : 'document');
+    const needsProbe =
+      !isGoogleWorkspaceDoc &&
+      (!preferredKind || preferredKind === 'document' || preferredKind === 'link');
     return {
       safe: true,
       provider: 'google-drive',
       providerLabelEn: 'Google Drive',
       providerLabelFa: 'گوگل درایو',
       inferredKind,
+      needsMediaProbe: needsProbe,
       originalUrl: trimmed,
-      embedUrl: `https://drive.google.com/file/d/${gdriveId}/preview`,
+      embedUrl: isGoogleWorkspaceDoc
+        ? trimmed.replace(/\/edit.*$/, '/preview')
+        : `https://drive.google.com/file/d/${gdriveId}/preview`,
       thumbnailUrl: `https://drive.google.com/thumbnail?id=${gdriveId}&sz=w1600`,
       downloadUrl: `https://drive.google.com/uc?export=download&id=${gdriveId}`,
       directStreamUrl:
@@ -181,7 +219,7 @@ export function resolveCloudMediaUrl(
     const dlCopy = new URL(u.toString());
     dlCopy.searchParams.delete('raw');
     dlCopy.searchParams.set('dl', '1');
-    const pathLower = u.pathname.toLowerCase();
+    const pathLower = `${u.pathname} ${decodeURIComponentSafe(u.search)}`.toLowerCase();
     const inferred: BlogMediaKind = AUDIO_EXT_RE.test(pathLower)
       ? 'audio'
       : VIDEO_EXT_RE.test(pathLower)
@@ -189,7 +227,13 @@ export function resolveCloudMediaUrl(
         : IMAGE_EXT_RE.test(pathLower)
           ? 'image'
           : 'document';
-    const finalKind = preferredKind ?? inferred;
+    const hasKnownAvExt = inferred === 'audio' || inferred === 'video' || inferred === 'image';
+    const finalKind =
+      preferredKind && (preferredKind !== 'document' && preferredKind !== 'link')
+        ? preferredKind
+        : hasKnownAvExt
+          ? inferred
+          : preferredKind ?? inferred;
     const rawUrlStr = rawCopy.toString();
     const isAv = finalKind === 'audio' || finalKind === 'video';
     return {
@@ -198,6 +242,7 @@ export function resolveCloudMediaUrl(
       providerLabelEn: 'Dropbox',
       providerLabelFa: 'دراپ‌باکس',
       inferredKind: finalKind,
+      needsMediaProbe: !hasKnownAvExt && (finalKind === 'document' || finalKind === 'link'),
       originalUrl: trimmed,
       directStreamUrl: isAv ? buildMediaProxyUrl(rawUrlStr) : rawUrlStr,
       fallbackStreamUrl: isAv ? rawUrlStr : undefined,
@@ -212,15 +257,19 @@ export function resolveCloudMediaUrl(
     host === 'onedrive.live.com' ||
     host.endsWith('.sharepoint.com')
   ) {
-    const isEmbed = u.pathname.includes('/embed') || u.searchParams.has('embed');
+    const embedUrl = buildOneDriveEmbedUrl(u, trimmed);
+    const finalKind = preferredKind ?? 'document';
+    const isAv = finalKind === 'audio' || finalKind === 'video';
     return {
       safe: true,
       provider: 'onedrive',
       providerLabelEn: 'OneDrive',
       providerLabelFa: 'وان‌درایو',
-      inferredKind: preferredKind ?? 'document',
+      inferredKind: finalKind,
+      needsMediaProbe: finalKind === 'document' || finalKind === 'link',
       originalUrl: trimmed,
-      embedUrl: isEmbed ? trimmed : undefined,
+      embedUrl,
+      directStreamUrl: isAv ? buildMediaProxyUrl(trimmed) : undefined,
       downloadUrl: trimmed,
     };
   }
@@ -233,7 +282,8 @@ export function resolveCloudMediaUrl(
       provider: 'youtube',
       providerLabelEn: 'YouTube',
       providerLabelFa: 'یوتیوب',
-      inferredKind: preferredKind ?? 'video',
+      inferredKind: preferredKind && preferredKind !== 'link' && preferredKind !== 'document' ? preferredKind : 'video',
+      needsMediaProbe: false,
       originalUrl: trimmed,
       embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}`,
       thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
@@ -248,20 +298,37 @@ export function resolveCloudMediaUrl(
       provider: 'aparat',
       providerLabelEn: 'Aparat',
       providerLabelFa: 'آپارات',
-      inferredKind: preferredKind ?? 'video',
+      inferredKind: preferredKind && preferredKind !== 'link' && preferredKind !== 'document' ? preferredKind : 'video',
+      needsMediaProbe: false,
       originalUrl: trimmed,
       embedUrl: `https://www.aparat.com/video/video/embed/videohash/${aparatId}/vt/frame`,
     };
   }
 
-  // 6. SoundCloud
+  // 6. Vimeo
+  const vimeoId = extractVimeoId(u);
+  if (vimeoId) {
+    return {
+      safe: true,
+      provider: 'direct',
+      providerLabelEn: 'Vimeo',
+      providerLabelFa: 'ویمئو',
+      inferredKind: 'video',
+      needsMediaProbe: false,
+      originalUrl: trimmed,
+      embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+    };
+  }
+
+  // 7. SoundCloud
   if (host === 'soundcloud.com' || host.endsWith('.soundcloud.com')) {
     return {
       safe: true,
       provider: 'soundcloud',
       providerLabelEn: 'SoundCloud',
       providerLabelFa: 'ساندکلود',
-      inferredKind: preferredKind ?? 'audio',
+      inferredKind: 'audio',
+      needsMediaProbe: false,
       originalUrl: trimmed,
       embedUrl: `https://w.soundcloud.com/player/?url=${encodeURIComponent(
         trimmed
@@ -269,7 +336,7 @@ export function resolveCloudMediaUrl(
     };
   }
 
-  // 7. Spotify
+  // 8. Spotify
   const spotifyEmbed = extractSpotifyEmbedUrl(u);
   if (spotifyEmbed) {
     return {
@@ -277,13 +344,35 @@ export function resolveCloudMediaUrl(
       provider: 'spotify',
       providerLabelEn: 'Spotify',
       providerLabelFa: 'اسپاتیفای',
-      inferredKind: preferredKind ?? 'audio',
+      inferredKind: 'audio',
+      needsMediaProbe: false,
       originalUrl: trimmed,
       embedUrl: spotifyEmbed,
     };
   }
 
-  // 8. MEGA
+  // 9. Pixeldrain (convert /u/:id -> /api/file/:id for direct streaming & auto-probe)
+  if (host === 'pixeldrain.com' || host === 'www.pixeldrain.com') {
+    const m = u.pathname.match(/^\/u\/([a-zA-Z0-9_-]{4,32})/);
+    const apiFileUrl = m?.[1] ? `https://pixeldrain.com/api/file/${m[1]}` : trimmed;
+    const finalKind = preferredKind ?? 'document';
+    const isAv = finalKind === 'audio' || finalKind === 'video';
+    return {
+      safe: true,
+      provider: 'direct',
+      providerLabelEn: 'Pixeldrain Cloud',
+      providerLabelFa: 'پیکسل‌درین',
+      inferredKind: finalKind,
+      needsMediaProbe: finalKind === 'document' || finalKind === 'link',
+      originalUrl: trimmed,
+      directStreamUrl: isAv ? buildMediaProxyUrl(apiFileUrl) : apiFileUrl,
+      fallbackStreamUrl: isAv ? apiFileUrl : undefined,
+      thumbnailUrl: finalKind === 'image' ? apiFileUrl : undefined,
+      downloadUrl: apiFileUrl,
+    };
+  }
+
+  // 10. MEGA
   if (host === 'mega.nz' || host === 'mega.co.nz') {
     return {
       safe: true,
@@ -291,12 +380,13 @@ export function resolveCloudMediaUrl(
       providerLabelEn: 'MEGA Cloud',
       providerLabelFa: 'مگا درایو',
       inferredKind: preferredKind ?? 'document',
+      needsMediaProbe: false,
       originalUrl: trimmed,
       downloadUrl: trimmed,
     };
   }
 
-  // 9. Direct Cloud / CDN / download-script file URL
+  // 11. Direct Cloud / CDN / download-script file URL
   const inspectTarget = `${u.pathname} ${decodeURIComponentSafe(u.search)}`;
   const inferred: BlogMediaKind = AUDIO_EXT_RE.test(inspectTarget)
     ? 'audio'
@@ -308,14 +398,22 @@ export function resolveCloudMediaUrl(
           ? 'document'
           : 'link';
 
-  const finalKind = preferredKind ?? inferred;
+  const hasExplicitExtKind = inferred === 'audio' || inferred === 'video' || inferred === 'image';
+  const finalKind =
+    preferredKind && (preferredKind !== 'link' && preferredKind !== 'document')
+      ? preferredKind
+      : hasExplicitExtKind
+        ? inferred
+        : preferredKind ?? inferred;
   const isAv = finalKind === 'audio' || finalKind === 'video';
+  const isExplicitArchiveOrDoc = DOC_EXT_RE.test(inspectTarget) && !/\.(pdf)(?:[?&#"'\s]|$)/i.test(inspectTarget);
   return {
     safe: true,
     provider: 'direct',
     providerLabelEn: 'Direct Media Link',
     providerLabelFa: 'لینک مستقیم رسانه',
     inferredKind: finalKind,
+    needsMediaProbe: !hasExplicitExtKind && !isExplicitArchiveOrDoc && (finalKind === 'link' || finalKind === 'document'),
     originalUrl: trimmed,
     directStreamUrl: isAv
       ? buildMediaProxyUrl(trimmed)
@@ -326,6 +424,59 @@ export function resolveCloudMediaUrl(
     thumbnailUrl: finalKind === 'image' ? trimmed : undefined,
     downloadUrl: trimmed,
   };
+}
+
+/**
+ * Extracts cloud drive & playable media URLs pasted inline inside a blog post's
+ * body text so they automatically render inside the interactive media player.
+ */
+export function extractInlineMediaUrlsFromText(text: string): string[] {
+  if (!text) return [];
+  const matches = text.match(/https?:\/\/[^\s<>"'`)\]]+/gi);
+  if (!matches) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of matches) {
+    const cleaned = normalizePastedMediaUrl(raw);
+    if (!cleaned || !isSafeExternalMediaUrl(cleaned) || seen.has(cleaned)) continue;
+    try {
+      const u = new URL(cleaned);
+      const host = u.hostname.toLowerCase();
+      const target = `${u.pathname} ${decodeURIComponentSafe(u.search)}`;
+      const isCloudOrMedia =
+        host === 'drive.google.com' ||
+        host === 'docs.google.com' ||
+        host === 'drive.usercontent.google.com' ||
+        host === 'dropbox.com' ||
+        host.endsWith('.dropbox.com') ||
+        host === 'dl.dropboxusercontent.com' ||
+        host === '1drv.ms' ||
+        host === 'onedrive.live.com' ||
+        host.endsWith('.sharepoint.com') ||
+        host === 'pixeldrain.com' ||
+        host === 'www.pixeldrain.com' ||
+        host === 'soundcloud.com' ||
+        host.endsWith('.soundcloud.com') ||
+        host === 'open.spotify.com' ||
+        host === 'youtu.be' ||
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'aparat.com' ||
+        host === 'www.aparat.com' ||
+        host === 'vimeo.com' ||
+        host === 'www.vimeo.com' ||
+        AUDIO_EXT_RE.test(target) ||
+        VIDEO_EXT_RE.test(target);
+      if (isCloudOrMedia) {
+        seen.add(cleaned);
+        out.push(cleaned);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return out.slice(0, 8);
 }
 
 function decodeURIComponentSafe(value: string): string {

@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLAC_COMPACT_HEADER_BYTES,
+  detectMediaFromBytes,
   inferStreamMediaContentType,
   inspectFlacPrefix,
+  parseContentDispositionFilename,
   parseHttpByteRange,
   planVirtualFlacSlice,
   readFlacBlockHeader,
+  resolveMediaProbeInfo,
 } from './flacVirtualStream.ts';
 
 function makeBlockHeader(isLast: boolean, type: number, len: number): Uint8Array {
@@ -220,4 +223,34 @@ test('isAllowedPublicMediaUrl and resolveAndValidatePublicMediaUrl allow public 
   );
   assert.equal(okDns.ok, true);
 });
+
+test('detectMediaFromBytes and resolveMediaProbeInfo identify extensionless Google Drive octet-stream MP3/FLAC/MP4 files', () => {
+  assert.equal(
+    parseContentDispositionFilename("attachment; filename*=UTF-8''Amy%20-%20Track.mp3"),
+    'Amy - Track.mp3'
+  );
+  assert.deepEqual(
+    detectMediaFromBytes(new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00])),
+    { kind: 'audio', mimeType: 'audio/mpeg' }
+  );
+  assert.deepEqual(
+    detectMediaFromBytes(new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x00])),
+    { kind: 'audio', mimeType: 'audio/flac' }
+  );
+  assert.deepEqual(
+    detectMediaFromBytes(new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32])),
+    { kind: 'video', mimeType: 'video/mp4' }
+  );
+
+  // Google Drive returns octet-stream with ID3 header and no extension in URL
+  const probedDrive = resolveMediaProbeInfo({
+    upstreamContentType: 'application/octet-stream',
+    contentDisposition: null,
+    url: 'https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOp&export=download&confirm=t',
+    bytes: new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00]),
+  });
+  assert.equal(probedDrive.kind, 'audio');
+  assert.equal(probedDrive.mimeType, 'audio/mpeg');
+});
+
 

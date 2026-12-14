@@ -596,7 +596,7 @@ export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, s
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
     connectSrc,
-    "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://drive.google.com https://docs.google.com https://www.youtube-nocookie.com https://www.aparat.com https://w.soundcloud.com https://open.spotify.com https://onedrive.live.com https://*.sharepoint.com",
+    "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://drive.google.com https://docs.google.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.aparat.com https://w.soundcloud.com https://open.spotify.com https://onedrive.live.com https://*.sharepoint.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

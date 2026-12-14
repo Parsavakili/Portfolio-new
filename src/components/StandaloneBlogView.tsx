@@ -25,7 +25,10 @@ import {
 import {
   BLOG_CATEGORY_META,
   estimateReadingMinutes,
+  extractInlineMediaUrlsFromText,
+  normalizePastedMediaUrl,
   resolveBlogCoverImageUrl,
+  resolveCloudMediaUrl,
 } from '../blog/cloudMedia';
 import { resolveBlogTheme } from '../blog/blogThemes';
 import { usePortfolioI18n } from '../i18n/translations';
@@ -123,6 +126,62 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
       ) ?? null
     );
   }, [posts, selectedPostSlug]);
+
+  const activePostMedia = useMemo(() => {
+    if (!activePost) return [];
+    const attached = Array.isArray(activePost.mediaItems) ? activePost.mediaItems : [];
+    const existingUrls = new Set(
+      attached.map((m) => normalizePastedMediaUrl(m.url))
+    );
+    const inlineUrls = extractInlineMediaUrlsFromText(
+      `${activePost.contentFa || ''}\n${activePost.contentEn || ''}`
+    );
+    const extras = inlineUrls
+      .filter((u) => !existingUrls.has(normalizePastedMediaUrl(u)))
+      .map((url, idx) => {
+        const quick = resolveCloudMediaUrl(url);
+        let derivedTitle = '';
+        try {
+          const parsed = new URL(url);
+          const candidate =
+            parsed.searchParams.get('file') ||
+            parsed.pathname.split('/').filter(Boolean).pop() ||
+            '';
+          const base = decodeURIComponent(candidate.replace(/\+/g, ' '))
+            .split('/')
+            .pop()
+            ?.replace(/\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|webm|mov)$/i, '')
+            .replace(/[_-]+/g, ' ')
+            .trim();
+          if (base && base.length >= 3 && !/^(view|download|uc|open|embed|file)$/i.test(base)) {
+            derivedTitle = base.slice(0, 80);
+          }
+        } catch {
+          derivedTitle = '';
+        }
+        return {
+          id: `inline_${idx}`,
+          kind: quick.inferredKind,
+          provider: quick.provider,
+          titleFa:
+            derivedTitle ||
+            (quick.inferredKind === 'video'
+              ? 'پخش ویدیو'
+              : quick.inferredKind === 'audio'
+                ? 'پخش فایل صوتی'
+                : 'رسانه'),
+          titleEn:
+            derivedTitle ||
+            (quick.inferredKind === 'video'
+              ? 'Video Player'
+              : quick.inferredKind === 'audio'
+                ? 'Audio Player'
+                : 'Media Player'),
+          url,
+        };
+      });
+    return [...attached, ...extras];
+  }, [activePost]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -423,14 +482,14 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                         activePost.contentEn || activePost.contentFa
                       )} min read`}
                 </span>
-                {(activePost.mediaItems?.length ?? 0) > 0 && (
+                {activePostMedia.length > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                      <Paperclip className="h-3.5 w-3.5" />
+                      <Music className="h-3.5 w-3.5" />
                       {isFa
-                        ? `${activePost.mediaItems.length} پیوست`
-                        : `${activePost.mediaItems.length} attachments`}
+                        ? `${activePostMedia.length} مدیا پلیر`
+                        : `${activePostMedia.length} playable`}
                     </span>
                   </>
                 )}
@@ -451,9 +510,9 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               )}
 
               {/* Cloud Drive Media Players (Audio, Video, Photos, Files from Drive/Dropbox/etc.) */}
-              {(activePost.mediaItems?.length ?? 0) > 0 && (
+              {activePostMedia.length > 0 && (
                 <div className="mt-6 space-y-4">
-                  {(activePost.mediaItems ?? []).map((media) => (
+                  {activePostMedia.map((media) => (
                     <BlogCloudMediaPlayer
                       key={media.id}
                       item={media}
@@ -622,7 +681,11 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                     (isFa ? post.contentFa : post.contentEn).slice(0, 140);
                   const catMeta =
                     BLOG_CATEGORY_META[post.category] ?? BLOG_CATEGORY_META.article;
-                  const mediaCount = post.mediaItems?.length ?? 0;
+                  const mediaCount =
+                    (post.mediaItems?.length ?? 0) +
+                    extractInlineMediaUrlsFromText(`${post.contentFa || ''}\n${post.contentEn || ''}`).filter(
+                      (u) => !(post.mediaItems ?? []).some((m) => normalizePastedMediaUrl(m.url) === normalizePastedMediaUrl(u))
+                    ).length;
                   return (
                     <article
                       key={post.id}
@@ -655,8 +718,12 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                                <Paperclip className="h-3 w-3" />
-                                {mediaCount}
+                                {post.category === 'music' ? (
+                                  <Music className="h-3 w-3" />
+                                ) : (
+                                  <Paperclip className="h-3 w-3" />
+                                )}
+                                {isFa ? `${mediaCount} قابل پخش` : `${mediaCount} media`}
                               </span>
                             </>
                           )}

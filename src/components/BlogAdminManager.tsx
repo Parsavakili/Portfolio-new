@@ -119,6 +119,8 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
   const [newMediaTitleEn, setNewMediaTitleEn] = useState('');
   const [newMediaDuration, setNewMediaDuration] = useState('');
   const [newMediaCaptionFa, setNewMediaCaptionFa] = useState('');
+  const [probingDraftUrl, setProbingDraftUrl] = useState(false);
+  const [probedDraftKind, setProbedDraftKind] = useState<BlogMediaKind | null>(null);
 
   // Admin inline reply state inside moderation tab
   const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
@@ -149,6 +151,55 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
     if (!newMediaUrl.trim()) return null;
     return resolveCloudMediaUrl(newMediaUrl, newMediaKind);
   }, [newMediaUrl, newMediaKind]);
+
+  useEffect(() => {
+    const cleaned = normalizePastedMediaUrl(newMediaUrl);
+    if (!cleaned || !isSafeExternalMediaUrl(cleaned)) {
+      setProbingDraftUrl(false);
+      setProbedDraftKind(null);
+      return;
+    }
+    const quick = resolveCloudMediaUrl(cleaned);
+    if (!quick.needsMediaProbe) {
+      setProbingDraftUrl(false);
+      setProbedDraftKind(quick.inferredKind);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setProbingDraftUrl(true);
+      fetch(`/api/blog/media/inspect?url=${encodeURIComponent(cleaned)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !data.ok) return;
+          const k = data.kind as BlogMediaKind;
+          if (k === 'audio' || k === 'video' || k === 'image' || k === 'document') {
+            setNewMediaKind(k);
+            setProbedDraftKind(k);
+          }
+          if (typeof data.filename === 'string' && data.filename.trim()) {
+            const niceTitle = data.filename
+              .replace(/\.[a-z0-9]{2,5}$/i, '')
+              .replace(/[_+]+/g, ' ')
+              .trim();
+            if (niceTitle) {
+              setNewMediaTitleFa((prev) => (prev.trim() ? prev : niceTitle));
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) setProbingDraftUrl(false);
+        });
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [newMediaUrl]);
 
   const resetEditor = () => {
     setEditingId(null);
@@ -806,9 +857,23 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                         }
                       >
                         {detectedDraftMedia.safe
-                          ? isFa
-                            ? `سرویس شناسایی‌شده: ${detectedDraftMedia.providerLabelFa} · با زدن «افزودن» یا «ذخیره مطلب» پیوست می‌شود`
-                            : `Detected: ${detectedDraftMedia.providerLabelEn} · attaches on Add or Save`
+                          ? probingDraftUrl
+                            ? isFa
+                              ? `سرویس ${detectedDraftMedia.providerLabelFa} · در حال بررسی خودکار نوع فایل برای پخش داخل سایت...`
+                              : `${detectedDraftMedia.providerLabelEn} · Inspecting media format for on-site player...`
+                            : isFa
+                              ? `${detectedDraftMedia.providerLabelFa}${
+                                  probedDraftKind === 'audio'
+                                    ? ' · فایل صوتی شناسایی شد (آماده پخش در مدیا پلیر)'
+                                    : probedDraftKind === 'video'
+                                      ? ' · ویدیو شناسایی شد (آماده پخش در مدیا پلیر)'
+                                      : probedDraftKind === 'image'
+                                        ? ' · تصویر شناسایی شد'
+                                        : probedDraftKind === 'document'
+                                          ? ' · فایل پیش‌نمایش‌دار شناسایی شد'
+                                          : ''
+                                } · با زدن «افزودن» یا «ذخیره مطلب» پیوست می‌شود`
+                              : `Detected: ${detectedDraftMedia.providerLabelEn} (${probedDraftKind ?? newMediaKind}) · attaches on Add or Save`
                           : isFa
                             ? 'لینک معتبر https نیست'
                             : 'Invalid https URL'}
@@ -830,7 +895,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                   <div className="space-y-2.5 border-t border-slate-800 pt-3">
                     {mediaItems.map((m) => (
                       <div key={m.id} className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
-                        <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="flex items-center gap-1.5 font-semibold text-white">
                             {m.kind === 'audio' ? (
                               <Music className="h-3.5 w-3.5 text-emerald-400" />
@@ -846,15 +911,34 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                             <span>{isFa ? m.titleFa : m.titleEn}</span>
                             <span className="text-[10px] text-slate-400">({m.provider})</span>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setMediaItems((prev) => prev.filter((x) => x.id !== m.id))
-                            }
-                            className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label={isFa ? 'نوع پخش‌کننده' : 'Player type'}
+                              value={m.kind}
+                              onChange={(e) => {
+                                const nextKind = e.target.value as BlogMediaKind;
+                                setMediaItems((prev) =>
+                                  prev.map((x) => (x.id === m.id ? { ...x, kind: nextKind } : x))
+                                );
+                              }}
+                              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+                            >
+                              <option value="audio">{isFa ? 'صوت / آهنگ' : 'Audio'}</option>
+                              <option value="video">{isFa ? 'ویدیو' : 'Video'}</option>
+                              <option value="image">{isFa ? 'تصویر' : 'Image'}</option>
+                              <option value="document">{isFa ? 'پیش‌نمایش فایل' : 'Document'}</option>
+                              <option value="link">{isFa ? 'لینک' : 'Link'}</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMediaItems((prev) => prev.filter((x) => x.id !== m.id))
+                              }
+                              className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <BlogCloudMediaPlayer item={m} isFa={isFa} />
                       </div>

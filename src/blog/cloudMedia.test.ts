@@ -195,3 +195,32 @@ test('buildCommentTree nests member and admin replies and preserves orphan repli
   assert.equal(tree[1].id, 'c4');
   assert.equal(estimateReadingMinutes('word '.repeat(400)), 2);
 });
+
+test('resolveCloudMediaUrl flags extensionless Drive links for probing and supports Pixeldrain, OneDrive embed, Vimeo, and inline extraction', async () => {
+  const { extractInlineMediaUrlsFromText } = await import('./cloudMedia');
+
+  const gdriveLink = resolveCloudMediaUrl(
+    'https://drive.google.com/file/d/1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG/view',
+    'link'
+  );
+  assert.equal(gdriveLink.needsMediaProbe, true);
+  assert.equal(gdriveLink.embedUrl, 'https://drive.google.com/file/d/1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG/preview');
+
+  const pd = resolveCloudMediaUrl('https://pixeldrain.com/u/abc12345', 'audio');
+  assert.equal(pd.directStreamUrl, '/api/blog/media/proxy?url=https%3A%2F%2Fpixeldrain.com%2Fapi%2Ffile%2Fabc12345');
+
+  const od = resolveCloudMediaUrl('https://onedrive.live.com/view.aspx?resid=12345!678&authkey=!XYZ');
+  assert.equal(od.embedUrl, 'https://onedrive.live.com/embed?resid=12345%21678&authkey=%21XYZ');
+
+  const vim = resolveCloudMediaUrl('https://vimeo.com/76979871');
+  assert.equal(vim.embedUrl, 'https://player.vimeo.com/video/76979871');
+  assert.equal(vim.needsMediaProbe, false);
+
+  const extracted = extractInlineMediaUrlsFromText(
+    'این آهنگ خوب رو گوش بدید https://drive.google.com/file/d/1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG/view و همچنین https://example.com/about و https://www.ritmahang.com/sabk/download.php?file=song.mp3'
+  );
+  assert.deepEqual(extracted, [
+    'https://drive.google.com/file/d/1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG/view',
+    'https://www.ritmahang.com/sabk/download.php?file=song.mp3',
+  ]);
+});
