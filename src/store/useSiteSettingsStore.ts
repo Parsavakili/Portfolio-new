@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import {
+  BLOG_THEME_IDS,
+  DEFAULT_BLOG_THEME,
+  type BlogThemeId,
+} from '../blog/blogThemes';
+import {
   isValidCmsDocId,
   sanitizeCmsItemPayload,
   type CmsItemKind,
@@ -349,6 +354,7 @@ export interface SiteSettings {
     | 'midnight-obsidian'
     | 'deep-emerald'
     | 'carbon-neutral';
+  blogTheme: BlogThemeId;
   fontPresetFa: 'tech-iranian' | 'modern-clean' | 'editorial-classic';
   fontPresetEn: 'tech-grotesk' | 'clean-sans' | 'mono-lab';
   fontScale: number;
@@ -541,6 +547,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   accentColor: '#00E5FF',
   secondaryAccentColor: '#10B981',
   surfacePreset: 'cyber-slate',
+  blogTheme: DEFAULT_BLOG_THEME,
   fontPresetFa: 'tech-iranian',
   fontPresetEn: 'tech-grotesk',
   fontScale: 1.0,
@@ -1166,6 +1173,7 @@ export function sanitizeSiteSettings(
       ] as const,
       d.surfacePreset
     ),
+    blogTheme: clampEnum(raw.blogTheme, BLOG_THEME_IDS, d.blogTheme),
     fontPresetFa: clampEnum(
       raw.fontPresetFa,
       ['tech-iranian', 'modern-clean', 'editorial-classic'] as const,

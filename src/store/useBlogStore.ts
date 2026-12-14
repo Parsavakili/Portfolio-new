@@ -216,9 +216,18 @@ export const useBlogStore = create<BlogStoreState>((set, get) => ({
         headers: adminBlogHeaders(true),
         body: JSON.stringify(draft),
       });
-      const data = await parseJsonSafe<{ post?: BlogPost; error?: string }>(res);
+      const data = await parseJsonSafe<{
+        post?: BlogPost;
+        error?: string;
+        detail?: string[];
+      }>(res);
       if (!res.ok || !data?.post) {
-        return { ok: false, error: data?.error ?? 'Could not save post.' };
+        const detailSuffix =
+          Array.isArray(data?.detail) && data.detail[0] ? ` (${data.detail[0]})` : '';
+        return {
+          ok: false,
+          error: `${data?.error ?? 'Could not save post.'}${detailSuffix}`,
+        };
       }
       await Promise.all([get().loadAdminPosts(), get().loadPublicPosts()]);
       return { ok: true, post: data.post };

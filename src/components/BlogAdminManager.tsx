@@ -3,6 +3,7 @@ import {
   Check,
   Cloud,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -11,6 +12,7 @@ import {
   Link2,
   MessageSquare,
   Music,
+  Palette,
   Pin,
   Plus,
   RefreshCw,
@@ -28,8 +30,14 @@ import type {
   BlogPost,
 } from '../blog/blogTypes';
 import {
+  BLOG_THEME_LIST,
+  resolveBlogTheme,
+  type BlogThemeId,
+} from '../blog/blogThemes';
+import {
   BLOG_CATEGORY_META,
   isSafeExternalMediaUrl,
+  normalizePastedMediaUrl,
   resolveCloudMediaUrl,
 } from '../blog/cloudMedia';
 import {
@@ -37,6 +45,8 @@ import {
   type AdminBlogCommentItem,
   type AdminBlogPostItem,
 } from '../store/useBlogStore';
+import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+import { useSpaceStore } from '../store/useSpaceStore';
 import { BlogCloudMediaPlayer } from './BlogCloudMediaPlayer';
 
 interface BlogAdminManagerProps {
@@ -66,11 +76,22 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
   const submitAdminReply = useBlogStore((s) => s.submitAdminReply);
   const deleteAdminComment = useBlogStore((s) => s.deleteAdminComment);
 
-  const [subTab, setSubTab] = useState<'posts' | 'comments'>('posts');
+  const siteSettings = useSiteSettingsStore((s) => s.settings);
+  const saveSiteSettings = useSiteSettingsStore((s) => s.saveSettings);
+  const closeAdminModal = useSiteSettingsStore((s) => s.closeAdminModal);
+  const openBlogView = useSpaceStore((s) => s.openBlogView);
+
+  const [subTab, setSubTab] = useState<'posts' | 'comments' | 'themes'>('posts');
   const [commentFilter, setCommentFilter] = useState<BlogCommentStatus | 'all'>('pending');
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savingThemeId, setSavingThemeId] = useState<BlogThemeId | null>(null);
+
+  const activeBlogTheme = useMemo(
+    () => resolveBlogTheme(siteSettings.blogTheme),
+    [siteSettings.blogTheme]
+  );
 
   // Post Editor state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -169,20 +190,19 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
     setPinned(post.pinned);
     setAllowComments(post.allowComments);
     setMediaItems(Array.isArray(post.mediaItems) ? post.mediaItems : []);
+    setNewMediaUrl('');
+    setNewMediaTitleFa('');
+    setNewMediaTitleEn('');
+    setNewMediaDuration('');
+    setNewMediaCaptionFa('');
     setEditorOpen(true);
     setErrorMsg(null);
   };
 
-  const handleAddMediaAttachment = () => {
-    const url = newMediaUrl.trim();
-    if (!url || !isSafeExternalMediaUrl(url)) {
-      setErrorMsg(
-        isFa
-          ? 'لطفاً یک لینک معتبر https از گوگل درایو، دراپ‌باکس، وان‌درایو، ساندکلود، یوتیوب یا فایل مستقیم وارد کنید.'
-          : 'Enter a valid https:// URL from Google Drive, Dropbox, OneDrive, SoundCloud, YouTube, or direct CDN.'
-      );
-      return;
-    }
+  const buildDraftAttachment = (): BlogMediaAttachment | null => {
+    const url = normalizePastedMediaUrl(newMediaUrl);
+    if (!url) return null;
+    if (!isSafeExternalMediaUrl(url)) return null;
     const resolved = resolveCloudMediaUrl(url, newMediaKind);
     const attachment: BlogMediaAttachment = {
       id: `med_${Date.now().toString(36)}`,
@@ -191,16 +211,35 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
       titleFa:
         newMediaTitleFa.trim() ||
         newMediaTitleEn.trim() ||
-        (newMediaKind === 'audio' ? 'فایل صوتی ابری' : 'رسانه ابری'),
+        (newMediaKind === 'audio' ? 'فایل صوتی' : 'رسانه پیوست'),
       titleEn:
         newMediaTitleEn.trim() ||
         newMediaTitleFa.trim() ||
-        (newMediaKind === 'audio' ? 'Cloud Audio Track' : 'Cloud Media'),
+        (newMediaKind === 'audio' ? 'Audio Track' : 'Attached Media'),
       url,
-      duration: newMediaDuration.trim() || undefined,
-      captionFa: newMediaCaptionFa.trim() || undefined,
-      captionEn: newMediaCaptionFa.trim() || undefined,
     };
+    const trimmedDuration = newMediaDuration.trim();
+    const trimmedCaption = newMediaCaptionFa.trim();
+    if (trimmedDuration) attachment.duration = trimmedDuration;
+    if (trimmedCaption) {
+      attachment.captionFa = trimmedCaption;
+      attachment.captionEn = trimmedCaption;
+    }
+    return attachment;
+  };
+
+  const handleAddMediaAttachment = () => {
+    const url = normalizePastedMediaUrl(newMediaUrl);
+    if (!url || !isSafeExternalMediaUrl(url)) {
+      setErrorMsg(
+        isFa
+          ? 'لطفاً یک لینک معتبر https یا http (گوگل درایو، دراپ‌باکس، ساندکلود، یوتیوب یا لینک مستقیم فایل) وارد کنید.'
+          : 'Enter a valid https:// or http:// URL (Google Drive, Dropbox, SoundCloud, YouTube, or direct file link).'
+      );
+      return;
+    }
+    const attachment = buildDraftAttachment();
+    if (!attachment) return;
     setMediaItems((prev) => [...prev, attachment]);
     setNewMediaUrl('');
     setNewMediaTitleFa('');
@@ -210,12 +249,61 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
     setErrorMsg(null);
   };
 
+  const handleSelectBlogTheme = async (themeId: BlogThemeId) => {
+    if (savingThemeId) return;
+    setSavingThemeId(themeId);
+    setErrorMsg(null);
+    const ok = await saveSiteSettings({
+      ...siteSettings,
+      blogTheme: themeId,
+    });
+    setSavingThemeId(null);
+    if (!ok) {
+      setErrorMsg(
+        isFa
+          ? 'ذخیره تم وبلاگ انجام نشد. دوباره تلاش کنید.'
+          : 'Could not save blog theme. Please try again.'
+      );
+      return;
+    }
+    const picked = resolveBlogTheme(themeId);
+    showToast(
+      isFa
+        ? `تم «${picked.nameFa}» با موفقیت برای وبلاگ فعال و ذخیره شد.`
+        : `"${picked.nameEn}" blog theme applied and saved.`
+    );
+  };
+
   const handleSavePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!titleFa.trim() && !titleEn.trim()) {
       setErrorMsg(isFa ? 'عنوان مطلب الزامی است.' : 'Post title is required.');
       return;
     }
+
+    // Auto-include a pasted media URL even if the admin clicked Save directly
+    // without pressing "Add Cloud Media" first.
+    let finalMediaItems = [...mediaItems];
+    const pendingUrl = normalizePastedMediaUrl(newMediaUrl);
+    if (pendingUrl) {
+      if (!isSafeExternalMediaUrl(pendingUrl)) {
+        setErrorMsg(
+          isFa
+            ? 'لینک واردشده در بخش رسانه معتبر نیست (باید با https:// یا http:// شروع شود).'
+            : 'The pasted media URL is invalid (must start with https:// or http://).'
+        );
+        return;
+      }
+      const alreadyAttached = finalMediaItems.some((m) => m.url.trim() === pendingUrl);
+      if (!alreadyAttached) {
+        const draftAttachment = buildDraftAttachment();
+        if (draftAttachment) {
+          finalMediaItems = [...finalMediaItems, draftAttachment];
+          setMediaItems(finalMediaItems);
+        }
+      }
+    }
+
     setSaving(true);
     setErrorMsg(null);
     const tags = tagsInput
@@ -224,8 +312,8 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
       .filter(Boolean);
 
     const payload: Partial<BlogPost> = {
-      id: editingId ?? undefined,
-      slug: slug.trim() || undefined,
+      ...(editingId ? { id: editingId } : {}),
+      ...(slug.trim() ? { slug: slug.trim() } : {}),
       category,
       titleFa: titleFa.trim() || titleEn.trim(),
       titleEn: titleEn.trim() || titleFa.trim(),
@@ -233,9 +321,9 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
       excerptEn: excerptEn.trim(),
       contentFa: contentFa.trim(),
       contentEn: contentEn.trim(),
-      coverImageUrl: coverImageUrl.trim(),
+      coverImageUrl: normalizePastedMediaUrl(coverImageUrl),
       tags,
-      mediaItems,
+      mediaItems: finalMediaItems,
       isPublic,
       pinned,
       allowComments,
@@ -333,6 +421,23 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
           </button>
           <button
             type="button"
+            data-testid="admin-blog-subtab-themes"
+            onClick={() => setSubTab('themes')}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+              subTab === 'themes'
+                ? 'bg-amber-400 text-slate-950'
+                : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Palette className="h-3.5 w-3.5" />
+            <span>
+              {isFa
+                ? `تم وبلاگ (${BLOG_THEME_LIST.length})`
+                : `Themes (${BLOG_THEME_LIST.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               void loadAdminPosts();
               void loadAdminComments('all');
@@ -394,6 +499,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
           {/* Post Editor Form */}
           {editorOpen && (
             <form
+              noValidate
               onSubmit={handleSavePost}
               data-testid="admin-blog-post-form"
               className="space-y-4 rounded-2xl border border-cyan-500/35 bg-[#060c1a] p-4 sm:p-5"
@@ -615,12 +721,27 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                 <div className="grid gap-2.5 sm:grid-cols-4">
                   <div className="sm:col-span-3">
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       dir="ltr"
                       data-testid="admin-blog-media-url"
                       value={newMediaUrl}
-                      onChange={(e) => setNewMediaUrl(e.target.value)}
-                      placeholder="https://drive.google.com/file/d/.../view  |  Dropbox  |  OneDrive  |  SoundCloud  |  .mp3"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewMediaUrl(val);
+                        const cleaned = normalizePastedMediaUrl(val);
+                        if (cleaned && isSafeExternalMediaUrl(cleaned)) {
+                          const guessed = resolveCloudMediaUrl(cleaned);
+                          if (
+                            guessed.inferredKind === 'audio' ||
+                            guessed.inferredKind === 'video' ||
+                            guessed.inferredKind === 'image'
+                          ) {
+                            setNewMediaKind(guessed.inferredKind);
+                          }
+                        }
+                      }}
+                      placeholder="https://drive.google.com/file/d/.../view  |  Dropbox  |  SoundCloud  |  لینک مستقیم .mp3"
                       className={INPUT_CLASS}
                     />
                   </div>
@@ -686,8 +807,8 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                       >
                         {detectedDraftMedia.safe
                           ? isFa
-                            ? `سرویس شناسایی‌شده: ${detectedDraftMedia.providerLabelFa}`
-                            : `Detected provider: ${detectedDraftMedia.providerLabelEn}`
+                            ? `سرویس شناسایی‌شده: ${detectedDraftMedia.providerLabelFa} · با زدن «افزودن» یا «ذخیره مطلب» پیوست می‌شود`
+                            : `Detected: ${detectedDraftMedia.providerLabelEn} · attaches on Add or Save`
                           : isFa
                             ? 'لینک معتبر https نیست'
                             : 'Invalid https URL'}
@@ -774,6 +895,12 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                   </span>
                 </label>
               </div>
+
+              {errorMsg && (
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-semibold text-rose-200">
+                  {errorMsg}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
                 <button
@@ -905,6 +1032,185 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
               ))}
             </div>
           )}
+        </div>
+      ) : subTab === 'themes' ? (
+        /* ===================== BLOG THEME STUDIO (8 THEMES) ===================== */
+        <div data-testid="admin-blog-themes-panel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-[#060c1a] p-4">
+            <div>
+              <h4 className="text-xs font-bold text-amber-300">
+                {isFa
+                  ? `تم فعال فعلی: ${activeBlogTheme.nameFa}`
+                  : `Active Blog Theme: ${activeBlogTheme.nameEn}`}
+              </h4>
+              <p className="mt-1 text-[11px] text-slate-400">
+                {isFa
+                  ? 'یکی از ۸ تم اختصاصی زیر را انتخاب کنید تا ظاهر، رنگ‌بندی، کارت‌ها و پلیر موزیک وبلاگ به‌صورت آنی برای همه بازدیدکنندگان تغییر کند.'
+                  : 'Pick any of the 8 curated themes below to instantly update the blog mood, cards, backdrop glow, and audio player for every visitor.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="admin-blog-preview-theme-btn"
+              onClick={() => {
+                closeAdminModal();
+                openBlogView();
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>{isFa ? 'مشاهده وبلاگ با این تم' : 'Preview Blog'}</span>
+            </button>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {BLOG_THEME_LIST.map((themeItem) => {
+              const isSelected = activeBlogTheme.id === themeItem.id;
+              const isBusy = savingThemeId === themeItem.id;
+              const [c1, c2] = themeItem.previewSwatches;
+              return (
+                <button
+                  key={themeItem.id}
+                  type="button"
+                  disabled={Boolean(savingThemeId)}
+                  data-testid={`admin-blog-theme-card-${themeItem.id}`}
+                  aria-pressed={isSelected}
+                  onClick={() => void handleSelectBlogTheme(themeItem.id)}
+                  className={`group flex flex-col overflow-hidden rounded-2xl border text-start transition-all ${
+                    isSelected
+                      ? 'border-amber-400 bg-amber-500/10 ring-2 ring-amber-400/35'
+                      : 'border-slate-800 bg-[#050914] hover:border-slate-600 hover:bg-[#091124]'
+                  } disabled:opacity-70`}
+                >
+                  {/* Live Miniature Blog UI Mockup */}
+                  <div
+                    className="relative h-32 w-full overflow-hidden border-b border-white/10 p-3"
+                    style={{ backgroundColor: themeItem.previewBg }}
+                  >
+                    {/* Ambient glow blobs matching the theme */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-6 end-4 h-20 w-20 rounded-full opacity-35 blur-2xl"
+                      style={{ backgroundColor: c1 }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-6 start-4 h-20 w-20 rounded-full opacity-30 blur-2xl"
+                      style={{ backgroundColor: c2 }}
+                    />
+
+                    {/* Mini header strip */}
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: c1 }}
+                        />
+                        <span
+                          className="h-2 w-14 rounded-full opacity-80"
+                          style={{ backgroundColor: c2 }}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {themeItem.previewSwatches.map((swatch, idx) => (
+                          <span
+                            key={`${themeItem.id}-sw-${idx}`}
+                            className="h-3 w-3 rounded-full border border-white/25 shadow-sm"
+                            style={{ backgroundColor: swatch }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Mini Hero + Audio Strip + Cards */}
+                    <div className="relative z-10 mt-2.5 grid grid-cols-3 gap-2">
+                      <div
+                        className="col-span-2 rounded-lg border border-white/10 p-2 shadow-sm"
+                        style={{ backgroundColor: themeItem.previewCard }}
+                      >
+                        <div
+                          className="h-2 w-3/4 rounded-full"
+                          style={{ backgroundColor: c1 }}
+                        />
+                        <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/20" />
+                        <div className="mt-1 h-1.5 w-2/3 rounded-full bg-white/15" />
+                        {/* Mini audio player bar */}
+                        <div className="mt-2 flex items-center gap-1.5 rounded-md bg-black/25 px-1.5 py-1">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: c1 }}
+                          />
+                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className="h-full w-3/5 rounded-full"
+                              style={{ backgroundColor: c2 }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className="flex flex-col justify-between rounded-lg border border-white/10 p-2"
+                        style={{ backgroundColor: themeItem.previewCard }}
+                      >
+                        <div
+                          className="h-8 w-full rounded-md opacity-75"
+                          style={{
+                            background: `linear-gradient(135deg, ${c1}, ${c2})`,
+                          }}
+                        />
+                        <div className="h-1.5 w-4/5 rounded-full bg-white/25" />
+                        <div className="h-1.5 w-1/2 rounded-full bg-white/15" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Theme Meta & Status */}
+                  <div className="flex flex-1 items-start justify-between gap-2 p-3.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-white">
+                          {isFa ? themeItem.nameFa : themeItem.nameEn}
+                        </span>
+                        <span className="text-[10px] font-medium text-slate-400">
+                          {isFa ? themeItem.nameEn : themeItem.nameFa}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-5 text-slate-400">
+                        {isFa ? themeItem.taglineFa : themeItem.taglineEn}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                        isSelected
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-slate-700 bg-slate-900 text-slate-300 group-hover:border-slate-500'
+                      }`}
+                    >
+                      {isBusy ? (
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                      ) : isSelected ? (
+                        <Check className="h-3 w-3" />
+                      ) : null}
+                      <span>
+                        {isBusy
+                          ? isFa
+                            ? 'ذخیره...'
+                            : 'Saving...'
+                          : isSelected
+                            ? isFa
+                              ? 'فعال'
+                              : 'Active'
+                            : isFa
+                              ? 'انتخاب'
+                              : 'Apply'}
+                      </span>
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : (
         /* ===================== COMMENTS MODERATION & ADMIN REPLIES ===================== */

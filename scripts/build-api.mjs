@@ -51,10 +51,13 @@ const HELPERS = [
   'firestoreStore.ts',
   'firestoreAdapter.ts',
   'shopLiveHub.ts',
+  'flacVirtualStream.ts',
 ];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
 const NEEDED = [
+  'FLAC_COMPACT_HEADER_BYTES',
+  'FLAC_PROBESIZE_THRESHOLD',
   'buildAdminNotificationEmail',
   'buildContactAdminAlertEmail',
   'buildContactAdminReplyEmail',
@@ -73,11 +76,18 @@ const NEEDED = [
   'decryptSecretValue',
   'encryptSecretValue',
   'formatSseFrame',
+  'inferStreamMediaContentType',
+  'inspectFlacPrefix',
+  'isAllowedPublicMediaUrl',
   'isAllowedPublicSmtpHost',
   'isAllowedPublicWebhookUrl',
   'normalizeSmtpPort',
   'normalizeSmtpSecure',
+  'parseHttpByteRange',
+  'planVirtualFlacSlice',
+  'readFlacBlockHeader',
   'readServiceAccount',
+  'resolveAndValidatePublicMediaUrl',
   'resolveAndValidateSmtpHost',
   'resolveAndValidateWebhookUrl',
   'resolveSmtpTlsOptions',

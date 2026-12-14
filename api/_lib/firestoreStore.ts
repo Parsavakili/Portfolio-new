@@ -498,6 +498,29 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
         : firebaseAdminGetFirestore(app as never)
     ) as unknown as FirestoreLike;
 
+    try {
+      db.settings?.({ ignoreUndefinedProperties: true });
+    } catch {
+      // Firestore throws if settings() was already called on this instance;
+      // stripUndefinedDeep below still guarantees clean payloads.
+    }
+
+    const stripUndefinedDeep = <T,>(input: T): T => {
+      if (Array.isArray(input)) {
+        return input.map((item) => stripUndefinedDeep(item)) as unknown as T;
+      }
+      if (input && typeof input === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+          if (v !== undefined) {
+            out[k] = stripUndefinedDeep(v);
+          }
+        }
+        return out as T;
+      }
+      return input;
+    };
+
     const store: RemoteDocStore = {
       kind: 'firestore',
       async hydrate() {
@@ -520,7 +543,7 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
         if (value === null) {
           await ref.delete();
         } else {
-          await ref.set(value);
+          await ref.set(stripUndefinedDeep(value));
         }
       },
       async runTransaction<T>(
@@ -535,7 +558,7 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
               return readDoc(db, col, id);
             },
             setDoc(col, id, value) {
-              void db.collection(col).doc(id).set(value);
+              void db.collection(col).doc(id).set(stripUndefinedDeep(value));
             },
           });
         }
@@ -547,7 +570,7 @@ export function createFirestoreDocStoreDetailed(): FirestoreFactoryResult {
               return snap.data() ?? null;
             },
             setDoc(col, id, value) {
-              fsTx.set(db.collection(col).doc(id), value);
+              fsTx.set(db.collection(col).doc(id), stripUndefinedDeep(value));
             },
           })
         );

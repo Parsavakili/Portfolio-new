@@ -27,6 +27,7 @@ import {
   estimateReadingMinutes,
   resolveBlogCoverImageUrl,
 } from '../blog/cloudMedia';
+import { resolveBlogTheme } from '../blog/blogThemes';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useBlogStore } from '../store/useBlogStore';
 import { useCustomerStore } from '../store/useCustomerStore';
@@ -53,6 +54,20 @@ const renderWaveWords = (label: string) => (
   </span>
 );
 
+const formatBlogDate = (
+  post: Pick<BlogPost, 'publishedAt' | 'updatedAt'>,
+  isFa: boolean,
+  long = false
+): string => {
+  const raw = post.publishedAt || post.updatedAt;
+  const d = raw ? new Date(raw) : new Date(NaN);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(
+    isFa ? 'fa-IR' : 'en-GB',
+    long ? { year: 'numeric', month: 'long', day: 'numeric' } : undefined
+  );
+};
+
 interface StandaloneBlogViewProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -71,6 +86,8 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
 
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
   const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
+  const blogThemeId = useSiteSettingsStore((s) => s.settings.blogTheme);
+  const blogTheme = useMemo(() => resolveBlogTheme(blogThemeId), [blogThemeId]);
   const setCustomerPanelOpen = useCustomerStore((s) => s.setPanelOpen);
   const setCustomerAuthTab = useCustomerStore((s) => s.setAuthTab);
 
@@ -185,19 +202,31 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
   return (
     <div
       data-testid="standalone-blog-view"
-      className="pcb-grid-bg relative flex min-h-dvh flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 dark:bg-[#070B14] dark:text-slate-100"
+      data-blog-theme={blogTheme.id}
+      className={`relative flex min-h-dvh flex-col text-slate-900 transition-colors duration-300 dark:text-slate-100 ${blogTheme.pageBgClass}`}
     >
+      <div
+        aria-hidden="true"
+        className={`pcb-grid-bg pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 ${blogTheme.gridOverlayClass}`}
+      />
       <div aria-hidden="true" className="lg-scroll-meniscus-bar">
         <div className="lg-scroll-meniscus-fill" />
       </div>
 
-      {/* Subtle optical backdrop blooms */}
+      {/* Atmospheric themed backdrop blooms */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        <div className="absolute -top-32 start-1/4 h-[28rem] w-[28rem] rounded-full bg-cyan-400/12 blur-[110px] dark:bg-cyan-500/12" />
-        <div className="absolute top-1/3 -end-24 h-[24rem] w-[24rem] rounded-full bg-emerald-400/10 blur-[120px] dark:bg-emerald-500/10" />
+        <div
+          className={`absolute -top-32 start-1/4 h-[28rem] w-[28rem] rounded-full blur-[115px] transition-colors duration-500 ${blogTheme.orbPrimaryClass}`}
+        />
+        <div
+          className={`absolute top-1/3 -end-24 h-[24rem] w-[24rem] rounded-full blur-[120px] transition-colors duration-500 ${blogTheme.orbSecondaryClass}`}
+        />
+        <div
+          className={`absolute bottom-0 start-1/3 h-[22rem] w-[22rem] rounded-full blur-[125px] transition-colors duration-500 ${blogTheme.orbTertiaryClass}`}
+        />
       </div>
 
       <a href="#blog-main-content" className="skip-to-content">
@@ -280,7 +309,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
               ·
             </span>
-            <span className="typo-hud text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+            <span className={`typo-hud text-[11px] font-semibold ${blogTheme.navBadgeClass}`}>
               {isFa ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
             </span>
           </LiquidGlassSurface>
@@ -363,7 +392,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               )}
             </div>
 
-            <div className="lg-card--adaptive rounded-3xl border border-slate-200/80 bg-white/85 p-5 sm:p-8 dark:border-white/10 dark:bg-slate-950/75">
+            <div className={`lg-card--adaptive rounded-3xl border p-5 sm:p-8 ${blogTheme.readerCardClass}`}>
               {/* Quiet unboxed metadata line */}
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span
@@ -375,13 +404,14 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                     ? (BLOG_CATEGORY_META[activePost.category] ?? BLOG_CATEGORY_META.article).labelFa
                     : (BLOG_CATEGORY_META[activePost.category] ?? BLOG_CATEGORY_META.article).labelEn}
                 </span>
-                <span aria-hidden="true">·</span>
-                <time className="font-mono tabular-nums">
-                  {new Date(activePost.publishedAt).toLocaleDateString(
-                    isFa ? 'fa-IR' : 'en-GB',
-                    { year: 'numeric', month: 'long', day: 'numeric' }
-                  )}
-                </time>
+                {formatBlogDate(activePost, isFa, true) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <time className="font-mono tabular-nums">
+                      {formatBlogDate(activePost, isFa, true)}
+                    </time>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Clock className="h-3.5 w-3.5" />
@@ -428,6 +458,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                       key={media.id}
                       item={media}
                       isFa={isFa}
+                      themeConfig={blogTheme}
                     />
                   ))}
                 </div>
@@ -462,14 +493,14 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
           /* ===================== BLOG INDEX & MEDIA FEED ===================== */
           <div className="space-y-7">
             {/* Editorial Intro + Search */}
-            <section className="lg-card--adaptive relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/80 p-5 sm:p-7 dark:border-white/10 dark:bg-slate-950/70">
+            <section className={`lg-card--adaptive relative overflow-hidden rounded-3xl border p-5 sm:p-7 transition-colors ${blogTheme.heroCardClass}`}>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -end-20 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-amber-400/15 via-rose-400/10 to-violet-500/15 blur-3xl"
+                className={`pointer-events-none absolute -end-20 -top-20 h-60 w-60 rounded-full blur-3xl ${blogTheme.heroGlowClass}`}
               />
               <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                 <div className="max-w-2xl space-y-2.5">
-                  <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                  <p className={`text-xs font-semibold ${blogTheme.eyebrowClass}`}>
                     {isFa ? 'وبلاگ پارسا وکیلی' : "Parsa Vakili's Journal"}
                   </p>
                   <h1 className="typo-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl dark:text-white [text-wrap:balance]">
@@ -495,7 +526,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                       placeholder={
                         isFa ? 'جستجو در مطالب، آهنگ‌ها و تگ‌ها...' : 'Search posts, music, tags...'
                       }
-                      className="w-full min-h-[42px] rounded-xl border border-slate-300/80 bg-white/90 pe-3 ps-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-100"
+                      className={`w-full min-h-[42px] rounded-xl border pe-3 ps-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 ${blogTheme.searchInputClass}`}
                     />
                   </div>
                   {isAdmin && (
@@ -536,8 +567,8 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                       onClick={() => setCategoryFilter(cat)}
                       className={`min-h-[38px] rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap transition ${
                         active
-                          ? 'bg-slate-950 text-white shadow-sm dark:bg-emerald-500 dark:text-slate-950'
-                          : 'bg-slate-200/65 text-slate-700 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                          ? blogTheme.activeTabClass
+                          : blogTheme.inactiveTabClass
                       }`}
                     >
                       {label}
@@ -560,9 +591,9 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             ) : filteredPosts.length === 0 ? (
               <div
                 data-testid="blog-empty-state"
-                className="lg-card--adaptive rounded-3xl border border-dashed border-slate-300/80 bg-white/60 px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-900/40"
+                className={`lg-card--adaptive rounded-3xl border border-dashed px-6 py-14 text-center ${blogTheme.emptyStateClass}`}
               >
-                <BookOpen className="mx-auto h-9 w-9 text-slate-400" />
+                <BookOpen className={`mx-auto h-9 w-9 ${blogTheme.accentTextClass}`} />
                 <h2 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
                   {searchQuery || categoryFilter !== 'All'
                     ? isFa
@@ -596,7 +627,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                     <article
                       key={post.id}
                       data-testid={`blog-card-${post.slug}`}
-                      className="group lg-card--adaptive flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 transition hover:-translate-y-0.5 hover:border-cyan-500/40 dark:border-white/10 dark:bg-slate-950/75"
+                      className={`group lg-card--adaptive flex flex-col overflow-hidden rounded-2xl border p-3.5 transition hover:-translate-y-0.5 ${blogTheme.postCardClass}`}
                     >
                       <button
                         type="button"
@@ -612,12 +643,14 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                           <span className={`font-bold ${catMeta.accentClass}`}>
                             {isFa ? catMeta.labelFa : catMeta.labelEn}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <time className="font-mono tabular-nums">
-                            {new Date(post.publishedAt).toLocaleDateString(
-                              isFa ? 'fa-IR' : 'en-GB'
-                            )}
-                          </time>
+                          {formatBlogDate(post, isFa, false) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <time className="font-mono tabular-nums">
+                                {formatBlogDate(post, isFa, false)}
+                              </time>
+                            </>
+                          )}
                           {mediaCount > 0 && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -629,7 +662,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                           )}
                         </div>
 
-                        <h2 className="mt-1.5 text-base font-extrabold leading-snug text-slate-950 transition group-hover:text-cyan-700 dark:text-white dark:group-hover:text-cyan-300">
+                        <h2 className={`mt-1.5 text-base font-extrabold leading-snug text-slate-950 transition dark:text-white ${blogTheme.postCardTitleHoverClass}`}>
                           {title}
                         </h2>
 
@@ -646,7 +679,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                               ? `${post.approvedCommentCount ?? 0} نظر`
                               : `${post.approvedCommentCount ?? 0} comments`}
                           </span>
-                          <span className="font-bold text-cyan-700 dark:text-cyan-300">
+                          <span className={`font-bold ${blogTheme.accentTextClass}`}>
                             {isFa ? 'مطالعه و گفت‌وگو ←' : 'Read & Discuss →'}
                           </span>
                         </div>

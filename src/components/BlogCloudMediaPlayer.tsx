@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   ExternalLink,
@@ -8,23 +8,39 @@ import {
   Link2,
   Music,
   Play,
+  RefreshCw,
 } from 'lucide-react';
 import type { BlogMediaAttachment } from '../blog/blogTypes';
+import { resolveBlogTheme, type BlogThemeConfig } from '../blog/blogThemes';
 import { resolveCloudMediaUrl } from '../blog/cloudMedia';
 
 interface BlogCloudMediaPlayerProps {
   item: BlogMediaAttachment;
   isFa: boolean;
+  themeConfig?: BlogThemeConfig;
 }
 
 export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
   item,
   isFa,
+  themeConfig,
 }) => {
+  const activeTheme = themeConfig ?? resolveBlogTheme(undefined);
   const [imgFailed, setImgFailed] = useState(false);
+  // 0 = primary directStreamUrl, 1 = fallbackStreamUrl, 2 = embedUrl, 3 = all failed
+  const [sourceStage, setSourceStage] = useState<0 | 1 | 2 | 3>(0);
   const [embedLoaded, setEmbedLoaded] = useState(
     item.kind === 'audio' || item.provider === 'soundcloud' || item.provider === 'spotify'
   );
+
+  // Reset fallback state cleanly when the attachment URL changes
+  useEffect(() => {
+    setImgFailed(false);
+    setSourceStage(0);
+    setEmbedLoaded(
+      item.kind === 'audio' || item.provider === 'soundcloud' || item.provider === 'spotify'
+    );
+  }, [item.url, item.kind, item.provider]);
 
   const resolved = useMemo(
     () => resolveCloudMediaUrl(item.url, item.kind),
@@ -70,13 +86,75 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
             ? FileText
             : Link2;
 
+  const hasPrimaryStream = Boolean(resolved.directStreamUrl);
+  const hasFallbackStream =
+    Boolean(resolved.fallbackStreamUrl) &&
+    resolved.fallbackStreamUrl !== resolved.directStreamUrl;
+  const hasEmbed = Boolean(resolved.embedUrl);
+
+  const activeStreamUrl =
+    sourceStage === 0 && hasPrimaryStream
+      ? resolved.directStreamUrl
+      : sourceStage === 1 && hasFallbackStream
+        ? resolved.fallbackStreamUrl
+        : undefined;
+
+  const advanceOnStreamError = () => {
+    if (sourceStage === 0 && hasFallbackStream) {
+      setSourceStage(1);
+    } else if (sourceStage < 2 && hasEmbed) {
+      setSourceStage(2);
+      setEmbedLoaded(true);
+    } else {
+      setSourceStage(3);
+    }
+  };
+
+  const handleToggleAlternatePlayer = () => {
+    if (sourceStage === 0) {
+      if (hasFallbackStream) {
+        setSourceStage(1);
+      } else if (hasEmbed) {
+        setSourceStage(2);
+        setEmbedLoaded(true);
+      }
+      return;
+    }
+    if (sourceStage === 1 && hasEmbed) {
+      setSourceStage(2);
+      setEmbedLoaded(true);
+      return;
+    }
+    setSourceStage(0);
+  };
+
+  const showDirectAudio = kind === 'audio' && Boolean(activeStreamUrl);
+  const showDirectVideo = kind === 'video' && Boolean(activeStreamUrl);
+  const showEmbed = hasEmbed && (!hasPrimaryStream || sourceStage === 2);
+  const showPlaybackRecovery =
+    (kind === 'audio' || kind === 'video') &&
+    sourceStage === 3 &&
+    !showDirectAudio &&
+    !showDirectVideo &&
+    !showEmbed;
+
+  const canSwitchPlayer =
+    (kind === 'audio' || kind === 'video') &&
+    hasPrimaryStream &&
+    (hasFallbackStream || hasEmbed);
+
   return (
-    <div className="lg-tile--adaptive overflow-hidden rounded-2xl border border-slate-200/80 bg-white/75 p-4 dark:border-white/10 dark:bg-slate-900/60">
-      {/* Header metadata row (clean unboxed text, zero pill clutter) */}
+    <div
+      data-testid={`blog-media-player-${item.id}`}
+      className={`lg-tile--adaptive overflow-hidden rounded-2xl border p-4 transition-colors ${activeTheme.mediaCardClass}`}
+    >
+      {/* Header metadata row */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-            <KindIcon className="h-4 w-4" />
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${activeTheme.mediaIconBoxClass}`}
+          >
+            <KindIcon className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0">
             <h4 className="truncate text-sm font-bold text-slate-900 dark:text-white">
@@ -94,13 +172,31 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {canSwitchPlayer && (
+            <button
+              type="button"
+              onClick={handleToggleAlternatePlayer}
+              className="lg-btn--adaptive inline-flex min-h-[34px] items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>
+                {sourceStage > 0
+                  ? isFa
+                    ? 'پخش اصلی'
+                    : 'Primary Player'
+                  : isFa
+                    ? 'پخش جایگزین'
+                    : 'Alt Player'}
+              </span>
+            </button>
+          )}
           {resolved.downloadUrl && (
             <a
               href={resolved.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="lg-btn--adaptive inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+              className="lg-btn--adaptive inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{isFa ? 'دانلود' : 'Download'}</span>
@@ -110,7 +206,7 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
             href={resolved.originalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="lg-btn--adaptive inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+            className="lg-btn--adaptive inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             <span>{isFa ? 'باز کردن' : 'Open'}</span>
@@ -130,31 +226,39 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
             className="max-h-[480px] w-full object-contain"
           />
         </div>
-      ) : kind === 'audio' && resolved.directStreamUrl ? (
-        <div className="rounded-xl border border-slate-200/70 bg-slate-100/80 p-3 dark:border-white/10 dark:bg-slate-950/70">
+      ) : showDirectAudio ? (
+        <div
+          className={`rounded-xl border p-3 ${activeTheme.mediaAudioShellClass}`}
+        >
           <audio
+            key={`${item.id}-${sourceStage}-${activeStreamUrl}`}
             controls
-            preload="none"
-            src={resolved.directStreamUrl}
+            preload="metadata"
+            controlsList="nodownload"
+            src={activeStreamUrl}
+            onError={advanceOnStreamError}
             className="w-full"
           />
         </div>
-      ) : kind === 'video' && resolved.directStreamUrl ? (
+      ) : showDirectVideo ? (
         <div className="overflow-hidden rounded-xl border border-slate-200/70 bg-black dark:border-white/10">
           <video
+            key={`${item.id}-${sourceStage}-${activeStreamUrl}`}
             controls
             preload="metadata"
-            src={resolved.directStreamUrl}
+            playsInline
+            src={activeStreamUrl}
+            onError={advanceOnStreamError}
             className="aspect-video w-full"
           />
         </div>
-      ) : resolved.embedUrl ? (
+      ) : showEmbed && resolved.embedUrl ? (
         embedLoaded ? (
           <div
             className={`overflow-hidden rounded-xl border border-slate-200/70 bg-slate-950 dark:border-white/10 ${
               kind === 'audio'
                 ? resolved.provider === 'google-drive'
-                  ? 'h-[110px]'
+                  ? 'h-[140px]'
                   : 'h-[166px]'
                 : kind === 'document'
                   ? 'h-[440px]'
@@ -166,7 +270,6 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
               title={title}
               loading="lazy"
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
               referrerPolicy="no-referrer"
               className="h-full w-full border-0"
             />
@@ -195,6 +298,24 @@ export const BlogCloudMediaPlayer: React.FC<BlogCloudMediaPlayerProps> = ({
             </div>
           </button>
         )
+      ) : showPlaybackRecovery ? (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-xs ${activeTheme.mediaAudioShellClass}`}
+        >
+          <span className="text-slate-600 dark:text-slate-300">
+            {isFa
+              ? 'پخش مستقیم در این لحظه آماده نشد؛ می‌توانید دوباره امتحان کنید یا فایل را مستقیم باز کنید.'
+              : 'Direct playback could not load right now — try again or open the file directly.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSourceStage(0)}
+            className="lg-btn--adaptive inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>{isFa ? 'تلاش مجدد' : 'Retry'}</span>
+          </button>
+        </div>
       ) : null}
 
       {caption && (

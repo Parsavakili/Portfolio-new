@@ -5,6 +5,7 @@ import {
   estimateReadingMinutes,
   extractGoogleDriveFileId,
   isSafeExternalMediaUrl,
+  normalizePastedMediaUrl,
   resolveBlogCoverImageUrl,
   resolveCloudMediaUrl,
 } from './cloudMedia';
@@ -23,6 +24,12 @@ test('extractGoogleDriveFileId parses share, open, and uc URLs', () => {
     ),
     '9ZyXwVuTsRqPoNmLkJiHgFeDcBa'
   );
+  assert.equal(
+    extractGoogleDriveFileId(
+      'https://drive.google.com/uc?export=download&id=1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG'
+    ),
+    '1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG'
+  );
   assert.equal(extractGoogleDriveFileId('https://example.com/file.mp3'), null);
 });
 
@@ -38,8 +45,23 @@ test('resolveCloudMediaUrl converts Google Drive, Dropbox, YouTube, Aparat, and 
     'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/preview'
   );
   assert.equal(
+    gdrive.directStreamUrl,
+    '/api/blog/media/gdrive/1AbCdEfGhIjKlMnOpQrStUvWxYz'
+  );
+  assert.equal(
     gdrive.downloadUrl,
     'https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQrStUvWxYz'
+  );
+
+  const gdriveUc = resolveCloudMediaUrl(
+    'https://drive.google.com/uc?export=download&id=1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG',
+    'audio'
+  );
+  assert.equal(gdriveUc.safe, true);
+  assert.equal(gdriveUc.provider, 'google-drive');
+  assert.equal(
+    gdriveUc.directStreamUrl,
+    '/api/blog/media/gdrive/1t8txXBr-FLQ9uulwsLg1vUMADa1wAZDG'
   );
 
   const dropbox = resolveCloudMediaUrl(
@@ -48,7 +70,8 @@ test('resolveCloudMediaUrl converts Google Drive, Dropbox, YouTube, Aparat, and 
   assert.equal(dropbox.safe, true);
   assert.equal(dropbox.provider, 'dropbox');
   assert.equal(dropbox.inferredKind, 'audio');
-  assert.ok(dropbox.directStreamUrl?.includes('raw=1'));
+  assert.ok(dropbox.directStreamUrl?.startsWith('/api/blog/media/proxy?url='));
+  assert.ok(dropbox.fallbackStreamUrl?.includes('raw=1'));
 
   const yt = resolveCloudMediaUrl('https://youtu.be/dQw4w9WgXcQ');
   assert.equal(yt.provider, 'youtube');
@@ -78,6 +101,30 @@ test('isSafeExternalMediaUrl blocks unsafe schemes and resolves Google Drive cov
     'https://drive.google.com/thumbnail?id=1234567890abcd&sz=w1600'
   );
   assert.equal(resolveBlogCoverImageUrl('javascript:alert(1)'), '');
+});
+
+test('resolveCloudMediaUrl handles PHP download.php query-string MP3 links and normalizePastedMediaUrl cleans prefix text', () => {
+  const ritmahang =
+    'https://www.ritmahang.com/sabk/download.php?file=../file-sabk/mp3/Back+To+Black+Amy+Winehouse.mp3';
+  const resolved = resolveCloudMediaUrl(ritmahang);
+  assert.equal(resolved.safe, true);
+  assert.equal(resolved.provider, 'direct');
+  assert.equal(resolved.inferredKind, 'audio');
+  assert.equal(
+    resolved.directStreamUrl,
+    `/api/blog/media/proxy?url=${encodeURIComponent(ritmahang)}`
+  );
+  assert.equal(resolved.fallbackStreamUrl, ritmahang);
+  assert.equal(resolved.downloadUrl, ritmahang);
+
+  assert.equal(
+    normalizePastedMediaUrl(`حتی${ritmahang}`),
+    ritmahang
+  );
+  assert.equal(
+    normalizePastedMediaUrl(`  "${ritmahang}"  `),
+    ritmahang
+  );
 });
 
 test('buildCommentTree nests member and admin replies and preserves orphan replies', () => {

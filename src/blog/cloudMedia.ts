@@ -15,14 +15,37 @@ export interface ResolvedCloudMedia {
   originalUrl: string;
   embedUrl?: string;
   directStreamUrl?: string;
+  fallbackStreamUrl?: string;
   thumbnailUrl?: string;
   downloadUrl?: string;
 }
 
-const AUDIO_EXT_RE = /\.(mp3|wav|ogg|m4a|flac|aac|opus)(\?|#|$)/i;
-const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;
-const IMAGE_EXT_RE = /\.(jpg|jpeg|png|webp|avif|gif|svg)(\?|#|$)/i;
-const DOC_EXT_RE = /\.(pdf|zip|rar|7z|doc|docx|ppt|pptx|xls|xlsx|txt|epub)(\?|#|$)/i;
+const AUDIO_EXT_RE = /\.(mp3|wav|ogg|m4a|flac|aac|opus)(?:[?&#"'\s]|$)/i;
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)(?:[?&#"'\s]|$)/i;
+const IMAGE_EXT_RE = /\.(jpg|jpeg|png|webp|avif|gif|svg)(?:[?&#"'\s]|$)/i;
+const DOC_EXT_RE = /\.(pdf|zip|rar|7z|doc|docx|ppt|pptx|xls|xlsx|txt|epub)(?:[?&#"'\s]|$)/i;
+
+/**
+ * Cleans accidental surrounding text, quotes, or zero-width characters when an
+ * admin pastes a URL (e.g. `حتیhttps://example.com/song.mp3` or `"https://..."`).
+ */
+export function normalizePastedMediaUrl(raw: string): string {
+  const cleaned = raw.replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('/assets/')) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) {
+    return cleaned.replace(/[)"'\]،؛]+$/g, '').trim();
+  }
+  const embedded = cleaned.match(/https?:\/\/\S+/i);
+  if (embedded?.[0]) {
+    return embedded[0].replace(/[)"'\]،؛]+$/g, '').trim();
+  }
+  return cleaned;
+}
+
+function buildMediaProxyUrl(targetUrl: string): string {
+  return `/api/blog/media/proxy?url=${encodeURIComponent(targetUrl)}`;
+}
 
 export function isSafeExternalMediaUrl(raw: string): boolean {
   const trimmed = raw.trim();
@@ -91,7 +114,7 @@ export function resolveCloudMediaUrl(
   rawUrl: string,
   preferredKind?: BlogMediaKind
 ): ResolvedCloudMedia {
-  const trimmed = rawUrl.trim();
+  const trimmed = normalizePastedMediaUrl(rawUrl);
   if (!isSafeExternalMediaUrl(trimmed)) {
     return {
       safe: false,
@@ -127,7 +150,7 @@ export function resolveCloudMediaUrl(
   const u = new URL(trimmed);
   const host = u.hostname.toLowerCase();
 
-  // 1. Google Drive (zero server storage — lightweight preview iframe + direct thumbnail/download)
+  // 1. Google Drive (zero server storage — Range-capable proxy stream for audio/video + preview fallback)
   const gdriveId = extractGoogleDriveFileId(trimmed);
   if (gdriveId) {
     const inferredKind: BlogMediaKind = preferredKind ?? 'document';
@@ -144,11 +167,13 @@ export function resolveCloudMediaUrl(
       directStreamUrl:
         inferredKind === 'image'
           ? `https://drive.google.com/thumbnail?id=${gdriveId}&sz=w1600`
-          : undefined,
+          : inferredKind === 'audio' || inferredKind === 'video'
+            ? `/api/blog/media/gdrive/${encodeURIComponent(gdriveId)}`
+            : undefined,
     };
   }
 
-  // 2. Dropbox (?dl=0 -> ?raw=1 for lightweight direct streaming)
+  // 2. Dropbox (?dl=0 -> ?raw=1, routed via inline-MIME proxy for audio/video with direct fallback)
   if (host === 'dropbox.com' || host.endsWith('.dropbox.com') || host === 'dl.dropboxusercontent.com') {
     const rawCopy = new URL(u.toString());
     rawCopy.searchParams.delete('dl');
@@ -164,15 +189,19 @@ export function resolveCloudMediaUrl(
         : IMAGE_EXT_RE.test(pathLower)
           ? 'image'
           : 'document';
+    const finalKind = preferredKind ?? inferred;
+    const rawUrlStr = rawCopy.toString();
+    const isAv = finalKind === 'audio' || finalKind === 'video';
     return {
       safe: true,
       provider: 'dropbox',
       providerLabelEn: 'Dropbox',
       providerLabelFa: 'دراپ‌باکس',
-      inferredKind: preferredKind ?? inferred,
+      inferredKind: finalKind,
       originalUrl: trimmed,
-      directStreamUrl: rawCopy.toString(),
-      thumbnailUrl: (preferredKind ?? inferred) === 'image' ? rawCopy.toString() : undefined,
+      directStreamUrl: isAv ? buildMediaProxyUrl(rawUrlStr) : rawUrlStr,
+      fallbackStreamUrl: isAv ? rawUrlStr : undefined,
+      thumbnailUrl: finalKind === 'image' ? rawUrlStr : undefined,
       downloadUrl: dlCopy.toString(),
     };
   }
@@ -267,32 +296,44 @@ export function resolveCloudMediaUrl(
     };
   }
 
-  // 9. Direct Cloud / CDN file URL
-  const inferred: BlogMediaKind = AUDIO_EXT_RE.test(trimmed)
+  // 9. Direct Cloud / CDN / download-script file URL
+  const inspectTarget = `${u.pathname} ${decodeURIComponentSafe(u.search)}`;
+  const inferred: BlogMediaKind = AUDIO_EXT_RE.test(inspectTarget)
     ? 'audio'
-    : VIDEO_EXT_RE.test(trimmed)
+    : VIDEO_EXT_RE.test(inspectTarget)
       ? 'video'
-      : IMAGE_EXT_RE.test(trimmed)
+      : IMAGE_EXT_RE.test(inspectTarget)
         ? 'image'
-        : DOC_EXT_RE.test(trimmed)
+        : DOC_EXT_RE.test(inspectTarget)
           ? 'document'
           : 'link';
 
   const finalKind = preferredKind ?? inferred;
+  const isAv = finalKind === 'audio' || finalKind === 'video';
   return {
     safe: true,
     provider: 'direct',
-    providerLabelEn: 'Cloud Link',
-    providerLabelFa: 'لینک ابری مستقیم',
+    providerLabelEn: 'Direct Media Link',
+    providerLabelFa: 'لینک مستقیم رسانه',
     inferredKind: finalKind,
     originalUrl: trimmed,
-    directStreamUrl:
-      finalKind === 'audio' || finalKind === 'video' || finalKind === 'image'
+    directStreamUrl: isAv
+      ? buildMediaProxyUrl(trimmed)
+      : finalKind === 'image'
         ? trimmed
         : undefined,
+    fallbackStreamUrl: isAv ? trimmed : undefined,
     thumbnailUrl: finalKind === 'image' ? trimmed : undefined,
     downloadUrl: trimmed,
   };
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, ' '));
+  } catch {
+    return value;
+  }
 }
 
 /**
@@ -300,7 +341,7 @@ export function resolveCloudMediaUrl(
  * lightweight direct image URLs while preserving safe local `/assets/` and HTTPS URLs.
  */
 export function resolveBlogCoverImageUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
+  const trimmed = normalizePastedMediaUrl(rawUrl);
   if (!trimmed) return '';
   if (!isSafeExternalMediaUrl(trimmed)) return '';
   const resolved = resolveCloudMediaUrl(trimmed, 'image');

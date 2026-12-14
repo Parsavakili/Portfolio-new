@@ -277,6 +277,89 @@ export async function resolveAndValidateWebhookUrl(
   }
 }
 
+/**
+ * Static validation for external media stream URLs proxied for blog audio/video.
+ * Allows http/https public endpoints up to 2000 chars while strictly blocking
+ * credentials, localhost/internal hosts, numeric IP aliases, and private IPs.
+ */
+export function isAllowedPublicMediaUrl(rawUrl: string): boolean {
+  const clean = rawUrl.trim();
+  if (!clean || clean.length > 2000) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (parsed.username || parsed.password) return false;
+
+    const rawHost = parsed.hostname.toLowerCase();
+    const unbracketed = rawHost.replace(/^\[|\]$/g, '');
+    if (!unbracketed) return false;
+
+    if (
+      unbracketed === 'localhost' ||
+      unbracketed.endsWith('.localhost') ||
+      unbracketed.endsWith('.local') ||
+      unbracketed.endsWith('.internal') ||
+      unbracketed.endsWith('.localdomain') ||
+      unbracketed === 'metadata' ||
+      unbracketed === 'metadata.google.internal'
+    ) {
+      return false;
+    }
+
+    if (/^(0x[0-9a-f]+|\d+)$/i.test(unbracketed)) {
+      return false;
+    }
+
+    if (net.isIP(unbracketed) !== 0 || rawHost.startsWith('[') || unbracketed.includes(':')) {
+      return !isPrivateOrReservedIp(unbracketed);
+    }
+
+    if (!unbracketed.includes('.')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Full SSRF & DNS-rebinding validation executed before proxying external blog media.
+ */
+export async function resolveAndValidatePublicMediaUrl(
+  rawUrl: string,
+  lookupFn: DnsLookupAllFn = defaultDnsLookupAll
+): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
+  if (!isAllowedPublicMediaUrl(rawUrl)) {
+    return { ok: false, reason: 'Media URL must be a valid public HTTP(S) address.' };
+  }
+  const parsed = new URL(rawUrl.trim());
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+  if (net.isIP(host) !== 0) {
+    if (isPrivateOrReservedIp(host)) {
+      return { ok: false, reason: 'Media IP address is private or reserved.' };
+    }
+    return { ok: true, url: parsed };
+  }
+
+  try {
+    const records = await lookupFn(host);
+    if (!records || records.length === 0) {
+      return { ok: false, reason: 'Media hostname could not be resolved.' };
+    }
+    for (const rec of records) {
+      if (isPrivateOrReservedIp(rec.address)) {
+        return {
+          ok: false,
+          reason: 'Media hostname resolves to a private or reserved IP address.',
+        };
+      }
+    }
+    return { ok: true, url: parsed };
+  } catch {
+    return { ok: false, reason: 'Media DNS lookup failed.' };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Custom SMTP Host Validation & Email Header Sanitization
 // ---------------------------------------------------------------------------

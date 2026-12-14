@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import express, {
   type Express,
   type NextFunction,
@@ -28,6 +29,8 @@ import nodemailer from 'nodemailer';
 // block, then re-run the script. Keeping the helpers inlined is what makes
 // the deployed function self-contained (see the script for why).
 const {
+  FLAC_COMPACT_HEADER_BYTES,
+  FLAC_PROBESIZE_THRESHOLD,
   buildAdminNotificationEmail,
   buildContactAdminAlertEmail,
   buildContactAdminReplyEmail,
@@ -46,11 +49,18 @@ const {
   decryptSecretValue,
   encryptSecretValue,
   formatSseFrame,
+  inferStreamMediaContentType,
+  inspectFlacPrefix,
+  isAllowedPublicMediaUrl,
   isAllowedPublicSmtpHost,
   isAllowedPublicWebhookUrl,
   normalizeSmtpPort,
   normalizeSmtpSecure,
+  parseHttpByteRange,
+  planVirtualFlacSlice,
+  readFlacBlockHeader,
   readServiceAccount,
+  resolveAndValidatePublicMediaUrl,
   resolveAndValidateSmtpHost,
   resolveAndValidateWebhookUrl,
   resolveSmtpTlsOptions,
@@ -334,6 +344,89 @@ const {
       return { ok: true, url: parsed };
     } catch {
       return { ok: false, reason: 'Webhook DNS lookup failed.' };
+    }
+  }
+
+  /**
+   * Static validation for external media stream URLs proxied for blog audio/video.
+   * Allows http/https public endpoints up to 2000 chars while strictly blocking
+   * credentials, localhost/internal hosts, numeric IP aliases, and private IPs.
+   */
+  function isAllowedPublicMediaUrl(rawUrl: string): boolean {
+    const clean = rawUrl.trim();
+    if (!clean || clean.length > 2000) return false;
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      if (parsed.username || parsed.password) return false;
+
+      const rawHost = parsed.hostname.toLowerCase();
+      const unbracketed = rawHost.replace(/^\[|\]$/g, '');
+      if (!unbracketed) return false;
+
+      if (
+        unbracketed === 'localhost' ||
+        unbracketed.endsWith('.localhost') ||
+        unbracketed.endsWith('.local') ||
+        unbracketed.endsWith('.internal') ||
+        unbracketed.endsWith('.localdomain') ||
+        unbracketed === 'metadata' ||
+        unbracketed === 'metadata.google.internal'
+      ) {
+        return false;
+      }
+
+      if (/^(0x[0-9a-f]+|\d+)$/i.test(unbracketed)) {
+        return false;
+      }
+
+      if (net.isIP(unbracketed) !== 0 || rawHost.startsWith('[') || unbracketed.includes(':')) {
+        return !isPrivateOrReservedIp(unbracketed);
+      }
+
+      if (!unbracketed.includes('.')) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Full SSRF & DNS-rebinding validation executed before proxying external blog media.
+   */
+  async function resolveAndValidatePublicMediaUrl(
+    rawUrl: string,
+    lookupFn: DnsLookupAllFn = defaultDnsLookupAll
+  ): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
+    if (!isAllowedPublicMediaUrl(rawUrl)) {
+      return { ok: false, reason: 'Media URL must be a valid public HTTP(S) address.' };
+    }
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+    if (net.isIP(host) !== 0) {
+      if (isPrivateOrReservedIp(host)) {
+        return { ok: false, reason: 'Media IP address is private or reserved.' };
+      }
+      return { ok: true, url: parsed };
+    }
+
+    try {
+      const records = await lookupFn(host);
+      if (!records || records.length === 0) {
+        return { ok: false, reason: 'Media hostname could not be resolved.' };
+      }
+      for (const rec of records) {
+        if (isPrivateOrReservedIp(rec.address)) {
+          return {
+            ok: false,
+            reason: 'Media hostname resolves to a private or reserved IP address.',
+          };
+        }
+      }
+      return { ok: true, url: parsed };
+    } catch {
+      return { ok: false, reason: 'Media DNS lookup failed.' };
     }
   }
 
@@ -2173,6 +2266,29 @@ const {
           : firebaseAdminGetFirestore(app as never)
       ) as unknown as FirestoreLike;
 
+      try {
+        db.settings?.({ ignoreUndefinedProperties: true });
+      } catch {
+        // Firestore throws if settings() was already called on this instance;
+        // stripUndefinedDeep below still guarantees clean payloads.
+      }
+
+      const stripUndefinedDeep = <T,>(input: T): T => {
+        if (Array.isArray(input)) {
+          return input.map((item) => stripUndefinedDeep(item)) as unknown as T;
+        }
+        if (input && typeof input === 'object') {
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+            if (v !== undefined) {
+              out[k] = stripUndefinedDeep(v);
+            }
+          }
+          return out as T;
+        }
+        return input;
+      };
+
       const store: RemoteDocStore = {
         kind: 'firestore',
         async hydrate() {
@@ -2195,7 +2311,7 @@ const {
           if (value === null) {
             await ref.delete();
           } else {
-            await ref.set(value);
+            await ref.set(stripUndefinedDeep(value));
           }
         },
         async runTransaction<T>(
@@ -2210,7 +2326,7 @@ const {
                 return readDoc(db, col, id);
               },
               setDoc(col, id, value) {
-                void db.collection(col).doc(id).set(value);
+                void db.collection(col).doc(id).set(stripUndefinedDeep(value));
               },
             });
           }
@@ -2222,7 +2338,7 @@ const {
                 return snap.data() ?? null;
               },
               setDoc(col, id, value) {
-                fsTx.set(db.collection(col).doc(id), value);
+                fsTx.set(db.collection(col).doc(id), stripUndefinedDeep(value));
               },
             })
           );
@@ -4202,7 +4318,313 @@ const {
     };
   }
 
+  // ---- inlined from api/_lib/flacVirtualStream.ts --------------------------------------
+  /**
+   * Pure FLAC metadata header inspector and virtual byte-range mapper.
+   *
+   * Why this exists:
+   * Chromium's FFmpegDemuxer probes roughly the first 64-128 KB of an `audio/flac`
+   * HTTP stream before giving up with `DEMUXER_ERROR_COULD_NOT_OPEN`. Real-world
+   * FLAC files frequently embed high-resolution album cover art (PICTURE block,
+   * 150 KB - 4 MB) before the first audio frame, causing native `<audio>` playback
+   * to fail in Chrome/Edge/Android even though the audio frames are valid.
+   *
+   * When a FLAC file's metadata exceeds 64 KB, we expose a lossless virtual stream:
+   *   - Virtual bytes [0 .. 41]  : original `fLaC` + 38-byte STREAMINFO (isLast=1)
+   *   - Virtual bytes [42 .. N-1]: original audio frames starting at `audioDataStart`
+   *
+   * Zero re-encoding, zero disk storage, and full HTTP 206 byte-range seeking.
+   */
+
+  const FLAC_COMPACT_HEADER_BYTES = 42;
+  const FLAC_PROBESIZE_THRESHOLD = 65_536;
+
+  interface FlacVirtualLayout {
+    compactHeader: Uint8Array;
+    audioDataStart: number;
+    rawTotalSize: number;
+    virtualTotalSize: number;
+  }
+
+  type FlacInspectionResult =
+    | { status: 'passthrough' }
+    | { status: 'compact'; layout: FlacVirtualLayout }
+    | {
+        status: 'need-more';
+        compactHeader: Uint8Array;
+        nextBlockOffset: number;
+      };
+
+  interface ParsedByteRange {
+    start: number;
+    end: number;
+    isPartial: boolean;
+  }
+
+  interface VirtualFlacSlicePlan {
+    statusCode: 200 | 206;
+    headerSlice: Uint8Array | null;
+    upstreamRange: { start: number; end: number } | null;
+    contentLength: number;
+    contentRange: string | null;
+  }
+
+  /**
+   * Reads a 4-byte FLAC metadata block header at `offset` within `buf`.
+   */
+  function readFlacBlockHeader(
+    buf: Uint8Array,
+    offset: number
+  ): { isLast: boolean; blockType: number; length: number } | null {
+    if (offset < 0 || offset + 4 > buf.length) return null;
+    const first = buf[offset];
+    const isLast = (first & 0x80) !== 0;
+    const blockType = first & 0x7f;
+    // Block type 127 is explicitly forbidden by the FLAC spec
+    if (blockType === 127) return null;
+    const length = (buf[offset + 1] << 16) | (buf[offset + 2] << 8) | buf[offset + 3];
+    return { isLast, blockType, length };
+  }
+
+  /**
+   * Builds the compact 42-byte FLAC header (`fLaC` + STREAMINFO with isLast bit set).
+   */
+  function buildCompactFlacHeader(prefix: Uint8Array): Uint8Array | null {
+    if (prefix.length < FLAC_COMPACT_HEADER_BYTES) return null;
+    // Check "fLaC" magic
+    if (
+      prefix[0] !== 0x66 ||
+      prefix[1] !== 0x4c ||
+      prefix[2] !== 0x61 ||
+      prefix[3] !== 0x43
+    ) {
+      return null;
+    }
+    const streamInfo = readFlacBlockHeader(prefix, 4);
+    if (!streamInfo || streamInfo.blockType !== 0 || streamInfo.length !== 34) {
+      return null;
+    }
+    const compact = new Uint8Array(FLAC_COMPACT_HEADER_BYTES);
+    compact.set(prefix.subarray(0, FLAC_COMPACT_HEADER_BYTES), 0);
+    compact[4] = compact[4] | 0x80; // Mark STREAMINFO as last metadata block
+    return compact;
+  }
+
+  /**
+   * Inspects the initial bytes of a FLAC file and determines whether it needs
+   * compact virtual-stream header mapping for browser playback.
+   */
+  function inspectFlacPrefix(
+    prefix: Uint8Array,
+    rawTotalSize: number
+  ): FlacInspectionResult {
+    if (!Number.isFinite(rawTotalSize) || rawTotalSize <= FLAC_PROBESIZE_THRESHOLD) {
+      return { status: 'passthrough' };
+    }
+    const compactHeader = buildCompactFlacHeader(prefix);
+    if (!compactHeader) return { status: 'passthrough' };
+
+    let offset = 4;
+    for (let steps = 0; steps < 64; steps += 1) {
+      if (offset + 4 > prefix.length) {
+        return {
+          status: 'need-more',
+          compactHeader,
+          nextBlockOffset: offset,
+        };
+      }
+      const hdr = readFlacBlockHeader(prefix, offset);
+      if (!hdr) return { status: 'passthrough' };
+      const nextOffset = offset + 4 + hdr.length;
+      if (nextOffset > rawTotalSize) return { status: 'passthrough' };
+      if (hdr.isLast) {
+        if (nextOffset <= FLAC_PROBESIZE_THRESHOLD) {
+          return { status: 'passthrough' };
+        }
+        const audioBytes = rawTotalSize - nextOffset;
+        if (audioBytes <= 0) return { status: 'passthrough' };
+        return {
+          status: 'compact',
+          layout: {
+            compactHeader,
+            audioDataStart: nextOffset,
+            rawTotalSize,
+            virtualTotalSize: FLAC_COMPACT_HEADER_BYTES + audioBytes,
+          },
+        };
+      }
+      offset = nextOffset;
+    }
+
+    return { status: 'passthrough' };
+  }
+
+  /**
+   * Parses a single HTTP `Range: bytes=...` header against `totalSize`.
+   */
+  function parseHttpByteRange(
+    rangeHeader: string | undefined,
+    totalSize: number
+  ): ParsedByteRange | null {
+    if (!Number.isFinite(totalSize) || totalSize <= 0) return null;
+    if (!rangeHeader || !rangeHeader.trim()) {
+      return { start: 0, end: totalSize - 1, isPartial: false };
+    }
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    if (!match) return null;
+    const [, startStr, endStr] = match;
+    if (!startStr && !endStr) return null;
+
+    let start: number;
+    let end: number;
+    if (!startStr && endStr) {
+      // Suffix range: bytes=-500
+      const suffix = Number.parseInt(endStr, 10);
+      if (!Number.isFinite(suffix) || suffix <= 0) return null;
+      start = Math.max(0, totalSize - suffix);
+      end = totalSize - 1;
+    } else {
+      start = Number.parseInt(startStr, 10);
+      end = endStr ? Number.parseInt(endStr, 10) : totalSize - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0) {
+        return null;
+      }
+      if (start >= totalSize) return null;
+      end = Math.min(end, totalSize - 1);
+      if (end < start) return null;
+    }
+
+    return { start, end, isPartial: true };
+  }
+
+  /**
+   * Translates a requested virtual byte range into an optional compact header
+   * slice plus an optional upstream Google Drive byte range.
+   */
+  function planVirtualFlacSlice(
+    layout: FlacVirtualLayout,
+    range: ParsedByteRange
+  ): VirtualFlacSlicePlan {
+    const headerLen = layout.compactHeader.length;
+    let headerSlice: Uint8Array | null = null;
+    let upstreamRange: { start: number; end: number } | null = null;
+
+    if (range.start < headerLen) {
+      const headerEndExclusive = Math.min(headerLen, range.end + 1);
+      headerSlice = layout.compactHeader.subarray(range.start, headerEndExclusive);
+    }
+
+    if (range.end >= headerLen) {
+      const audioStartOffset = Math.max(0, range.start - headerLen);
+      const audioEndOffset = range.end - headerLen;
+      upstreamRange = {
+        start: layout.audioDataStart + audioStartOffset,
+        end: layout.audioDataStart + audioEndOffset,
+      };
+    }
+
+    const contentLength = range.end - range.start + 1;
+    return {
+      statusCode: range.isPartial ? 206 : 200,
+      headerSlice,
+      upstreamRange,
+      contentLength,
+      contentRange: range.isPartial
+        ? `bytes ${range.start}-${range.end}/${layout.virtualTotalSize}`
+        : null,
+    };
+  }
+
+  const EXT_TO_MEDIA_MIME: Record<string, string> = {
+    mp3: 'audio/mpeg',
+    flac: 'audio/flac',
+    m4a: 'audio/mp4',
+    aac: 'audio/aac',
+    ogg: 'audio/ogg',
+    oga: 'audio/ogg',
+    opus: 'audio/opus',
+    wav: 'audio/wav',
+    weba: 'audio/webm',
+    mp4: 'video/mp4',
+    m4v: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+    ogv: 'video/ogg',
+  };
+
+  function mimeFromFilenameOrUrl(input: string | null | undefined): string | null {
+    if (!input) return null;
+    let decoded = input;
+    try {
+      decoded = decodeURIComponent(input.replace(/\+/g, ' '));
+    } catch {
+      decoded = input;
+    }
+    const matches = decoded.matchAll(/\.([a-z0-9]{2,5})(?=["';&\s?#]|$)/gi);
+    let matchedMime: string | null = null;
+    for (const m of matches) {
+      const ext = m[1]?.toLowerCase();
+      if (ext && EXT_TO_MEDIA_MIME[ext]) {
+        matchedMime = EXT_TO_MEDIA_MIME[ext];
+      }
+    }
+    return matchedMime;
+  }
+
+  /**
+   * Resolves a browser-playable audio/video Content-Type when an upstream download
+   * endpoint (such as a PHP download script) responds with `application/octet-stream`
+   * or `binary/octet-stream` and `Content-Disposition: attachment`.
+   * Returns `null` if the response is HTML, script, or non-media.
+   */
+  function inferStreamMediaContentType(input: {
+    upstreamContentType: string | null | undefined;
+    contentDisposition?: string | null;
+    url?: string | null;
+  }): string | null {
+    const raw = (input.upstreamContentType || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+
+    if (
+      raw === 'text/html' ||
+      raw === 'application/xhtml+xml' ||
+      raw === 'application/json' ||
+      raw === 'text/javascript' ||
+      raw === 'application/javascript' ||
+      raw === 'image/svg+xml'
+    ) {
+      return null;
+    }
+
+    if (raw.startsWith('audio/') || raw.startsWith('video/')) {
+      return raw;
+    }
+    if (raw === 'application/ogg') {
+      return 'audio/ogg';
+    }
+
+    if (
+      !raw ||
+      raw === 'application/octet-stream' ||
+      raw === 'binary/octet-stream' ||
+      raw === 'application/force-download' ||
+      raw === 'application/download'
+    ) {
+      const fromDisp = mimeFromFilenameOrUrl(input.contentDisposition);
+      if (fromDisp) return fromDisp;
+      const fromUrl = mimeFromFilenameOrUrl(input.url);
+      if (fromUrl) return fromUrl;
+      return 'application/octet-stream';
+    }
+
+    return null;
+  }
+
   return {
+    FLAC_COMPACT_HEADER_BYTES,
+    FLAC_PROBESIZE_THRESHOLD,
     buildAdminNotificationEmail,
     buildContactAdminAlertEmail,
     buildContactAdminReplyEmail,
@@ -4221,11 +4643,18 @@ const {
     decryptSecretValue,
     encryptSecretValue,
     formatSseFrame,
+    inferStreamMediaContentType,
+    inspectFlacPrefix,
+    isAllowedPublicMediaUrl,
     isAllowedPublicSmtpHost,
     isAllowedPublicWebhookUrl,
     normalizeSmtpPort,
     normalizeSmtpSecure,
+    parseHttpByteRange,
+    planVirtualFlacSlice,
+    readFlacBlockHeader,
     readServiceAccount,
+    resolveAndValidatePublicMediaUrl,
     resolveAndValidateSmtpHost,
     resolveAndValidateWebhookUrl,
     resolveSmtpTlsOptions,
@@ -8158,6 +8587,20 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       raw.defaultTheme === 'dark' || raw.defaultTheme === 'light'
         ? raw.defaultTheme
         : 'dark',
+    blogTheme: clampEnum(
+      raw.blogTheme,
+      [
+        'midnight-studio',
+        'warm-cafe',
+        'aurora-dream',
+        'sunset-lofi',
+        'sakura-diary',
+        'forest-cabin',
+        'cyber-synth',
+        'minimal-ink',
+      ] as const,
+      'midnight-studio'
+    ),
     accentColor,
     secondaryAccentColor,
     surfacePreset: clampEnum(
@@ -14161,7 +14604,13 @@ export function createApiApp(): Express {
   function detectServerMediaProvider(rawUrl: string): BlogMediaStoredItem['provider'] {
     try {
       const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
-      if (host === 'drive.google.com' || host === 'docs.google.com') return 'google-drive';
+      if (
+        host === 'drive.google.com' ||
+        host === 'docs.google.com' ||
+        host === 'drive.usercontent.google.com'
+      ) {
+        return 'google-drive';
+      }
       if (host === 'dropbox.com' || host.endsWith('.dropbox.com') || host === 'dl.dropboxusercontent.com') return 'dropbox';
       if (host === '1drv.ms' || host === 'onedrive.live.com' || host.endsWith('.sharepoint.com')) return 'onedrive';
       if (host === 'youtube.com' || host === 'youtu.be' || host === 'm.youtube.com') return 'youtube';
@@ -14200,6 +14649,493 @@ export function createApiApp(): Express {
       updatedAt: c.updatedAt,
     };
   }
+
+  interface CachedGdriveFlacLayout {
+    layout: {
+      compactHeader: Uint8Array;
+      audioDataStart: number;
+      rawTotalSize: number;
+      virtualTotalSize: number;
+    } | null;
+    expiresAt: number;
+  }
+  const gdriveFlacLayoutCache = new Map<string, CachedGdriveFlacLayout>();
+
+  const setCachedGdriveFlacLayout = (
+    fileId: string,
+    layout: CachedGdriveFlacLayout['layout']
+  ) => {
+    if (gdriveFlacLayoutCache.size >= 64) {
+      const oldestKey = gdriveFlacLayoutCache.keys().next().value;
+      if (oldestKey) gdriveFlacLayoutCache.delete(oldestKey);
+    }
+    gdriveFlacLayoutCache.set(fileId, {
+      layout,
+      expiresAt: Date.now() + 15 * 60_000,
+    });
+  };
+
+  const resolveGdriveFlacLayout = async (
+    fileId: string,
+    upstreamUrl: string,
+    rawTotalSize: number,
+    signal: AbortSignal
+  ): Promise<CachedGdriveFlacLayout['layout']> => {
+    const cached = gdriveFlacLayoutCache.get(fileId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.layout;
+    }
+    if (!Number.isFinite(rawTotalSize) || rawTotalSize <= FLAC_PROBESIZE_THRESHOLD) {
+      setCachedGdriveFlacLayout(fileId, null);
+      return null;
+    }
+
+    const uaHeaders = {
+      'User-Agent': 'Mozilla/5.0 (compatible; PortfolioMediaProxy/1.0)',
+    };
+    const probeRes = await fetch(upstreamUrl, {
+      method: 'GET',
+      headers: { ...uaHeaders, Range: 'bytes=0-8191' },
+      redirect: 'follow',
+      signal,
+    });
+    if (!probeRes.ok && probeRes.status !== 206) {
+      return null;
+    }
+    const prefix = new Uint8Array(await probeRes.arrayBuffer());
+    const inspected = inspectFlacPrefix(prefix, rawTotalSize);
+    if (inspected.status === 'passthrough') {
+      setCachedGdriveFlacLayout(fileId, null);
+      return null;
+    }
+    if (inspected.status === 'compact') {
+      setCachedGdriveFlacLayout(fileId, inspected.layout);
+      return inspected.layout;
+    }
+
+    // Large embedded PICTURE/PADDING block extends past 8 KB:
+    // hop block headers with tiny 4-byte Range requests (zero cover download!).
+    let offset = inspected.nextBlockOffset;
+    const compactHeader = inspected.compactHeader;
+    for (let hops = 0; hops < 24; hops += 1) {
+      if (offset + 4 > rawTotalSize) break;
+      const hopRes = await fetch(upstreamUrl, {
+        method: 'GET',
+        headers: { ...uaHeaders, Range: `bytes=${offset}-${offset + 3}` },
+        redirect: 'follow',
+        signal,
+      });
+      if (!hopRes.ok && hopRes.status !== 206) break;
+      const hdrBytes = new Uint8Array(await hopRes.arrayBuffer());
+      const hdr = readFlacBlockHeader(hdrBytes, 0);
+      if (!hdr) break;
+      const nextOffset = offset + 4 + hdr.length;
+      if (nextOffset > rawTotalSize) break;
+      if (hdr.isLast) {
+        if (nextOffset <= FLAC_PROBESIZE_THRESHOLD || rawTotalSize - nextOffset <= 0) {
+          setCachedGdriveFlacLayout(fileId, null);
+          return null;
+        }
+        const layout = {
+          compactHeader,
+          audioDataStart: nextOffset,
+          rawTotalSize,
+          virtualTotalSize: FLAC_COMPACT_HEADER_BYTES + (rawTotalSize - nextOffset),
+        };
+        setCachedGdriveFlacLayout(fileId, layout);
+        return layout;
+      }
+      offset = nextOffset;
+    }
+
+    setCachedGdriveFlacLayout(fileId, null);
+    return null;
+  };
+
+  const serveVirtualFlacResponse = async (
+    req: Request,
+    res: Response,
+    upstreamUrl: string,
+    layout: NonNullable<CachedGdriveFlacLayout['layout']>,
+    signal: AbortSignal
+  ) => {
+    const rawRange = typeof req.headers.range === 'string' ? req.headers.range : undefined;
+    const parsedRange = parseHttpByteRange(rawRange, layout.virtualTotalSize);
+    if (!parsedRange) {
+      res.status(416);
+      res.setHeader('Content-Range', `bytes */${layout.virtualTotalSize}`);
+      res.end();
+      return;
+    }
+    const plan = planVirtualFlacSlice(layout, parsedRange);
+
+    if (req.method === 'HEAD' || !plan.upstreamRange) {
+      res.status(plan.statusCode);
+      res.setHeader('Content-Type', 'audio/flac');
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Content-Length', String(plan.contentLength));
+      if (plan.contentRange) res.setHeader('Content-Range', plan.contentRange);
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(plan.headerSlice ? Buffer.from(plan.headerSlice) : undefined);
+      }
+      return;
+    }
+
+    const audioRes = await fetch(upstreamUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; PortfolioMediaProxy/1.0)',
+        Range: `bytes=${plan.upstreamRange.start}-${plan.upstreamRange.end}`,
+      },
+      redirect: 'follow',
+      signal,
+    });
+    if (!audioRes.ok && audioRes.status !== 206) {
+      res.status(502).json({ error: 'Media stream unavailable.' });
+      return;
+    }
+
+    res.status(plan.statusCode);
+    res.setHeader('Content-Type', 'audio/flac');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Content-Length', String(plan.contentLength));
+    if (plan.contentRange) res.setHeader('Content-Range', plan.contentRange);
+
+    if (plan.headerSlice && plan.headerSlice.length > 0) {
+      res.write(Buffer.from(plan.headerSlice));
+    }
+    if (!audioRes.body) {
+      res.end();
+      return;
+    }
+    const nodeStream = Readable.fromWeb(
+      audioRes.body as unknown as import('node:stream/web').ReadableStream
+    );
+    nodeStream.on('error', () => {
+      if (!res.writableEnded) res.end();
+    });
+    nodeStream.pipe(res);
+  };
+
+  app.get('/api/blog/media/gdrive/:fileId', async (req: Request, res: Response) => {
+    const fileId = String(req.params.fileId ?? '').trim();
+    if (!/^[a-zA-Z0-9_-]{10,80}$/.test(fileId)) {
+      res.status(400).json({ error: 'Invalid media ID.' });
+      return;
+    }
+
+    const upstreamUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+      fileId
+    )}&export=download&confirm=t`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    // In Node 16+, `req` emits 'close' as soon as the empty GET request body ends;
+    // only `res` emits 'close' before `writableEnded` when the client actually aborts.
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    try {
+      // Fast path: already-probed large-cover FLAC served directly via virtual byte range
+      const cachedFlac = gdriveFlacLayoutCache.get(fileId);
+      if (cachedFlac && cachedFlac.expiresAt > Date.now() && cachedFlac.layout) {
+        clearTimeout(timeoutId);
+        await serveVirtualFlacResponse(
+          req,
+          res,
+          upstreamUrl,
+          cachedFlac.layout,
+          controller.signal
+        );
+        return;
+      }
+
+      const headers: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (compatible; PortfolioMediaProxy/1.0)',
+      };
+      const rangeHeader = req.headers.range;
+      if (typeof rangeHeader === 'string' && /^bytes=\d*-\d*(,\s*\d*-\d*)*$/i.test(rangeHeader.trim())) {
+        headers.Range = rangeHeader.trim();
+      }
+
+      const upstream = await fetch(upstreamUrl, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers,
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!upstream.ok && upstream.status !== 206) {
+        res.status(502).json({ error: 'Media stream unavailable.' });
+        return;
+      }
+
+      const contentType = (upstream.headers.get('content-type') || 'application/octet-stream')
+        .split(';')[0]
+        .trim()
+        .toLowerCase();
+
+      // Never proxy HTML confirmation/login pages as media
+      if (contentType === 'text/html' || contentType === 'application/xhtml+xml') {
+        res.status(502).json({ error: 'Media requires preview fallback.' });
+        return;
+      }
+
+      const allowedPrefix =
+        contentType.startsWith('audio/') ||
+        contentType.startsWith('video/') ||
+        contentType.startsWith('image/') ||
+        contentType === 'application/octet-stream' ||
+        contentType === 'application/ogg';
+
+      if (!allowedPrefix) {
+        res.status(415).json({ error: 'Unsupported media stream type.' });
+        return;
+      }
+
+      // Inspect large FLAC files once so embedded album art > 64 KB never trips
+      // Chromium's FFmpegDemuxer probe limit.
+      if (
+        (contentType === 'audio/flac' || contentType === 'audio/x-flac') &&
+        (!cachedFlac || cachedFlac.expiresAt <= Date.now())
+      ) {
+        const crHeader = upstream.headers.get('content-range');
+        const totalFromCr = crHeader ? Number.parseInt(crHeader.split('/')[1] || '', 10) : NaN;
+        const totalFromCl = Number.parseInt(upstream.headers.get('content-length') || '', 10);
+        const rawTotalSize = Number.isFinite(totalFromCr) ? totalFromCr : totalFromCl;
+        if (Number.isFinite(rawTotalSize) && rawTotalSize > FLAC_PROBESIZE_THRESHOLD) {
+          const layout = await resolveGdriveFlacLayout(
+            fileId,
+            upstreamUrl,
+            rawTotalSize,
+            controller.signal
+          );
+          if (layout) {
+            void upstream.body?.cancel().catch(() => {});
+            await serveVirtualFlacResponse(
+              req,
+              res,
+              upstreamUrl,
+              layout,
+              controller.signal
+            );
+            return;
+          }
+        }
+      }
+
+      res.status(upstream.status === 206 ? 206 : 200);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+
+      if (req.method === 'HEAD' || !upstream.body) {
+        res.end();
+        return;
+      }
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('node:stream/web').ReadableStream
+      );
+      nodeStream.on('error', () => {
+        if (!res.writableEnded) res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      clearTimeout(timeoutId);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Could not stream media right now.' });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  app.get('/api/blog/media/proxy', async (req: Request, res: Response) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const initialValidation = await resolveAndValidatePublicMediaUrl(rawUrl);
+    if (!initialValidation.ok) {
+      res.status(400).json({ error: initialValidation.reason });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+    // In Node 16+, `req` emits 'close' as soon as the empty GET request body ends;
+    // only `res` emits 'close' before `writableEnded` when the client actually aborts.
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    try {
+      const headers: Record<string, string> = {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'audio/*,video/*,image/*,*/*;q=0.8',
+      };
+      const rangeHeader = req.headers.range;
+      if (
+        typeof rangeHeader === 'string' &&
+        /^bytes=\d*-\d*(,\s*\d*-\d*)*$/i.test(rangeHeader.trim())
+      ) {
+        headers.Range = rangeHeader.trim();
+      }
+
+      // Manually follow up to 5 redirects, re-validating every hop against SSRF/private IPs.
+      let currentUrl = initialValidation.url;
+      let upstream: globalThis.Response | null = null;
+      for (let hop = 0; hop <= 5; hop += 1) {
+        const candidate = await fetch(currentUrl.toString(), {
+          method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+          headers,
+          redirect: 'manual',
+          referrerPolicy: 'no-referrer',
+          signal: controller.signal,
+        });
+
+        if (
+          candidate.status >= 300 &&
+          candidate.status < 400 &&
+          candidate.headers.get('location')
+        ) {
+          void candidate.body?.cancel().catch(() => {});
+          if (hop === 5) {
+            clearTimeout(timeoutId);
+            res.status(502).json({ error: 'Too many media redirects.' });
+            return;
+          }
+          const nextLocation = new URL(
+            candidate.headers.get('location')!,
+            currentUrl
+          ).toString();
+          const hopValidation = await resolveAndValidatePublicMediaUrl(nextLocation);
+          if (!hopValidation.ok) {
+            clearTimeout(timeoutId);
+            res.status(400).json({ error: 'Redirect target is not a valid public media URL.' });
+            return;
+          }
+          currentUrl = hopValidation.url;
+          continue;
+        }
+
+        upstream = candidate;
+        break;
+      }
+
+      clearTimeout(timeoutId);
+      if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+        res.status(502).json({ error: 'Media stream unavailable.' });
+        return;
+      }
+
+      const inferredMime = inferStreamMediaContentType({
+        upstreamContentType: upstream.headers.get('content-type'),
+        contentDisposition: upstream.headers.get('content-disposition'),
+        url: currentUrl.toString(),
+      });
+
+      if (!inferredMime) {
+        void upstream.body?.cancel().catch(() => {});
+        res.status(415).json({ error: 'Unsupported media stream type.' });
+        return;
+      }
+
+      // Compact large embedded-cover FLAC streams on external hosts too
+      const proxyCacheKey = `proxy:${crypto
+        .createHash('sha256')
+        .update(currentUrl.toString())
+        .digest('hex')
+        .slice(0, 24)}`;
+      if (inferredMime === 'audio/flac' || inferredMime === 'audio/x-flac') {
+        const cachedFlac = gdriveFlacLayoutCache.get(proxyCacheKey);
+        if (cachedFlac && cachedFlac.expiresAt > Date.now() && cachedFlac.layout) {
+          void upstream.body?.cancel().catch(() => {});
+          await serveVirtualFlacResponse(
+            req,
+            res,
+            currentUrl.toString(),
+            cachedFlac.layout,
+            controller.signal
+          );
+          return;
+        }
+        if (!cachedFlac || cachedFlac.expiresAt <= Date.now()) {
+          const crHeader = upstream.headers.get('content-range');
+          const totalFromCr = crHeader ? Number.parseInt(crHeader.split('/')[1] || '', 10) : NaN;
+          const totalFromCl = Number.parseInt(upstream.headers.get('content-length') || '', 10);
+          const rawTotalSize = Number.isFinite(totalFromCr) ? totalFromCr : totalFromCl;
+          if (Number.isFinite(rawTotalSize) && rawTotalSize > FLAC_PROBESIZE_THRESHOLD) {
+            const layout = await resolveGdriveFlacLayout(
+              proxyCacheKey,
+              currentUrl.toString(),
+              rawTotalSize,
+              controller.signal
+            );
+            if (layout) {
+              void upstream.body?.cancel().catch(() => {});
+              await serveVirtualFlacResponse(
+                req,
+                res,
+                currentUrl.toString(),
+                layout,
+                controller.signal
+              );
+              return;
+            }
+          }
+        }
+      }
+
+      res.status(upstream.status === 206 ? 206 : 200);
+      res.setHeader('Content-Type', inferredMime);
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      const acceptRanges = upstream.headers.get('accept-ranges');
+      if (acceptRanges) {
+        res.setHeader('Accept-Ranges', acceptRanges);
+      } else if (upstream.status === 206) {
+        res.setHeader('Accept-Ranges', 'bytes');
+      }
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+
+      if (req.method === 'HEAD' || !upstream.body) {
+        res.end();
+        return;
+      }
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('node:stream/web').ReadableStream
+      );
+      nodeStream.on('error', () => {
+        if (!res.writableEnded) res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      clearTimeout(timeoutId);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Could not stream media right now.' });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
 
   app.get('/api/blog/posts', (_req: Request, res: Response) => {
     const posts = getStore().listBlogPosts(false);
@@ -14389,7 +15325,11 @@ export function createApiApp(): Express {
         if (!item || typeof item !== 'object') continue;
         const m = item as Record<string, unknown>;
         const url = typeof m.url === 'string' ? m.url.trim() : '';
-        if (!url || !isSafeBlogMediaUrl(url)) continue;
+        if (!url) continue;
+        if (!isSafeBlogMediaUrl(url)) {
+          res.status(400).json({ error: 'Media attachment URL must use https://, http://, or /assets/.' });
+          return;
+        }
         const kindRaw = typeof m.kind === 'string' ? m.kind.trim() : 'link';
         const kind = (
           VALID_MEDIA_KINDS.has(kindRaw) ? kindRaw : 'link'
@@ -14398,7 +15338,10 @@ export function createApiApp(): Express {
         const provider = (
           VALID_MEDIA_PROVIDERS.has(provRaw) ? provRaw : detectServerMediaProvider(url)
         ) as BlogMediaStoredItem['provider'];
-        mediaItems.push({
+        const captionEnVal = cleanText(m.captionEn, 300);
+        const captionFaVal = cleanText(m.captionFa, 300);
+        const durationVal = cleanText(m.duration, 24);
+        const mediaEntry: BlogMediaStoredItem = {
           id:
             typeof m.id === 'string' && VALID_DOC_ID_RE.test(m.id.trim())
               ? m.id.trim()
@@ -14408,10 +15351,11 @@ export function createApiApp(): Express {
           titleEn: cleanText(m.titleEn, 140) || cleanText(m.titleFa, 140) || 'Attachment',
           titleFa: cleanText(m.titleFa, 140) || cleanText(m.titleEn, 140) || 'فایل پیوست',
           url,
-          captionEn: cleanText(m.captionEn, 300) || undefined,
-          captionFa: cleanText(m.captionFa, 300) || undefined,
-          duration: cleanText(m.duration, 24) || undefined,
-        });
+        };
+        if (captionEnVal) mediaEntry.captionEn = captionEnVal;
+        if (captionFaVal) mediaEntry.captionFa = captionFaVal;
+        if (durationVal) mediaEntry.duration = durationVal;
+        mediaItems.push(mediaEntry);
       }
 
       const rawTags = Array.isArray(body.tags) ? body.tags : [];
@@ -14464,7 +15408,10 @@ export function createApiApp(): Express {
       getStore().upsertBlogPost(post);
       const flushed = await flushStorage();
       if (!flushed.ok) {
-        res.status(502).json({ error: 'Could not save blog post right now.' });
+        res.status(502).json({
+          error: 'Could not save blog post right now.',
+          detail: flushed.failures.slice(0, 3),
+        });
         return;
       }
       res.status(existing ? 200 : 201).json({ post });
