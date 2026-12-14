@@ -105,7 +105,10 @@ const NEEDED = [
   'AI_DEFAULT_ADMIN_CONFIG',
   'buildOptimizedPromptPackage',
   'cleanRawUserPrompt',
+  'findMatchedBlockedTopic',
   'handleGeminiAiChat',
+  'handleGeminiAdminStatus',
+  'handleGeminiAdminTestChat',
   'handleGeminiPromptPreview',
 ];
 

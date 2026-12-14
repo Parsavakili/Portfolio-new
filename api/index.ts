@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import dns from 'node:dns';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -77,7 +77,10 @@ const {
   AI_DEFAULT_ADMIN_CONFIG,
   buildOptimizedPromptPackage,
   cleanRawUserPrompt,
+  findMatchedBlockedTopic,
   handleGeminiAiChat,
+  handleGeminiAdminStatus,
+  handleGeminiAdminTestChat,
   handleGeminiPromptPreview,
 } = (() => {
   // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
@@ -4799,6 +4802,15 @@ const {
 
   type AiResponseDetail = 'concise' | 'balanced' | 'detailed';
 
+  type AiModelId =
+    | 'gemini-3.5-flash-lite'
+    | 'gemini-4-hydrogen'
+    | 'gemini-4-neon';
+
+  type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
+
+  type AiWidgetPosition = 'auto' | 'left' | 'right';
+
   type AiPromptIntent =
     | 'scientific'
     | 'article'
@@ -4827,10 +4839,16 @@ const {
     aiPromptOptimizerEnabled: boolean;
     aiIncludeLiveBlogContext: boolean;
     aiIncludeLiveProjectsContext: boolean;
+    aiIncludeLiveShopContext: boolean;
+    aiAllowScientificQuestions: boolean;
+    aiModel: AiModelId;
+    aiThinkingLevel: AiThinkingLevelSetting;
     aiAssistantNameFa: string;
     aiAssistantNameEn: string;
     aiWelcomeMessageFa: string;
     aiWelcomeMessageEn: string;
+    aiPlaceholderFa: string;
+    aiPlaceholderEn: string;
     aiPersonaTone: AiPersonaTone;
     aiReplyLanguage: AiReplyLanguage;
     aiResponseDetail: AiResponseDetail;
@@ -4841,8 +4859,21 @@ const {
     aiSiteOwnerContextFa: string;
     aiSiteOwnerContextEn: string;
     aiKnowledgeBase: string;
+    aiBlockedTopics: string;
     aiQuickPromptsFa: string;
     aiQuickPromptsEn: string;
+    aiMaxPromptLength: number;
+    aiMaxHistoryTurns: number;
+    aiRateLimitPer5Min: number;
+    aiShowFloatingLauncher: boolean;
+    aiShowInNavbar: boolean;
+    aiShowInBlogArticles: boolean;
+    aiWidgetPosition: AiWidgetPosition;
+    aiAccentColor: string;
+    aiShowStarterPrompts: boolean;
+    aiShowIntentBadge: boolean;
+    aiOrbitSpeedMultiplier: number;
+    aiSolarStationTitleFa: string;
   }
 
   interface AiContextProjectItem {
@@ -4921,12 +4952,18 @@ const {
     aiPromptOptimizerEnabled: true,
     aiIncludeLiveBlogContext: true,
     aiIncludeLiveProjectsContext: true,
+    aiIncludeLiveShopContext: true,
+    aiAllowScientificQuestions: true,
+    aiModel: 'gemini-3.5-flash-lite',
+    aiThinkingLevel: 'minimal',
     aiAssistantNameFa: 'دستیار هوشمند پارسا',
     aiAssistantNameEn: "Parsa's AI Assistant",
     aiWelcomeMessageFa:
       'سلام! من دستیار هوشمند این وب‌سایت هستم. می‌تونی از من درباره مفاهیم علمی و مهندسی، مقالات وبلاگ، یا پروژه‌ها و تجربیات پارسا وکیلی بپرسی.',
     aiWelcomeMessageEn:
       "Hi! I'm Parsa's AI Assistant. Ask me about science & engineering concepts, blog articles, or Parsa Vakili's hardware and embedded systems work.",
+    aiPlaceholderFa: 'سوالت رو درباره علم، مقالات یا پارسا بنویس...',
+    aiPlaceholderEn: 'Ask about science, blog articles, or Parsa...',
     aiPersonaTone: 'scientific-mentor',
     aiReplyLanguage: 'auto',
     aiResponseDetail: 'balanced',
@@ -4943,10 +4980,23 @@ const {
     aiSiteOwnerContextEn:
       'Parsa Vakili is an Electrical Engineering (Electronics) student at Iran University of Science & Technology (IUST) and former Automotive Multimedia R&D Engineer at CROUSE, specializing in Altium multilayer PCB design, ARM/STM32 firmware, automotive CAN bus, BMS, robotics, and engineering tools.',
     aiKnowledgeBase: '',
+    aiBlockedTopics: '',
     aiQuickPromptsFa:
       'پارسا وکیلی چه پروژه‌هایی انجام داده؟\nشبکه CAN در خودرو چطور کار می‌کنه و چرا مقاوم در برابر نویز است؟\nمقالات اخیر وبلاگ درباره چیه؟\nتفاوت BMS فعال و غیرفعال در باتری‌های لیتیومی چیه؟',
     aiQuickPromptsEn:
       'What hardware & embedded projects has Parsa built?\nHow does automotive CAN bus achieve high noise immunity?\nSummarize the recent articles on the blog.\nExplain active vs. passive lithium battery balancing (BMS).',
+    aiMaxPromptLength: 1500,
+    aiMaxHistoryTurns: 6,
+    aiRateLimitPer5Min: 24,
+    aiShowFloatingLauncher: true,
+    aiShowInNavbar: true,
+    aiShowInBlogArticles: true,
+    aiWidgetPosition: 'auto',
+    aiAccentColor: '#06b6d4',
+    aiShowStarterPrompts: true,
+    aiShowIntentBadge: true,
+    aiOrbitSpeedMultiplier: 1.0,
+    aiSolarStationTitleFa: 'AI · هوش مصنوعی',
   };
 
   const INJECTION_PATTERNS: RegExp[] = [
@@ -5068,6 +5118,36 @@ const {
       detectedLanguage,
       hadInjectionAttempt,
     };
+  }
+
+  function parseBlockedTopics(raw: string): string[] {
+    if (typeof raw !== 'string' || !raw.trim()) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of raw.split(/[\n,،]+/)) {
+      const cleaned = cleanRawUserPrompt(part).cleaned.toLowerCase();
+      if (cleaned.length < 2 || seen.has(cleaned)) continue;
+      seen.add(cleaned);
+      out.push(cleaned);
+      if (out.length >= 30) break;
+    }
+    return out;
+  }
+
+  function findMatchedBlockedTopic(
+    cleanedText: string,
+    rawBlockedTopics: string
+  ): string | null {
+    const topics = parseBlockedTopics(rawBlockedTopics);
+    if (topics.length === 0 || !cleanedText.trim()) return null;
+    const hay = cleanRawUserPrompt(cleanedText).cleaned.toLowerCase();
+    if (!hay) return null;
+    for (const topic of topics) {
+      if (hay.includes(topic)) {
+        return topic;
+      }
+    }
+    return null;
   }
 
   function classifyPromptIntent(
@@ -5361,7 +5441,11 @@ const {
     if (cfg.aiSystemInstructionsEn.trim()) {
       systemSections.push(`Admin Primary Instructions (EN): ${cfg.aiSystemInstructionsEn.trim()}`);
     }
-    if (cfg.aiScientificScopeFa.trim() || cfg.aiScientificScopeEn.trim()) {
+    if (!cfg.aiAllowScientificQuestions) {
+      systemSections.push(
+        'Domain Scope Restriction: General scientific or off-topic Q&A is disabled by the administrator. Answer ONLY questions related to Parsa Vakili, this portfolio website, published blog posts, or the hardware store, and politely steer unrelated questions back to these topics.'
+      );
+    } else if (cfg.aiScientificScopeFa.trim() || cfg.aiScientificScopeEn.trim()) {
       systemSections.push(
         `Scientific & Engineering Guidance:\n${[
           cfg.aiScientificScopeFa.trim(),
@@ -5369,6 +5453,13 @@ const {
         ]
           .filter(Boolean)
           .join('\n')}`
+      );
+    }
+
+    const blockedList = parseBlockedTopics(cfg.aiBlockedTopics);
+    if (blockedList.length > 0) {
+      systemSections.push(
+        `Restricted Topics Guardrail: Never generate answers, tutorials, or commentary about these admin-restricted topics: ${blockedList.join(', ')}. Politely decline and invite the visitor to ask about the site, projects, or blog instead.`
       );
     }
 
@@ -5446,9 +5537,13 @@ const {
       systemSections.push(`Published Blog Articles & Notes:\n${postLines.join('\n')}`);
     }
 
-    // Relevant hardware shop products when relevant
+    // Relevant hardware shop products when relevant & enabled by admin
     const shopProducts = input.contextSnapshot?.shopProducts ?? [];
-    if (shopProducts.length > 0 && (intent === 'shop' || intent === 'portfolio')) {
+    if (
+      cfg.aiIncludeLiveShopContext &&
+      shopProducts.length > 0 &&
+      (intent === 'shop' || intent === 'portfolio')
+    ) {
       const rankedProducts = [...shopProducts]
         .map((prod) => ({
           item: prod,
@@ -5542,10 +5637,11 @@ const {
       optimizedUserPrompt = promptBlocks.join('\n\n');
     }
 
-    // Sanitize multi-turn conversation history (last 6 turns)
+    // Sanitize multi-turn conversation history respecting admin-configured turn cap (0..10)
+    const historyLimit = Math.min(10, Math.max(0, Math.round(cfg.aiMaxHistoryTurns ?? 6)));
     const sanitizedHistory: GeminiContentMessage[] = [];
-    if (Array.isArray(input.history)) {
-      const recent = input.history.slice(-6);
+    if (historyLimit > 0 && Array.isArray(input.history)) {
+      const recent = input.history.slice(-historyLimit);
       for (const turn of recent) {
         if (!turn || typeof turn !== 'object') continue;
         const role = turn.role === 'assistant' ? 'model' : turn.role === 'user' ? 'user' : null;
@@ -5587,15 +5683,59 @@ const {
   // ---- inlined from api/_lib/geminiAssistant.ts --------------------------------------
   const GEMINI_FREE_CHAT_MODEL = 'gemini-3.5-flash-lite';
 
+  const ALLOWED_GEMINI_MODELS = new Set<AiModelId>([
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-4-neon',
+  ]);
+
   const AI_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
-  const AI_RATE_LIMIT_MAX_REQUESTS = 24;
   const aiRateLimitBuckets = new Map<string, number[]>();
 
-  function isRateLimited(ip: string, nowMs = Date.now()): boolean {
+  const aiRuntimeTelemetry = {
+    totalRequests: 0,
+    totalSuccess: 0,
+    totalErrors: 0,
+    rateLimitedCount: 0,
+    blockedCount: 0,
+    lastModelUsed: GEMINI_FREE_CHAT_MODEL as string,
+    lastLatencyMs: null as number | null,
+    lastError: null as string | null,
+    lastResponseAt: null as string | null,
+  };
+
+  function resolveConfiguredModel(raw: unknown): AiModelId {
+    return typeof raw === 'string' && ALLOWED_GEMINI_MODELS.has(raw as AiModelId)
+      ? (raw as AiModelId)
+      : GEMINI_FREE_CHAT_MODEL;
+  }
+
+  function resolveThinkingLevel(
+    model: AiModelId,
+    rawLevel: unknown
+  ): ThinkingLevel {
+    const requested = (typeof rawLevel === 'string'
+      ? rawLevel
+      : 'minimal') as AiThinkingLevelSetting;
+    if (requested === 'high') return ThinkingLevel.HIGH;
+    if (requested === 'medium') return ThinkingLevel.MEDIUM;
+    if (requested === 'low') return ThinkingLevel.LOW;
+    // gemini-4-* does NOT accept ThinkingLevel.MINIMAL; map cleanly to LOW
+    return model === 'gemini-3.5-flash-lite'
+      ? ThinkingLevel.MINIMAL
+      : ThinkingLevel.LOW;
+  }
+
+  function isRateLimited(
+    ip: string,
+    maxRequests: number,
+    nowMs = Date.now()
+  ): boolean {
+    const cap = Math.min(60, Math.max(3, Math.round(maxRequests || 24)));
     const recent = (aiRateLimitBuckets.get(ip) ?? []).filter(
       (ts) => nowMs - ts < AI_RATE_LIMIT_WINDOW_MS
     );
-    if (recent.length >= AI_RATE_LIMIT_MAX_REQUESTS) {
+    if (recent.length >= cap) {
       aiRateLimitBuckets.set(ip, recent);
       return true;
     }
@@ -5611,10 +5751,11 @@ const {
     return false;
   }
 
-  function parseChatHistory(raw: unknown): AiChatHistoryTurn[] {
-    if (!Array.isArray(raw)) return [];
+  function parseChatHistory(raw: unknown, maxTurns: number): AiChatHistoryTurn[] {
+    if (!Array.isArray(raw) || maxTurns <= 0) return [];
+    const cap = Math.min(10, Math.max(0, Math.round(maxTurns)));
     const out: AiChatHistoryTurn[] = [];
-    for (const item of raw.slice(-8)) {
+    for (const item of raw.slice(-cap)) {
       if (!item || typeof item !== 'object') continue;
       const rec = item as Record<string, unknown>;
       const role = rec.role === 'assistant' ? 'assistant' : rec.role === 'user' ? 'user' : null;
@@ -5668,19 +5809,122 @@ const {
     await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  async function generateWithRetry(params: {
+    apiKey: string;
+    model: AiModelId;
+    thinkingLevel: ThinkingLevel;
+    systemInstruction: string;
+    contents: ReturnType<typeof buildOptimizedPromptPackage>['contents'];
+  }): Promise<{ text: string; latencyMs: number }> {
+    const ai = new GoogleGenAI({
+      apiKey: params.apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const startedAt = Date.now();
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: params.model,
+          contents: params.contents,
+          config: {
+            systemInstruction: params.systemInstruction,
+            thinkingConfig: {
+              thinkingLevel: params.thinkingLevel,
+            },
+          },
+        });
+        return {
+          text: (response.text ?? '').trim(),
+          latencyMs: Math.max(1, Date.now() - startedAt),
+        };
+      } catch (err: unknown) {
+        lastErr = err;
+        if (attempt < 2 && isTransientGeminiError(err)) {
+          await sleepMs(350 * Math.pow(2, attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw lastErr ?? new Error('Unknown AI generation failure');
+  }
+
+  function mapGeminiFailureResponse(err: unknown): {
+    status: number;
+    error: string;
+    code: string;
+    detail?: string;
+  } {
+    const errorMsg = err instanceof Error ? err.message : 'Unknown AI error';
+    if (
+      errorMsg.includes('API_KEY_INVALID') ||
+      errorMsg.includes('PERMISSION_DENIED') ||
+      errorMsg.includes('403')
+    ) {
+      return {
+        status: 401,
+        error: 'Invalid or unauthorized Gemini API key. Please check Settings > Secrets.',
+        code: 'GEMINI_KEY_INVALID',
+      };
+    }
+    if (errorMsg.includes('RESOURCE_EXHAUSTED') || errorMsg.includes('429')) {
+      return {
+        status: 429,
+        error: 'Gemini rate limit or quota exceeded. Please try again shortly.',
+        code: 'GEMINI_QUOTA_EXCEEDED',
+      };
+    }
+    if (errorMsg.includes('NOT_FOUND') || errorMsg.includes('404')) {
+      return {
+        status: 502,
+        error: 'The configured Gemini model is temporarily unavailable.',
+        code: 'GEMINI_MODEL_NOT_FOUND',
+      };
+    }
+    return {
+      status: 502,
+      error: 'Could not generate AI response right now.',
+      code: 'GEMINI_UPSTREAM_ERROR',
+      detail: errorMsg.slice(0, 160),
+    };
+  }
+
   /**
    * Server-side Gemini AI assistant handler using @google/genai and
-   * the free-tier "gemini-3.5-flash-lite" model with backend prompt
-   * cleaning, context enrichment, and admin-configured instructions.
+   * admin-controlled model, reasoning level, rate limit, prompt cap,
+   * blocked-topic guardrails, and backend prompt optimization.
    */
   async function handleGeminiAiChat(
     req: Request,
     res: Response,
     getContextSnapshot?: () => AiContextSnapshot
   ): Promise<void> {
+    aiRuntimeTelemetry.totalRequests += 1;
     try {
+      const snapshot = getContextSnapshot ? getContextSnapshot() : undefined;
+      const cfg = {
+        ...AI_DEFAULT_ADMIN_CONFIG,
+        ...(snapshot?.settings ?? {}),
+      };
+
+      if (cfg.aiEnabled === false) {
+        res.status(503).json({
+          error: 'AI assistant is currently disabled by the site administrator.',
+          code: 'AI_DISABLED',
+        });
+        return;
+      }
+
       const clientIp = resolveTrustedClientIp(req);
-      if (isRateLimited(clientIp)) {
+      if (isRateLimited(clientIp, cfg.aiRateLimitPer5Min)) {
+        aiRuntimeTelemetry.rateLimitedCount += 1;
         res.status(429).json({
           error: 'Too many AI requests right now. Please wait a moment and try again.',
           code: 'AI_RATE_LIMITED',
@@ -5699,19 +5943,13 @@ const {
         res.status(400).json({ error: 'Prompt is required.', code: 'PROMPT_REQUIRED' });
         return;
       }
-      if (rawPrompt.length > 4000) {
-        res.status(400).json({
-          error: 'Prompt exceeds maximum length of 4000 characters.',
-          code: 'PROMPT_TOO_LONG',
-        });
-        return;
-      }
 
-      const snapshot = getContextSnapshot ? getContextSnapshot() : undefined;
-      if (snapshot?.settings?.aiEnabled === false) {
-        res.status(503).json({
-          error: 'AI assistant is currently disabled by the site administrator.',
-          code: 'AI_DISABLED',
+      const maxPromptLen = Math.min(3000, Math.max(200, Math.round(cfg.aiMaxPromptLength || 1500)));
+      if (rawPrompt.length > maxPromptLen) {
+        res.status(400).json({
+          error: `Prompt exceeds administrator limit of ${maxPromptLen} characters.`,
+          code: 'PROMPT_TOO_LONG',
+          maxLength: maxPromptLen,
         });
         return;
       }
@@ -5720,7 +5958,7 @@ const {
         body.language === 'fa' || body.language === 'en' ? body.language : undefined;
       const optimized = buildOptimizedPromptPackage({
         rawPrompt,
-        history: parseChatHistory(body.history),
+        history: parseChatHistory(body.history, cfg.aiMaxHistoryTurns),
         requestedLanguage,
         pageContext: parsePageContext(body.pageContext),
         contextSnapshot: snapshot,
@@ -5734,8 +5972,32 @@ const {
         return;
       }
 
+      const matchedBlocked = findMatchedBlockedTopic(
+        optimized.cleanedInput,
+        cfg.aiBlockedTopics
+      );
+      if (matchedBlocked) {
+        aiRuntimeTelemetry.blockedCount += 1;
+        const declineReply =
+          optimized.targetLanguage === 'fa'
+            ? 'این موضوع توسط مدیر سایت محدود شده است. خوشحال می‌شم درباره مفاهیم علمی، مقالات وبلاگ یا پروژه‌های مهندسی پارسا وکیلی راهنماییت کنم.'
+            : 'This topic is restricted by the site administrator. Feel free to ask about science & engineering concepts, blog articles, or Parsa Vakili’s work instead.';
+        res.json({
+          ok: true,
+          blocked: true,
+          reply: declineReply,
+          model: resolveConfiguredModel(cfg.aiModel),
+          intent: 'general',
+          targetLanguage: optimized.targetLanguage,
+          optimizerApplied: optimized.optimizerApplied,
+        });
+        return;
+      }
+
       const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
       if (!apiKey) {
+        aiRuntimeTelemetry.totalErrors += 1;
+        aiRuntimeTelemetry.lastError = 'GEMINI_KEY_MISSING';
         res.status(503).json({
           error: 'Gemini API key is not configured. Please check Settings > Secrets.',
           code: 'GEMINI_KEY_MISSING',
@@ -5745,83 +6007,85 @@ const {
         return;
       }
 
-      const ai = new GoogleGenAI({
+      const activeModel = resolveConfiguredModel(cfg.aiModel);
+      const thinkingLevel = resolveThinkingLevel(activeModel, cfg.aiThinkingLevel);
+      const result = await generateWithRetry({
         apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
+        model: activeModel,
+        thinkingLevel,
+        systemInstruction: optimized.systemInstruction,
+        contents: optimized.contents,
       });
 
-      let lastErr: unknown = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const response = await ai.models.generateContent({
-            model: GEMINI_FREE_CHAT_MODEL,
-            contents: optimized.contents,
-            config: {
-              systemInstruction: optimized.systemInstruction,
-            },
-          });
-          const reply = (response.text ?? '').trim();
-          res.json({
-            ok: true,
-            reply:
-              reply ||
-              (optimized.targetLanguage === 'fa'
-                ? 'پاسخی دریافت نشد. لطفاً سوالت رو کمی واضح‌تر بپرس.'
-                : 'No response was generated. Please try rephrasing your question.'),
-            model: GEMINI_FREE_CHAT_MODEL,
-            intent: optimized.intent,
-            targetLanguage: optimized.targetLanguage,
-            optimizerApplied: optimized.optimizerApplied,
-          });
-          return;
-        } catch (err: unknown) {
-          lastErr = err;
-          if (attempt < 2 && isTransientGeminiError(err)) {
-            await sleepMs(350 * Math.pow(2, attempt));
-            continue;
-          }
-          throw err;
-        }
-      }
+      aiRuntimeTelemetry.totalSuccess += 1;
+      aiRuntimeTelemetry.lastModelUsed = activeModel;
+      aiRuntimeTelemetry.lastLatencyMs = result.latencyMs;
+      aiRuntimeTelemetry.lastError = null;
+      aiRuntimeTelemetry.lastResponseAt = new Date().toISOString();
 
-      throw lastErr ?? new Error('Unknown AI generation failure');
+      res.json({
+        ok: true,
+        reply:
+          result.text ||
+          (optimized.targetLanguage === 'fa'
+            ? 'پاسخی دریافت نشد. لطفاً سوالت رو کمی واضح‌تر بپرس.'
+            : 'No response was generated. Please try rephrasing your question.'),
+        model: activeModel,
+        intent: optimized.intent,
+        targetLanguage: optimized.targetLanguage,
+        optimizerApplied: optimized.optimizerApplied,
+      });
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Unknown AI error';
-      if (
-        errorMsg.includes('API_KEY_INVALID') ||
-        errorMsg.includes('PERMISSION_DENIED') ||
-        errorMsg.includes('403')
-      ) {
-        res.status(401).json({
-          error: 'Invalid or unauthorized Gemini API key. Please check Settings > Secrets.',
-          code: 'GEMINI_KEY_INVALID',
-        });
-        return;
-      }
-      if (errorMsg.includes('RESOURCE_EXHAUSTED') || errorMsg.includes('429')) {
-        res.status(429).json({
-          error: 'Gemini rate limit or quota exceeded. Please try again shortly.',
-          code: 'GEMINI_QUOTA_EXCEEDED',
-        });
-        return;
-      }
-      if (errorMsg.includes('NOT_FOUND') || errorMsg.includes('404')) {
-        res.status(502).json({
-          error: 'The configured Gemini model is temporarily unavailable.',
-          code: 'GEMINI_MODEL_NOT_FOUND',
-        });
-        return;
-      }
-      res.status(502).json({
-        error: 'Could not generate AI response right now.',
-        code: 'GEMINI_UPSTREAM_ERROR',
-        detail: errorMsg.slice(0, 160),
+      const mapped = mapGeminiFailureResponse(err);
+      aiRuntimeTelemetry.totalErrors += 1;
+      aiRuntimeTelemetry.lastError = mapped.code;
+      res.status(mapped.status).json({
+        error: mapped.error,
+        code: mapped.code,
+        ...(mapped.detail ? { detail: mapped.detail } : {}),
       });
     }
+  }
+
+  /**
+   * Authenticated admin endpoint returning AI server health, key status,
+   * active configuration summary, and runtime telemetry.
+   */
+  function handleGeminiAdminStatus(
+    _req: Request,
+    res: Response,
+    getContextSnapshot?: () => AiContextSnapshot
+  ): void {
+    const snapshot = getContextSnapshot ? getContextSnapshot() : undefined;
+    const cfg = {
+      ...AI_DEFAULT_ADMIN_CONFIG,
+      ...(snapshot?.settings ?? {}),
+    };
+    const keyConfigured = Boolean((process.env.GEMINI_API_KEY ?? '').trim());
+    const activeModel = resolveConfiguredModel(cfg.aiModel);
+
+    res.json({
+      ok: true,
+      keyConfigured,
+      aiEnabled: cfg.aiEnabled,
+      model: activeModel,
+      thinkingLevel: cfg.aiThinkingLevel,
+      optimizerEnabled: cfg.aiPromptOptimizerEnabled,
+      rateLimitPer5Min: cfg.aiRateLimitPer5Min,
+      maxPromptLength: cfg.aiMaxPromptLength,
+      maxHistoryTurns: cfg.aiMaxHistoryTurns,
+      telemetry: {
+        totalRequests: aiRuntimeTelemetry.totalRequests,
+        totalSuccess: aiRuntimeTelemetry.totalSuccess,
+        totalErrors: aiRuntimeTelemetry.totalErrors,
+        rateLimitedCount: aiRuntimeTelemetry.rateLimitedCount,
+        blockedCount: aiRuntimeTelemetry.blockedCount,
+        lastModelUsed: aiRuntimeTelemetry.lastModelUsed,
+        lastLatencyMs: aiRuntimeTelemetry.lastLatencyMs,
+        lastError: aiRuntimeTelemetry.lastError,
+        lastResponseAt: aiRuntimeTelemetry.lastResponseAt,
+      },
+    });
   }
 
   /**
@@ -5850,6 +6114,11 @@ const {
       body.settingsOverride && typeof body.settingsOverride === 'object'
         ? (body.settingsOverride as Partial<AiContextSnapshot['settings']>)
         : undefined;
+    const mergedSettings = {
+      ...AI_DEFAULT_ADMIN_CONFIG,
+      ...(baseSnapshot.settings ?? {}),
+      ...(override ?? {}),
+    };
 
     const pkg = buildOptimizedPromptPackage({
       rawPrompt: rawPrompt.slice(0, 4000),
@@ -5858,12 +6127,14 @@ const {
       pageContext: parsePageContext(body.pageContext),
       contextSnapshot: {
         ...baseSnapshot,
-        settings: {
-          ...(baseSnapshot.settings ?? {}),
-          ...(override ?? {}),
-        },
+        settings: mergedSettings,
       },
     });
+
+    const matchedBlockedTopic = findMatchedBlockedTopic(
+      pkg.cleanedInput,
+      mergedSettings.aiBlockedTopics
+    );
 
     res.json({
       ok: true,
@@ -5871,11 +6142,121 @@ const {
       detectedLanguage: pkg.detectedLanguage,
       targetLanguage: pkg.targetLanguage,
       hadInjectionAttempt: pkg.hadInjectionAttempt,
+      matchedBlockedTopic,
       optimizerApplied: pkg.optimizerApplied,
       cleanedInput: pkg.cleanedInput,
       optimizedUserPrompt: pkg.optimizedUserPrompt,
-      systemInstructionPreview: pkg.systemInstruction.slice(0, 1200),
+      systemInstructionPreview: pkg.systemInstruction.slice(0, 1500),
     });
+  }
+
+  /**
+   * Authenticated admin endpoint allowing live end-to-end testing of unsaved
+   * draft AI settings directly against Gemini without affecting public traffic.
+   */
+  async function handleGeminiAdminTestChat(
+    req: Request,
+    res: Response,
+    getContextSnapshot?: () => AiContextSnapshot
+  ): Promise<void> {
+    try {
+      const body = (req.body ?? {}) as {
+        prompt?: unknown;
+        language?: unknown;
+        settingsOverride?: unknown;
+      };
+      const rawPrompt = typeof body.prompt === 'string' ? body.prompt : '';
+      if (!rawPrompt.trim()) {
+        res.status(400).json({ error: 'Test prompt is required.' });
+        return;
+      }
+
+      const baseSnapshot = getContextSnapshot ? getContextSnapshot() : {};
+      const override =
+        body.settingsOverride && typeof body.settingsOverride === 'object'
+          ? (body.settingsOverride as Partial<AiContextSnapshot['settings']>)
+          : undefined;
+      const mergedSettings = {
+        ...AI_DEFAULT_ADMIN_CONFIG,
+        ...(baseSnapshot.settings ?? {}),
+        ...(override ?? {}),
+      };
+
+      const pkg = buildOptimizedPromptPackage({
+        rawPrompt: rawPrompt.slice(0, 4000),
+        requestedLanguage:
+          body.language === 'fa' || body.language === 'en' ? body.language : undefined,
+        contextSnapshot: {
+          ...baseSnapshot,
+          settings: mergedSettings,
+        },
+      });
+
+      const matchedBlockedTopic = findMatchedBlockedTopic(
+        pkg.cleanedInput,
+        mergedSettings.aiBlockedTopics
+      );
+      if (matchedBlockedTopic) {
+        res.json({
+          ok: true,
+          blocked: true,
+          matchedBlockedTopic,
+          intent: 'general',
+          targetLanguage: pkg.targetLanguage,
+          model: resolveConfiguredModel(mergedSettings.aiModel),
+          latencyMs: 0,
+          optimizedUserPrompt: pkg.optimizedUserPrompt,
+          reply:
+            pkg.targetLanguage === 'fa'
+              ? `موضوع «${matchedBlockedTopic}» در لیست موضوعات مسدودشده ادمین قرار دارد.`
+              : `Blocked by admin restricted topic rule: "${matchedBlockedTopic}".`,
+        });
+        return;
+      }
+
+      const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+      if (!apiKey) {
+        res.status(503).json({
+          error: 'Gemini API key is not configured. Please check Settings > Secrets.',
+          code: 'GEMINI_KEY_MISSING',
+          optimizedUserPrompt: pkg.optimizedUserPrompt,
+        });
+        return;
+      }
+
+      const activeModel = resolveConfiguredModel(mergedSettings.aiModel);
+      const thinkingLevel = resolveThinkingLevel(activeModel, mergedSettings.aiThinkingLevel);
+      const result = await generateWithRetry({
+        apiKey,
+        model: activeModel,
+        thinkingLevel,
+        systemInstruction: pkg.systemInstruction,
+        contents: pkg.contents,
+      });
+
+      aiRuntimeTelemetry.lastModelUsed = activeModel;
+      aiRuntimeTelemetry.lastLatencyMs = result.latencyMs;
+      aiRuntimeTelemetry.lastError = null;
+      aiRuntimeTelemetry.lastResponseAt = new Date().toISOString();
+
+      res.json({
+        ok: true,
+        reply: result.text || '—',
+        model: activeModel,
+        thinkingLevel: mergedSettings.aiThinkingLevel,
+        latencyMs: result.latencyMs,
+        intent: pkg.intent,
+        targetLanguage: pkg.targetLanguage,
+        optimizedUserPrompt: pkg.optimizedUserPrompt,
+      });
+    } catch (err: unknown) {
+      const mapped = mapGeminiFailureResponse(err);
+      res.status(mapped.status).json({
+        error: mapped.error,
+        code: mapped.code,
+        ...(mapped.detail ? { detail: mapped.detail } : {}),
+      });
+    }
   }
 
   return {
@@ -5926,7 +6307,10 @@ const {
     AI_DEFAULT_ADMIN_CONFIG,
     buildOptimizedPromptPackage,
     cleanRawUserPrompt,
+    findMatchedBlockedTopic,
     handleGeminiAiChat,
+    handleGeminiAdminStatus,
+    handleGeminiAdminTestChat,
     handleGeminiPromptPreview,
   };
 })();
@@ -9999,6 +10383,24 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       raw.aiIncludeLiveProjectsContext,
       AI_DEFAULT_ADMIN_CONFIG.aiIncludeLiveProjectsContext
     ),
+    aiIncludeLiveShopContext: clampBool(
+      raw.aiIncludeLiveShopContext,
+      AI_DEFAULT_ADMIN_CONFIG.aiIncludeLiveShopContext
+    ),
+    aiAllowScientificQuestions: clampBool(
+      raw.aiAllowScientificQuestions,
+      AI_DEFAULT_ADMIN_CONFIG.aiAllowScientificQuestions
+    ),
+    aiModel: clampEnum(
+      raw.aiModel,
+      ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon'] as const,
+      AI_DEFAULT_ADMIN_CONFIG.aiModel
+    ),
+    aiThinkingLevel: clampEnum(
+      raw.aiThinkingLevel,
+      ['minimal', 'low', 'medium', 'high'] as const,
+      AI_DEFAULT_ADMIN_CONFIG.aiThinkingLevel
+    ),
     aiAssistantNameFa: clampString(
       raw.aiAssistantNameFa,
       AI_DEFAULT_ADMIN_CONFIG.aiAssistantNameFa,
@@ -10022,6 +10424,18 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       AI_DEFAULT_ADMIN_CONFIG.aiWelcomeMessageEn,
       0,
       600
+    ),
+    aiPlaceholderFa: clampString(
+      raw.aiPlaceholderFa,
+      AI_DEFAULT_ADMIN_CONFIG.aiPlaceholderFa,
+      0,
+      120
+    ),
+    aiPlaceholderEn: clampString(
+      raw.aiPlaceholderEn,
+      AI_DEFAULT_ADMIN_CONFIG.aiPlaceholderEn,
+      0,
+      120
     ),
     aiPersonaTone: clampEnum(
       raw.aiPersonaTone,
@@ -10080,6 +10494,12 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       0,
       4000
     ),
+    aiBlockedTopics: clampString(
+      raw.aiBlockedTopics,
+      AI_DEFAULT_ADMIN_CONFIG.aiBlockedTopics,
+      0,
+      1200
+    ),
     aiQuickPromptsFa: clampString(
       raw.aiQuickPromptsFa,
       AI_DEFAULT_ADMIN_CONFIG.aiQuickPromptsFa,
@@ -10091,6 +10511,69 @@ function sanitizeIncomingSettings(raw: Record<string, unknown>): Record<string, 
       AI_DEFAULT_ADMIN_CONFIG.aiQuickPromptsEn,
       0,
       800
+    ),
+    aiMaxPromptLength: clampNum(
+      raw.aiMaxPromptLength,
+      AI_DEFAULT_ADMIN_CONFIG.aiMaxPromptLength,
+      200,
+      3000
+    ),
+    aiMaxHistoryTurns: Math.round(
+      clampNum(
+        raw.aiMaxHistoryTurns,
+        AI_DEFAULT_ADMIN_CONFIG.aiMaxHistoryTurns,
+        0,
+        10
+      )
+    ),
+    aiRateLimitPer5Min: Math.round(
+      clampNum(
+        raw.aiRateLimitPer5Min,
+        AI_DEFAULT_ADMIN_CONFIG.aiRateLimitPer5Min,
+        3,
+        60
+      )
+    ),
+    aiShowFloatingLauncher: clampBool(
+      raw.aiShowFloatingLauncher,
+      AI_DEFAULT_ADMIN_CONFIG.aiShowFloatingLauncher
+    ),
+    aiShowInNavbar: clampBool(
+      raw.aiShowInNavbar,
+      AI_DEFAULT_ADMIN_CONFIG.aiShowInNavbar
+    ),
+    aiShowInBlogArticles: clampBool(
+      raw.aiShowInBlogArticles,
+      AI_DEFAULT_ADMIN_CONFIG.aiShowInBlogArticles
+    ),
+    aiWidgetPosition: clampEnum(
+      raw.aiWidgetPosition,
+      ['auto', 'left', 'right'] as const,
+      AI_DEFAULT_ADMIN_CONFIG.aiWidgetPosition
+    ),
+    aiAccentColor: clampHex(
+      raw.aiAccentColor,
+      AI_DEFAULT_ADMIN_CONFIG.aiAccentColor.toUpperCase()
+    ),
+    aiShowStarterPrompts: clampBool(
+      raw.aiShowStarterPrompts,
+      AI_DEFAULT_ADMIN_CONFIG.aiShowStarterPrompts
+    ),
+    aiShowIntentBadge: clampBool(
+      raw.aiShowIntentBadge,
+      AI_DEFAULT_ADMIN_CONFIG.aiShowIntentBadge
+    ),
+    aiOrbitSpeedMultiplier: clampNum(
+      raw.aiOrbitSpeedMultiplier,
+      AI_DEFAULT_ADMIN_CONFIG.aiOrbitSpeedMultiplier,
+      0,
+      2.5
+    ),
+    aiSolarStationTitleFa: clampString(
+      raw.aiSolarStationTitleFa,
+      AI_DEFAULT_ADMIN_CONFIG.aiSolarStationTitleFa,
+      0,
+      40
     ),
   };
 }
@@ -17447,8 +17930,16 @@ export function createApiApp(): Express {
     handleGeminiAiChat(req, res, getAiContextSnapshot)
   );
 
+  app.get('/api/ai/admin/status', requireAdmin, (req: Request, res: Response) =>
+    handleGeminiAdminStatus(req, res, getAiContextSnapshot)
+  );
+
   app.post('/api/ai/admin/preview-prompt', requireAdmin, (req: Request, res: Response) =>
     handleGeminiPromptPreview(req, res, getAiContextSnapshot)
+  );
+
+  app.post('/api/ai/admin/test-chat', requireAdmin, (req: Request, res: Response) =>
+    handleGeminiAdminTestChat(req, res, getAiContextSnapshot)
   );
 
   app.use(

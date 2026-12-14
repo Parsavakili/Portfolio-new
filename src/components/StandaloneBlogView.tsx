@@ -15,6 +15,7 @@ import {
   Pin,
   Search,
   ShoppingBag,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import {
@@ -86,10 +87,18 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
   const previousPortfolioView = useSpaceStore((s) => s.previousPortfolioView);
   const exitBlogView = useSpaceStore((s) => s.exitBlogView);
   const openStoreView = useSpaceStore((s) => s.openStoreView);
+  const openAiChatWithPrompt = useSpaceStore((s) => s.openAiChatWithPrompt);
 
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
   const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
   const blogThemeId = useSiteSettingsStore((s) => s.settings.blogTheme);
+  const aiEnabled = useSiteSettingsStore((s) => s.settings.aiEnabled);
+  const aiShowInBlogArticles = useSiteSettingsStore(
+    (s) => s.settings.aiShowInBlogArticles
+  );
+  const aiAssistantName = useSiteSettingsStore((s) =>
+    isFa ? s.settings.aiAssistantNameFa : s.settings.aiAssistantNameEn
+  );
   const blogTheme = useMemo(() => resolveBlogTheme(blogThemeId), [blogThemeId]);
   const setCustomerPanelOpen = useCustomerStore((s) => s.setPanelOpen);
   const setCustomerAuthTab = useCustomerStore((s) => s.setAuthTab);
@@ -503,6 +512,33 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                 <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
                   {isFa ? activePost.excerptFa : activePost.excerptEn}
                 </p>
+              )}
+
+              {aiEnabled && aiShowInBlogArticles && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="blog-article-ask-ai"
+                    onClick={() => {
+                      const title = isFa
+                        ? activePost.titleFa || activePost.titleEn
+                        : activePost.titleEn || activePost.titleFa;
+                      openAiChatWithPrompt(
+                        isFa
+                          ? `درباره مقاله «${title}» خلاصه و نکات کلیدی رو توضیح بده.`
+                          : `Summarize and explain the key takeaways of the article "${title}".`
+                      );
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-800 transition-colors hover:border-cyan-400/60 hover:bg-cyan-500/20 dark:text-cyan-200"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" />
+                    <span>
+                      {isFa
+                        ? `پرسش از ${aiAssistantName || 'هوش مصنوعی'} درباره این مقاله`
+                        : `Ask ${aiAssistantName || 'AI'} about this article`}
+                    </span>
+                  </button>
+                </div>
               )}
 
               {activePost.coverImageUrl && (

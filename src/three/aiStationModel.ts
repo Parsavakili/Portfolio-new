@@ -10,10 +10,16 @@ export interface AiStationBundle {
   haloRing: THREE.Mesh;
   outerRing: THREE.Mesh;
   innerRing: THREE.Mesh;
+  setStationAppearance: (titleText: string, accentHex: string) => void;
   disposables: Array<{ dispose: () => void }>;
 }
 
-function createAiSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
+function createAiSignTexture(
+  renderer: THREE.WebGLRenderer,
+  titleText = 'AI · هوش مصنوعی',
+  accentHex = '#06b6d4'
+): THREE.CanvasTexture {
+  const safeTitle = titleText.trim().slice(0, 32) || 'AI · هوش مصنوعی';
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -25,7 +31,7 @@ function createAiSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 512, 192);
 
-    ctx.strokeStyle = '#06b6d4';
+    ctx.strokeStyle = accentHex;
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, 492, 172);
 
@@ -36,7 +42,7 @@ function createAiSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture
     // 4-point neural star emblem on left
     ctx.save();
     ctx.translate(64, 96);
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = accentHex;
     ctx.beginPath();
     ctx.moveTo(0, -30);
     ctx.quadraticCurveTo(6, -6, 30, 0);
@@ -54,9 +60,9 @@ function createAiSignTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture
     ctx.restore();
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 38px "Outfit", "Estedad", sans-serif';
+    ctx.font = 'bold 36px "Outfit", "Estedad", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('AI · هوش مصنوعی', 112, 84);
+    ctx.fillText(safeTitle, 112, 84, 375);
 
     ctx.fillStyle = '#34d399';
     ctx.font = '600 18px "IBM Plex Mono", "JetBrains Mono", monospace';
@@ -227,10 +233,12 @@ export function createAiStationModel(
   disposables.push(beaconGeo, ringFinGeo);
 
   // 4. Dual-sided Bilingual AI Marquee Signboard
-  const signTex = createAiSignTexture(renderer);
+  let lastSignTitle = 'AI · هوش مصنوعی';
+  let lastSignAccent = '#06B6D4';
+  let currentSignTex = createAiSignTexture(renderer, lastSignTitle, lastSignAccent);
   const signGeo = new THREE.PlaneGeometry(3.55, 1.32);
   const signMat = new THREE.MeshBasicMaterial({
-    map: signTex,
+    map: currentSignTex,
     side: THREE.DoubleSide,
   });
   const signFrameGeo = new THREE.BoxGeometry(3.72, 1.48, 0.12);
@@ -244,7 +252,12 @@ export function createAiStationModel(
   signBack.position.set(0, -1.24, 1.91);
   signBack.rotation.y = Math.PI;
   group.add(signFront, signBack);
-  disposables.push(signTex, signGeo, signMat, signFrameGeo);
+  disposables.push(
+    { dispose: () => currentSignTex.dispose() },
+    signGeo,
+    signMat,
+    signFrameGeo
+  );
 
   // 5. Twin Counter-Rotating Orbital Telemetry Gyro Rings
   const rig = attachOrbitalTelemetryRig(group, 3.22, 0x06b6d4, 0x10b981);
@@ -265,6 +278,27 @@ export function createAiStationModel(
   group.add(hitMesh);
   disposables.push(hitGeo, hitMat);
 
+  const setStationAppearance = (titleText: string, accentHex: string) => {
+    const nextTitle = titleText.trim().slice(0, 32) || 'AI · هوش مصنوعی';
+    const nextAccent = /^#[0-9a-fA-F]{6}$/.test(accentHex.trim())
+      ? accentHex.trim().toUpperCase()
+      : '#06B6D4';
+    if (nextTitle === lastSignTitle && nextAccent === lastSignAccent) {
+      return;
+    }
+    lastSignTitle = nextTitle;
+    lastSignAccent = nextAccent;
+
+    const prevTex = currentSignTex;
+    currentSignTex = createAiSignTexture(renderer, nextTitle, nextAccent);
+    signMat.map = currentSignTex;
+    signMat.needsUpdate = true;
+    prevTex.dispose();
+
+    cyanGlowMat.color.set(nextAccent);
+    cyanGlowMat.emissive.set(nextAccent);
+  };
+
   return {
     group,
     hitMesh,
@@ -274,6 +308,7 @@ export function createAiStationModel(
     haloRing,
     outerRing: rig.outerRing,
     innerRing: rig.innerRing,
+    setStationAppearance,
     disposables,
   };
 }

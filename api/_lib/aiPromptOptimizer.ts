@@ -7,6 +7,15 @@ export type AiReplyLanguage = 'auto' | 'fa' | 'en';
 
 export type AiResponseDetail = 'concise' | 'balanced' | 'detailed';
 
+export type AiModelId =
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-4-hydrogen'
+  | 'gemini-4-neon';
+
+export type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
+
+export type AiWidgetPosition = 'auto' | 'left' | 'right';
+
 export type AiPromptIntent =
   | 'scientific'
   | 'article'
@@ -35,10 +44,16 @@ export interface AiAssistantAdminConfig {
   aiPromptOptimizerEnabled: boolean;
   aiIncludeLiveBlogContext: boolean;
   aiIncludeLiveProjectsContext: boolean;
+  aiIncludeLiveShopContext: boolean;
+  aiAllowScientificQuestions: boolean;
+  aiModel: AiModelId;
+  aiThinkingLevel: AiThinkingLevelSetting;
   aiAssistantNameFa: string;
   aiAssistantNameEn: string;
   aiWelcomeMessageFa: string;
   aiWelcomeMessageEn: string;
+  aiPlaceholderFa: string;
+  aiPlaceholderEn: string;
   aiPersonaTone: AiPersonaTone;
   aiReplyLanguage: AiReplyLanguage;
   aiResponseDetail: AiResponseDetail;
@@ -49,8 +64,21 @@ export interface AiAssistantAdminConfig {
   aiSiteOwnerContextFa: string;
   aiSiteOwnerContextEn: string;
   aiKnowledgeBase: string;
+  aiBlockedTopics: string;
   aiQuickPromptsFa: string;
   aiQuickPromptsEn: string;
+  aiMaxPromptLength: number;
+  aiMaxHistoryTurns: number;
+  aiRateLimitPer5Min: number;
+  aiShowFloatingLauncher: boolean;
+  aiShowInNavbar: boolean;
+  aiShowInBlogArticles: boolean;
+  aiWidgetPosition: AiWidgetPosition;
+  aiAccentColor: string;
+  aiShowStarterPrompts: boolean;
+  aiShowIntentBadge: boolean;
+  aiOrbitSpeedMultiplier: number;
+  aiSolarStationTitleFa: string;
 }
 
 export interface AiContextProjectItem {
@@ -129,12 +157,18 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiPromptOptimizerEnabled: true,
   aiIncludeLiveBlogContext: true,
   aiIncludeLiveProjectsContext: true,
+  aiIncludeLiveShopContext: true,
+  aiAllowScientificQuestions: true,
+  aiModel: 'gemini-3.5-flash-lite',
+  aiThinkingLevel: 'minimal',
   aiAssistantNameFa: 'دستیار هوشمند پارسا',
   aiAssistantNameEn: "Parsa's AI Assistant",
   aiWelcomeMessageFa:
     'سلام! من دستیار هوشمند این وب‌سایت هستم. می‌تونی از من درباره مفاهیم علمی و مهندسی، مقالات وبلاگ، یا پروژه‌ها و تجربیات پارسا وکیلی بپرسی.',
   aiWelcomeMessageEn:
     "Hi! I'm Parsa's AI Assistant. Ask me about science & engineering concepts, blog articles, or Parsa Vakili's hardware and embedded systems work.",
+  aiPlaceholderFa: 'سوالت رو درباره علم، مقالات یا پارسا بنویس...',
+  aiPlaceholderEn: 'Ask about science, blog articles, or Parsa...',
   aiPersonaTone: 'scientific-mentor',
   aiReplyLanguage: 'auto',
   aiResponseDetail: 'balanced',
@@ -151,10 +185,23 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiSiteOwnerContextEn:
     'Parsa Vakili is an Electrical Engineering (Electronics) student at Iran University of Science & Technology (IUST) and former Automotive Multimedia R&D Engineer at CROUSE, specializing in Altium multilayer PCB design, ARM/STM32 firmware, automotive CAN bus, BMS, robotics, and engineering tools.',
   aiKnowledgeBase: '',
+  aiBlockedTopics: '',
   aiQuickPromptsFa:
     'پارسا وکیلی چه پروژه‌هایی انجام داده؟\nشبکه CAN در خودرو چطور کار می‌کنه و چرا مقاوم در برابر نویز است؟\nمقالات اخیر وبلاگ درباره چیه؟\nتفاوت BMS فعال و غیرفعال در باتری‌های لیتیومی چیه؟',
   aiQuickPromptsEn:
     'What hardware & embedded projects has Parsa built?\nHow does automotive CAN bus achieve high noise immunity?\nSummarize the recent articles on the blog.\nExplain active vs. passive lithium battery balancing (BMS).',
+  aiMaxPromptLength: 1500,
+  aiMaxHistoryTurns: 6,
+  aiRateLimitPer5Min: 24,
+  aiShowFloatingLauncher: true,
+  aiShowInNavbar: true,
+  aiShowInBlogArticles: true,
+  aiWidgetPosition: 'auto',
+  aiAccentColor: '#06b6d4',
+  aiShowStarterPrompts: true,
+  aiShowIntentBadge: true,
+  aiOrbitSpeedMultiplier: 1.0,
+  aiSolarStationTitleFa: 'AI · هوش مصنوعی',
 };
 
 const INJECTION_PATTERNS: RegExp[] = [
@@ -276,6 +323,36 @@ export function cleanRawUserPrompt(raw: string): CleanPromptResult {
     detectedLanguage,
     hadInjectionAttempt,
   };
+}
+
+export function parseBlockedTopics(raw: string): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\n,،]+/)) {
+    const cleaned = cleanRawUserPrompt(part).cleaned.toLowerCase();
+    if (cleaned.length < 2 || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+export function findMatchedBlockedTopic(
+  cleanedText: string,
+  rawBlockedTopics: string
+): string | null {
+  const topics = parseBlockedTopics(rawBlockedTopics);
+  if (topics.length === 0 || !cleanedText.trim()) return null;
+  const hay = cleanRawUserPrompt(cleanedText).cleaned.toLowerCase();
+  if (!hay) return null;
+  for (const topic of topics) {
+    if (hay.includes(topic)) {
+      return topic;
+    }
+  }
+  return null;
 }
 
 export function classifyPromptIntent(
@@ -569,7 +646,11 @@ export function buildOptimizedPromptPackage(input: {
   if (cfg.aiSystemInstructionsEn.trim()) {
     systemSections.push(`Admin Primary Instructions (EN): ${cfg.aiSystemInstructionsEn.trim()}`);
   }
-  if (cfg.aiScientificScopeFa.trim() || cfg.aiScientificScopeEn.trim()) {
+  if (!cfg.aiAllowScientificQuestions) {
+    systemSections.push(
+      'Domain Scope Restriction: General scientific or off-topic Q&A is disabled by the administrator. Answer ONLY questions related to Parsa Vakili, this portfolio website, published blog posts, or the hardware store, and politely steer unrelated questions back to these topics.'
+    );
+  } else if (cfg.aiScientificScopeFa.trim() || cfg.aiScientificScopeEn.trim()) {
     systemSections.push(
       `Scientific & Engineering Guidance:\n${[
         cfg.aiScientificScopeFa.trim(),
@@ -577,6 +658,13 @@ export function buildOptimizedPromptPackage(input: {
       ]
         .filter(Boolean)
         .join('\n')}`
+    );
+  }
+
+  const blockedList = parseBlockedTopics(cfg.aiBlockedTopics);
+  if (blockedList.length > 0) {
+    systemSections.push(
+      `Restricted Topics Guardrail: Never generate answers, tutorials, or commentary about these admin-restricted topics: ${blockedList.join(', ')}. Politely decline and invite the visitor to ask about the site, projects, or blog instead.`
     );
   }
 
@@ -654,9 +742,13 @@ export function buildOptimizedPromptPackage(input: {
     systemSections.push(`Published Blog Articles & Notes:\n${postLines.join('\n')}`);
   }
 
-  // Relevant hardware shop products when relevant
+  // Relevant hardware shop products when relevant & enabled by admin
   const shopProducts = input.contextSnapshot?.shopProducts ?? [];
-  if (shopProducts.length > 0 && (intent === 'shop' || intent === 'portfolio')) {
+  if (
+    cfg.aiIncludeLiveShopContext &&
+    shopProducts.length > 0 &&
+    (intent === 'shop' || intent === 'portfolio')
+  ) {
     const rankedProducts = [...shopProducts]
       .map((prod) => ({
         item: prod,
@@ -750,10 +842,11 @@ export function buildOptimizedPromptPackage(input: {
     optimizedUserPrompt = promptBlocks.join('\n\n');
   }
 
-  // Sanitize multi-turn conversation history (last 6 turns)
+  // Sanitize multi-turn conversation history respecting admin-configured turn cap (0..10)
+  const historyLimit = Math.min(10, Math.max(0, Math.round(cfg.aiMaxHistoryTurns ?? 6)));
   const sanitizedHistory: GeminiContentMessage[] = [];
-  if (Array.isArray(input.history)) {
-    const recent = input.history.slice(-6);
+  if (historyLimit > 0 && Array.isArray(input.history)) {
+    const recent = input.history.slice(-historyLimit);
     for (const turn of recent) {
       if (!turn || typeof turn !== 'object') continue;
       const role = turn.role === 'assistant' ? 'model' : turn.role === 'user' ? 'user' : null;

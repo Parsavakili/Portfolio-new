@@ -538,6 +538,9 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
   disposables.push(aiConduitGeo, aiConduitMat, aiPadMat, ...aiStation.disposables);
 
   // Register interactive Central Core target
+  let currentAiAccentHex = '#06B6D4';
+  let lastSeenAiOrbitTime: number | null = null;
+  let aiAccumulatedOrbitTime = 0;
   let hoverTarget = 0;
   let hoverValue = 0;
   let storeHoverTarget = 0;
@@ -734,6 +737,19 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         storeStation.innerRing.rotation.z = elapsed * 0.54;
       }
 
+      const nextAiAccentHex = liveSettings.aiAccentColor || '#06B6D4';
+      if (nextAiAccentHex !== currentAiAccentHex) {
+        currentAiAccentHex = nextAiAccentHex;
+        aiConduitMat.color.set(currentAiAccentHex);
+        aiConduitMat.emissive.set(currentAiAccentHex);
+        aiPadMat.color.set(currentAiAccentHex);
+        for (let r = 0; r < orbitRingHandles.length; r++) {
+          if (orbitRingHandles[r].id === 'ai:hub') {
+            orbitRingHandles[r].mat.color.set(currentAiAccentHex);
+          }
+        }
+      }
+
       if (aiDockGroup.visible !== aiVisible) {
         aiDockGroup.visible = aiVisible;
         aiStation.group.traverse((child) => {
@@ -746,7 +762,23 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
       }
 
       if (aiVisible) {
-        aiDockGroup.rotation.y = getAiOrbitAngle(orbitTime);
+        aiStation.setStationAppearance(
+          liveSettings.aiSolarStationTitleFa || 'AI · هوش مصنوعی',
+          currentAiAccentHex
+        );
+        const aiSpeedMult = Math.min(
+          2.5,
+          Math.max(0, liveSettings.aiOrbitSpeedMultiplier ?? 1)
+        );
+        if (lastSeenAiOrbitTime === null) {
+          lastSeenAiOrbitTime = orbitTime;
+          aiAccumulatedOrbitTime = orbitTime * aiSpeedMult;
+        } else {
+          const deltaOrbit = orbitTime - lastSeenAiOrbitTime;
+          lastSeenAiOrbitTime = orbitTime;
+          aiAccumulatedOrbitTime += deltaOrbit * aiSpeedMult;
+        }
+        aiDockGroup.rotation.y = getAiOrbitAngle(aiAccumulatedOrbitTime);
         aiStation.group.position.y =
           aiLocalPos[1] + Math.sin(elapsed * 1.25 + 1.4) * 0.28 + aiHoverValue * 0.38;
         aiStation.group.scale.setScalar(1.46 + aiHoverValue * 0.18);

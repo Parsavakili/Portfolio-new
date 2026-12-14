@@ -276,7 +276,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <PWAInstallButton compact />
 
-            {siteSettings.aiEnabled && (
+            {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
               <button
                 type="button"
                 onClick={() => setAiChatOpen(true)}
@@ -399,7 +399,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )
             )}
 
-            {siteSettings.aiEnabled && (
+            {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
               <button
                 type="button"
                 onClick={() => {

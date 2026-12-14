@@ -112,6 +112,28 @@ const INTENT_LABELS_EN: Record<string, string> = {
   general: 'General Q&A',
 };
 
+function normalizeHexColor(raw: string | undefined, fallback = '#06B6D4'): string {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  return /^#[0-9a-fA-F]{6}$/.test(val) ? val.toUpperCase() : fallback;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const safe = normalizeHexColor(hex);
+  const r = parseInt(safe.slice(1, 3), 16);
+  const g = parseInt(safe.slice(3, 5), 16);
+  const b = parseInt(safe.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function isLightAccent(hex: string): boolean {
+  const safe = normalizeHexColor(hex);
+  const r = parseInt(safe.slice(1, 3), 16);
+  const g = parseInt(safe.slice(3, 5), 16);
+  const b = parseInt(safe.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance >= 0.55;
+}
+
 export const AiAssistantWidget: React.FC = () => {
   const { language, isRtl, siteSettings, data } = usePortfolioI18n();
   const viewMode = useSpaceStore((s) => s.viewMode);
@@ -239,10 +261,14 @@ export const AiAssistantWidget: React.FC = () => {
       text: prompt,
     };
 
-    const historySnapshot = messagesRef.current
-      .filter((m) => m.id !== 'welcome' && !m.isError)
-      .slice(-6)
-      .map((m) => ({ role: m.role, text: m.text }));
+    const historyCap = Math.min(10, Math.max(0, siteSettings.aiMaxHistoryTurns ?? 6));
+    const historySnapshot =
+      historyCap > 0
+        ? messagesRef.current
+            .filter((m) => m.id !== 'welcome' && !m.isError)
+            .slice(-historyCap)
+            .map((m) => ({ role: m.role, text: m.text }))
+        : [];
 
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput('');
@@ -344,37 +370,72 @@ export const AiAssistantWidget: React.FC = () => {
     }
   };
 
-  // Keep launcher clear of the 3D bottom footer & Free-Orbit D-pad (bottom-left) and HUD drawer (right)
+  const accentHex = normalizeHexColor(siteSettings.aiAccentColor);
+  const accentTextOnSolid = isLightAccent(accentHex) ? '#020617' : '#ffffff';
+  const maxPromptLength = Math.min(
+    3000,
+    Math.max(200, siteSettings.aiMaxPromptLength || 1500)
+  );
+  const composerPlaceholder = isRtl
+    ? siteSettings.aiPlaceholderFa?.trim() ||
+      'سوالت رو درباره علم، مقالات یا پارسا بنویس...'
+    : siteSettings.aiPlaceholderEn?.trim() ||
+      'Ask about science, blog articles, or Parsa...';
+
+  // Respect admin position choice ('left' | 'right' | 'auto') while keeping clear of 3D D-pad
+  const posChoice = siteSettings.aiWidgetPosition || 'auto';
   const launcherPosClass =
-    viewMode === '3D'
-      ? freeOrbit
+    posChoice === 'left'
+      ? viewMode === '3D' && freeOrbit
         ? 'bottom-44 left-3 sm:bottom-48 sm:left-5'
-        : 'bottom-14 left-3 sm:bottom-5 sm:left-5'
-      : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
+        : viewMode === '3D'
+          ? 'bottom-14 left-3 sm:bottom-5 sm:left-5'
+          : 'bottom-4 left-3 sm:bottom-5 sm:left-5'
+      : posChoice === 'right'
+        ? viewMode === '3D'
+          ? 'bottom-14 right-3 sm:bottom-5 sm:right-5'
+          : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
+        : viewMode === '3D'
+          ? freeOrbit
+            ? 'bottom-44 left-3 sm:bottom-48 sm:left-5'
+            : 'bottom-14 left-3 sm:bottom-5 sm:left-5'
+          : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
 
   const dialogPosClass =
-    viewMode === '3D'
-      ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
-      : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
+    posChoice === 'left'
+      ? viewMode === '3D'
+        ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
+        : 'bottom-4 left-3 sm:bottom-5 sm:left-5'
+      : posChoice === 'right'
+        ? viewMode === '3D'
+          ? 'bottom-24 right-3 sm:bottom-24 sm:right-5'
+          : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
+        : viewMode === '3D'
+          ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
+          : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
 
   // Crisp opaque high-contrast surface (no heavy blur over WebGL, zero background text bleed in 2D)
   const surfaceClass =
-    'border border-cyan-500/40 bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
+    'border bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
 
   const intentLabels = isRtl ? INTENT_LABELS_FA : INTENT_LABELS_EN;
 
   return (
     <>
-      {!aiChatOpen && (
+      {!aiChatOpen && siteSettings.aiShowFloatingLauncher && (
         <button
           type="button"
           onClick={() => setAiChatOpen(true)}
           data-testid="ai-assistant-launcher"
           dir={isRtl ? 'rtl' : 'ltr'}
           aria-label={isRtl ? `باز کردن ${assistantName}` : `Open ${assistantName}`}
-          className={`fixed z-30 inline-flex h-11 items-center gap-2 rounded-full border border-cyan-400/50 bg-[#050d1c] px-4 text-xs font-semibold text-white shadow-[0_8px_28px_rgba(6,182,212,0.28)] transition-transform hover:scale-[1.03] hover:border-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${launcherPosClass}`}
+          style={{
+            borderColor: hexToRgba(accentHex, 0.55),
+            boxShadow: `0 8px 28px ${hexToRgba(accentHex, 0.28)}`,
+          }}
+          className={`fixed z-30 inline-flex h-11 items-center gap-2 rounded-full border bg-[#050d1c] px-4 text-xs font-semibold text-white transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 ${launcherPosClass}`}
         >
-          <Sparkles className="h-4 w-4 shrink-0 text-cyan-300" />
+          <Sparkles className="h-4 w-4 shrink-0" style={{ color: accentHex }} />
           <span className="max-w-[160px] truncate">{assistantName}</span>
         </button>
       )}
@@ -386,22 +447,41 @@ export const AiAssistantWidget: React.FC = () => {
           aria-label={assistantName}
           data-testid="ai-assistant-dialog"
           dir={isRtl ? 'rtl' : 'ltr'}
-          className={`fixed z-40 flex h-[min(510px,calc(100dvh-11rem))] w-[min(410px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl text-slate-100 ${surfaceClass} ${dialogPosClass}`}
+          style={{ borderColor: hexToRgba(accentHex, 0.45) }}
+          className={`fixed z-40 flex ${
+            viewMode === '3D'
+              ? 'h-[min(520px,calc(100dvh-9.5rem))]'
+              : 'h-[min(560px,calc(100dvh-6rem))]'
+          } w-[min(410px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl text-slate-100 ${surfaceClass} ${dialogPosClass}`}
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/12 bg-slate-900/75 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-300">
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border"
+                style={{
+                  borderColor: hexToRgba(accentHex, 0.4),
+                  backgroundColor: hexToRgba(accentHex, 0.16),
+                  color: accentHex,
+                }}
+              >
                 <Bot className="h-4.5 w-4.5" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-white">
                   {assistantName}
                 </p>
-                <p className="truncate text-[10px] text-cyan-200/80">
+                <p
+                  className="truncate text-[10px] opacity-85"
+                  style={{ color: accentHex }}
+                >
                   {isRtl
-                    ? 'علمی · مقالات وبلاگ · راهنمای سایت'
-                    : 'Science · Blog Articles · Portfolio'}
+                    ? siteSettings.aiAllowScientificQuestions
+                      ? 'علمی · مقالات وبلاگ · راهنمای سایت'
+                      : 'مقالات وبلاگ · راهنمای سایت و پروژه‌ها'
+                    : siteSettings.aiAllowScientificQuestions
+                      ? 'Science · Blog Articles · Portfolio'
+                      : 'Blog Articles · Site & Projects'}
                 </p>
               </div>
             </div>
@@ -433,7 +513,7 @@ export const AiAssistantWidget: React.FC = () => {
           {/* Messages */}
           <div
             data-allow-scroll="true"
-            className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 text-xs"
+            className="min-h-[120px] flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 text-xs"
           >
             {messages.map((m) => (
               <div
@@ -443,9 +523,14 @@ export const AiAssistantWidget: React.FC = () => {
                 }`}
               >
                 <div
+                  style={
+                    m.role === 'user'
+                      ? { backgroundColor: accentHex, color: accentTextOnSolid }
+                      : undefined
+                  }
                   className={`group max-w-[88%] rounded-2xl px-3.5 py-2.5 ${
                     m.role === 'user'
-                      ? 'bg-cyan-500 font-medium text-slate-950'
+                      ? 'font-medium'
                       : m.isError
                         ? 'border border-rose-500/40 bg-rose-500/12 text-rose-100'
                         : 'border border-white/12 bg-white/[0.06] text-slate-100'
@@ -460,13 +545,15 @@ export const AiAssistantWidget: React.FC = () => {
                   {m.role === 'assistant' && m.id !== 'welcome' && !m.isError && (
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-1.5 text-[10px] text-slate-400">
                       <span>
-                        {m.intent ? intentLabels[m.intent] ?? m.intent : ''}
+                        {siteSettings.aiShowIntentBadge && m.intent
+                          ? intentLabels[m.intent] ?? m.intent
+                          : ''}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy(m.id, m.text)}
                         aria-label={isRtl ? 'کپی پاسخ' : 'Copy answer'}
-                        className="inline-flex items-center gap-1 text-slate-300 hover:text-cyan-300"
+                        className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
                       >
                         {copiedId === m.id ? (
                           <>
@@ -488,7 +575,10 @@ export const AiAssistantWidget: React.FC = () => {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5 text-cyan-300">
+                <div
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5"
+                  style={{ color: accentHex }}
+                >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>
                     {isRtl
@@ -503,23 +593,30 @@ export const AiAssistantWidget: React.FC = () => {
           </div>
 
           {/* Starter Quick Questions */}
-          {messages.length <= 2 && starterPrompts.length > 0 && !loading && (
-            <div
-              data-allow-scroll="true"
-              className="flex max-h-36 shrink-0 flex-wrap gap-1.5 overflow-y-auto border-t border-white/10 bg-white/[0.02] px-3 pt-2 pb-2.5"
-            >
-              {starterPrompts.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => void sendMessage(q)}
-                  className="rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-1 text-start text-[11px] font-medium text-cyan-200 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/20"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          )}
+          {siteSettings.aiShowStarterPrompts &&
+            messages.length <= 2 &&
+            starterPrompts.length > 0 &&
+            !loading && (
+              <div
+                data-allow-scroll="true"
+                className="flex max-h-48 shrink-0 flex-wrap gap-1.5 overflow-y-auto border-t border-white/10 bg-white/[0.02] px-3 pt-2 pb-2.5"
+              >
+                {starterPrompts.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void sendMessage(q)}
+                    style={{
+                      borderColor: hexToRgba(accentHex, 0.3),
+                      backgroundColor: hexToRgba(accentHex, 0.1),
+                    }}
+                    className="rounded-lg border px-2.5 py-1 text-start text-[11px] leading-snug font-medium text-slate-100 transition-opacity hover:opacity-90"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
 
           {/* Input Composer */}
           <form
@@ -535,21 +632,21 @@ export const AiAssistantWidget: React.FC = () => {
               data-testid="ai-assistant-input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isRtl
-                  ? 'سوالت رو درباره علم، مقالات یا پارسا بنویس...'
-                  : 'Ask about science, blog articles, or Parsa...'
-              }
+              placeholder={composerPlaceholder}
               aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
-              maxLength={1500}
-              className="lg-input flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none sm:text-xs"
+              maxLength={maxPromptLength}
+              className="lg-input flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs"
             />
             <button
               type="submit"
               data-testid="ai-assistant-send"
               disabled={!input.trim() || loading}
               aria-label={isRtl ? 'ارسال پیام' : 'Send message'}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-45"
+              style={{
+                backgroundColor: accentHex,
+                color: accentTextOnSolid,
+              }}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Send className="h-4 w-4" />
             </button>

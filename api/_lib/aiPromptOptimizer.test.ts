@@ -5,6 +5,8 @@ import {
   classifyPromptIntent,
   cleanRawUserPrompt,
   extractSearchTerms,
+  findMatchedBlockedTopic,
+  parseBlockedTopics,
 } from './aiPromptOptimizer';
 
 test('cleanRawUserPrompt preserves Persian ZWNJ while normalizing Arabic letters and stripping injection tags', () => {
@@ -134,4 +136,49 @@ test('buildOptimizedPromptPackage respects aiPromptOptimizerEnabled=false and la
   assert.equal(pkg.targetLanguage, 'en');
   assert.equal(pkg.optimizedUserPrompt, 'Explain PID control briefly');
   assert.ok(!pkg.systemInstruction.includes('Hidden Blog Summary Test'));
+});
+
+test('blocked topics, scientific restriction, live shop gate, and history cap behave accurately', () => {
+  const topics = parseBlockedTopics('crypto,\nسیاست ،   تقلب در امتحان');
+  assert.deepEqual(topics, ['crypto', 'سیاست', 'تقلب در امتحان']);
+
+  assert.equal(
+    findMatchedBlockedTopic('می‌خواستم درباره سياست بپرسم', 'سیاست, crypto'),
+    'سیاست'
+  );
+  assert.equal(
+    findMatchedBlockedTopic('نحوه طراحی فیلتر فعال چیست؟', 'سیاست, crypto'),
+    null
+  );
+
+  const pkg = buildOptimizedPromptPackage({
+    rawPrompt: 'قیمت آداپتور CAN در فروشگاه چنده؟',
+    history: [
+      { role: 'user', text: 'turn 1' },
+      { role: 'assistant', text: 'turn 2' },
+      { role: 'user', text: 'turn 3' },
+      { role: 'assistant', text: 'turn 4' },
+    ],
+    contextSnapshot: {
+      settings: {
+        aiAllowScientificQuestions: false,
+        aiIncludeLiveShopContext: false,
+        aiBlockedTopics: 'crypto, قمار',
+        aiMaxHistoryTurns: 2,
+      },
+      shopProducts: [
+        {
+          id: 'usb-can',
+          titleEn: 'MiniCCS CAN Adapter',
+          titleFa: 'مبدل CAN',
+          priceToman: 2500000,
+        },
+      ],
+    },
+  });
+
+  assert.ok(pkg.systemInstruction.includes('Domain Scope Restriction'));
+  assert.ok(pkg.systemInstruction.includes('Restricted Topics Guardrail'));
+  assert.ok(!pkg.systemInstruction.includes('MiniCCS CAN Adapter'));
+  assert.equal(pkg.contents.length, 3); // 2 capped history turns + current user turn
 });

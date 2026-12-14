@@ -231,6 +231,8 @@ export const SITE_SETTINGS_LIMITS = {
   aiAssistantNameEn: { min: 1, max: 80 },
   aiWelcomeMessageFa: { min: 0, max: 600 },
   aiWelcomeMessageEn: { min: 0, max: 600 },
+  aiPlaceholderFa: { min: 0, max: 120 },
+  aiPlaceholderEn: { min: 0, max: 120 },
   aiSystemInstructionsFa: { min: 0, max: 2400 },
   aiSystemInstructionsEn: { min: 0, max: 2400 },
   aiScientificScopeFa: { min: 0, max: 1600 },
@@ -238,8 +240,14 @@ export const SITE_SETTINGS_LIMITS = {
   aiSiteOwnerContextFa: { min: 0, max: 1600 },
   aiSiteOwnerContextEn: { min: 0, max: 1600 },
   aiKnowledgeBase: { min: 0, max: 4000 },
+  aiBlockedTopics: { min: 0, max: 1200 },
   aiQuickPromptsFa: { min: 0, max: 800 },
   aiQuickPromptsEn: { min: 0, max: 800 },
+  aiMaxPromptLength: { min: 200, max: 3000 },
+  aiMaxHistoryTurns: { min: 0, max: 10 },
+  aiRateLimitPer5Min: { min: 3, max: 60 },
+  aiOrbitSpeedMultiplier: { min: 0.0, max: 2.5 },
+  aiSolarStationTitleFa: { min: 0, max: 40 },
 } as const;
 
 export interface ProjectCategorySetting {
@@ -476,10 +484,16 @@ export interface SiteSettings {
   aiPromptOptimizerEnabled: boolean;
   aiIncludeLiveBlogContext: boolean;
   aiIncludeLiveProjectsContext: boolean;
+  aiIncludeLiveShopContext: boolean;
+  aiAllowScientificQuestions: boolean;
+  aiModel: 'gemini-3.5-flash-lite' | 'gemini-4-hydrogen' | 'gemini-4-neon';
+  aiThinkingLevel: 'minimal' | 'low' | 'medium' | 'high';
   aiAssistantNameFa: string;
   aiAssistantNameEn: string;
   aiWelcomeMessageFa: string;
   aiWelcomeMessageEn: string;
+  aiPlaceholderFa: string;
+  aiPlaceholderEn: string;
   aiPersonaTone: 'scientific-mentor' | 'friendly-guide' | 'concise-engineer';
   aiReplyLanguage: 'auto' | 'fa' | 'en';
   aiResponseDetail: 'concise' | 'balanced' | 'detailed';
@@ -490,8 +504,21 @@ export interface SiteSettings {
   aiSiteOwnerContextFa: string;
   aiSiteOwnerContextEn: string;
   aiKnowledgeBase: string;
+  aiBlockedTopics: string;
   aiQuickPromptsFa: string;
   aiQuickPromptsEn: string;
+  aiMaxPromptLength: number;
+  aiMaxHistoryTurns: number;
+  aiRateLimitPer5Min: number;
+  aiShowFloatingLauncher: boolean;
+  aiShowInNavbar: boolean;
+  aiShowInBlogArticles: boolean;
+  aiWidgetPosition: 'auto' | 'left' | 'right';
+  aiAccentColor: string;
+  aiShowStarterPrompts: boolean;
+  aiShowIntentBadge: boolean;
+  aiOrbitSpeedMultiplier: number;
+  aiSolarStationTitleFa: string;
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -679,12 +706,18 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   aiPromptOptimizerEnabled: true,
   aiIncludeLiveBlogContext: true,
   aiIncludeLiveProjectsContext: true,
+  aiIncludeLiveShopContext: true,
+  aiAllowScientificQuestions: true,
+  aiModel: 'gemini-3.5-flash-lite',
+  aiThinkingLevel: 'minimal',
   aiAssistantNameFa: 'دستیار هوشمند پارسا',
   aiAssistantNameEn: "Parsa's AI Assistant",
   aiWelcomeMessageFa:
     'سلام! من دستیار هوشمند این وب‌سایت هستم. می‌تونی از من درباره مفاهیم علمی و مهندسی، مقالات وبلاگ، یا پروژه‌ها و تجربیات پارسا وکیلی بپرسی.',
   aiWelcomeMessageEn:
     "Hi! I'm Parsa's AI Assistant. Ask me about science & engineering concepts, blog articles, or Parsa Vakili's hardware and embedded systems work.",
+  aiPlaceholderFa: 'سوالت رو درباره علم، مقالات یا پارسا بنویس...',
+  aiPlaceholderEn: 'Ask about science, blog articles, or Parsa...',
   aiPersonaTone: 'scientific-mentor',
   aiReplyLanguage: 'auto',
   aiResponseDetail: 'balanced',
@@ -701,10 +734,23 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   aiSiteOwnerContextEn:
     'Parsa Vakili is an Electrical Engineering (Electronics) student at Iran University of Science & Technology (IUST) and former Automotive Multimedia R&D Engineer at CROUSE, specializing in Altium multilayer PCB design, ARM/STM32 firmware, automotive CAN bus, BMS, robotics, and engineering tools.',
   aiKnowledgeBase: '',
+  aiBlockedTopics: '',
   aiQuickPromptsFa:
     'پارسا وکیلی چه پروژه‌هایی انجام داده؟\nشبکه CAN در خودرو چطور کار می‌کنه و چرا مقاوم در برابر نویز است؟\nمقالات اخیر وبلاگ درباره چیه؟\nتفاوت BMS فعال و غیرفعال در باتری‌های لیتیومی چیه؟',
   aiQuickPromptsEn:
     'What hardware & embedded projects has Parsa built?\nHow does automotive CAN bus achieve high noise immunity?\nSummarize the recent articles on the blog.\nExplain active vs. passive lithium battery balancing (BMS).',
+  aiMaxPromptLength: 1500,
+  aiMaxHistoryTurns: 6,
+  aiRateLimitPer5Min: 24,
+  aiShowFloatingLauncher: true,
+  aiShowInNavbar: true,
+  aiShowInBlogArticles: true,
+  aiWidgetPosition: 'auto',
+  aiAccentColor: '#06B6D4',
+  aiShowStarterPrompts: true,
+  aiShowIntentBadge: true,
+  aiOrbitSpeedMultiplier: 1.0,
+  aiSolarStationTitleFa: 'AI · هوش مصنوعی',
 };
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -1612,6 +1658,24 @@ export function sanitizeSiteSettings(
       raw.aiIncludeLiveProjectsContext,
       d.aiIncludeLiveProjectsContext
     ),
+    aiIncludeLiveShopContext: clampBool(
+      raw.aiIncludeLiveShopContext,
+      d.aiIncludeLiveShopContext
+    ),
+    aiAllowScientificQuestions: clampBool(
+      raw.aiAllowScientificQuestions,
+      d.aiAllowScientificQuestions
+    ),
+    aiModel: clampEnum(
+      raw.aiModel,
+      ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon'] as const,
+      d.aiModel
+    ),
+    aiThinkingLevel: clampEnum(
+      raw.aiThinkingLevel,
+      ['minimal', 'low', 'medium', 'high'] as const,
+      d.aiThinkingLevel
+    ),
     aiAssistantNameFa: clampString(
       raw.aiAssistantNameFa,
       d.aiAssistantNameFa,
@@ -1635,6 +1699,18 @@ export function sanitizeSiteSettings(
       d.aiWelcomeMessageEn,
       SITE_SETTINGS_LIMITS.aiWelcomeMessageEn.min,
       SITE_SETTINGS_LIMITS.aiWelcomeMessageEn.max
+    ),
+    aiPlaceholderFa: clampString(
+      raw.aiPlaceholderFa,
+      d.aiPlaceholderFa,
+      SITE_SETTINGS_LIMITS.aiPlaceholderFa.min,
+      SITE_SETTINGS_LIMITS.aiPlaceholderFa.max
+    ),
+    aiPlaceholderEn: clampString(
+      raw.aiPlaceholderEn,
+      d.aiPlaceholderEn,
+      SITE_SETTINGS_LIMITS.aiPlaceholderEn.min,
+      SITE_SETTINGS_LIMITS.aiPlaceholderEn.max
     ),
     aiPersonaTone: clampEnum(
       raw.aiPersonaTone,
@@ -1693,6 +1769,12 @@ export function sanitizeSiteSettings(
       SITE_SETTINGS_LIMITS.aiKnowledgeBase.min,
       SITE_SETTINGS_LIMITS.aiKnowledgeBase.max
     ),
+    aiBlockedTopics: clampString(
+      raw.aiBlockedTopics,
+      d.aiBlockedTopics,
+      SITE_SETTINGS_LIMITS.aiBlockedTopics.min,
+      SITE_SETTINGS_LIMITS.aiBlockedTopics.max
+    ),
     aiQuickPromptsFa: clampString(
       raw.aiQuickPromptsFa,
       d.aiQuickPromptsFa,
@@ -1704,6 +1786,62 @@ export function sanitizeSiteSettings(
       d.aiQuickPromptsEn,
       SITE_SETTINGS_LIMITS.aiQuickPromptsEn.min,
       SITE_SETTINGS_LIMITS.aiQuickPromptsEn.max
+    ),
+    aiMaxPromptLength: Math.round(
+      clampNumber(
+        raw.aiMaxPromptLength,
+        d.aiMaxPromptLength,
+        SITE_SETTINGS_LIMITS.aiMaxPromptLength.min,
+        SITE_SETTINGS_LIMITS.aiMaxPromptLength.max
+      )
+    ),
+    aiMaxHistoryTurns: Math.round(
+      clampNumber(
+        raw.aiMaxHistoryTurns,
+        d.aiMaxHistoryTurns,
+        SITE_SETTINGS_LIMITS.aiMaxHistoryTurns.min,
+        SITE_SETTINGS_LIMITS.aiMaxHistoryTurns.max
+      )
+    ),
+    aiRateLimitPer5Min: Math.round(
+      clampNumber(
+        raw.aiRateLimitPer5Min,
+        d.aiRateLimitPer5Min,
+        SITE_SETTINGS_LIMITS.aiRateLimitPer5Min.min,
+        SITE_SETTINGS_LIMITS.aiRateLimitPer5Min.max
+      )
+    ),
+    aiShowFloatingLauncher: clampBool(
+      raw.aiShowFloatingLauncher,
+      d.aiShowFloatingLauncher
+    ),
+    aiShowInNavbar: clampBool(raw.aiShowInNavbar, d.aiShowInNavbar),
+    aiShowInBlogArticles: clampBool(
+      raw.aiShowInBlogArticles,
+      d.aiShowInBlogArticles
+    ),
+    aiWidgetPosition: clampEnum(
+      raw.aiWidgetPosition,
+      ['auto', 'left', 'right'] as const,
+      d.aiWidgetPosition
+    ),
+    aiAccentColor: clampHexColor(raw.aiAccentColor, d.aiAccentColor),
+    aiShowStarterPrompts: clampBool(
+      raw.aiShowStarterPrompts,
+      d.aiShowStarterPrompts
+    ),
+    aiShowIntentBadge: clampBool(raw.aiShowIntentBadge, d.aiShowIntentBadge),
+    aiOrbitSpeedMultiplier: clampNumber(
+      raw.aiOrbitSpeedMultiplier,
+      d.aiOrbitSpeedMultiplier,
+      SITE_SETTINGS_LIMITS.aiOrbitSpeedMultiplier.min,
+      SITE_SETTINGS_LIMITS.aiOrbitSpeedMultiplier.max
+    ),
+    aiSolarStationTitleFa: clampString(
+      raw.aiSolarStationTitleFa,
+      d.aiSolarStationTitleFa,
+      SITE_SETTINGS_LIMITS.aiSolarStationTitleFa.min,
+      SITE_SETTINGS_LIMITS.aiSolarStationTitleFa.max
     ),
   };
 }

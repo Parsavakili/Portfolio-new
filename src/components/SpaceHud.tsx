@@ -742,7 +742,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           </LiquidGlassSurface>
 
           {/* AI Observatory Chat Trigger Capsule */}
-          {siteSettings.aiEnabled && (
+          {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
             <LiquidGlassSurface
               as="div"
               bezel={10}

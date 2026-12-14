@@ -405,3 +405,67 @@ test('expanded numeric & enum fields clamp invalid values safely to defaults or 
   assert.equal(clamped.shopDefaultCurrency, DEFAULT_SITE_SETTINGS.shopDefaultCurrency);
 });
 
+test('expanded AI control fields preserve valid overrides and clamp out-of-range values', () => {
+  const valid = sanitizeSiteSettings({
+    aiModel: 'gemini-4-hydrogen',
+    aiThinkingLevel: 'medium',
+    aiAllowScientificQuestions: false,
+    aiIncludeLiveShopContext: false,
+    aiBlockedTopics: 'politics, gambling',
+    aiMaxPromptLength: 2200,
+    aiMaxHistoryTurns: 9,
+    aiRateLimitPer5Min: 40,
+    aiShowFloatingLauncher: false,
+    aiShowInNavbar: false,
+    aiShowInBlogArticles: false,
+    aiWidgetPosition: 'left',
+    aiAccentColor: '#10b981',
+    aiShowStarterPrompts: false,
+    aiShowIntentBadge: false,
+    aiPlaceholderFa: 'سوال خود را بنویسید',
+    aiPlaceholderEn: 'Write your question',
+    aiOrbitSpeedMultiplier: 1.85,
+    aiSolarStationTitleFa: 'رصدخانه جمنای',
+  });
+
+  assert.equal(valid.aiModel, 'gemini-4-hydrogen');
+  assert.equal(valid.aiThinkingLevel, 'medium');
+  assert.equal(valid.aiAllowScientificQuestions, false);
+  assert.equal(valid.aiIncludeLiveShopContext, false);
+  assert.equal(valid.aiBlockedTopics, 'politics, gambling');
+  assert.equal(valid.aiMaxPromptLength, 2200);
+  assert.equal(valid.aiMaxHistoryTurns, 9);
+  assert.equal(valid.aiRateLimitPer5Min, 40);
+  assert.equal(valid.aiShowFloatingLauncher, false);
+  assert.equal(valid.aiShowInNavbar, false);
+  assert.equal(valid.aiShowInBlogArticles, false);
+  assert.equal(valid.aiWidgetPosition, 'left');
+  assert.equal(valid.aiAccentColor, '#10B981');
+  assert.equal(valid.aiShowStarterPrompts, false);
+  assert.equal(valid.aiShowIntentBadge, false);
+  assert.equal(valid.aiPlaceholderFa, 'سوال خود را بنویسید');
+  assert.equal(valid.aiPlaceholderEn, 'Write your question');
+  assert.equal(valid.aiOrbitSpeedMultiplier, 1.85);
+  assert.equal(valid.aiSolarStationTitleFa, 'رصدخانه جمنای');
+
+  const clamped = sanitizeSiteSettings({
+    aiModel: 'gpt-99' as never,
+    aiThinkingLevel: 'ultra' as never,
+    aiMaxPromptLength: 99999,
+    aiMaxHistoryTurns: 50,
+    aiRateLimitPer5Min: 1,
+    aiWidgetPosition: 'center' as never,
+    aiAccentColor: 'blue',
+    aiOrbitSpeedMultiplier: -3,
+  });
+
+  assert.equal(clamped.aiModel, DEFAULT_SITE_SETTINGS.aiModel);
+  assert.equal(clamped.aiThinkingLevel, DEFAULT_SITE_SETTINGS.aiThinkingLevel);
+  assert.equal(clamped.aiMaxPromptLength, 3000);
+  assert.equal(clamped.aiMaxHistoryTurns, 10);
+  assert.equal(clamped.aiRateLimitPer5Min, 3);
+  assert.equal(clamped.aiWidgetPosition, 'auto');
+  assert.equal(clamped.aiAccentColor, DEFAULT_SITE_SETTINGS.aiAccentColor);
+  assert.equal(clamped.aiOrbitSpeedMultiplier, 0);
+});
+
