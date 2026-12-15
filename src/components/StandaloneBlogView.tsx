@@ -302,21 +302,21 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
       </a>
 
       {/* Sticky Liquid Glass Top Bar */}
-      <div className="pwa-nav-safe-top sticky top-0 z-40 px-2 sm:px-4">
-        <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
-          {/* Left Capsule: Back & View Switchers */}
+      <div className="pwa-nav-safe-top sticky top-0 z-40 px-2.5 sm:px-4">
+        <header className="lg-scroll-buoy mx-auto flex max-w-7xl items-center justify-between gap-2">
+          {/* Left Capsule: Back & Quick View Switchers */}
           <LiquidGlassSurface
             as="div"
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="typo-hud inline-flex h-10 min-w-0 max-w-[54%] items-center gap-0.5 rounded-full p-1 sm:h-9.5 sm:max-w-none"
+            className="typo-hud inline-flex h-10 min-w-0 shrink items-center gap-0.5 rounded-full p-1"
           >
             <button
               type="button"
               onClick={() => exitBlogView(preferredTarget)}
               data-testid="blog-back-btn"
-              className="lg-item inline-flex h-8 min-w-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-3"
+              className="lg-item inline-flex h-8 min-w-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold sm:px-3"
             >
               <BackIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate sm:hidden">
@@ -335,9 +335,11 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               <button
                 type="button"
                 onClick={() => exitBlogView('3D')}
-                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
+                title={t.shop.backToUniverse}
+                aria-label={t.shop.backToUniverse}
+                className="lg-item hidden h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold md:inline-flex"
               >
-                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                <Box className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                 {renderWaveWords(t.navbar.view3D)}
               </button>
             )}
@@ -346,9 +348,11 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               <button
                 type="button"
                 onClick={() => exitBlogView('2D')}
-                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
+                title={t.shop.backToPortfolio}
+                aria-label={t.shop.backToPortfolio}
+                className="lg-item hidden h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold md:inline-flex"
               >
-                <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
+                <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-[#10B981]" />
                 {renderWaveWords(t.shop.portfolioShort)}
               </button>
             )}
@@ -356,10 +360,14 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             <button
               type="button"
               onClick={openStoreView}
-              className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold sm:inline-flex"
+              aria-label={isFa ? 'فروشگاه' : 'Shop'}
+              title={isFa ? 'فروشگاه' : 'Shop'}
+              className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-xs font-semibold sm:w-auto sm:px-2.5"
             >
-              <ShoppingBag className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              {renderWaveWords(isFa ? 'فروشگاه' : 'Shop')}
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="hidden sm:inline">
+                {renderWaveWords(isFa ? 'فروشگاه' : 'Shop')}
+              </span>
             </button>
           </LiquidGlassSurface>
 
@@ -369,7 +377,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={22}
-            className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
+            className="hidden h-10 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
           >
             <p className="typo-display truncate text-sm font-bold text-slate-950 dark:text-white">
               {data.profile.name}
@@ -377,7 +385,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
               ·
             </span>
-            <span className={`typo-hud text-[11px] font-semibold ${blogTheme.navBadgeClass}`}>
+            <span className={`typo-hud whitespace-nowrap text-xs font-semibold ${blogTheme.navBadgeClass}`}>
               {isFa ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
             </span>
           </LiquidGlassSurface>
@@ -388,15 +396,16 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
+            className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1"
           >
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label={t.switchLangAria}
-              className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
+              title={t.switchLangTitle}
+              className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
             >
-              <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+              <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
               <span>{t.switchLangShort}</span>
             </button>
 
@@ -406,7 +415,10 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               aria-label={
                 theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
               }
-              className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center sm:h-7.5 sm:w-7.5"
+              title={
+                theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
+              }
+              className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5" />

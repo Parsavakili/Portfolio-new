@@ -53,6 +53,8 @@ const HELPERS = [
   'shopLiveHub.ts',
   'flacVirtualStream.ts',
   'aiPromptOptimizer.ts',
+  'promptEngine.ts',
+  'webScraper.ts',
   'geminiAssistant.ts',
 ];
 
@@ -109,6 +111,7 @@ const NEEDED = [
   'handleGeminiAiChat',
   'handleGeminiAdminStatus',
   'handleGeminiAdminTestChat',
+  'handleGeminiGuestQuota',
   'handleGeminiPromptPreview',
   'refineUserPrompt',
 ];

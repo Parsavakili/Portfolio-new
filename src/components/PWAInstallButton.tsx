@@ -31,7 +31,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const isTouchViewport =
     typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
-  if (!showDirectPrompt && !isIos && !compact && !isTouchViewport) {
+  if (!showDirectPrompt && !isIos && (compact || !isTouchViewport)) {
     return null;
   }
 
@@ -58,7 +58,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         className={
           className ||
           (compact
-            ? 'lg-item inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-2.5'
+            ? 'lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full sm:h-8 sm:w-8'
             : 'lg-item inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/12 px-3.5 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-200')
         }
       >
@@ -67,9 +67,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         ) : (
           <Download className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" />
         )}
-        <span className={compact ? 'hidden sm:inline' : ''}>
-          {isFa ? (compact ? 'نصب اپ' : 'نصب روی گوشی (وب‌اپلیکیشن)') : compact ? 'Install' : 'Install App'}
-        </span>
+        {!compact && (
+          <span>
+            {isFa ? 'نصب روی گوشی (وب‌اپلیکیشن)' : 'Install App'}
+          </span>
+        )}
       </button>
 
       {(iosGuideOpen || fallbackGuideOpen) && (

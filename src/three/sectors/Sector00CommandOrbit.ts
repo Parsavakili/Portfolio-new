@@ -782,13 +782,15 @@ export function createSector00CommandOrbit(engine: SpaceEngine): CosmicSectorMod
         aiStation.group.position.y =
           aiLocalPos[1] + Math.sin(elapsed * 1.25 + 1.4) * 0.28 + aiHoverValue * 0.38;
         aiStation.group.scale.setScalar(1.46 + aiHoverValue * 0.18);
-        aiStation.neuralCoreGroup.position.y = 1.56 + Math.sin(elapsed * 2.0) * 0.16;
-        aiStation.neuralCoreGroup.rotation.y = elapsed * 0.65;
+        aiStation.neuralCoreGroup.position.y = 1.72 + Math.sin(elapsed * 1.9) * 0.14;
+        aiStation.neuralCoreGroup.rotation.y = elapsed * 0.48;
+        aiStation.coreCrystal.rotation.y = -elapsed * 0.9;
         aiStation.coreCrystal.rotation.x = elapsed * 0.42;
         aiStation.haloRing.rotation.z = -elapsed * 0.55;
-        aiStation.synapseOrbitGroup.rotation.y = -elapsed * 0.92;
+        aiStation.synapseOrbitGroup.rotation.y = -elapsed * 0.85;
         aiStation.outerRing.rotation.z = elapsed * 0.44;
         aiStation.innerRing.rotation.z = -elapsed * 0.56;
+        aiStation.update(elapsed);
       }
 
       // Animate Blog, Cloud Media & Discussion Observatory on its dedicated orbit

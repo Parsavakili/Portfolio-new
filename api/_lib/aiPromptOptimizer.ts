@@ -133,9 +133,13 @@ export interface CleanPromptResult {
   hadInjectionAttempt: boolean;
 }
 
+export type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 export interface GeminiContentMessage {
   role: 'user' | 'model';
-  parts: Array<{ text: string }>;
+  parts: GeminiContentPart[];
 }
 
 export interface OptimizedPromptPackage {

@@ -21,6 +21,7 @@ import {
   Layers,
   Linkedin,
   MapPin,
+  Menu,
   Minus,
   MousePointerClick,
   Move,
@@ -136,6 +137,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   ).filter((t): t is 'certs' | 'workshops' | 'testimonial' => t !== null);
 
   const [guestbookOpen, setGuestbookOpen] = useState(false);
+  const [hudMenuOpen, setHudMenuOpen] = useState(false);
   const [projectCategory, setProjectCategory] = useState<ProjectCategory>('All');
   const [archiveTab, setArchiveTab] = useState<'certs' | 'workshops' | 'testimonial'>(
     'certs'
@@ -146,6 +148,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     xPercent: number;
     yPercent: number;
   } | null>(null);
+  const hudHeaderWrapRef = useRef<HTMLDivElement | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopNavRef = useRef<HTMLElement | null>(null);
   const mobileNavRef = useRef<HTMLElement | null>(null);
@@ -250,6 +253,25 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!hudMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHudMenuOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (hudHeaderWrapRef.current && target && !hudHeaderWrapRef.current.contains(target)) {
+        setHudMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [hudMenuOpen]);
 
   useEffect(() => {
     if (!liquidWave) return;
@@ -478,8 +500,8 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           style={clickStyle}
           className={`lg-item lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
             isMobile
-              ? 'inline-flex h-8 items-center justify-center px-3 text-[12px]'
-              : 'px-3 py-1.5 text-[12px] xl:px-3.5 xl:text-[12.5px]'
+              ? 'inline-flex h-7 items-center justify-center px-2.5 text-[11.5px]'
+              : 'inline-flex h-7.5 items-center justify-center px-2.5 text-[11.5px] xl:px-3 xl:text-xs'
           } ${isActive ? 'lg-item--slid-active font-semibold text-white' : ''}`}
         >
           {isWaving && (
@@ -576,69 +598,50 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         {profile.name} — {profile.headline}
       </h1>
       {/* =====================================================================
-          TOP NAVIGATION & TOOLBARS (HIG Liquid Glass Grouped Capsules + ToolbarSpacer)
+          TOP NAVIGATION & TOOLBARS (Compact Uniform-Height Liquid Glass Bar)
       ===================================================================== */}
-      <div className="pwa-nav-safe-top pointer-events-none flex w-full flex-col items-center gap-1 px-1.5 sm:px-3">
-        <header className="pointer-events-none flex w-full max-w-full min-w-0 flex-nowrap items-center justify-center gap-1 sm:flex-wrap sm:gap-2">
-          {/* Group 1: Brand Badge (Standalone circular Liquid Glass piece) */}
-          {siteSettings.showNavBrand && (
-            <LiquidGlassSurface
-              as="div"
-              bezel={10}
-              scale={22}
-              className="pointer-events-auto inline-flex shrink-0 items-center rounded-full p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => goToSector(0)}
-                aria-label={t.hud.goToAboutAria}
-                title={profile.name}
-                dir={isRtl ? 'rtl' : 'ltr'}
-                className="lg-item typo-hud inline-flex h-6.5 items-center gap-1.5 px-1.5 text-start sm:h-7 sm:px-2"
-              >
-                <span className="typo-telemetry text-[10px] font-bold text-cyan-300 sm:text-[11px]">
-                  {profile.shortMark}
-                </span>
-                <span className="typo-display hidden max-w-[148px] truncate text-sm font-bold tracking-tight text-white 2xl:inline">
-                  {profile.name}
-                </span>
-              </button>
-            </LiquidGlassSurface>
-          )}
-
-          {/* Group 2: Tab Bar Capsule — Section Navigation ONLY (HIG Rule #1) */}
-          <LiquidGlassSurface
-            as="nav"
-            surfaceRef={desktopNavRef}
-            aria-label={t.hud.navAria}
-            dir={isRtl ? 'rtl' : 'ltr'}
-            bezel={12}
-            scale={26}
-            className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex ${
-              liquidWave ? 'lg-nav-capsule--rippling' : ''
-            }`}
-          >
-            <LiquidSliderIndicator
-              containerRef={desktopNavRef}
-              activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
-              variant="dark"
-            />
-            {renderSectorNavTabs(false)}
-          </LiquidGlassSurface>
-
-          {/* Group 3: 3D Scene Toolbar Group — Shared Liquid Glass Capsule */}
+      <div
+        ref={hudHeaderWrapRef}
+        className="pwa-nav-safe-top pointer-events-none flex w-full flex-col items-center gap-1.5 px-2 sm:px-3"
+      >
+        <header className="pointer-events-none mx-auto flex w-full max-w-7xl min-w-0 flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
+          {/* Zone 1: Brand + 3D Scene Camera Controls (Single Compact Capsule) */}
           <LiquidGlassSurface
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
+            className="pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
           >
+            {siteSettings.showNavBrand && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => goToSector(0)}
+                  aria-label={t.hud.goToAboutAria}
+                  title={profile.name}
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  className="lg-item typo-hud inline-flex h-7.5 shrink-0 items-center gap-1.5 px-2 text-start"
+                >
+                  <span className="typo-telemetry text-[11px] font-bold text-cyan-300">
+                    {profile.shortMark}
+                  </span>
+                  <span className="typo-display hidden max-w-[136px] truncate text-xs font-bold tracking-tight text-white 2xl:inline">
+                    {profile.name}
+                  </span>
+                </button>
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-white/15"
+                />
+              </>
+            )}
+
             <button
               type="button"
               onClick={showOrbitOverview}
               aria-label={t.hud.orbitMapAria}
               title={t.hud.orbitMapTitle}
-              className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5"
+              className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center"
             >
               <Orbit className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
             </button>
@@ -652,7 +655,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               aria-pressed={freeOrbit}
               aria-label={freeOrbit ? t.hud.free3DAriaOn : t.hud.free3DAriaOff}
               title={freeOrbit ? t.hud.free3DTitleOn : t.hud.free3DTitleOff}
-              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-semibold sm:h-6.5 sm:w-6.5 2xl:w-auto 2xl:px-2 ${
+              className={`lg-item hidden h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-semibold sm:inline-flex 2xl:w-auto 2xl:px-2.5 ${
                 freeOrbit ? 'lg-item--active text-emerald-200' : ''
               }`}
             >
@@ -671,7 +674,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               onClick={togglePanelOpen}
               aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
               title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-              className={`lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center sm:h-6.5 sm:w-6.5 ${
+              className={`lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center ${
                 panelOpen ? 'lg-item--active' : ''
               }`}
             >
@@ -683,50 +686,32 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             </button>
           </LiquidGlassSurface>
 
-          {/* Group 4: View & System Utilities Group — Shared Liquid Glass Capsule */}
-          {(siteSettings.showNavViewSwitch || siteSettings.showNavLangToggle) && (
-            <LiquidGlassSurface
-              as="div"
-              bezel={11}
-              scale={24}
-              className="typo-hud pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5 sm:p-1"
-            >
-              {siteSettings.showNavViewSwitch && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode('2D')}
-                  aria-label={t.hud.simpleViewAria}
-                  title={t.hud.simpleViewTitle}
-                  className="lg-item inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium sm:h-6.5 sm:w-auto sm:px-2"
-                >
-                  <Layers className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{t.hud.simpleViewShort}</span>
-                </button>
-              )}
+          {/* Zone 2: Desktop Sector Navigation Tabs (Single Clean Row) */}
+          <LiquidGlassSurface
+            as="nav"
+            surfaceRef={desktopNavRef}
+            aria-label={t.hud.navAria}
+            dir={isRtl ? 'rtl' : 'ltr'}
+            bezel={12}
+            scale={26}
+            className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto hidden h-9.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex ${
+              liquidWave ? 'lg-nav-capsule--rippling' : ''
+            }`}
+          >
+            <LiquidSliderIndicator
+              containerRef={desktopNavRef}
+              activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
+              variant="dark"
+            />
+            {renderSectorNavTabs(false)}
+          </LiquidGlassSurface>
 
-              {siteSettings.showNavLangToggle && (
-                <button
-                  type="button"
-                  onClick={toggleLanguage}
-                  aria-label={t.switchLangAria}
-                  title={t.switchLangTitle}
-                  className="lg-item inline-flex h-6 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap px-1.5 text-[10px] font-semibold sm:h-6.5 sm:gap-1 sm:px-2 sm:text-[11px]"
-                >
-                  <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
-                  <span>{t.switchLangShort}</span>
-                </button>
-              )}
-
-              <PWAInstallButton compact />
-            </LiquidGlassSurface>
-          )}
-
-          {/* Blog & Cloud Media Portal Capsule */}
+          {/* Zone 3: Unified Portals + Utilities Capsule (Same Exact h-9.5 Height) */}
           <LiquidGlassSurface
             as="div"
-            bezel={10}
-            scale={22}
-            className="pointer-events-auto inline-flex shrink-0 rounded-full border border-cyan-400/35 bg-cyan-500/12"
+            bezel={11}
+            scale={24}
+            className="typo-hud pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
           >
             <button
               type="button"
@@ -734,87 +719,171 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               data-testid="hud-open-blog"
               aria-label={isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
               title={isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Stories'}
-              className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold text-cyan-100 transition-transform hover:scale-[1.03] hover:text-white sm:h-9.5 sm:gap-1.5 sm:px-3.5 sm:text-[13px]"
+              className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-cyan-200 transition-colors hover:bg-cyan-500/15 hover:text-white xl:w-auto xl:px-2.5 xl:text-xs xl:font-semibold"
             >
-              <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-300 sm:h-4 sm:w-4" />
-              <span>{isRtl ? 'وبلاگ' : 'Blog'}</span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <span className="hidden xl:inline">{isRtl ? 'وبلاگ' : 'Blog'}</span>
             </button>
-          </LiquidGlassSurface>
 
-          {/* AI Observatory Chat Trigger Capsule */}
-          {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
-            <LiquidGlassSurface
-              as="div"
-              bezel={10}
-              scale={22}
-              className="pointer-events-auto inline-flex shrink-0 rounded-full border border-indigo-400/45 bg-indigo-500/16"
-            >
+            {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
               <button
                 type="button"
                 onClick={() => setAiChatOpen(true)}
                 data-testid="hud-open-ai"
                 aria-label={isRtl ? 'گفتگو با دستیار هوشمند' : 'Open AI Assistant'}
                 title={isRtl ? 'گفتگو با دستیار هوشمند' : 'Open AI Assistant'}
-                className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold text-indigo-100 transition-transform hover:scale-[1.03] hover:text-white sm:h-9.5 sm:gap-1.5 sm:px-3.5 sm:text-[13px]"
+                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-indigo-200 transition-colors hover:bg-indigo-500/18 hover:text-white xl:w-auto xl:px-2.5 xl:text-xs xl:font-semibold"
               >
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300 sm:h-4 sm:w-4" />
-                <span>{isRtl ? 'هوش مصنوعی' : 'AI'}</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                <span className="hidden xl:inline">{isRtl ? 'هوش مصنوعی' : 'AI'}</span>
               </button>
-            </LiquidGlassSurface>
-          )}
+            )}
 
-          {/* Prominent Dedicated Storefront CTA Capsule */}
-          {siteSettings.showShop && (
-            <LiquidGlassSurface
-              as="div"
-              prominent
-              bezel={12}
-              scale={26}
-              className="pointer-events-auto inline-flex shrink-0 rounded-full border border-emerald-400/60 bg-emerald-500/20 shadow-[0_0_22px_rgba(16,185,129,0.42)]"
-            >
+            {siteSettings.showShop && (
               <button
                 type="button"
                 onClick={openStoreView}
                 data-testid="hud-open-store"
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-pill-btn typo-hud relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold text-emerald-100 transition-transform hover:scale-[1.04] hover:text-white sm:h-9.5 sm:gap-2 sm:px-4 sm:text-[14px]"
+                className="lg-item relative inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-emerald-500/22 px-2 text-xs font-semibold text-emerald-100 transition-colors hover:bg-emerald-500/32 hover:text-white sm:px-2.5"
               >
-                <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300 sm:h-5 sm:w-5" />
-                <span>{t.navbar.shopShort}</span>
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                <span className="hidden sm:inline">{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
-                  <span className="typo-telemetry inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-400 px-1 py-0.5 text-[9px] font-bold text-[#02040a] tabular-nums sm:min-w-[18px] sm:px-1.5 sm:text-[10px]">
+                  <span className="typo-telemetry inline-flex min-w-[15px] items-center justify-center rounded-full bg-emerald-400 px-1 text-[9px] font-bold text-[#02040a] tabular-nums">
                     {cartCount}
                   </span>
                 )}
               </button>
-            </LiquidGlassSurface>
-          )}
+            )}
 
-          {/* Group 5: Single Prominent Trailing Action (HIG: reserve tint for 1 primary CTA) */}
-          {siteSettings.showNavCvButton && siteSettings.showCvDownload && (
-            <LiquidGlassSurface
-              as="div"
-              prominent
-              bezel={10}
-              scale={22}
-              className="pointer-events-auto hidden shrink-0 rounded-full md:inline-flex"
-            >
+            <span
+              aria-hidden="true"
+              className="mx-0.5 h-4 w-px shrink-0 bg-white/15"
+            />
+
+            {siteSettings.showNavViewSwitch && (
+              <button
+                type="button"
+                onClick={() => setViewMode('2D')}
+                aria-label={t.hud.simpleViewAria}
+                title={t.hud.simpleViewTitle}
+                className="lg-item hidden h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium lg:inline-flex 2xl:w-auto 2xl:px-2"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden 2xl:inline">{t.hud.simpleViewShort}</span>
+              </button>
+            )}
+
+            {siteSettings.showNavLangToggle && (
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                aria-label={t.switchLangAria}
+                title={t.switchLangTitle}
+                className="lg-item inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+              >
+                <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
+                <span>{t.switchLangShort}</span>
+              </button>
+            )}
+
+            {siteSettings.showNavCvButton && siteSettings.showCvDownload && (
               <a
                 href={profile.cvUrl}
                 download={profile.cvFilename}
                 aria-label={t.hud.downloadCv}
                 title={t.hud.downloadCv}
-                className="lg-pill-btn typo-hud inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-white"
+                className="lg-item hidden h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-semibold text-white lg:inline-flex 2xl:w-auto 2xl:px-2.5"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden xl:inline">{t.hud.cvShort}</span>
+                <span className="hidden 2xl:inline">{t.hud.cvShort}</span>
               </a>
-            </LiquidGlassSurface>
-          )}
+            )}
+
+            <div className="hidden lg:inline-flex">
+              <PWAInstallButton compact />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setHudMenuOpen((prev) => !prev)}
+              aria-label={t.navbar.toggleMenu}
+              aria-expanded={hudMenuOpen}
+              className={`lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center lg:hidden ${
+                hudMenuOpen ? 'lg-item--active' : ''
+              }`}
+            >
+              {hudMenuOpen ? (
+                <X className="h-3.5 w-3.5" />
+              ) : (
+                <Menu className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </LiquidGlassSurface>
         </header>
 
-        {/* Mobile & Tablet (< lg): Shared Liquid Glass Tab Bar Capsule */}
+        {/* Mobile & Tablet Quick Controls Dropdown Sheet (< lg) */}
+        {hudMenuOpen && (
+          <LiquidGlassSurface
+            as="div"
+            bezel={14}
+            scale={22}
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="typo-hud pointer-events-auto w-full max-w-md rounded-2xl p-2.5 lg:hidden"
+          >
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  markInteracted();
+                  toggleFreeOrbit();
+                  setHudMenuOpen(false);
+                }}
+                aria-pressed={freeOrbit}
+                className={`lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
+                  freeOrbit ? 'lg-item--active text-emerald-200' : 'text-slate-100'
+                }`}
+              >
+                <Move3d className="h-4 w-4 shrink-0 text-emerald-300" />
+                <span className="truncate">
+                  {freeOrbit ? t.hud.flyShortOn : t.hud.free3D}
+                </span>
+              </button>
+
+              {siteSettings.showNavViewSwitch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    setViewMode('2D');
+                  }}
+                  className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-100"
+                >
+                  <Layers className="h-4 w-4 shrink-0 text-cyan-300" />
+                  <span className="truncate">{t.hud.simpleViewShort}</span>
+                </button>
+              )}
+
+              {siteSettings.showNavCvButton && siteSettings.showCvDownload && (
+                <a
+                  href={profile.cvUrl}
+                  download={profile.cvFilename}
+                  onClick={() => setHudMenuOpen(false)}
+                  className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white"
+                >
+                  <Download className="h-4 w-4 shrink-0 text-cyan-300" />
+                  <span className="truncate">{t.navbar.downloadCv}</span>
+                </a>
+              )}
+
+              <PWAInstallButton className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/12 px-3 text-xs font-semibold text-cyan-200" />
+            </div>
+          </LiquidGlassSurface>
+        )}
+
+        {/* Mobile & Tablet (< lg): Compact Horizontal Sector Strip */}
         <LiquidGlassSurface
           as="nav"
           surfaceRef={mobileNavRef}
@@ -822,7 +891,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           bezel={10}
           scale={22}
-          className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
+          className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex h-9 max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
             liquidWave ? 'lg-nav-capsule--rippling' : ''
           }`}
         >

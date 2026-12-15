@@ -81,22 +81,22 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
         {isRtl ? 'پرش به محتوای اصلی' : 'Skip to main content'}
       </a>
 
-      {/* Dedicated Top Navigation Bar (HIG Grouped Liquid Glass Storefront Capsules) */}
-      <div className="pwa-nav-safe-top sticky top-0 z-40 px-2 sm:px-4">
-        <header className="lg-scroll-buoy mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2">
-          {/* Left Capsule: Back Navigation & View Switchers */}
+      {/* Dedicated Top Navigation Bar (Compact Uniform-Height Liquid Glass Capsules) */}
+      <div className="pwa-nav-safe-top sticky top-0 z-40 px-2.5 sm:px-4">
+        <header className="lg-scroll-buoy mx-auto flex max-w-7xl items-center justify-between gap-2">
+          {/* Left Capsule: Back Navigation & Quick View Switchers */}
           <LiquidGlassSurface
             as="div"
             variant="adaptive"
             bezel={11}
             scale={24}
-            className="typo-hud inline-flex h-10 min-w-0 max-w-[48%] items-center gap-0.5 rounded-full p-1 sm:h-9.5 sm:max-w-none"
+            className="typo-hud inline-flex h-10 min-w-0 shrink items-center gap-0.5 rounded-full p-1"
           >
             <button
               type="button"
               onClick={() => exitStoreView(preferredTarget)}
               data-testid="store-back-btn"
-              className="lg-item inline-flex h-8 min-w-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-3"
+              className="lg-item inline-flex h-8 min-w-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold sm:px-3"
             >
               <BackIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate sm:hidden">
@@ -116,9 +116,10 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 type="button"
                 onClick={() => exitStoreView('3D')}
                 title={t.shop.backToUniverse}
-                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
+                aria-label={t.shop.backToUniverse}
+                className="lg-item hidden h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold md:inline-flex"
               >
-                <Box className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                <Box className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                 {renderWaveWords(t.navbar.view3D)}
               </button>
             )}
@@ -128,9 +129,10 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 type="button"
                 onClick={() => exitStoreView('2D')}
                 title={t.shop.backToPortfolio}
-                className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold md:inline-flex"
+                aria-label={t.shop.backToPortfolio}
+                className="lg-item hidden h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold md:inline-flex"
               >
-                <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-[#10B981]" />
+                <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-[#10B981]" />
                 {renderWaveWords(t.shop.portfolioShort)}
               </button>
             )}
@@ -139,10 +141,14 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               type="button"
               onClick={openBlogView}
               data-testid="store-open-blog-btn"
-              className="lg-item hidden h-7.5 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[11px] font-semibold sm:inline-flex"
+              aria-label={isRtl ? 'وبلاگ' : 'Blog'}
+              title={isRtl ? 'وبلاگ' : 'Blog'}
+              className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-xs font-semibold sm:w-auto sm:px-2.5"
             >
-              <BookOpen className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-              {renderWaveWords(isRtl ? 'وبلاگ' : 'Blog')}
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+              <span className="hidden sm:inline">
+                {renderWaveWords(isRtl ? 'وبلاگ' : 'Blog')}
+              </span>
             </button>
           </LiquidGlassSurface>
 
@@ -152,7 +158,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             variant="adaptive"
             bezel={11}
             scale={22}
-            className="hidden h-9.5 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
+            className="hidden h-10 min-w-0 items-center gap-2 rounded-full px-4 lg:inline-flex"
           >
             <p className="typo-display truncate text-sm font-bold text-slate-950 dark:text-white">
               {data.profile.name}
@@ -160,28 +166,28 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
             <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
               ·
             </span>
-            <span className="typo-hud text-[11px] font-semibold text-emerald-700 dark:text-[#10B981]">
+            <span className="typo-hud whitespace-nowrap text-xs font-semibold text-emerald-700 dark:text-[#10B981]">
               {t.shop.storefrontBadge}
             </span>
           </LiquidGlassSurface>
 
           {/* Right Side: Utilities Capsule + Separate Prominent Cart CTA Capsule */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <LiquidGlassSurface
               as="div"
               variant="adaptive"
               bezel={11}
               scale={24}
-              className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1 sm:h-9.5"
+              className="typo-hud inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full p-1"
             >
               <button
                 type="button"
                 onClick={toggleLanguage}
                 aria-label={t.switchLangAria}
                 title={t.switchLangTitle}
-                className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold sm:h-7.5 sm:px-2.5"
+                className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
               >
-                <LanguagesIcon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+                <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.switchLangShort}</span>
               </button>
 
@@ -194,7 +200,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
                 title={
                   theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
                 }
-                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center sm:h-7.5 sm:w-7.5"
+                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center"
               >
                 {theme === 'dark' ? (
                   <Sun className="h-3.5 w-3.5" />
@@ -213,18 +219,18 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
               prominent
               bezel={11}
               scale={22}
-              className="inline-flex shrink-0 rounded-full"
+              className="inline-flex h-10 shrink-0 items-center rounded-full"
             >
               <button
                 type="button"
                 onClick={() => openDrawer('cart')}
                 data-testid="shop-open-cart"
                 aria-label={t.navbar.cartAria}
-                className="lg-pill-btn typo-hud relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold sm:h-9.5 sm:px-3.5 sm:text-[14px]"
+                className="lg-pill-btn typo-hud relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold sm:px-3.5"
               >
-                <ShoppingBag className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                <ShoppingBag className="h-4 w-4 shrink-0" />
                 <span className="hidden sm:inline">{t.shop.cartBtn}</span>
-                <span className="typo-telemetry inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-950/15 px-1 text-[10px] font-bold tabular-nums sm:min-w-[16px] sm:text-[9px] dark:bg-white/20">
+                <span className="typo-telemetry inline-flex min-w-[17px] items-center justify-center rounded-full bg-slate-950/15 px-1 text-[10px] font-bold tabular-nums dark:bg-white/20">
                   {cartCount}
                 </span>
               </button>
