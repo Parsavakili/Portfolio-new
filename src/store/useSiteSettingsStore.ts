@@ -487,7 +487,13 @@ export interface SiteSettings {
   aiIncludeLiveProjectsContext: boolean;
   aiIncludeLiveShopContext: boolean;
   aiAllowScientificQuestions: boolean;
-  aiModel: 'gemini-3.5-flash-lite' | 'gemini-4-hydrogen' | 'gemini-4-neon';
+  aiModel:
+    | 'gemini-2.5-flash'
+    | 'gemini-2.5-flash-lite'
+    | 'gemini-3.5-flash'
+    | 'gemini-3.5-flash-lite'
+    | 'gemini-4-hydrogen'
+    | 'gemini-4-neon';
   aiThinkingLevel: 'minimal' | 'low' | 'medium' | 'high';
   aiAssistantNameFa: string;
   aiAssistantNameEn: string;
@@ -710,7 +716,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   aiIncludeLiveProjectsContext: true,
   aiIncludeLiveShopContext: true,
   aiAllowScientificQuestions: true,
-  aiModel: 'gemini-3.5-flash-lite',
+  aiModel: 'gemini-2.5-flash',
   aiThinkingLevel: 'minimal',
   aiAssistantNameFa: 'دستیار هوشمند پارسا',
   aiAssistantNameEn: "Parsa's AI Assistant",
@@ -1674,7 +1680,14 @@ export function sanitizeSiteSettings(
     ),
     aiModel: clampEnum(
       raw.aiModel,
-      ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon'] as const,
+      [
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-4-hydrogen',
+        'gemini-4-neon',
+      ] as const,
       d.aiModel
     ),
     aiThinkingLevel: clampEnum(

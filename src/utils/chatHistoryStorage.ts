@@ -60,6 +60,9 @@ export interface ChatMessageSession {
   attachments?: ChatAttachmentMeta[];
   webScrapeUsed?: boolean;
   webMedia?: ChatWebMedia;
+  isVoiceMessage?: boolean;
+  transcribedText?: string;
+  voiceDurationSec?: number;
 }
 
 export interface ChatSession {
@@ -167,6 +170,11 @@ export function sanitizeMessagesForStorage(
         ...(m.intent ? { intent: m.intent } : {}),
         ...(m.isEdited ? { isEdited: true } : {}),
         ...(m.webScrapeUsed ? { webScrapeUsed: true } : {}),
+        ...(m.isVoiceMessage ? { isVoiceMessage: true } : {}),
+        ...(m.transcribedText ? { transcribedText: m.transcribedText } : {}),
+        ...(typeof m.voiceDurationSec === 'number' && Number.isFinite(m.voiceDurationSec)
+          ? { voiceDurationSec: Math.max(0, Math.round(m.voiceDurationSec)) }
+          : {}),
         ...(cleanWebMedia ? { webMedia: cleanWebMedia } : {}),
         ...(Array.isArray(m.attachments) && m.attachments.length > 0
           ? {
@@ -275,6 +283,27 @@ export function formatRelativeTimeFa(timestamp: number, nowMs = Date.now()): str
   if (diffDay < 7) return `${diffDay.toLocaleString('fa-IR')} روز پیش`;
   try {
     return new Date(timestamp).toLocaleDateString('fa-IR', {
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
+
+export function formatRelativeTimeEn(timestamp: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(timestamp)) return '';
+  const diffSec = Math.max(0, Math.floor((nowMs - timestamp) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}h ago`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay === 1) return 'Yesterday';
+  if (diffDay < 7) return `${diffDay}d ago`;
+  try {
+    return new Date(timestamp).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
     });

@@ -131,12 +131,18 @@ export const SafeMarkdownImage: React.FC<{
   );
 };
 
+function isSvgDiagramThumbnailUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return /\.svg(?:\/\d+px-[^/?#]+)?(?:$|\?)/i.test(url);
+}
+
 const ScrapedImageTile: React.FC<{
   image: ChatWebImage;
   onOpenLightbox: (img: LightboxImageState) => void;
 }> = ({ image, onOpenLightbox }) => {
   const [failed, setFailed] = useState(false);
   if (failed || !isSafeWebImageUrl(image.url)) return null;
+  const isDiagram = isSvgDiagramThumbnailUrl(image.url);
 
   return (
     <button
@@ -151,14 +157,20 @@ const ScrapedImageTile: React.FC<{
       }
       className="group relative overflow-hidden rounded-xl border border-[#3E4451] bg-[#161B22] text-start transition-colors hover:border-cyan-400/60"
     >
-      <div className="aspect-[16/10] w-full overflow-hidden bg-[#0D1117]">
+      <div
+        className={`aspect-[16/10] w-full overflow-hidden ${
+          isDiagram ? 'bg-[#F8FAFC] p-1.5' : 'bg-[#0D1117]'
+        }`}
+      >
         <img
           src={image.url}
           alt={image.alt}
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className={`h-full w-full transition-transform duration-300 group-hover:scale-105 ${
+            isDiagram ? 'object-contain' : 'object-cover'
+          }`}
         />
       </div>
       <div className="px-2 py-1.5">
@@ -319,7 +331,7 @@ export const ChatWebMediaCards: React.FC<{
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold text-cyan-300">
             <ImageIcon className="h-3.5 w-3.5" />
-            <span>{isRtl ? 'تصاویر استخراج‌شده از وب' : 'Scraped Web Images'}</span>
+            <span>{isRtl ? 'تصاویر برگزیده مرتبط' : 'Featured Images'}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {safeImages.slice(0, 6).map((img) => (
@@ -354,31 +366,39 @@ export const ChatWebMediaCards: React.FC<{
 
       {/* Verified Web Sources */}
       {safeSources.length > 0 && (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" data-testid="ai-grounding-sources">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold text-sky-300">
             <Globe className="h-3.5 w-3.5" />
-            <span>{isRtl ? 'منابع بررسی‌شده' : 'Web Sources'}</span>
+            <span>{isRtl ? 'منابع بررسی شده' : 'Verified Sources'}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {safeSources.slice(0, 6).map((src) => (
-              <a
-                key={src.url}
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={src.description || src.title}
-                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#3E4451] bg-[#161B22] px-2.5 py-1.5 text-[11px] text-slate-200 transition-colors hover:border-cyan-400/60 hover:bg-[#1E242E] hover:text-white"
-              >
-                <SourceFavicon src={src.favicon} />
-                <span className="max-w-[180px] truncate font-medium">{src.title}</span>
-                {src.domain && !src.domain.includes('vertexaisearch') && (
-                  <span className="hidden text-[10px] text-slate-400 sm:inline">
-                    · {src.domain}
-                  </span>
-                )}
-                <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-              </a>
-            ))}
+            {safeSources.slice(0, 6).map((src) => {
+              const cleanDomain =
+                src.domain &&
+                !/vertexaisearch|grounding-api-redirect|googleusercontent/i.test(src.domain) &&
+                src.domain.toLowerCase() !== src.title.trim().toLowerCase()
+                  ? src.domain
+                  : '';
+              return (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={src.description || src.title}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#3E4451] bg-[#161B22] px-2.5 py-1.5 text-[11px] text-slate-200 transition-colors hover:border-cyan-400/60 hover:bg-[#1E242E] hover:text-white"
+                >
+                  <SourceFavicon src={src.favicon} />
+                  <span className="max-w-[180px] truncate font-medium">{src.title}</span>
+                  {cleanDomain && (
+                    <span className="hidden rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-slate-300 sm:inline">
+                      {cleanDomain}
+                    </span>
+                  )}
+                  <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+                </a>
+              );
+            })}
           </div>
         </div>
       )}
@@ -442,7 +462,9 @@ export const WebImageLightbox: React.FC<{
           src={image.url}
           alt={image.alt}
           referrerPolicy="no-referrer"
-          className="max-h-[76dvh] w-auto max-w-full object-contain"
+          className={`max-h-[76dvh] w-auto max-w-full object-contain ${
+            isSvgDiagramThumbnailUrl(image.url) ? 'bg-[#F8FAFC] p-3' : ''
+          }`}
         />
         {(image.alt || safeSource) && (
           <div

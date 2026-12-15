@@ -3050,3 +3050,17 @@ html.dark.pwa-standalone .pwa-nav-safe-top::before {
   padding-bottom: max(0.5rem, var(--pwa-bottom-clearance));
 }
 
+/* Isolate LaTeX / KaTeX formulas strictly LTR inside Persian RTL chat & articles */
+.katex,
+.katex-display {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+

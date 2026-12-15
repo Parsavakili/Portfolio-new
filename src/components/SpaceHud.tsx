@@ -13,8 +13,6 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
-  Eye,
-  EyeOff,
   GraduationCap,
   Instagram,
   Languages as LanguagesIcon,
@@ -89,7 +87,6 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const cameraOffsetActive = useSpaceStore((s) => s.cameraOffsetActive);
   const panelOpen = useSpaceStore((s) => s.panelOpen);
   const setPanelOpen = useSpaceStore((s) => s.setPanelOpen);
-  const togglePanelOpen = useSpaceStore((s) => s.togglePanelOpen);
   const hasInteracted = useSpaceStore((s) => s.hasInteracted);
   const markInteracted = useSpaceStore((s) => s.markInteracted);
   const setViewMode = useSpaceStore((s) => s.setViewMode);
@@ -669,21 +666,21 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={togglePanelOpen}
-              aria-label={panelOpen ? t.hud.hidePanelAria : t.hud.showInfoAria}
-              title={panelOpen ? t.hud.hidePanelTitle : t.hud.showInfoTitle}
-              className={`lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center ${
-                panelOpen ? 'lg-item--active' : ''
-              }`}
-            >
-              {panelOpen ? (
-                <EyeOff className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <Eye className="h-3.5 w-3.5 shrink-0" />
-              )}
-            </button>
+            {siteSettings.showNavViewSwitch && (
+              <button
+                type="button"
+                onClick={() => setViewMode('2D')}
+                data-testid="hud-switch-2d"
+                aria-label={isRtl ? 'سایت دو بعدی (نمای کلاسیک)' : '2D Site (Classic View)'}
+                title={isRtl ? 'مشاهده سایت دو بعدی (نمای کلاسیک)' : 'Switch to 2D Site (Classic View)'}
+                className="lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-cyan-200 transition-colors hover:bg-cyan-500/18 hover:text-white 2xl:w-auto 2xl:px-2.5"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                <span className="hidden 2xl:inline text-[11px] font-semibold">
+                  {isRtl ? 'سایت دو بعدی' : '2D Site'}
+                </span>
+              </button>
+            )}
           </LiquidGlassSurface>
 
           {/* Zone 2: Desktop Sector Navigation Tabs (Single Clean Row) */}
@@ -758,35 +755,23 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
               </button>
             )}
 
-            <span
-              aria-hidden="true"
-              className="mx-0.5 h-4 w-px shrink-0 bg-white/15"
-            />
-
-            {siteSettings.showNavViewSwitch && (
-              <button
-                type="button"
-                onClick={() => setViewMode('2D')}
-                aria-label={t.hud.simpleViewAria}
-                title={t.hud.simpleViewTitle}
-                className="lg-item hidden h-7.5 w-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium lg:inline-flex 2xl:w-auto 2xl:px-2"
-              >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden 2xl:inline">{t.hud.simpleViewShort}</span>
-              </button>
-            )}
-
             {siteSettings.showNavLangToggle && (
-              <button
-                type="button"
-                onClick={toggleLanguage}
-                aria-label={t.switchLangAria}
-                title={t.switchLangTitle}
-                className="lg-item inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
-              >
-                <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
-                <span>{t.switchLangShort}</span>
-              </button>
+              <>
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-white/15"
+                />
+                <button
+                  type="button"
+                  onClick={toggleLanguage}
+                  aria-label={t.switchLangAria}
+                  title={t.switchLangTitle}
+                  className="lg-item inline-flex h-7.5 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+                >
+                  <LanguagesIcon className="h-3 w-3 shrink-0 text-amber-300" />
+                  <span>{t.switchLangShort}</span>
+                </button>
+              </>
             )}
 
             {siteSettings.showNavCvButton && siteSettings.showCvDownload && (
@@ -862,7 +847,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-100"
                 >
                   <Layers className="h-4 w-4 shrink-0 text-cyan-300" />
-                  <span className="truncate">{t.hud.simpleViewShort}</span>
+                  <span className="truncate">{isRtl ? 'سایت دو بعدی' : '2D Site'}</span>
                 </button>
               )}
 

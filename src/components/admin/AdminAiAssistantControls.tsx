@@ -1146,8 +1146,8 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             title={isFa ? 'انتخاب مدل جمنای و سطح استدلال' : 'Gemini Model & Reasoning Depth'}
             description={
               isFa
-                ? 'مدل پیش‌فرض gemini-3.5-flash-lite رایگان، بسیار سریع و ایده‌آل برای سوالات علمی، مقالات و معرفی سایت است.'
-                : 'gemini-3.5-flash-lite is the fast, free-tier default. Higher reasoning increases thought budget before answering.'
+                ? 'مدل پیش‌فرض gemini-2.5-flash (با بودجه ۸۱۹۲ توکن خروجی) و پشتیبان خودکار gemini-2.5-flash-lite تنظیم شده است.'
+                : 'gemini-2.5-flash is the primary answer engine (8192 output tokens) with automatic runtime fallback to gemini-2.5-flash-lite.'
             }
           >
             <div className="space-y-4">
@@ -1164,9 +1164,24 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                 testIdPrefix="ai-model"
                 options={[
                   {
+                    value: 'gemini-2.5-flash',
+                    label: 'Gemini 2.5 Flash',
+                    sublabel: isFa ? 'پیش‌فرض اصلی و پایدار' : 'Primary calibrated engine',
+                  },
+                  {
+                    value: 'gemini-2.5-flash-lite',
+                    label: 'Gemini 2.5 Flash Lite',
+                    sublabel: isFa ? 'مدل پشتیبان سریع و سبک' : 'Stable lightweight fallback',
+                  },
+                  {
+                    value: 'gemini-3.5-flash',
+                    label: 'Gemini 3.5 Flash',
+                    sublabel: isFa ? 'نسخه ۳.۵ فلش' : 'Gemini 3.5 Flash',
+                  },
+                  {
                     value: 'gemini-3.5-flash-lite',
                     label: 'Gemini 3.5 Flash Lite',
-                    sublabel: isFa ? 'پیش‌فرض رایگان و سریع' : 'Free tier & fast',
+                    sublabel: isFa ? 'سبک و سهمیه‌دوست' : 'Lightweight high-quota',
                   },
                   {
                     value: 'gemini-4-hydrogen',

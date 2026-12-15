@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Download, Eye } from 'lucide-react';
+import {
+  triggerBrowserFileDownload,
+  tryFormatValidJson,
+} from '../utils/chatDataExport';
+import type { ChatArtifactType } from '../utils/chatArtifacts';
 
 interface CodeBlockProps {
   code: string;
   language?: string;
+  onPreviewArtifact?: (type: ChatArtifactType, code: string) => void;
 }
 
 const CONTROL_KEYWORDS = new Set([
@@ -288,26 +294,147 @@ function tokenizeLine(line: string, language?: string): React.ReactNode {
   );
 }
 
-function highlightCode(code: string, language?: string): React.ReactNode[] {
-  const lines = code.split('\n');
-  return lines.map((line, lineIdx) => (
-    <span key={`line-${lineIdx}`} className="table-row">
-      <span
-        className="table-cell select-none pr-4 pl-2 text-right text-[#6E7681] text-xs font-mono min-w-[2.5rem]"
-        style={{ userSelect: 'none' }}
-      >
-        {lineIdx + 1}
-      </span>
-      <span className="table-cell whitespace-pre text-[#D4D4D4] font-mono pr-3">
-        {tokenizeLine(line, language)}
-      </span>
-    </span>
-  ));
+function tokenizeSegmentStateful(
+  segment: string,
+  isHashCommentLang: boolean,
+  inBlockComment: boolean
+): { parts: TokenPart[]; inBlockComment: boolean } {
+  const parts: TokenPart[] = [];
+  let i = 0;
+  let blockOpen = inBlockComment;
+
+  if (blockOpen) {
+    const closeIdx = segment.indexOf('*/');
+    if (closeIdx === -1) {
+      return { parts: [{ type: 'comment', text: segment }], inBlockComment: true };
+    }
+    parts.push({ type: 'comment', text: segment.slice(0, closeIdx + 2) });
+    i = closeIdx + 2;
+    blockOpen = false;
+  }
+
+  while (i < segment.length) {
+    if (segment[i] === '/' && segment[i + 1] === '/') {
+      parts.push({ type: 'comment', text: segment.slice(i) });
+      break;
+    }
+
+    if (segment[i] === '/' && segment[i + 1] === '*') {
+      const closeIdx = segment.indexOf('*/', i + 2);
+      if (closeIdx === -1) {
+        parts.push({ type: 'comment', text: segment.slice(i) });
+        blockOpen = true;
+        break;
+      }
+      parts.push({ type: 'comment', text: segment.slice(i, closeIdx + 2) });
+      i = closeIdx + 2;
+      continue;
+    }
+
+    if (isHashCommentLang && segment[i] === '#') {
+      parts.push({ type: 'comment', text: segment.slice(i) });
+      break;
+    }
+
+    const restParts = tokenizeSegment(segment.slice(i), isHashCommentLang);
+    // Advance until next multi-line block comment start if any exists in remainder
+    const nextBlockStart = segment.indexOf('/*', i);
+    if (nextBlockStart === -1) {
+      parts.push(...restParts);
+      break;
+    }
+    // Fall back to character-accurate handling before `/*`
+    const before = segment.slice(i, nextBlockStart);
+    if (before) {
+      parts.push(...tokenizeSegment(before, isHashCommentLang));
+    }
+    i = nextBlockStart;
+  }
+
+  return { parts, inBlockComment: blockOpen };
 }
 
-export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language }) => {
+function highlightCode(code: string, language?: string): React.ReactNode[] {
+  const lines = code.split('\n');
+  const lang = (language || '').toLowerCase();
+  const isHashCommentLang = [
+    'py',
+    'python',
+    'bash',
+    'sh',
+    'shell',
+    'zsh',
+    'yaml',
+    'yml',
+    'toml',
+    'ruby',
+    'rb',
+    'r',
+  ].includes(lang);
+  let inBlockComment = false;
+
+  return lines.map((line, lineIdx) => {
+    let renderedLine: React.ReactNode;
+    if (!line) {
+      renderedLine = <span>{' '}</span>;
+    } else if (!inBlockComment && !line.includes('/*')) {
+      renderedLine = tokenizeLine(line, language);
+    } else {
+      const res = tokenizeSegmentStateful(line, isHashCommentLang, inBlockComment);
+      inBlockComment = res.inBlockComment;
+      renderedLine = (
+        <>
+          {res.parts.map((p, idx) => (
+            <span key={`b-${idx}`} className={getTokenClass(p.type)}>
+              {p.text}
+            </span>
+          ))}
+        </>
+      );
+    }
+
+    return (
+      <span key={`line-${lineIdx}`} className="table-row">
+        <span
+          className="table-cell select-none pr-4 pl-2 text-right text-[#6E7681] text-xs font-mono min-w-[2.5rem]"
+          style={{ userSelect: 'none' }}
+        >
+          {lineIdx + 1}
+        </span>
+        <span className="table-cell whitespace-pre text-[#D4D4D4] font-mono pr-3">
+          {renderedLine}
+        </span>
+      </span>
+    );
+  });
+}
+
+export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewArtifact }) => {
   const [copied, setCopied] = useState(false);
   const cleanLang = language ? language.replace(/^language-/, '') : 'code';
+  const lowerLang = cleanLang.toLowerCase();
+  const validJson = useMemo(
+    () => (lowerLang === 'json' ? tryFormatValidJson(code) : null),
+    [lowerLang, code]
+  );
+
+  const previewableType: ChatArtifactType | null = useMemo(() => {
+    if (!onPreviewArtifact) return null;
+    if (lowerLang === 'html' || lowerLang === 'htm') return 'html';
+    if (lowerLang === 'svg') return 'svg';
+    if (lowerLang === 'mermaid' || lowerLang === 'mmd') return 'mermaid';
+    if (lowerLang === 'xml' && /^\s*<svg\b/i.test(code)) return 'svg';
+    return null;
+  }, [code, lowerLang, onPreviewArtifact]);
+
+  const handleDownloadJson = () => {
+    if (!validJson) return;
+    triggerBrowserFileDownload(
+      validJson,
+      `ai-data-${new Date().toISOString().slice(0, 10)}.json`,
+      'application/json;charset=utf-8'
+    );
+  };
 
   const handleCopy = async () => {
     try {
@@ -323,7 +450,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language }) => {
     <div
       dir="ltr"
       style={{ direction: 'ltr', textAlign: 'left', unicodeBidi: 'isolate' }}
-      className="my-3.5 rounded-xl overflow-hidden border border-[#3E4451] bg-[#1E1E1E] shadow-lg text-left"
+      className="my-3.5 max-w-full min-w-0 rounded-xl overflow-hidden border border-[#3E4451] bg-[#1E1E1E] shadow-lg text-left"
     >
       {/* Top Header Bar */}
       <div className="bg-[#252526] border-b border-[#3E4451]/90 px-3.5 py-2 flex items-center justify-between gap-2">
@@ -337,30 +464,59 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language }) => {
             {cleanLang}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded bg-[#333333] hover:bg-[#3C3C3C] px-2.5 py-1 text-xs text-[#CCCCCC] transition-colors font-mono"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-[#98C379]" />
-              <span className="text-[#98C379] font-medium">Copied ✓</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              <span>Copy</span>
-            </>
+        <div className="flex items-center gap-1.5">
+          {previewableType && onPreviewArtifact && (
+            <button
+              type="button"
+              data-testid="codeblock-preview-artifact"
+              onClick={() => onPreviewArtifact(previewableType, code)}
+              className="inline-flex items-center gap-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 px-2 py-1 text-xs text-cyan-200 transition-colors font-mono"
+              title="Run interactive preview in Artifact Workbench"
+              aria-label="Preview artifact"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Preview</span>
+            </button>
           )}
-        </button>
+          {validJson && (
+            <button
+              type="button"
+              data-testid="codeblock-download-json"
+              onClick={handleDownloadJson}
+              className="inline-flex items-center gap-1 rounded bg-[#2D333B] hover:bg-[#38404A] px-2 py-1 text-xs text-[#9CDCFE] transition-colors font-mono"
+              title="Download JSON"
+              aria-label="Download JSON"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>.json</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 rounded bg-[#333333] hover:bg-[#3C3C3C] px-2.5 py-1 text-xs text-[#CCCCCC] transition-colors font-mono"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#98C379]" />
+                <span className="text-[#98C379] font-medium">Copied ✓</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Code Body */}
       <div
         dir="ltr"
+        data-allow-scroll="true"
         style={{ direction: 'ltr', textAlign: 'left', unicodeBidi: 'isolate' }}
-        className="overflow-x-auto py-3 px-2 text-left font-mono bg-[#1E1E1E]"
+        className="max-w-full overflow-x-auto overscroll-x-contain py-3 px-2 text-left font-mono bg-[#1E1E1E]"
       >
         <pre
           dir="ltr"

@@ -52,9 +52,11 @@ const HELPERS = [
   'firestoreAdapter.ts',
   'shopLiveHub.ts',
   'flacVirtualStream.ts',
+  'modelConfig.ts',
   'aiPromptOptimizer.ts',
   'promptEngine.ts',
   'webScraper.ts',
+  'webScraperEngine.ts',
   'geminiAssistant.ts',
 ];
 

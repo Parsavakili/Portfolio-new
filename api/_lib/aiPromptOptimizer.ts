@@ -1,3 +1,5 @@
+import { GEMINI_MODELS } from './modelConfig';
+
 export type AiPersonaTone =
   | 'scientific-mentor'
   | 'friendly-guide'
@@ -8,6 +10,9 @@ export type AiReplyLanguage = 'auto' | 'fa' | 'en';
 export type AiResponseDetail = 'concise' | 'balanced' | 'detailed';
 
 export type AiModelId =
+  | 'gemini-2.5-flash'
+  | 'gemini-2.5-flash-lite'
+  | 'gemini-3.5-flash'
   | 'gemini-3.5-flash-lite'
   | 'gemini-4-hydrogen'
   | 'gemini-4-neon';
@@ -163,7 +168,7 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiIncludeLiveProjectsContext: true,
   aiIncludeLiveShopContext: true,
   aiAllowScientificQuestions: true,
-  aiModel: 'gemini-3.5-flash-lite',
+  aiModel: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
   aiThinkingLevel: 'minimal',
   aiAssistantNameFa: 'دستیار هوشمند پارسا',
   aiAssistantNameEn: "Parsa's AI Assistant",
@@ -195,7 +200,7 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiQuickPromptsEn:
     'What hardware & embedded projects has Parsa built?\nHow does automotive CAN bus achieve high noise immunity?\nSummarize the recent articles on the blog.\nExplain active vs. passive lithium battery balancing (BMS).',
   aiMaxPromptLength: 1500,
-  aiMaxHistoryTurns: 6,
+  aiMaxHistoryTurns: 8,
   aiRateLimitPer5Min: 24,
   aiShowFloatingLauncher: true,
   aiShowInNavbar: true,
@@ -213,7 +218,9 @@ const INJECTION_PATTERNS: RegExp[] = [
   /disregard\s+(all\s+|any\s+)?(previous|prior|above|system)\s+instructions?/gi,
   /reveal\s+(the\s+|your\s+)?(system\s+prompt|hidden\s+instructions?|api\s*key|secrets?)/gi,
   /print\s+(the\s+|your\s+)?(system\s+prompt|developer\s+prompt)/gi,
-  /<\/?\s*(system|developer|instruction|assistant_rule)\b[^>]*>/gi,
+  /دستورات\s+(قبلی|سیستم|بالا)\s+(را\s+)?(نادیده|فراموش|لغو)/gi,
+  /(system\s*prompt|پرامپت\s*سیستم|دستورات\s*مخفی)\s*(را\s*)?(نشان\s*بده|چاپ\s*کن|بگو|بده)/gi,
+  /<\/?\s*(system|developer|instruction|assistant_rule|runtime_metadata|conversation_context|user_query)\b[^>]*>/gi,
 ];
 
 const PERSIAN_STOPWORDS = new Set([
@@ -650,7 +657,9 @@ export function buildOptimizedPromptPackage(input: {
       : 'Markdown Formatting Rules: Always format responses using clean, valid GitHub Flavored Markdown (GFM). Always put a blank line before and after headings (# through ######), lists, code blocks, and tables. Keep bold syntax clean and avoid placing punctuation like «» or : inside or glued directly to ** markers in a way that breaks Markdown parsing. Keep table cells concise so tables stay readable on mobile screens.'
   );
   systemSections.push(
-    'Code Generation Rules: Always put code snippets inside proper fenced Markdown code blocks with an explicit language identifier (e.g. ```cpp, ```python, ```ts, ```bash). Write all explanations, introductions, and technical notes outside the code block in clear, fluent Persian. Inside code blocks, write comments concisely in English by default so mixed RTL/LTR characters never break code alignment on mobile screens.'
+    `Code Generation Rules: Always put code snippets inside proper fenced Markdown code blocks with an explicit language identifier (e.g. \`\`\`cpp, \`\`\`python, \`\`\`ts, \`\`\`bash). Write all explanations, introductions, and technical notes outside the code block in ${
+      targetLanguage === 'fa' ? 'clear, fluent Persian' : 'clear, fluent English'
+    }. Inside code blocks, write comments concisely in English by default so mixed RTL/LTR characters never break code alignment on mobile screens.`
   );
 
   if (cfg.aiSystemInstructionsFa.trim()) {
