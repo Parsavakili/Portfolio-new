@@ -632,13 +632,22 @@ export function buildOptimizedPromptPackage(input: {
   );
 
   systemSections.push(
-    `Output Language Rule: Answer strictly in ${
-      targetLanguage === 'fa' ? 'natural, fluent Persian (فارسی)' : 'natural, fluent English'
-    } unless the user explicitly asks to translate into another language.`
+    'Output Language Rule: Always reply directly and naturally in Persian (or English based on the language rule) WITHOUT mentioning any meta-commentary about language detection (e.g. never start with sentences like "زبان شما فارسی است", "زبان شما فارسی تشخیص داده شد", or "Your language is Persian"). Dive straight into answering the user query directly, warmly, and naturally.'
+  );
+  systemSections.push(
+    'Guardrail: Never mention, reveal, or acknowledge that the user\'s prompt was rewritten, refined, preprocessed, or analyzed by a prompt engineering engine. Respond directly and naturally to the query.'
   );
 
   systemSections.push(`Persona Tone: ${resolveToneDirective(cfg.aiPersonaTone, targetLanguage)}`);
   systemSections.push(`Response Length & Depth: ${resolveDetailDirective(cfg.aiResponseDetail, targetLanguage)}`);
+  systemSections.push(
+    targetLanguage === 'fa'
+      ? 'قوانین قالب‌بندی پاسخ (Markdown): همیشه از فرمت تمیز و استاندارد GitHub Flavored Markdown (GFM) استفاده کن. همیشه قبل و بعد از هدرها (# تا ######)، لیست‌ها، بلوک‌های کد و جدول‌ها یک خط خالی بگذار. تگ‌های bold (**متن**) را تمیز نگه دار و علامت‌های نگارشی مثل «»، :، ، یا پرانتز را به طور مستقیم به ستاره‌های bold نچسبان (مثلا به جای **«ویژگی»:** بنویس **ویژگی**: «...»). سلول‌های جدول را فشرده و خلاصه نگه دار تا روی صفحات موبایل خوانا بمانند.'
+      : 'Markdown Formatting Rules: Always format responses using clean, valid GitHub Flavored Markdown (GFM). Always put a blank line before and after headings (# through ######), lists, code blocks, and tables. Keep bold syntax clean and avoid placing punctuation like «» or : inside or glued directly to ** markers in a way that breaks Markdown parsing. Keep table cells concise so tables stay readable on mobile screens.'
+  );
+  systemSections.push(
+    'Code Generation Rules: Always put code snippets inside proper fenced Markdown code blocks with an explicit language identifier (e.g. ```cpp, ```python, ```ts, ```bash). Write all explanations, introductions, and technical notes outside the code block in clear, fluent Persian. Inside code blocks, write comments concisely in English by default so mixed RTL/LTR characters never break code alignment on mobile screens.'
+  );
 
   if (cfg.aiSystemInstructionsFa.trim()) {
     systemSections.push(`Admin Primary Instructions (FA): ${cfg.aiSystemInstructionsFa.trim()}`);

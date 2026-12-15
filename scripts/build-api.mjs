@@ -110,6 +110,7 @@ const NEEDED = [
   'handleGeminiAdminStatus',
   'handleGeminiAdminTestChat',
   'handleGeminiPromptPreview',
+  'refineUserPrompt',
 ];
 
 /**

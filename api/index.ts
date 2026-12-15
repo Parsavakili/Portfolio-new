@@ -82,6 +82,7 @@ const {
   handleGeminiAdminStatus,
   handleGeminiAdminTestChat,
   handleGeminiPromptPreview,
+  refineUserPrompt,
 } = (() => {
   // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
   /**
@@ -5427,13 +5428,22 @@ const {
     );
 
     systemSections.push(
-      `Output Language Rule: Answer strictly in ${
-        targetLanguage === 'fa' ? 'natural, fluent Persian (فارسی)' : 'natural, fluent English'
-      } unless the user explicitly asks to translate into another language.`
+      'Output Language Rule: Always reply directly and naturally in Persian (or English based on the language rule) WITHOUT mentioning any meta-commentary about language detection (e.g. never start with sentences like "زبان شما فارسی است", "زبان شما فارسی تشخیص داده شد", or "Your language is Persian"). Dive straight into answering the user query directly, warmly, and naturally.'
+    );
+    systemSections.push(
+      'Guardrail: Never mention, reveal, or acknowledge that the user\'s prompt was rewritten, refined, preprocessed, or analyzed by a prompt engineering engine. Respond directly and naturally to the query.'
     );
 
     systemSections.push(`Persona Tone: ${resolveToneDirective(cfg.aiPersonaTone, targetLanguage)}`);
     systemSections.push(`Response Length & Depth: ${resolveDetailDirective(cfg.aiResponseDetail, targetLanguage)}`);
+    systemSections.push(
+      targetLanguage === 'fa'
+        ? 'قوانین قالب‌بندی پاسخ (Markdown): همیشه از فرمت تمیز و استاندارد GitHub Flavored Markdown (GFM) استفاده کن. همیشه قبل و بعد از هدرها (# تا ######)، لیست‌ها، بلوک‌های کد و جدول‌ها یک خط خالی بگذار. تگ‌های bold (**متن**) را تمیز نگه دار و علامت‌های نگارشی مثل «»، :، ، یا پرانتز را به طور مستقیم به ستاره‌های bold نچسبان (مثلا به جای **«ویژگی»:** بنویس **ویژگی**: «...»). سلول‌های جدول را فشرده و خلاصه نگه دار تا روی صفحات موبایل خوانا بمانند.'
+        : 'Markdown Formatting Rules: Always format responses using clean, valid GitHub Flavored Markdown (GFM). Always put a blank line before and after headings (# through ######), lists, code blocks, and tables. Keep bold syntax clean and avoid placing punctuation like «» or : inside or glued directly to ** markers in a way that breaks Markdown parsing. Keep table cells concise so tables stay readable on mobile screens.'
+    );
+    systemSections.push(
+      'Code Generation Rules: Always put code snippets inside proper fenced Markdown code blocks with an explicit language identifier (e.g. ```cpp, ```python, ```ts, ```bash). Write all explanations, introductions, and technical notes outside the code block in clear, fluent Persian. Inside code blocks, write comments concisely in English by default so mixed RTL/LTR characters never break code alignment on mobile screens.'
+    );
 
     if (cfg.aiSystemInstructionsFa.trim()) {
       systemSections.push(`Admin Primary Instructions (FA): ${cfg.aiSystemInstructionsFa.trim()}`);
@@ -5896,6 +5906,112 @@ const {
     };
   }
 
+  interface RefinedPromptResult {
+    intent: 'chitchat' | 'technical' | 'coding' | 'comparison' | 'site_guide' | 'general';
+    language: 'fa' | 'en';
+    needsRefinement: boolean;
+    refinedPrompt: string;
+  }
+
+  async function refineUserPrompt(
+    apiKey: string,
+    model: AiModelId,
+    userMessage: string,
+    history: AiChatHistoryTurn[]
+  ): Promise<RefinedPromptResult> {
+    const isPersianInput = /[\u0600-\u06FF]/.test(userMessage);
+    const fallbackResult: RefinedPromptResult = {
+      intent: 'general',
+      language: isPersianInput ? 'fa' : 'en',
+      needsRefinement: false,
+      refinedPrompt: userMessage,
+    };
+
+    if (!apiKey || !userMessage.trim()) {
+      return fallbackResult;
+    }
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const systemInstruction = `You are an expert AI Prompt Engineering and Intent Routing engine. Your task is to analyze the latest user message in the context of recent chat history and output a JSON object adhering strictly to the requested schema.
+  Rules:
+  1. NEVER answer the user's question. ONLY analyze and rewrite/route the prompt into JSON.
+  2. Smart Bypass: If the user message is simple chitchat, a greeting, thanks, or trivial acknowledgment (e.g. "سلام", "درود", "ممنون", "hi", "thanks", "ok"), set needsRefinement: false and set refinedPrompt to the original userMessage.
+  3. Prompt Engineering: For technical, scientific, conceptual, coding, comparison, or vague questions, set needsRefinement: true and rewrite the query into a clear, precise, well-structured prompt that:
+     - Resolves pronouns and implicit references using recent history.
+     - Preserves all technical/English keywords accurately.
+     - Specifies clear analytical depth and ideal output structure (e.g., intuitive analogy -> technical explanation -> GFM table for comparisons; clean runnable code + explanation for coding).
+  4. Language Detection: If userMessage contains ANY Persian characters, set language: "fa" and instruct in refinedPrompt to respond in natural, fluent Persian (unless user explicitly requested English). Otherwise language: "en".
+  5. Intent classification: Choose intent from ["chitchat", "technical", "coding", "comparison", "site_guide", "general"].`;
+
+      const recentHistoryText = history.length > 0
+        ? history.slice(-6).map(h => `${h.role}: ${h.text}`).join('\n')
+        : '(No prior history)';
+
+      const promptText = `Recent Chat History:\n${recentHistoryText}\n\nLatest User Message:\n${userMessage}`;
+
+      const response = await ai.models.generateContent({
+        model: model || GEMINI_FREE_CHAT_MODEL,
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              intent: {
+                type: 'STRING',
+                description: 'chitchat, technical, coding, comparison, site_guide, or general',
+              },
+              language: {
+                type: 'STRING',
+                description: 'fa or en',
+              },
+              needsRefinement: {
+                type: 'BOOLEAN',
+                description: 'true if prompt engineering applied, false for chitchat/greetings',
+              },
+              refinedPrompt: {
+                type: 'STRING',
+                description: 'The optimized, self-contained prompt or original message if bypassed',
+              },
+            },
+            required: ['intent', 'language', 'needsRefinement', 'refinedPrompt'],
+          },
+        },
+      });
+
+      const text = (response.text ?? '').trim();
+      if (!text) return fallbackResult;
+
+      const parsed = JSON.parse(text) as RefinedPromptResult;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.refinedPrompt === 'string' &&
+        typeof parsed.needsRefinement === 'boolean'
+      ) {
+        return {
+          intent: ['chitchat', 'technical', 'coding', 'comparison', 'site_guide', 'general'].includes(parsed.intent)
+            ? parsed.intent
+            : 'general',
+          language: parsed.language === 'fa' || parsed.language === 'en' ? parsed.language : (isPersianInput ? 'fa' : 'en'),
+          needsRefinement: Boolean(parsed.needsRefinement),
+          refinedPrompt: parsed.refinedPrompt.trim() || userMessage,
+        };
+      }
+
+      return fallbackResult;
+    } catch {
+      return fallbackResult;
+    }
+  }
+
   /**
    * Server-side Gemini AI assistant handler using @google/genai and
    * admin-controlled model, reasoning level, rate limit, prompt cap,
@@ -5954,11 +6070,32 @@ const {
         return;
       }
 
+      const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+      if (!apiKey) {
+        aiRuntimeTelemetry.totalErrors += 1;
+        aiRuntimeTelemetry.lastError = 'GEMINI_KEY_MISSING';
+        res.status(503).json({
+          error: 'Gemini API key is not configured. Please check Settings > Secrets.',
+          code: 'GEMINI_KEY_MISSING',
+        });
+        return;
+      }
+
+      const activeModel = resolveConfiguredModel(cfg.aiModel);
+      const historyParsed = parseChatHistory(body.history, cfg.aiMaxHistoryTurns);
+
+      // Stage 1: Prompt Engineering & Routing Engine
+      const refinedResult = await refineUserPrompt(apiKey, activeModel, rawPrompt, historyParsed);
+      const promptForStage2 = refinedResult.needsRefinement ? refinedResult.refinedPrompt : rawPrompt;
+
       const requestedLanguage =
-        body.language === 'fa' || body.language === 'en' ? body.language : undefined;
+        body.language === 'fa' || body.language === 'en'
+          ? body.language
+          : refinedResult.language;
+
       const optimized = buildOptimizedPromptPackage({
-        rawPrompt,
-        history: parseChatHistory(body.history, cfg.aiMaxHistoryTurns),
+        rawPrompt: promptForStage2,
+        history: historyParsed,
         requestedLanguage,
         pageContext: parsePageContext(body.pageContext),
         contextSnapshot: snapshot,
@@ -5986,7 +6123,7 @@ const {
           ok: true,
           blocked: true,
           reply: declineReply,
-          model: resolveConfiguredModel(cfg.aiModel),
+          model: activeModel,
           intent: 'general',
           targetLanguage: optimized.targetLanguage,
           optimizerApplied: optimized.optimizerApplied,
@@ -5994,20 +6131,6 @@ const {
         return;
       }
 
-      const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-      if (!apiKey) {
-        aiRuntimeTelemetry.totalErrors += 1;
-        aiRuntimeTelemetry.lastError = 'GEMINI_KEY_MISSING';
-        res.status(503).json({
-          error: 'Gemini API key is not configured. Please check Settings > Secrets.',
-          code: 'GEMINI_KEY_MISSING',
-          intent: optimized.intent,
-          optimizerApplied: optimized.optimizerApplied,
-        });
-        return;
-      }
-
-      const activeModel = resolveConfiguredModel(cfg.aiModel);
       const thinkingLevel = resolveThinkingLevel(activeModel, cfg.aiThinkingLevel);
       const result = await generateWithRetry({
         apiKey,
@@ -6031,9 +6154,11 @@ const {
             ? 'پاسخی دریافت نشد. لطفاً سوالت رو کمی واضح‌تر بپرس.'
             : 'No response was generated. Please try rephrasing your question.'),
         model: activeModel,
-        intent: optimized.intent,
+        intent: refinedResult.intent,
         targetLanguage: optimized.targetLanguage,
         optimizerApplied: optimized.optimizerApplied,
+        needsRefinement: refinedResult.needsRefinement,
+        refinedPrompt: refinedResult.needsRefinement ? refinedResult.refinedPrompt : undefined,
       });
     } catch (err: unknown) {
       const mapped = mapGeminiFailureResponse(err);
@@ -6312,6 +6437,7 @@ const {
     handleGeminiAdminStatus,
     handleGeminiAdminTestChat,
     handleGeminiPromptPreview,
+    refineUserPrompt,
   };
 })();
 // <<< /generated:inlined-helpers >>>

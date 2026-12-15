@@ -469,3 +469,14 @@ test('expanded AI control fields preserve valid overrides and clamp out-of-range
   assert.equal(clamped.aiOrbitSpeedMultiplier, 0);
 });
 
+test('enableLiquidGlassMode preserves valid boolean and sanitizes invalid values', () => {
+  const customOn = sanitizeSiteSettings({ enableLiquidGlassMode: true });
+  assert.equal(customOn.enableLiquidGlassMode, true);
+
+  const customOff = sanitizeSiteSettings({ enableLiquidGlassMode: false });
+  assert.equal(customOff.enableLiquidGlassMode, false);
+
+  const invalid = sanitizeSiteSettings({ enableLiquidGlassMode: 'yes' as never });
+  assert.equal(invalid.enableLiquidGlassMode, DEFAULT_SITE_SETTINGS.enableLiquidGlassMode);
+});
+

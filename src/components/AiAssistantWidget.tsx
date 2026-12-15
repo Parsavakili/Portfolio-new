@@ -12,6 +12,9 @@ import {
 import { usePortfolioI18n } from '../i18n/translations';
 import { useBlogStore } from '../store/useBlogStore';
 import { useSpaceStore } from '../store/useSpaceStore';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { CodeBlock } from './CodeBlock';
 
 interface ChatMessage {
   id: string;
@@ -19,81 +22,156 @@ interface ChatMessage {
   text: string;
   intent?: string;
   isError?: boolean;
+  refinedPrompt?: string;
 }
 
-function renderInlineSegments(text: string): React.ReactNode[] {
-  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
-  return parts.map((segment, index) => {
-    if (segment.startsWith('**') && segment.endsWith('**') && segment.length > 4) {
-      return (
-        <strong key={index} className="font-semibold text-white">
-          {segment.slice(2, -2)}
-        </strong>
-      );
+function detectTextDirection(text: string): 'rtl' | 'ltr' {
+  if (!text || text.trim().length === 0) return 'rtl';
+  const rtlRegex = /[\u0600-\u06FF\u0750-\u077F\u0870-\u0891\u0897-\u08E1\u08E3-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/;
+  const ltrRegex = /[a-zA-Z]/;
+  for (const char of text) {
+    if (rtlRegex.test(char)) return 'rtl';
+    if (ltrRegex.test(char)) return 'ltr';
+  }
+  return rtlRegex.test(text) ? 'rtl' : 'ltr';
+}
+
+export function normalizePersianMarkdown(text: string): string {
+  if (!text) return '';
+  let res = text;
+
+  // 1. Ensure space after heading hashes (# through ######)
+  res = res.replace(/^(#{1,6})([^\s#])/gm, '$1 $2');
+
+  // 2. Ensure blank lines before and after tables
+  const lines = res.split('\n');
+  const processedLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const isTableLine = line.trim().startsWith('|') && line.trim().endsWith('|');
+    const prevLine = i > 0 ? lines[i - 1].trim() : '';
+    const nextLine = i < lines.length - 1 ? lines[i + 1].trim() : '';
+
+    if (isTableLine) {
+      if (i > 0 && prevLine !== '' && !prevLine.startsWith('|')) {
+        processedLines.push('');
+      }
+      processedLines.push(line);
+      if (i < lines.length - 1 && nextLine !== '' && !nextLine.startsWith('|')) {
+        processedLines.push('');
+      }
+    } else {
+      processedLines.push(line);
     }
-    if (segment.startsWith('`') && segment.endsWith('`') && segment.length > 2) {
+  }
+  res = processedLines.join('\n');
+
+  // 3. Fix Persian bold/italic punctuation gluing
+  res = res.replace(/\*\*([^*]+?)([«»:,،؛()]+)\*\*/g, '**$1**$2');
+  res = res.replace(/\*\*([«»:,،؛()]+)([^*]+?)\*\*/g, '$1**$2**');
+
+  return res;
+}
+
+function isPersian(text: string): boolean {
+  return /[\u0600-\u06FF]/.test(text);
+}
+
+function createMarkdownComponents(isRTL: boolean) {
+  return {
+    h1: ({ children }: { children?: React.ReactNode }) => (
+      <h1 className="text-base font-bold text-[#61AFEF] mt-4 mb-2.5 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1.5">{children}</h1>
+    ),
+    h2: ({ children }: { children?: React.ReactNode }) => (
+      <h2 className="text-sm font-bold text-[#61AFEF] mt-3.5 mb-2 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1">{children}</h2>
+    ),
+    h3: ({ children }: { children?: React.ReactNode }) => (
+      <h3 className="text-xs font-semibold text-[#E5C07B] mt-3 mb-1.5 font-sans">{children}</h3>
+    ),
+    h4: ({ children }: { children?: React.ReactNode }) => (
+      <h4 className="text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans">{children}</h4>
+    ),
+    h5: ({ children }: { children?: React.ReactNode }) => (
+      <h5 className="text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans">{children}</h5>
+    ),
+    h6: ({ children }: { children?: React.ReactNode }) => (
+      <h6 className="text-[11px] font-semibold text-[#C678DD] mt-2 mb-0.5 font-sans">{children}</h6>
+    ),
+    p: ({ children }: { children?: React.ReactNode }) => (
+      <p className="mb-2 last:mb-0 leading-relaxed text-sm text-[#D4D4D4] font-sans">{children}</p>
+    ),
+    ul: ({ children }: { children?: React.ReactNode }) => (
+      <ul className={`list-disc ${isRTL ? 'pr-5' : 'pl-5'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#56B6C2]`}>{children}</ul>
+    ),
+    ol: ({ children }: { children?: React.ReactNode }) => (
+      <ol className={`list-decimal ${isRTL ? 'pr-5' : 'pl-5'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#C678DD] marker:font-semibold`}>{children}</ol>
+    ),
+    li: ({ children }: { children?: React.ReactNode }) => (
+      <li className="leading-relaxed font-sans text-[#D4D4D4]">{children}</li>
+    ),
+    strong: ({ children }: { children?: React.ReactNode }) => (
+      <strong className="font-bold text-[#E09F5A] font-sans">{children}</strong>
+    ),
+    em: ({ children }: { children?: React.ReactNode }) => (
+      <em className="italic text-[#C678DD] font-sans">{children}</em>
+    ),
+    table: ({ children }: { children?: React.ReactNode }) => (
+      <div className="my-3 w-full overflow-x-auto rounded-lg border border-[#3E4451] bg-[#1E222A]">
+        <table className={`w-full border-collapse ${isRTL ? 'text-right' : 'text-left'} text-xs font-sans`}>{children}</table>
+      </div>
+    ),
+    thead: ({ children }: { children?: React.ReactNode }) => (
+      <thead className="bg-[#282C34] text-[#61AFEF] font-semibold">{children}</thead>
+    ),
+    tbody: ({ children }: { children?: React.ReactNode }) => (
+      <tbody>{children}</tbody>
+    ),
+    tr: ({ children }: { children?: React.ReactNode }) => (
+      <tr className="even:bg-[#232731]/50">{children}</tr>
+    ),
+    th: ({ children }: { children?: React.ReactNode }) => (
+      <th className={`border-b ${isRTL ? 'border-l last:border-l-0' : 'border-r last:border-r-0'} border-[#3E4451]/70 px-3 py-2 align-top ${isRTL ? 'text-right' : 'text-left'} font-semibold text-[#61AFEF]`}>{children}</th>
+    ),
+    td: ({ children }: { children?: React.ReactNode }) => (
+      <td className={`border-b ${isRTL ? 'border-l last:border-l-0' : 'border-r last:border-r-0'} border-[#3E4451]/70 px-3 py-2 align-top text-[#D4D4D4] ${isRTL ? 'text-right' : 'text-left'}`}>{children}</td>
+    ),
+    pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    code: ({ className, children, ...props }: { className?: string; children?: React.ReactNode }) => {
+      const codeContent = String(children || '');
+      const isFenced = Boolean(className && className.startsWith('language-')) || codeContent.includes('\n');
+      if (isFenced) {
+        const match = /language-(\w+)/.exec(className || '');
+        const lang = match ? match[1] : 'code';
+        return <CodeBlock code={codeContent.replace(/\n$/, '')} language={lang} />;
+      }
       return (
         <code
-          key={index}
           dir="ltr"
-          className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-cyan-200"
+          style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
+          className="inline-block bg-[#282C34] text-[#98C379] border border-[#3E4451]/80 px-1.5 py-0.5 rounded font-mono text-[0.85em] mx-0.5 align-baseline"
+          {...props}
         >
-          {segment.slice(1, -1)}
+          {children}
         </code>
       );
-    }
-    return <React.Fragment key={index}>{segment}</React.Fragment>;
-  });
-}
-
-function renderFormattedText(text: string): React.ReactNode {
-  const blocks = text.split(/\n{2,}/).filter((b) => b.trim().length > 0);
-  if (blocks.length === 0) return null;
-
-  return (
-    <div className="space-y-2">
-      {blocks.map((block, blockIdx) => {
-        const lines = block.split('\n').map((l) => l.trimEnd());
-        const isBulletList = lines.every((l) => /^[-*•]\s+/.test(l.trim()));
-        const isNumberList = lines.every((l) => /^\d+[.)]\s+/.test(l.trim()));
-
-        if (isBulletList) {
-          return (
-            <ul key={blockIdx} className="list-disc space-y-1 ps-4">
-              {lines.map((line, lineIdx) => (
-                <li key={lineIdx} className="leading-relaxed">
-                  {renderInlineSegments(line.trim().replace(/^[-*•]\s+/, ''))}
-                </li>
-              ))}
-            </ul>
-          );
-        }
-
-        if (isNumberList) {
-          return (
-            <ol key={blockIdx} className="list-decimal space-y-1 ps-4">
-              {lines.map((line, lineIdx) => (
-                <li key={lineIdx} className="leading-relaxed">
-                  {renderInlineSegments(line.trim().replace(/^\d+[.)]\s+/, ''))}
-                </li>
-              ))}
-            </ol>
-          );
-        }
-
-        return (
-          <p key={blockIdx} className="whitespace-pre-wrap leading-relaxed">
-            {lines.map((line, lineIdx) => (
-              <React.Fragment key={lineIdx}>
-                {lineIdx > 0 && <br />}
-                {renderInlineSegments(line)}
-              </React.Fragment>
-            ))}
-          </p>
-        );
-      })}
-    </div>
-  );
+    },
+    blockquote: ({ children }: { children?: React.ReactNode }) => (
+      <blockquote className={`my-3 ${isRTL ? 'border-r-4 pr-3 rounded-r' : 'border-l-4 pl-3 rounded-l'} border-[#6A9955] bg-[#1E242B]/70 py-1.5 text-[#89B482] italic font-sans text-sm`}>
+        {children}
+      </blockquote>
+    ),
+    hr: () => <hr className="my-4 border-[#3E4451]" />,
+    a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[#4FC1FF] underline underline-offset-2 hover:text-[#79D0FF] font-medium font-sans"
+      >
+        {children}
+      </a>
+    ),
+  };
 }
 
 const INTENT_LABELS_FA: Record<string, string> = {
@@ -178,6 +256,8 @@ export const AiAssistantWidget: React.FC = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [inspectRefinedPrompt, setInspectRefinedPrompt] = useState(true);
+  const [loadingStep, setLoadingStep] = useState<'refining' | 'answering'>('refining');
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<ChatMessage[]>(messages);
@@ -273,6 +353,10 @@ export const AiAssistantWidget: React.FC = () => {
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput('');
     setLoading(true);
+    setLoadingStep('refining');
+    const stepTimer = window.setTimeout(() => {
+      setLoadingStep('answering');
+    }, 500);
 
     try {
       const res = await fetch('/api/ai/chat', {
@@ -285,10 +369,12 @@ export const AiAssistantWidget: React.FC = () => {
           pageContext: buildPageContext(),
         }),
       });
+      window.clearTimeout(stepTimer);
       const dataJson = (await res.json().catch(() => null)) as {
         reply?: string;
         error?: string;
         intent?: string;
+        refinedPrompt?: string;
       } | null;
 
       if (!res.ok) {
@@ -316,10 +402,12 @@ export const AiAssistantWidget: React.FC = () => {
               dataJson?.reply ||
               (isRtl ? 'پاسخی دریافت نشد.' : 'No response received.'),
             intent: dataJson?.intent,
+            refinedPrompt: dataJson?.refinedPrompt,
           },
         ]);
       }
     } catch {
+      window.clearTimeout(stepTimer);
       setMessages((prev) => [
         ...prev,
         {
@@ -333,6 +421,7 @@ export const AiAssistantWidget: React.FC = () => {
       ]);
     } finally {
       setLoading(false);
+      setLoadingStep('refining');
     }
   };
 
@@ -414,9 +503,11 @@ export const AiAssistantWidget: React.FC = () => {
           ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
           : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
 
-  // Crisp opaque high-contrast surface (no heavy blur over WebGL, zero background text bleed in 2D)
-  const surfaceClass =
-    'border bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
+  // Liquid Glass mode & surface styling
+  const isLiquidGlass = siteSettings.enableLiquidGlassMode;
+  const surfaceClass = isLiquidGlass
+    ? 'backdrop-blur-2xl bg-[#030914]/82 border border-white/28 shadow-[0_30px_90px_rgba(2,6,23,0.95),inset_0_1px_0_rgba(255,255,255,0.35)]'
+    : 'border bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
 
   const intentLabels = isRtl ? INTENT_LABELS_FA : INTENT_LABELS_EN;
 
@@ -487,6 +578,19 @@ export const AiAssistantWidget: React.FC = () => {
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setInspectRefinedPrompt(!inspectRefinedPrompt)}
+                aria-label={isRtl ? 'نمایش پرامپت بهینه‌شده' : 'Inspect Refined Prompt'}
+                title={isRtl ? 'نمایش پرامپت بهینه‌شده' : 'Inspect Refined Prompt'}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                  inspectRefinedPrompt
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+              </button>
               {messages.length > 1 && (
                 <button
                   type="button"
@@ -515,31 +619,59 @@ export const AiAssistantWidget: React.FC = () => {
             data-allow-scroll="true"
             className="min-h-[120px] flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 text-xs"
           >
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex ${
-                  m.role === 'user' ? 'justify-end' : 'justify-start'
-                }`}
-              >
+            {messages.map((m) => {
+              const isMsgRTL = isPersian(m.text) || detectTextDirection(m.text) === 'rtl';
+              const markdownComponents = createMarkdownComponents(isMsgRTL);
+              return (
                 <div
-                  style={
-                    m.role === 'user'
-                      ? { backgroundColor: accentHex, color: accentTextOnSolid }
-                      : undefined
-                  }
-                  className={`group max-w-[88%] rounded-2xl px-3.5 py-2.5 ${
-                    m.role === 'user'
-                      ? 'font-medium'
-                      : m.isError
-                        ? 'border border-rose-500/40 bg-rose-500/12 text-rose-100'
-                        : 'border border-white/12 bg-white/[0.06] text-slate-100'
+                  key={m.id}
+                  dir={isMsgRTL ? 'rtl' : 'ltr'}
+                  className={`flex ${
+                    m.role === 'user' ? 'justify-end' : 'justify-start'
                   }`}
                 >
+                  <div
+                    dir={isMsgRTL ? 'rtl' : 'ltr'}
+                    style={
+                      m.role === 'user'
+                        ? { backgroundColor: accentHex, color: accentTextOnSolid }
+                        : undefined
+                    }
+                    className={`group max-w-[88%] rounded-2xl px-3.5 py-2.5 font-sans ${
+                      isMsgRTL ? 'text-right' : 'text-left'
+                    } ${
+                      m.role === 'user'
+                        ? 'font-medium'
+                        : m.isError
+                          ? 'border border-rose-500/40 bg-rose-500/12 text-rose-100'
+                          : 'border border-white/12 bg-white/[0.06] text-slate-100'
+                    }`}
+                  >
+                  {m.role === 'assistant' && inspectRefinedPrompt && m.refinedPrompt && (
+                    <div className="mb-2.5 rounded-lg border border-cyan-500/30 bg-cyan-950/40 p-2.5 text-[11px] text-cyan-200">
+                      <div className="flex items-center justify-between font-semibold text-cyan-300 mb-1">
+                        <span className="flex items-center gap-1">
+                          <Sparkles className="h-3 w-3" />
+                          {isRtl ? 'پرامپت بهینه‌شده (Stage 1):' : 'Refined Prompt (Stage 1):'}
+                        </span>
+                        {m.intent && (
+                          <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-cyan-300">
+                            {intentLabels[m.intent] ?? m.intent}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-[10.5px] text-slate-300 whitespace-pre-wrap leading-relaxed">{m.refinedPrompt}</p>
+                    </div>
+                  )}
+
                   {m.role === 'user' ? (
-                    <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                    <p className="whitespace-pre-wrap leading-relaxed font-sans">{m.text}</p>
                   ) : (
-                    renderFormattedText(m.text)
+                    <div dir={isMsgRTL ? 'rtl' : 'ltr'} className={`${isMsgRTL ? 'text-right' : 'text-left'} leading-relaxed text-sm text-slate-200 font-sans`}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                        {normalizePersianMarkdown(m.text)}
+                      </ReactMarkdown>
+                    </div>
                   )}
 
                   {m.role === 'assistant' && m.id !== 'welcome' && !m.isError && (
@@ -571,7 +703,8 @@ export const AiAssistantWidget: React.FC = () => {
                   )}
                 </div>
               </div>
-            ))}
+            );
+          })}
 
             {loading && (
               <div className="flex justify-start">
@@ -581,9 +714,9 @@ export const AiAssistantWidget: React.FC = () => {
                 >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>
-                    {isRtl
-                      ? 'در حال بهینه‌سازی پرسش و پاسخ‌گویی...'
-                      : 'Optimizing prompt & generating reply...'}
+                    {loadingStep === 'refining'
+                      ? (isRtl ? 'در حال تحلیل و بهینه‌سازی سوال...' : 'Analyzing and refining prompt...')
+                      : (isRtl ? 'در حال نوشتن پاسخ...' : 'Generating response...')}
                   </span>
                 </div>
               </div>
@@ -619,24 +752,30 @@ export const AiAssistantWidget: React.FC = () => {
             )}
 
           {/* Input Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendMessage();
-            }}
-            className="flex shrink-0 items-center gap-2 border-t border-white/12 bg-slate-900/90 p-3"
-          >
-            <input
-              ref={inputRef}
-              type="text"
-              data-testid="ai-assistant-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={composerPlaceholder}
-              aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
-              maxLength={maxPromptLength}
-              className="lg-input flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs"
-            />
+          {(() => {
+            const inputDir = detectTextDirection(input);
+            return (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendMessage();
+                }}
+                className="flex shrink-0 items-center gap-2 border-t border-white/12 bg-slate-900/90 p-3"
+              >
+                <input
+                  ref={inputRef}
+                  type="text"
+                  data-testid="ai-assistant-input"
+                  dir={inputDir}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={composerPlaceholder}
+                  aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
+                  maxLength={maxPromptLength}
+                  className={`lg-input flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs ${
+                    inputDir === 'ltr' ? 'text-left font-mono' : 'text-right'
+                  }`}
+                />
             <button
               type="submit"
               data-testid="ai-assistant-send"
@@ -651,6 +790,8 @@ export const AiAssistantWidget: React.FC = () => {
               <Send className="h-4 w-4" />
             </button>
           </form>
+            );
+          })()}
         </div>
       )}
     </>

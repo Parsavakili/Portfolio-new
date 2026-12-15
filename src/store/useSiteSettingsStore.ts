@@ -384,6 +384,7 @@ export interface SiteSettings {
   glassBlurStrength: number;
   enableLiquidButtonWave: boolean;
   liquidWaveIntensity: number;
+  enableLiquidGlassMode: boolean;
   enableCardTilt: boolean;
   showScrollCircuitRail: boolean;
   showAmbientOrbs: boolean;
@@ -618,6 +619,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   glassBlurStrength: 1.0,
   enableLiquidButtonWave: true,
   liquidWaveIntensity: 1.0,
+  enableLiquidGlassMode: true,
   enableCardTilt: true,
   showScrollCircuitRail: true,
   showAmbientOrbs: true,
@@ -1323,6 +1325,10 @@ export function sanitizeSiteSettings(
       d.liquidWaveIntensity,
       SITE_SETTINGS_LIMITS.liquidWaveIntensity.min,
       SITE_SETTINGS_LIMITS.liquidWaveIntensity.max
+    ),
+    enableLiquidGlassMode: clampBool(
+      raw.enableLiquidGlassMode,
+      d.enableLiquidGlassMode
     ),
     enableCardTilt: clampBool(raw.enableCardTilt, d.enableCardTilt),
     showScrollCircuitRail: clampBool(
