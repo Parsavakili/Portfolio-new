@@ -384,6 +384,47 @@ test('guest AI quota strictly allows 1 question per guest IP, prevents concurren
   resetGuestQuestionQuotaForTests();
 });
 
+test('guest AI quota blocks bypass across IP changes via device fingerprint and cookie', () => {
+  resetGuestQuestionQuotaForTests();
+  const initialIp = '203.0.113.10';
+  const switchedIp = '198.51.100.99';
+  const fingerprint = 'pv_dev_abc123hardwarehash';
+  const t0 = 1_700_000_100_000;
+
+  // 1. Guest asks a question from initialIp with fingerprint
+  const mockReq1 = {
+    ip: initialIp,
+    headers: { 'x-guest-fingerprint': fingerprint },
+  };
+  const reservation1 = reserveGuestQuestionSlot(mockReq1, { fingerprint, nowMs: t0 });
+  assert.equal(reservation1.allowed, true);
+  commitGuestQuestionSlot(mockReq1, { fingerprint, nowMs: t0 + 500 });
+
+  // 2. Switched IP (e.g. cellular network change) but same device fingerprint -> must be blocked
+  const mockReqSwitched = {
+    ip: switchedIp,
+    headers: { 'x-guest-fingerprint': fingerprint },
+  };
+  const statusSwitched = getGuestQuestionQuotaStatus(mockReqSwitched, false, t0 + 1000, fingerprint);
+  assert.equal(statusSwitched.guestRemaining, 0);
+
+  const reservationSwitched = reserveGuestQuestionSlot(mockReqSwitched, { fingerprint, nowMs: t0 + 1000 });
+  assert.equal(reservationSwitched.allowed, false);
+
+  // 3. Request with persistent cookie -> must be blocked even if IP and fingerprint are fresh
+  const mockReqCookie = {
+    ip: '192.0.2.1',
+    headers: { cookie: 'pv_guest_ai_used=1' },
+  };
+  const statusCookie = getGuestQuestionQuotaStatus(mockReqCookie, false, t0 + 1500);
+  assert.equal(statusCookie.guestRemaining, 0);
+
+  const reservationCookie = reserveGuestQuestionSlot(mockReqCookie, { nowMs: t0 + 1500 });
+  assert.equal(reservationCookie.allowed, false);
+
+  resetGuestQuestionQuotaForTests();
+});
+
 test('evaluateStage1PreFilter always runs Stage 1 when audioInput is present', () => {
   const res = evaluateStage1PreFilter({
     rawPrompt: '',

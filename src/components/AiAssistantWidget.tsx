@@ -100,6 +100,11 @@ import {
   parseArtifactsFromMarkdown,
   summarizeChatMessageForHistory,
 } from '../utils/chatArtifacts';
+import {
+  getOrComputeDeviceFingerprint,
+  isGuestQuotaUsedInBrowser,
+  markGuestQuotaUsedInBrowser,
+} from '../utils/deviceFingerprint';
 
 const LazyCustomerAccountBar = lazy(() =>
   import('./CustomerAccountBar').then((m) => ({ default: m.CustomerAccountBar }))
@@ -486,7 +491,10 @@ export const AiAssistantWidget: React.FC = () => {
   const [expandedPromptIds, setExpandedPromptIds] = useState<Record<string, boolean>>({});
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
-  const [guestRemaining, setGuestRemaining] = useState<number>(1);
+  const [guestRemaining, setGuestRemaining] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    return isGuestQuotaUsedInBrowser() ? 0 : 1;
+  });
   const guestLimitReached = !isAuthenticated && guestRemaining <= 0;
 
   const [isRecording, setIsRecording] = useState(false);
@@ -818,15 +826,20 @@ export const AiAssistantWidget: React.FC = () => {
   const authStateRef = useRef({ isAuthenticated, userId, authToken });
   authStateRef.current = { isAuthenticated, userId, authToken };
 
-  // Sync guest 1-question quota with server truth (never persisted in browser storage for guests)
+  // Sync guest 1-question quota with server truth and persistent browser storage
   useEffect(() => {
     if (isAuthenticated) {
       setGuestRemaining(1);
       return;
     }
+    if (isGuestQuotaUsedInBrowser()) {
+      setGuestRemaining(0);
+    }
     if (!aiChatOpen) return;
     let cancelled = false;
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+      'X-Guest-Fingerprint': getOrComputeDeviceFingerprint(),
+    };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     fetch('/api/ai/guest-quota', { headers, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -841,7 +854,11 @@ export const AiAssistantWidget: React.FC = () => {
           if (data.unlimited) {
             setGuestRemaining(1);
           } else if (typeof data.guestRemaining === 'number') {
-            setGuestRemaining(Math.max(0, data.guestRemaining));
+            const nextRemaining = Math.max(0, data.guestRemaining);
+            setGuestRemaining(nextRemaining);
+            if (nextRemaining <= 0) {
+              markGuestQuotaUsedInBrowser();
+            }
           }
         }
       )
@@ -1030,6 +1047,9 @@ export const AiAssistantWidget: React.FC = () => {
       attachmentPayloadsRef.current.clear();
       setSessions([]);
       setActiveSessionId('guest-session');
+      if (isGuestQuotaUsedInBrowser()) {
+        setGuestRemaining(0);
+      }
       setMessages([
         {
           id: 'welcome',
@@ -1117,6 +1137,9 @@ export const AiAssistantWidget: React.FC = () => {
       setActiveSessionId('guest-session');
       setInput('');
       attachmentPayloadsRef.current.clear();
+      if (isGuestQuotaUsedInBrowser()) {
+        setGuestRemaining(0);
+      }
       setMessages([
         {
           id: 'welcome',
@@ -1482,6 +1505,8 @@ export const AiAssistantWidget: React.FC = () => {
       };
       if (originAuth.authToken) {
         requestHeaders.Authorization = `Bearer ${originAuth.authToken}`;
+      } else {
+        requestHeaders['X-Guest-Fingerprint'] = getOrComputeDeviceFingerprint();
       }
 
       const res = await fetch('/api/ai/chat', {
@@ -1496,6 +1521,7 @@ export const AiAssistantWidget: React.FC = () => {
           webScrape: useWebScrape,
           artifactMode: useArtifactMode,
           stream: true,
+          guestFingerprint: getOrComputeDeviceFingerprint(),
           ...(apiAttachments.length > 0 ? { attachments: apiAttachments } : {}),
           ...(audioInput ? { audioInput } : {}),
         }),
@@ -1676,6 +1702,9 @@ export const AiAssistantWidget: React.FC = () => {
               const nextRem =
                 typeof payload.guestRemaining === 'number' ? payload.guestRemaining : 0;
               setGuestRemaining(Math.max(0, nextRem));
+              if (nextRem <= 0) {
+                markGuestQuotaUsedInBrowser();
+              }
             }
             if (
               authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
@@ -1859,11 +1888,15 @@ export const AiAssistantWidget: React.FC = () => {
                   ? fallbackJson.guestRemaining
                   : 0;
               setGuestRemaining(Math.max(0, nextRem));
+              if (nextRem <= 0) {
+                markGuestQuotaUsedInBrowser();
+              }
             }
             if (stillSameUser && originAuth.isAuthenticated && originAuth.userId) {
               persistSessionMessages(targetSessionId, messagesWithReply, true, originAuth.userId);
             }
           } else if (fallbackJson?.code === 'GUEST_LIMIT_REACHED') {
+            markGuestQuotaUsedInBrowser();
             setGuestRemaining(0);
             if (canUpdateLiveView()) {
               setMessages(baseMessages);
@@ -1910,6 +1943,7 @@ export const AiAssistantWidget: React.FC = () => {
 
         if (!res.ok) {
           if (res.status === 403 && dataJson?.code === 'GUEST_LIMIT_REACHED') {
+            markGuestQuotaUsedInBrowser();
             setGuestRemaining(0);
             if (stillSameUser && activeSessionIdRef.current === targetSessionId) {
               setMessages(baseMessages);
@@ -1995,6 +2029,9 @@ export const AiAssistantWidget: React.FC = () => {
             const nextRem =
               typeof dataJson?.guestRemaining === 'number' ? dataJson.guestRemaining : 0;
             setGuestRemaining(Math.max(0, nextRem));
+            if (nextRem <= 0) {
+              markGuestQuotaUsedInBrowser();
+            }
           }
           if (stillSameUser && originAuth.isAuthenticated && originAuth.userId) {
             persistSessionMessages(targetSessionId, messagesWithReply, true, originAuth.userId);
@@ -2226,6 +2263,8 @@ export const AiAssistantWidget: React.FC = () => {
         saveUserSessions(userId, sorted);
         return sorted;
       });
+    } else if (isGuestQuotaUsedInBrowser()) {
+      setGuestRemaining(0);
     }
   };
 
