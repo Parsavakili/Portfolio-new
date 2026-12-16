@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createMiniCcsAssembly, type MiniCcsAssemblyHandle } from '../three/miniccs/MiniCcsAssembly';
 import type { MiniCcsComponentSpec } from '../three/miniccs/miniccsSpec';
+import { acquireWebGL2Context, probeWebGLSupport } from '../utils/webglSupport';
 
 export interface MiniCcs3DViewerProps {
   language: 'en' | 'fa';
@@ -47,27 +48,8 @@ const CAMERA_PRESETS_COMPACT: Record<
   bottom: { pos: [0.25, -7.6, -0.5], target: [0.25, 0.0, 0] },
 };
 
-let cachedIsSoftwareGl: boolean | null = null;
-
 function detectSoftwareWebGL(): boolean {
-  if (cachedIsSoftwareGl !== null) return cachedIsSoftwareGl;
-  try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2');
-    if (!gl) {
-      cachedIsSoftwareGl = true;
-      return true;
-    }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) ?? '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    cachedIsSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    return cachedIsSoftwareGl;
-  } catch {
-    cachedIsSoftwareGl = true;
-    return true;
-  }
+  return probeWebGLSupport().isSoftwareGl;
 }
 
 export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
@@ -85,6 +67,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
   const presets = compact ? CAMERA_PRESETS_COMPACT : CAMERA_PRESETS_FULL;
 
   const [inViewport, setInViewport] = useState(!lazyMountInViewport);
+  const [webglFailed, setWebglFailed] = useState(() => !probeWebGLSupport().supported);
   const [isHolding, setIsHolding] = useState(false);
   const [lockedExplode, setLockedExplode] = useState(false);
   const [activePreset, setActivePreset] = useState<CameraPresetKey>('iso');
@@ -144,19 +127,38 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
   );
 
   useEffect(() => {
-    if (!inViewport) return;
+    if (!inViewport || webglFailed) return;
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
+    const acquired = acquireWebGL2Context({
+      powerPreference: compact ? 'default' : 'high-performance',
+      alpha: false,
+      failIfMajorPerformanceCaveat: false,
+    });
+    if (!acquired) {
+      setWebglFailed(true);
+      return;
+    }
+
+    const isSoftwareGl = acquired.isSoftwareGl || detectSoftwareWebGL();
     const initialPresets = compact ? CAMERA_PRESETS_COMPACT : CAMERA_PRESETS_FULL;
 
     // ── Renderer & Studio Color Pipeline ────────────────────────────────────
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: compact ? 'default' : 'high-performance',
-      alpha: false,
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas: acquired.canvas,
+        context: acquired.context,
+        antialias: !isSoftwareGl,
+        powerPreference: compact ? 'default' : 'high-performance',
+        alpha: false,
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
@@ -436,7 +438,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [inViewport, compact]);
+  }, [inViewport, compact, webglFailed]);
 
   const explodedActive = isHolding || lockedExplode;
 
@@ -469,10 +471,29 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
         }
       />
 
-      {!inViewport && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-400">
-          {isFa ? 'مدل سه‌بعدی MINICCS V.1' : '3D MINICCS V.1'}
+      {webglFailed ? (
+        <div
+          dir={isFa ? 'rtl' : 'ltr'}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_30%_25%,rgba(16,185,129,0.16),transparent_55%),linear-gradient(135deg,#091221_0%,#0b1528_100%)] p-4 text-center"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/10 text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.18)]">
+            <Cpu className="h-5 w-5" />
+          </div>
+          <p className="font-mono text-xs font-semibold text-white">
+            {isFa ? 'MINICCS V.1 · برد رابط CAN خودرویی' : 'MINICCS V.1 · Automotive CAN Interface PCB'}
+          </p>
+          <p className="max-w-[260px] text-[11px] leading-relaxed text-slate-400">
+            {isFa
+              ? 'پیش‌نمایش سه‌بعدی در این مرورگر غیرفعال است (WebGL در دسترس نیست).'
+              : 'Interactive 3D view is unavailable in this browser (WebGL disabled).'}
+          </p>
         </div>
+      ) : (
+        !inViewport && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0b1322] font-mono text-xs text-slate-400">
+            {isFa ? 'مدل سه‌بعدی MINICCS V.1' : '3D MINICCS V.1'}
+          </div>
+        )
       )}
 
       {/* Compact Top Hardware Spec / Inspected Part Readout */}
@@ -544,7 +565,8 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
       </div>
 
       {/* Collapsible Unified Bottom Control Dock (Zero Viewport Occlusion) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center px-2 sm:bottom-2.5 sm:px-2.5">
+      {!webglFailed && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center px-2 sm:bottom-2.5 sm:px-2.5">
         <button
           type="button"
           onClick={(e) => {
@@ -649,6 +671,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Braces, ChevronDown, ChevronUp, Cpu, Globe, Search, Timer } from 'lucide-react';
+import { AlertTriangle, Braces, ChevronDown, ChevronUp, Cpu, Globe, Layers, Search, Timer } from 'lucide-react';
 import type { PromptEngineDebugMeta } from '../services/promptEngine';
 import { CodeBlock } from './CodeBlock';
 
@@ -44,9 +44,12 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
   const scrapeMode = debugMeta?.scrapeMode ?? 'none';
   const searchQueries = Array.isArray(debugMeta?.searchQueries) ? debugMeta.searchQueries : [];
   const stage1Model = debugMeta?.stage1Model ?? 'local-pre-router';
-  const stage2Model = debugMeta?.stage2Model ?? 'gemini-2.5-flash';
+  const stage2Model = debugMeta?.stage2Model ?? 'gemini-3.5-flash';
   const attemptedModels = Array.isArray(debugMeta?.attemptedModels)
     ? debugMeta.attemptedModels
+    : [];
+  const orchestrationSteps = Array.isArray(debugMeta?.orchestrationSteps)
+    ? debugMeta.orchestrationSteps
     : [];
   const errorCode = typeof debugMeta?.errorCode === 'string' ? debugMeta.errorCode : '';
   const errorDetail = typeof debugMeta?.errorDetail === 'string' ? debugMeta.errorDetail : '';
@@ -227,6 +230,69 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
               </div>
             )}
           </div>
+
+          {orchestrationSteps.length > 0 && (
+            <div className="space-y-1" data-testid="ai-debug-orchestration-steps">
+              <p className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-300">
+                <Layers className="h-3 w-3" />
+                <span>orchestrationSteps ({orchestrationSteps.length}):</span>
+              </p>
+              <ul className="space-y-1">
+                {orchestrationSteps.map((step, idx) => (
+                  <li
+                    key={`${idx}-${step.stage}-${step.model}`}
+                    className="rounded border border-[#3E4451]/70 bg-[#1E1E1E] px-2 py-1.5 text-[10px]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded border px-1 py-0.5 text-[9px] font-semibold uppercase ${
+                            step.stage === 'aggregator'
+                              ? 'border-violet-500/45 bg-violet-500/15 text-violet-200'
+                              : step.stage === 'prompt_engineering'
+                                ? 'border-cyan-500/45 bg-cyan-500/15 text-cyan-200'
+                                : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                          }`}
+                        >
+                          {step.stage}
+                        </span>
+                        <span className="font-semibold text-[#9CDCFE]">{step.model}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className={
+                            step.status === 'ok'
+                              ? 'text-emerald-300'
+                              : step.status === 'error'
+                                ? 'text-rose-300'
+                                : 'text-amber-300'
+                          }
+                        >
+                          {step.status}
+                        </span>
+                        <span className="text-[#98C379]">{step.latencyMs}ms</span>
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{step.role}</p>
+                    {step.summary && (
+                      <p dir="auto" className="mt-0.5 break-words text-[10px] text-slate-300">
+                        {step.summary}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {debugMeta?.reasoningContent && (
+            <div className="space-y-1">
+              <p className="text-[10px] font-semibold text-[#C678DD]">reasoningContent:</p>
+              <div className="max-h-40 overflow-y-auto break-words rounded border border-[#3E4451]/70 bg-[#1E1E1E] p-2 text-[11px] leading-relaxed text-[#D4D4D4] whitespace-pre-wrap">
+                {debugMeta.reasoningContent}
+              </div>
+            </div>
+          )}
 
           {compiledPrompt && (
             <div className="space-y-1">

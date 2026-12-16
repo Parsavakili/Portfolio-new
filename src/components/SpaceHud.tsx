@@ -497,7 +497,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           style={clickStyle}
           className={`lg-item lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
             isMobile
-              ? 'inline-flex h-7 items-center justify-center px-2.5 text-[11.5px]'
+              ? 'inline-flex h-8 items-center justify-center px-3 text-xs'
               : 'inline-flex h-7.5 items-center justify-center px-2.5 text-[11.5px] xl:px-3 xl:text-xs'
           } ${isActive ? 'lg-item--slid-active font-semibold text-white' : ''}`}
         >
@@ -869,25 +869,27 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         )}
 
         {/* Mobile & Tablet (< lg): Compact Horizontal Sector Strip */}
-        <LiquidGlassSurface
-          as="nav"
-          surfaceRef={mobileNavRef}
-          aria-label={t.hud.mobileNavAria}
-          dir={isRtl ? 'rtl' : 'ltr'}
-          bezel={10}
-          scale={22}
-          className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex h-9 max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-full p-1 lg:hidden ${
-            liquidWave ? 'lg-nav-capsule--rippling' : ''
-          }`}
-        >
-          <LiquidSliderIndicator
-            containerRef={mobileNavRef}
-            activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
-            variant="dark"
-            autoScrollActive
-          />
-          {renderSectorNavTabs(true)}
-        </LiquidGlassSurface>
+        <div className="pointer-events-none relative flex w-full max-w-full justify-center">
+          <LiquidGlassSurface
+            as="nav"
+            surfaceRef={mobileNavRef}
+            aria-label={t.hud.mobileNavAria}
+            dir={isRtl ? 'rtl' : 'ltr'}
+            bezel={10}
+            scale={22}
+            className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex h-10 max-w-full items-center gap-1 overflow-x-auto scrollbar-none [touch-action:pan-x] rounded-full px-1.5 py-1 lg:hidden ${
+              liquidWave ? 'lg-nav-capsule--rippling' : ''
+            }`}
+          >
+            <LiquidSliderIndicator
+              containerRef={mobileNavRef}
+              activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
+              variant="dark"
+              autoScrollActive
+            />
+            {renderSectorNavTabs(true)}
+          </LiquidGlassSurface>
+        </div>
       </div>
 
       {/* =====================================================================
@@ -1148,7 +1150,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             <div
               ref={panelScrollRef}
               data-allow-scroll="true"
-              className="flex-1 space-y-4 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] px-3.5 py-3.5 sm:px-4 sm:py-4"
+              className="flex-1 space-y-4 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] px-3.5 pt-3.5 pb-6 sm:px-4 sm:pt-4 sm:pb-5"
             >
               {/* -------- SECTION 01: ABOUT -------- */}
               {displaySector === 0 && (
@@ -1961,19 +1963,46 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           className="pointer-events-none inline-flex max-w-full items-center gap-1.5 sm:gap-2"
         >
-          {/* Capsule 1: Current Section & Segmented Progress Bar */}
+          {/* Capsule 1: Current Section (clickable details toggle) & Segmented Progress Bar */}
           <LiquidGlassSurface
             as="div"
             bezel={11}
             scale={24}
-            className="typo-hud pointer-events-auto inline-flex h-9.5 min-w-0 items-center gap-2 rounded-full px-3 sm:h-8.5"
+            className="typo-hud pointer-events-auto inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full p-1 sm:h-8.5 sm:gap-2 sm:px-3 sm:py-0"
           >
-            <span className="min-w-0 truncate text-[12px] font-semibold text-white">
-              <span className="typo-telemetry me-1 text-[10px] tabular-nums text-cyan-300">
-                {currentPosLabel}/{totalVisibleLabel}
+            <button
+              type="button"
+              onClick={() => setPanelOpen(!panelOpen)}
+              data-testid="hud-toggle-panel"
+              aria-expanded={panelOpen}
+              aria-label={
+                panelOpen
+                  ? t.hud.hideDetailsAria
+                  : isRtl
+                    ? `نمایش جزئیات بخش ${activeMeta.label}`
+                    : `Show ${activeMeta.label} details`
+              }
+              title={
+                panelOpen
+                  ? t.hud.hideDetailsAria
+                  : isRtl
+                    ? 'باز کردن جزئیات این بخش'
+                    : 'Open section details'
+              }
+              className="lg-item inline-flex h-8 max-w-[144px] min-w-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold text-white sm:h-7 sm:max-w-[200px] sm:px-1.5 md:max-w-none"
+            >
+              <span className="min-w-0 truncate">
+                <span className="typo-telemetry me-1 text-[10px] tabular-nums text-cyan-300">
+                  {currentPosLabel}/{totalVisibleLabel}
+                </span>
+                {activeMeta.label}
               </span>
-              {activeMeta.label}
-            </span>
+              {panelOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-cyan-300/90" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5 shrink-0 text-cyan-300/90" />
+              )}
+            </button>
             <div className="hidden shrink-0 items-center gap-1 md:flex">
               {visibleSectorIds.map((sectorId, idx) => (
                 <button

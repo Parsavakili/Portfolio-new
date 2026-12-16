@@ -3050,17 +3050,29 @@ html.dark.pwa-standalone .pwa-nav-safe-top::before {
   padding-bottom: max(0.5rem, var(--pwa-bottom-clearance));
 }
 
-/* Isolate LaTeX / KaTeX formulas strictly LTR inside Persian RTL chat & articles */
+/* Isolate LaTeX / KaTeX formulas strictly LTR and hide accessibility MathML layer to prevent double-rendering */
+.katex-mathml {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
 .katex,
 .katex-display {
-  direction: ltr;
-  unicode-bidi: isolate;
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+  display: inline-block;
 }
-
 .katex-display {
+  display: block !important;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.25rem 0;
+  padding: 0.5rem 0;
 }
 
 

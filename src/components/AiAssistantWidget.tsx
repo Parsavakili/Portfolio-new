@@ -1,10 +1,13 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
+  Bug,
   Check,
+  ChevronDown,
   ChevronUp,
   Clock,
   Copy,
+  Cpu,
   Download,
   FileText,
   Globe,
@@ -22,6 +25,7 @@ import {
   RefreshCw,
   Send,
   Settings,
+  Sliders,
   Sparkles,
   Trash2,
   Upload,
@@ -67,16 +71,36 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {
+  CHAT_MODEL_CATALOG,
   GEMINI_MODELS,
+  SMART_ORCHESTRATOR_MODEL_ID,
   STAGE1_TIMEOUT_MS,
   STAGE2_CHUNK_IDLE_TIMEOUT_MS,
   STAGE2_FIRST_CHUNK_TIMEOUT_MS,
+  isAcademicWriterModel,
+  isAnyOrchestrationMode,
+  isAutonomousAgentModel,
+  isNvidiaModel,
 } from '../services/modelConfig';
+import { getOrchestrationModeUiMeta } from '../services/orchestrationModes';
+import {
+  AcademicConfigBar,
+  AcademicPaperActionBar,
+  AcademicPaperProgressTracker,
+  AutonomousAgentChecklistView,
+  FeaturedOrchestrationModeGrid,
+  OrchestrationModeIcon,
+  SymphonyOrchestrationView,
+} from './AiOrchestrationPanels';
 import { CodeBlock } from './CodeBlock';
 import { ArtifactInlineCard, ArtifactWorkbenchPane } from './ArtifactPreviewPanel';
 import { DebugInspectorPanel } from './DebugInspectorPanel';
 import { VoiceMessageBubble } from './VoiceMessageBubble';
-import type { PromptEngineDebugMeta } from '../services/promptEngine';
+import type {
+  AcademicPaperConfig,
+  OrchestrationLiveState,
+  PromptEngineDebugMeta,
+} from '../services/promptEngine';
 import {
   extractJsonBlocks,
   extractMarkdownTables,
@@ -90,8 +114,63 @@ import {
   isSafeWebHref,
   type LightboxImageState,
 } from './ChatWebMediaCards';
+import { DocumentDeliverableCard } from './DocumentDeliverableCard';
 import {
-  detectMessageDirection,
+  type AgenticDocumentFormat,
+  downloadAgenticDocument,
+  extractDocumentDeliverables,
+} from '../utils/agenticDocumentExport';
+import {
+  SpiderCrawlPanel,
+  SpiderQuickConfigPopover,
+} from './chat/SpiderCrawlPanel';
+import {
+  parseCrawlCommandArgs,
+  spiderCrawlEngine,
+  wrapUntrustedWebData,
+  type SpiderCrawlController,
+  type SpiderCrawlOptions,
+  type SpiderCrawlProgress,
+} from '../services/scraper';
+import type { TierActorContext } from '../services/tiers';
+import {
+  orchestrator,
+  type SpecializedModeId,
+} from '../services/orchestrator';
+import { setClientProxySettings } from '../services/llm';
+import {
+  buildSystemPrompt,
+  parseSlashSkill,
+  projectContextStore,
+  parseProposalBlocks,
+  type SkillDefinition,
+  type ExternalSkillManifest,
+} from '../skills';
+import {
+  SlashCommandMenu,
+  ActiveSkillPill,
+  ProjectContextDrawer,
+  SkillStoreModal,
+  type SlashMenuItem,
+} from './skills';
+import {
+  MessageActionToolbar,
+  InlineCanvasDrawer,
+  OfflineStatusBar,
+} from './chat';
+import {
+  AccountModal,
+  PrivacyMemoryModal,
+  HelpCenterModal,
+} from './user';
+import { ExtensionToolsBar } from './extensions';
+import { AiAdminDashboard } from './admin/modules/AiAdminDashboard';
+import { offlineSyncEngine } from '../services/offlineSync';
+import {
+  NVIDIA_CUOPT_SKILL_CATALOG,
+  type NvidiaCuoptSkillId,
+} from '../services/nvidiaCuoptSkills';
+import {
   shouldAutoScrollContainer,
 } from '../utils/chatDirection';
 import {
@@ -127,6 +206,7 @@ interface ChatMessage {
   audioUrl?: string;
   transcribedText?: string;
   voiceDurationSec?: number;
+  orchestrationData?: OrchestrationLiveState;
 }
 
 export function normalizePersianMarkdown(text: string): string {
@@ -171,36 +251,102 @@ function createMarkdownComponents(
   onOpenLightbox?: (img: LightboxImageState) => void,
   onPreviewCodeSnippet?: (type: ChatArtifactType, code: string) => void
 ) {
+  const bidiDir = isRTL ? 'rtl' : 'ltr';
+  const bidiStyle: React.CSSProperties = {
+    direction: bidiDir,
+    textAlign: isRTL ? 'right' : 'left',
+  };
+
   return {
     h1: ({ children }: { children?: React.ReactNode }) => (
-      <h1 dir="auto" className="text-start text-base font-bold text-[#61AFEF] mt-4 mb-2.5 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1.5 [overflow-wrap:anywhere]">{children}</h1>
+      <h1
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-base font-bold text-[#61AFEF] mt-4 mb-2.5 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1.5 [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h1>
     ),
     h2: ({ children }: { children?: React.ReactNode }) => (
-      <h2 dir="auto" className="text-start text-sm font-bold text-[#61AFEF] mt-3.5 mb-2 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1 [overflow-wrap:anywhere]">{children}</h2>
+      <h2
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-sm font-bold text-[#61AFEF] mt-3.5 mb-2 tracking-tight font-sans border-b border-[#3E4451]/60 pb-1 [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h2>
     ),
     h3: ({ children }: { children?: React.ReactNode }) => (
-      <h3 dir="auto" className="text-start text-xs font-semibold text-[#E5C07B] mt-3 mb-1.5 font-sans [overflow-wrap:anywhere]">{children}</h3>
+      <h3
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-xs font-semibold text-[#E5C07B] mt-3 mb-1.5 font-sans [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h3>
     ),
     h4: ({ children }: { children?: React.ReactNode }) => (
-      <h4 dir="auto" className="text-start text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans [overflow-wrap:anywhere]">{children}</h4>
+      <h4
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h4>
     ),
     h5: ({ children }: { children?: React.ReactNode }) => (
-      <h5 dir="auto" className="text-start text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans [overflow-wrap:anywhere]">{children}</h5>
+      <h5
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-xs font-semibold text-[#C678DD] mt-2.5 mb-1 font-sans [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h5>
     ),
     h6: ({ children }: { children?: React.ReactNode }) => (
-      <h6 dir="auto" className="text-start text-[11px] font-semibold text-[#C678DD] mt-2 mb-0.5 font-sans [overflow-wrap:anywhere]">{children}</h6>
+      <h6
+        dir={bidiDir}
+        style={bidiStyle}
+        className="text-[11px] font-semibold text-[#C678DD] mt-2 mb-0.5 font-sans [overflow-wrap:anywhere]"
+      >
+        {children}
+      </h6>
     ),
     p: ({ children }: { children?: React.ReactNode }) => (
-      <p dir="auto" className="text-start mb-2 last:mb-0 leading-relaxed text-sm text-[#D4D4D4] font-sans [overflow-wrap:anywhere]">{children}</p>
+      <p
+        dir={bidiDir}
+        style={bidiStyle}
+        className="mb-2 last:mb-0 leading-relaxed text-sm text-[#D4D4D4] font-sans [overflow-wrap:anywhere]"
+      >
+        {children}
+      </p>
     ),
     ul: ({ children }: { children?: React.ReactNode }) => (
-      <ul dir="auto" className={`list-disc ${isRTL ? 'pr-5' : 'pl-5'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#56B6C2]`}>{children}</ul>
+      <ul
+        dir={bidiDir}
+        style={bidiStyle}
+        className={`list-disc ${isRTL ? 'pr-5 pl-0' : 'pl-5 pr-0'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#56B6C2]`}
+      >
+        {children}
+      </ul>
     ),
     ol: ({ children }: { children?: React.ReactNode }) => (
-      <ol dir="auto" className={`list-decimal ${isRTL ? 'pr-5' : 'pl-5'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#C678DD] marker:font-semibold`}>{children}</ol>
+      <ol
+        dir={bidiDir}
+        style={bidiStyle}
+        className={`list-decimal ${isRTL ? 'pr-5 pl-0' : 'pl-5 pr-0'} my-2 space-y-1 text-[#D4D4D4] font-sans text-sm marker:text-[#C678DD] marker:font-semibold`}
+      >
+        {children}
+      </ol>
     ),
     li: ({ children }: { children?: React.ReactNode }) => (
-      <li dir="auto" className="text-start leading-relaxed font-sans text-[#D4D4D4] [overflow-wrap:anywhere]">{children}</li>
+      <li
+        dir={bidiDir}
+        style={bidiStyle}
+        className="leading-relaxed font-sans text-[#D4D4D4] [overflow-wrap:anywhere]"
+      >
+        {children}
+      </li>
     ),
     strong: ({ children }: { children?: React.ReactNode }) => (
       <strong className="font-bold text-[#E09F5A] font-sans">{children}</strong>
@@ -211,6 +357,8 @@ function createMarkdownComponents(
     table: ({ children }: { children?: React.ReactNode }) => (
       <div
         data-allow-scroll="true"
+        dir={bidiDir}
+        style={bidiStyle}
         className="my-3 w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-[#3E4451] bg-[#1E222A]"
       >
         <table className={`w-full border-collapse ${isRTL ? 'text-right' : 'text-left'} text-xs font-sans`}>{children}</table>
@@ -231,7 +379,11 @@ function createMarkdownComponents(
     td: ({ children }: { children?: React.ReactNode }) => (
       <td className={`border-b ${isRTL ? 'border-l last:border-l-0' : 'border-r last:border-r-0'} border-[#3E4451]/70 px-3 py-2 align-top text-[#D4D4D4] first:text-[#E5C07B] first:font-medium ${isRTL ? 'text-right' : 'text-left'}`}>{children}</td>
     ),
-    pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    pre: ({ children }: { children?: React.ReactNode }) => (
+      <pre dir="ltr" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+        {children}
+      </pre>
+    ),
     code: ({ className, children, ...props }: { className?: string; children?: React.ReactNode }) => {
       const codeContent = String(children || '');
       const isFenced = Boolean(className && className.startsWith('language-')) || codeContent.includes('\n');
@@ -239,11 +391,13 @@ function createMarkdownComponents(
         const match = /language-(\w+)/.exec(className || '');
         const lang = match ? match[1] : 'code';
         return (
-          <CodeBlock
-            code={codeContent.replace(/\n$/, '')}
-            language={lang}
-            onPreviewArtifact={onPreviewCodeSnippet}
-          />
+          <div dir="ltr" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+            <CodeBlock
+              code={codeContent.replace(/\n$/, '')}
+              language={lang}
+              onPreviewArtifact={onPreviewCodeSnippet}
+            />
+          </div>
         );
       }
       return (
@@ -258,7 +412,11 @@ function createMarkdownComponents(
       );
     },
     blockquote: ({ children }: { children?: React.ReactNode }) => (
-      <blockquote dir="auto" className={`text-start my-3 ${isRTL ? 'border-r-4 pr-3 rounded-r' : 'border-l-4 pl-3 rounded-l'} border-[#6A9955] bg-[#1E242B]/70 py-1.5 text-[#89B482] italic font-sans text-sm [overflow-wrap:anywhere]`}>
+      <blockquote
+        dir={bidiDir}
+        style={bidiStyle}
+        className={`my-3 ${isRTL ? 'border-r-4 pr-3 pl-0 rounded-r' : 'border-l-4 pl-3 pr-0 rounded-l'} border-[#6A9955] bg-[#1E242B]/70 py-1.5 text-[#89B482] italic font-sans text-sm [overflow-wrap:anywhere]`}
+      >
         {children}
       </blockquote>
     ),
@@ -337,6 +495,7 @@ export const AiAssistantWidget: React.FC = () => {
   const viewMode = useSpaceStore((s) => s.viewMode);
   const activeSector = useSpaceStore((s) => s.activeSector);
   const freeOrbit = useSpaceStore((s) => s.freeOrbit);
+  const panelOpen = useSpaceStore((s) => s.panelOpen);
   const inspectionTarget = useSpaceStore((s) => s.inspectionTarget);
   const aiChatOpen = useSpaceStore((s) => s.aiChatOpen);
   const setAiChatOpen = useSpaceStore((s) => s.setAiChatOpen);
@@ -374,27 +533,184 @@ export const AiAssistantWidget: React.FC = () => {
     },
   ]);
   const [input, setInput] = useState('');
+  const [activeSessionId, setActiveSessionId] = useState<string>('guest-session');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [inspectRefinedPrompt, setInspectRefinedPrompt] = useState(false);
   const [webScrapeEnabled, setWebScrapeEnabled] = useState(false);
   const [artifactModeEnabled, setArtifactModeEnabled] = useState(false);
+  const [activeCuoptSkills, setActiveCuoptSkills] = useState<NvidiaCuoptSkillId[]>([]);
+  const [documentFormat, setDocumentFormat] = useState<AgenticDocumentFormat | null>(null);
+  const [academicConfig, setAcademicConfig] = useState<AcademicPaperConfig>({
+    format: 'ieee',
+    language: 'en',
+  });
+  const [exportingDocKey, setExportingDocKey] = useState<string | null>(null);
   const [activeArtifact, setActiveArtifact] = useState<ChatArtifact | null>(null);
   const [artifactTab, setArtifactTab] = useState<'preview' | 'code'>('preview');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const activeRequestAbortRef = useRef<AbortController | null>(null);
+  const userAbortedAgentRef = useRef<boolean>(false);
+
+  const [activeSkill, setActiveSkill] = useState<SkillDefinition | ExternalSkillManifest | null>(null);
+  const [autoDisciplinesEnabled, setAutoDisciplinesEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const v = window.localStorage.getItem('parsa_auto_disciplines_enabled');
+      return v === null ? true : v === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [projectContextDrawerOpen, setProjectContextDrawerOpen] = useState(false);
+  const [skillStoreModalOpen, setSkillStoreModalOpen] = useState(false);
+  const [slashMenuOpen, setSlashMenuOpen] = useState(false);
+  const [slashFilter, setSlashFilter] = useState('');
+  const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
+  const [acceptedProposalKeys, setAcceptedProposalKeys] = useState<Set<string>>(new Set());
+  const [projectContextVersion, setProjectContextVersion] = useState(0);
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [aiAdminOpen, setAiAdminOpen] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const [canvasContent, setCanvasContent] = useState('');
+
+  const toggleAutoDisciplines = useCallback(() => {
+    setAutoDisciplinesEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('parsa_auto_disciplines_enabled', String(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setInput(val);
+    offlineSyncEngine.saveDraft(activeSessionId || 'default', val);
+    if (val.startsWith('/') && !val.includes(' ')) {
+      setSlashMenuOpen(true);
+      setSlashFilter(val.slice(1));
+      setSlashSelectedIndex(0);
+    } else {
+      setSlashMenuOpen(false);
+    }
+  }, [activeSessionId]);
+
+  const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!slashMenuOpen) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSlashSelectedIndex((prev) => prev + 1);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSlashSelectedIndex((prev) => Math.max(0, prev - 1));
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setSlashMenuOpen(false);
+      return;
+    }
+  }, [slashMenuOpen]);
+
+  const handleSelectSlashMenuItem = useCallback((item: SlashMenuItem) => {
+    setSlashMenuOpen(false);
+    if (item.source === 'builtin' && item.definition) {
+      if (item.definition.id === 'spider-crawl') {
+        setInput('/crawl https://');
+      } else {
+        setInput('');
+      }
+      setActiveSkill(item.definition);
+    } else if (item.source === 'external' && item.externalManifest) {
+      setActiveSkill(item.externalManifest);
+      setInput('');
+    }
+    inputRef.current?.focus();
+  }, []);
+
+  const toggleCuoptSkill = useCallback((skillId: NvidiaCuoptSkillId) => {
+    setActiveCuoptSkills((prev) =>
+      prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId]
+    );
+  }, []);
+
+  const handleExportMessageAsDocument = useCallback(
+    async (msgId: string, format: AgenticDocumentFormat, markdownText: string) => {
+      const key = `${msgId}:${format}`;
+      if (exportingDocKey) return;
+      setExportingDocKey(key);
+      try {
+        await downloadAgenticDocument({
+          format,
+          markdown: markdownText,
+        });
+      } catch (err) {
+        console.error('Document export failed:', err);
+      } finally {
+        setExportingDocKey((prev) => (prev === key ? null : prev));
+      }
+    },
+    [exportingDocKey]
+  );
   const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    if (typeof window === 'undefined') return SMART_ORCHESTRATOR_MODEL_ID;
+    try {
+      const saved = window.localStorage.getItem('pv_ai_selected_model');
+      if (
+        saved &&
+        (saved === 'auto' || CHAT_MODEL_CATALOG.some((m) => m.id === saved))
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return SMART_ORCHESTRATOR_MODEL_ID;
+  });
+  const handleSelectChatModel = useCallback((modelId: string) => {
+    setSelectedModel(modelId);
+    try {
+      window.localStorage.setItem('pv_ai_selected_model', modelId);
+    } catch {
+      // Ignore storage write errors
+    }
+    setModelMenuOpen(false);
+  }, []);
+  const activeModelMeta = useMemo(() => {
+    const resolvedId = selectedModel === 'auto' ? siteSettings.aiModel : selectedModel;
+    return (
+      CHAT_MODEL_CATALOG.find((m) => m.id === resolvedId) ??
+      CHAT_MODEL_CATALOG[0]
+    );
+  }, [selectedModel, siteSettings.aiModel]);
   const autoOpenedArtifactIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!toolsMenuOpen) return;
+    if (!toolsMenuOpen && !modelMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
         setToolsMenuOpen(false);
+      }
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+        setModelMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setToolsMenuOpen(false);
+        setModelMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -403,13 +719,66 @@ export const AiAssistantWidget: React.FC = () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [toolsMenuOpen]);
+  }, [toolsMenuOpen, modelMenuOpen]);
   const [loadingStep, setLoadingStep] = useState<
-    'refining' | 'searching' | 'scraping' | 'answering'
+    'refining' | 'orchestrating' | 'synthesizing' | 'searching' | 'scraping' | 'answering'
   >('answering');
   const [scrapingDomains, setScrapingDomains] = useState<string[]>([]);
+  const [orchestratingSpecialists, setOrchestratingSpecialists] = useState<string[]>([]);
   const [quotaCooldownSec, setQuotaCooldownSec] = useState(0);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageState | null>(null);
+
+  const agentConfirmResolverRef = useRef<((approved: boolean) => void) | null>(null);
+  const orchestrationJobPromptsRef = useRef<
+    Record<string, { mode: SpecializedModeId; prompt: string }>
+  >({});
+
+  const handleResolveAgentConfirmation = useCallback((approved: boolean) => {
+    const resolver = agentConfirmResolverRef.current;
+    agentConfirmResolverRef.current = null;
+    if (resolver) resolver(approved);
+  }, []);
+
+  const handleStopActiveOrchestration = useCallback(() => {
+    userAbortedAgentRef.current = true;
+    if (agentConfirmResolverRef.current) {
+      agentConfirmResolverRef.current(false);
+      agentConfirmResolverRef.current = null;
+    }
+    activeRequestAbortRef.current?.abort();
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.isStreaming
+          ? {
+              ...m,
+              isStreaming: false,
+              orchestrationData: m.orchestrationData
+                ? {
+                    ...m.orchestrationData,
+                    stoppedByUser: true,
+                    canResume: Boolean(m.orchestrationData.jobId),
+                    agentStoppedByUser:
+                      m.orchestrationData.mode === 'autonomous-agent'
+                        ? true
+                        : m.orchestrationData.agentStoppedByUser,
+                    pendingConfirmation: null,
+                    phaseLabelEn: 'Execution stopped by user',
+                    phaseLabelFa: 'اجرا توسط کاربر متوقف شد',
+                    agentSteps: m.orchestrationData.agentSteps?.map((s) =>
+                      s.status === 'running' || s.status === 'pending' || s.status === 'retrying'
+                        ? { ...s, status: 'stopped' }
+                        : s
+                    ),
+                  }
+                : undefined,
+            }
+          : m
+      )
+    );
+    setLoading(false);
+  }, []);
+
+  const handleStopAutonomousAgent = handleStopActiveOrchestration;
 
   const handleOpenArtifact = useCallback(
     (artifact: ChatArtifact, initialTab: 'preview' | 'code' = 'preview') => {
@@ -482,7 +851,6 @@ export const AiAssistantWidget: React.FC = () => {
   const [isMaximized, setIsMaximized] = useState(false);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string>('guest-session');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<PendingChatAttachment[]>([]);
@@ -496,6 +864,74 @@ export const AiAssistantWidget: React.FC = () => {
     return isGuestQuotaUsedInBrowser() ? 0 : 1;
   });
   const guestLimitReached = !isAuthenticated && guestRemaining <= 0;
+
+  const [spiderPopoverOpen, setSpiderPopoverOpen] = useState(false);
+  const [spiderProgress, setSpiderProgress] = useState<SpiderCrawlProgress | null>(null);
+  const spiderControllerRef = useRef<SpiderCrawlController | null>(null);
+  const spiderPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const spiderActor = useMemo<TierActorContext>(() => {
+    if (isAdmin) {
+      return {
+        subjectId: userId || 'admin:owner',
+        tier: 'admin',
+        staffRole: 'super_admin',
+      };
+    }
+    if (customer) {
+      const vipFlag = Boolean(
+        (customer as unknown as { isVip?: unknown; tier?: unknown }).isVip ||
+          (customer as unknown as { tier?: unknown }).tier === 'vip'
+      );
+      return {
+        subjectId: userId || 'user:authenticated',
+        tier: vipFlag ? 'vip' : 'regular',
+      };
+    }
+    return {
+      subjectId: 'guest:browser',
+      tier: 'guest',
+    };
+  }, [isAdmin, customer, userId]);
+
+  const startSpiderCrawl = useCallback(
+    (opts: SpiderCrawlOptions) => {
+      spiderControllerRef.current?.stop();
+      setSpiderPopoverOpen(false);
+      setToolsMenuOpen(false);
+      const controller = spiderCrawlEngine.start({
+        ...opts,
+        useBackendProxy: true,
+        actor: spiderActor,
+        authBearerToken: authToken || undefined,
+        onProgress: (nextProgress) => {
+          setSpiderProgress(nextProgress);
+        },
+      });
+      spiderControllerRef.current = controller;
+    },
+    [spiderActor, authToken]
+  );
+
+  useEffect(() => {
+    if (!spiderPopoverOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (
+        spiderPopoverRef.current &&
+        !spiderPopoverRef.current.contains(ev.target as Node)
+      ) {
+        setSpiderPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [spiderPopoverOpen]);
+
+  useEffect(() => {
+    return () => {
+      spiderControllerRef.current?.stop();
+    };
+  }, []);
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTimeSec, setRecordingTimeSec] = useState(0);
@@ -826,6 +1262,16 @@ export const AiAssistantWidget: React.FC = () => {
   const authStateRef = useRef({ isAuthenticated, userId, authToken });
   authStateRef.current = { isAuthenticated, userId, authToken };
 
+  const currentSessionId = activeSessionId || 'default';
+  const projectContextData = useMemo(() => {
+    void projectContextVersion;
+    return projectContextStore.getContext(currentSessionId);
+  }, [currentSessionId, projectContextVersion]);
+
+  const refreshProjectContext = useCallback(() => {
+    setProjectContextVersion((v) => v + 1);
+  }, []);
+
   // Sync guest 1-question quota with server truth and persistent browser storage
   useEffect(() => {
     if (isAuthenticated) {
@@ -1016,9 +1462,11 @@ export const AiAssistantWidget: React.FC = () => {
     }
   }, [aiChatOpen, isAuthenticated, welcomeMessage, cancelRecording]);
 
-  // Lock body scroll only while chat is open AND maximized
+  // Lock body scroll while chat is open in fullscreen (always full-screen on < md mobile, or maximized on desktop)
   useEffect(() => {
-    if (aiChatOpen && isMaximized) {
+    const isSmallViewport =
+      typeof window !== 'undefined' && window.innerWidth < 768;
+    if (aiChatOpen && (isMaximized || isSmallViewport)) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
@@ -1367,12 +1815,24 @@ export const AiAssistantWidget: React.FC = () => {
     userMsg: ChatMessage;
     attachmentsToSend: PendingChatAttachment[];
     audioInput?: { base64Data: string; mimeType: string; durationSec: number };
+    resumeJobId?: string;
+    overrideMode?: SpecializedModeId;
   }) => {
-    const { rawPrompt, baseMessages, userMsg, attachmentsToSend, audioInput } = opts;
+    const {
+      rawPrompt,
+      baseMessages,
+      userMsg,
+      attachmentsToSend,
+      audioInput,
+      resumeJobId,
+      overrideMode,
+    } = opts;
     const targetSessionId = activeSessionIdRef.current;
     const originAuth = { ...authStateRef.current };
     const useWebScrape = webScrapeEnabled;
     const useArtifactMode = artifactModeEnabled;
+    const useCuoptSkills = [...activeCuoptSkills];
+    const useDocumentFormat = documentFormat;
 
     const historyCap = Math.min(8, Math.max(0, siteSettings.aiMaxHistoryTurns ?? 8));
     const historySnapshot =
@@ -1414,6 +1874,10 @@ export const AiAssistantWidget: React.FC = () => {
           }
     );
 
+    const resolvedChatModel = selectedModel === 'auto' ? siteSettings.aiModel : selectedModel;
+    const isAcademicMode = isAcademicWriterModel(resolvedChatModel);
+    const isAgentMode = isAutonomousAgentModel(resolvedChatModel);
+
     const streamingMsgId = `ai-${Date.now()}`;
     let streamMessageCreated = false;
     let accumulatedText = '';
@@ -1421,6 +1885,14 @@ export const AiAssistantWidget: React.FC = () => {
     let streamedRefinedPrompt: string | undefined;
     let streamedDebugMeta: PromptEngineDebugMeta | undefined;
     let streamedWebMedia: ChatWebMedia | undefined;
+    let streamedOrchestrationData: OrchestrationLiveState | undefined = isAgentMode
+      ? {
+          mode: 'autonomous-agent',
+          phaseLabelEn: 'Planning autonomous checklist...',
+          phaseLabelFa: 'در حال برنامه‌ریزی مراحل اجرای خودکار...',
+          agentSteps: [],
+        }
+      : undefined;
 
     const canUpdateLiveView = () =>
       authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
@@ -1470,6 +1942,7 @@ export const AiAssistantWidget: React.FC = () => {
           ...(streamedRefinedPrompt ? { refinedPrompt: streamedRefinedPrompt } : {}),
           ...(streamedDebugMeta ? { debugMeta: streamedDebugMeta } : {}),
           ...(streamedWebMedia ? { webMedia: streamedWebMedia } : {}),
+          ...(streamedOrchestrationData ? { orchestrationData: streamedOrchestrationData } : {}),
           ...patch,
         };
         return [...prev, initialMsg];
@@ -1480,6 +1953,193 @@ export const AiAssistantWidget: React.FC = () => {
     upsertStreamingAssistantMessage({ text: '', isStreaming: true });
 
     const requestAbortController = new AbortController();
+    activeRequestAbortRef.current = requestAbortController;
+    userAbortedAgentRef.current = false;
+
+    // ── Phase 4 Slash Skill Parsing & 6-Layer System Prompt Composition ─────
+    const parsedSkill = parseSlashSkill(rawPrompt);
+    if (parsedSkill) {
+      setActiveSkill(parsedSkill.skill);
+    }
+
+    const curSessionId = targetSessionId || activeSessionIdRef.current || 'default';
+    offlineSyncEngine.clearDraft(curSessionId);
+
+    if (!offlineSyncEngine.isOnline()) {
+      offlineSyncEngine.enqueueMessage(curSessionId, rawPrompt);
+      upsertStreamingAssistantMessage({
+        text: isRtl
+          ? '📶 شما در وضعیت آفلاین قرار دارید. پیام شما در صف محلی ذخیره شد و پس از بازگشت اینترنت، به صورت خودکار به مدل ارسال خواهد شد.'
+          : '📶 You are currently offline. Your message has been safely queued locally and will be automatically sent when network connectivity is restored.',
+        isStreaming: false,
+      });
+      setLoading(false);
+      return;
+    }
+
+    const projectCtx = projectContextStore.getContext(curSessionId);
+    const composedSystemPrompt = buildSystemPrompt({
+      userTier: spiderActor.tier,
+      language: isRtl ? 'fa' : 'en',
+      projectContext: projectCtx.enabled ? projectCtx : null,
+      activeSkillId: activeSkill?.id || parsedSkill?.skill.id,
+      autoEngineeringDisciplines: autoDisciplinesEnabled,
+      promptText: rawPrompt,
+    });
+
+    // ── Phase 3 Modular Zero-Timeout Orchestration Modes ─────────────────────
+    const activeSpecializedMode: SpecializedModeId | null =
+      overrideMode ??
+      (!audioInput &&
+      (resolvedChatModel === 'symphony-orchestrator' ||
+        resolvedChatModel === 'autonomous-agent' ||
+        resolvedChatModel === 'academic-writer')
+        ? resolvedChatModel
+        : null);
+
+    if (activeSpecializedMode) {
+      setClientProxySettings({
+        proxyEndpoint: '/api/llm/chat',
+        authBearerToken: originAuth.authToken || undefined,
+      });
+
+      try {
+        const modeRes = await orchestrator.runMode({
+          mode: activeSpecializedMode,
+          prompt: rawPrompt,
+          systemPrompt: composedSystemPrompt,
+          history: historySnapshot.map((h) => ({
+            role: h.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+            content: h.text,
+          })),
+          attachments: attachmentsToSend.map((att) => ({
+            mimeType: att.mimeType,
+            sizeBytes: att.size,
+            name: att.name,
+            dataBase64: att.base64Data,
+          })),
+          actor: spiderActor,
+          authBearerToken: originAuth.authToken || undefined,
+          language: isRtl ? 'fa' : 'en',
+          academicConfig:
+            activeSpecializedMode === 'academic-writer' ? academicConfig : undefined,
+          resumeJobId,
+          signal: requestAbortController.signal,
+          onStateChange: (nextState) => {
+            streamedOrchestrationData = nextState;
+            if (nextState.jobId) {
+              orchestrationJobPromptsRef.current[nextState.jobId] = {
+                mode: activeSpecializedMode,
+                prompt: rawPrompt,
+              };
+            }
+            upsertStreamingAssistantMessage({
+              text: accumulatedText,
+              isStreaming: !nextState.stoppedByUser,
+              orchestrationData: nextState,
+            });
+          },
+          onDelta: (chunk) => {
+            accumulatedText += chunk;
+            upsertStreamingAssistantMessage({
+              text: accumulatedText,
+              isStreaming: true,
+              orchestrationData: streamedOrchestrationData,
+            });
+          },
+          onRequestConfirmation: () =>
+            new Promise<boolean>((resolve) => {
+              agentConfirmResolverRef.current = resolve;
+            }),
+        });
+
+        if (modeRes.blockedByTier) {
+          const blockedMsg: ChatMessage = {
+            id: streamingMsgId,
+            role: 'assistant',
+            text:
+              modeRes.blockedByTier.reason ||
+              (isRtl
+                ? 'این حالت تخصصی برای سطح حساب فعلی شما فعال نیست. لطفاً وارد شوید یا حساب خود را ارتقا دهید.'
+                : 'This specialized orchestration mode requires a higher account tier. Please sign in or upgrade.'),
+            isError: true,
+            isStreaming: false,
+          };
+          if (canUpdateLiveView()) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === streamingMsgId ? blockedMsg : m))
+            );
+          }
+          if (!originAuth.isAuthenticated) {
+            openGuestAuthModal();
+          }
+          return;
+        }
+
+        const finalAnswer =
+          modeRes.finalText ||
+          accumulatedText ||
+          (modeRes.stoppedByUser
+            ? isRtl
+              ? 'اجرا توسط کاربر متوقف شد. می‌توانید از آخرین نقطه ذخیره ادامه دهید.'
+              : 'Execution stopped by user. You can resume from the last saved checkpoint.'
+            : '');
+
+        const finalAssistantMsg: ChatMessage = {
+          id: streamingMsgId,
+          role: 'assistant',
+          text: finalAnswer,
+          isStreaming: false,
+          orchestrationData: modeRes.state ?? streamedOrchestrationData,
+        };
+
+        if (canUpdateLiveView()) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === streamingMsgId ? finalAssistantMsg : m))
+          );
+          if (finalAnswer) {
+            maybeAutoOpenArtifactsFromMessage(streamingMsgId, finalAnswer);
+          }
+        }
+        if (originAuth.isAuthenticated && originAuth.userId) {
+          persistSessionMessages(
+            targetSessionId,
+            [...messagesWithUser, finalAssistantMsg],
+            true,
+            originAuth.userId
+          );
+        }
+      } catch (orchErr) {
+        const errText =
+          orchErr instanceof Error
+            ? orchErr.message
+            : isRtl
+              ? 'خطا در اجرای حالت تخصصی.'
+              : 'Specialized orchestration mode failed.';
+        const errMsg: ChatMessage = {
+          id: streamingMsgId,
+          role: 'assistant',
+          text: errText,
+          isError: true,
+          isStreaming: false,
+          orchestrationData: streamedOrchestrationData,
+        };
+        if (canUpdateLiveView()) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === streamingMsgId ? errMsg : m))
+          );
+        }
+      } finally {
+        if (activeRequestAbortRef.current === requestAbortController) {
+          activeRequestAbortRef.current = null;
+        }
+        if (canUpdateLiveView()) {
+          setLoading(false);
+        }
+      }
+      return;
+    }
+
     let timedOut = false;
     let hasReceivedFirstDelta = false;
     let watchdogTimerId: number | null = null;
@@ -1515,11 +2175,16 @@ export const AiAssistantWidget: React.FC = () => {
         signal: requestAbortController.signal,
         body: JSON.stringify({
           prompt: rawPrompt,
+          systemPrompt: composedSystemPrompt,
           history: historySnapshot,
           language,
+          ...(selectedModel !== 'auto' ? { model: selectedModel } : {}),
           pageContext: buildPageContext(),
           webScrape: useWebScrape,
           artifactMode: useArtifactMode,
+          ...(useCuoptSkills.length > 0 ? { cuoptSkills: useCuoptSkills } : {}),
+          ...(useDocumentFormat ? { documentFormat: useDocumentFormat } : {}),
+          ...(isAcademicMode ? { academicConfig } : {}),
           stream: true,
           guestFingerprint: getOrComputeDeviceFingerprint(),
           ...(apiAttachments.length > 0 ? { attachments: apiAttachments } : {}),
@@ -1608,14 +2273,26 @@ export const AiAssistantWidget: React.FC = () => {
             const phase = payload.phase;
             if (
               phase === 'refining' ||
+              phase === 'orchestrating' ||
+              phase === 'synthesizing' ||
               phase === 'searching' ||
               phase === 'scraping' ||
               phase === 'answering'
             ) {
               setLoadingStep(phase);
+              if (phase === 'refining' || phase === 'answering') {
+                setOrchestratingSpecialists([]);
+              }
               if (!hasReceivedFirstDelta) {
                 scheduleWatchdog(STAGE2_FIRST_CHUNK_TIMEOUT_MS);
               }
+            }
+            if (Array.isArray(payload.specialists)) {
+              setOrchestratingSpecialists(
+                payload.specialists
+                  .filter((s): s is string => typeof s === 'string')
+                  .map((s) => s.split('/').pop() || s)
+              );
             }
             if (Array.isArray(payload.domains)) {
               setScrapingDomains(
@@ -1643,6 +2320,14 @@ export const AiAssistantWidget: React.FC = () => {
                 ...(streamedDebugMeta ? { debugMeta: streamedDebugMeta } : {}),
               });
             }
+          } else if (eventName === 'orchestration') {
+            scheduleWatchdog(
+              hasReceivedFirstDelta ? STAGE2_CHUNK_IDLE_TIMEOUT_MS : STAGE2_FIRST_CHUNK_TIMEOUT_MS
+            );
+            streamedOrchestrationData = payload as unknown as OrchestrationLiveState;
+            upsertStreamingAssistantMessage({
+              orchestrationData: streamedOrchestrationData,
+            });
           } else if (eventName === 'media') {
             scheduleWatchdog(
               hasReceivedFirstDelta ? STAGE2_CHUNK_IDLE_TIMEOUT_MS : STAGE2_FIRST_CHUNK_TIMEOUT_MS
@@ -1678,6 +2363,10 @@ export const AiAssistantWidget: React.FC = () => {
               (payload.webMedia as ChatWebMedia | undefined) ?? streamedWebMedia;
             const finalDebugMeta =
               (payload.debugMeta as PromptEngineDebugMeta | undefined) ?? streamedDebugMeta;
+            const finalOrchestrationData =
+              (payload.orchestrationData as OrchestrationLiveState | undefined) ??
+              finalDebugMeta?.orchestrationData ??
+              streamedOrchestrationData;
             const finalMsg: ChatMessage = {
               id: streamingMsgId,
               role: 'assistant',
@@ -1692,6 +2381,7 @@ export const AiAssistantWidget: React.FC = () => {
               ...(finalDebugMeta ? { debugMeta: finalDebugMeta } : {}),
               webScrapeUsed: Boolean(payload.webScrapeUsed ?? useWebScrape),
               ...(finalWebMedia ? { webMedia: finalWebMedia } : {}),
+              ...(finalOrchestrationData ? { orchestrationData: finalOrchestrationData } : {}),
             };
             const messagesWithReply = [...messagesWithUser, finalMsg];
             if (canUpdateLiveView()) {
@@ -1818,7 +2508,7 @@ export const AiAssistantWidget: React.FC = () => {
           if (stillSameUser && originAuth.isAuthenticated && originAuth.userId) {
             persistSessionMessages(targetSessionId, messagesWithReply, true, originAuth.userId);
           }
-        } else if (!receivedDone && !accumulatedText.trim()) {
+        } else if (!receivedDone && !accumulatedText.trim() && !userAbortedAgentRef.current) {
           // SSE connection dropped before producing any text — retry once via standard JSON
           const fallbackHeaders: Record<string, string> = {
             'Content-Type': 'application/json',
@@ -1826,6 +2516,8 @@ export const AiAssistantWidget: React.FC = () => {
           };
           if (originAuth.authToken) {
             fallbackHeaders.Authorization = `Bearer ${originAuth.authToken}`;
+          } else {
+            fallbackHeaders['X-Guest-Fingerprint'] = getOrComputeDeviceFingerprint();
           }
           const fallbackRes = await fetch('/api/ai/chat', {
             method: 'POST',
@@ -1835,10 +2527,15 @@ export const AiAssistantWidget: React.FC = () => {
               prompt: rawPrompt,
               history: historySnapshot,
               language,
+              ...(selectedModel !== 'auto' ? { model: selectedModel } : {}),
               pageContext: buildPageContext(),
               webScrape: useWebScrape,
               artifactMode: useArtifactMode,
+              ...(useCuoptSkills.length > 0 ? { cuoptSkills: useCuoptSkills } : {}),
+              ...(useDocumentFormat ? { documentFormat: useDocumentFormat } : {}),
+              ...(isAcademicMode ? { academicConfig } : {}),
               stream: false,
+              guestFingerprint: getOrComputeDeviceFingerprint(),
               ...(apiAttachments.length > 0 ? { attachments: apiAttachments } : {}),
               ...(audioInput ? { audioInput } : {}),
             }),
@@ -1854,6 +2551,7 @@ export const AiAssistantWidget: React.FC = () => {
             intent?: string;
             refinedPrompt?: string;
             debugMeta?: PromptEngineDebugMeta;
+            orchestrationData?: OrchestrationLiveState;
             transcribedText?: string;
             webScrapeUsed?: boolean;
             webMedia?: ChatWebMedia;
@@ -1862,6 +2560,10 @@ export const AiAssistantWidget: React.FC = () => {
             if (typeof fallbackJson.transcribedText === 'string') {
               applyTranscribedVoiceText(fallbackJson.transcribedText);
             }
+            const recoveredOrch =
+              fallbackJson.orchestrationData ??
+              fallbackJson.debugMeta?.orchestrationData ??
+              streamedOrchestrationData;
             const recoveredMsg: ChatMessage = {
               id: streamingMsgId,
               role: 'assistant',
@@ -1876,6 +2578,7 @@ export const AiAssistantWidget: React.FC = () => {
               ...(fallbackJson.webMedia || streamedWebMedia
                 ? { webMedia: fallbackJson.webMedia ?? streamedWebMedia }
                 : {}),
+              ...(recoveredOrch ? { orchestrationData: recoveredOrch } : {}),
             };
             const messagesWithReply = [...messagesWithUser, recoveredMsg];
             if (canUpdateLiveView()) {
@@ -2008,6 +2711,9 @@ export const AiAssistantWidget: React.FC = () => {
           if (typeof dataJson?.transcribedText === 'string') {
             applyTranscribedVoiceText(dataJson.transcribedText);
           }
+          const assistantOrch =
+            (dataJson as { orchestrationData?: OrchestrationLiveState } | null)?.orchestrationData ??
+            dataJson?.debugMeta?.orchestrationData;
           const assistantMsg: ChatMessage = {
             id: streamingMsgId,
             role: 'assistant',
@@ -2019,6 +2725,7 @@ export const AiAssistantWidget: React.FC = () => {
             ...(dataJson?.debugMeta ? { debugMeta: dataJson.debugMeta } : {}),
             webScrapeUsed: Boolean(dataJson?.webScrapeUsed),
             ...(dataJson?.webMedia ? { webMedia: dataJson.webMedia } : {}),
+            ...(assistantOrch ? { orchestrationData: assistantOrch } : {}),
           };
           const messagesWithReply = [...messagesWithUser, assistantMsg];
           if (stillSameUser && activeSessionIdRef.current === targetSessionId) {
@@ -2043,31 +2750,52 @@ export const AiAssistantWidget: React.FC = () => {
         authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
         authStateRef.current.userId === originAuth.userId;
       if (stillSameUser && activeSessionIdRef.current === targetSessionId) {
-        setMessages((prev) => {
-          const filtered = prev.filter((m) => m.id !== streamingMsgId);
-          return [
-            ...filtered,
-            {
-              id: `err-${Date.now()}`,
-              role: 'assistant',
-              text: timedOut
-                ? hasReceivedFirstDelta
-                  ? isRtl
-                    ? 'دریافت ادامه پاسخ بیش از ۲۰ ثانیه متوقف شد. لطفاً دوباره تلاش کنید.'
-                    : 'Response stream stalled for over 20 seconds. Please try again.'
+        if (userAbortedAgentRef.current) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamingMsgId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    orchestrationData: {
+                      ...(m.orchestrationData ?? { mode: 'autonomous-agent' }),
+                      mode: 'autonomous-agent',
+                      agentStoppedByUser: true,
+                      phaseLabelEn: 'Execution stopped by user',
+                      phaseLabelFa: 'اجرا توسط کاربر متوقف شد',
+                    },
+                  }
+                : m
+            )
+          );
+        } else {
+          setMessages((prev) => {
+            const filtered = prev.filter((m) => m.id !== streamingMsgId);
+            return [
+              ...filtered,
+              {
+                id: `err-${Date.now()}`,
+                role: 'assistant',
+                text: timedOut
+                  ? hasReceivedFirstDelta
+                    ? isRtl
+                      ? 'دریافت ادامه پاسخ بیش از ۲۰ ثانیه متوقف شد. لطفاً دوباره تلاش کنید.'
+                      : 'Response stream stalled for over 20 seconds. Please try again.'
+                    : isRtl
+                      ? 'زمان انتظار برای دریافت اولین پاسخ از مدل به پایان رسید. لطفاً دوباره تلاش کنید.'
+                      : 'Timed out waiting for the initial response. Please try again.'
                   : isRtl
-                    ? 'زمان انتظار برای دریافت اولین پاسخ از مدل به پایان رسید. لطفاً دوباره تلاش کنید.'
-                    : 'Timed out waiting for the initial response. Please try again.'
-                : isRtl
-                  ? 'خطا در برقراری ارتباط با سرور. اتصال اینترنت را بررسی کنید.'
-                  : 'Network error communicating with the server.',
-              isError: true,
-            },
-          ];
-        });
+                    ? 'خطا در برقراری ارتباط با سرور. اتصال اینترنت را بررسی کنید.'
+                    : 'Network error communicating with the server.',
+                isError: true,
+              },
+            ];
+          });
+        }
       }
     } finally {
       clearWatchdog();
+      activeRequestAbortRef.current = null;
       setLoading(false);
       setLoadingStep('answering');
       setScrapingDomains([]);
@@ -2100,15 +2828,31 @@ export const AiAssistantWidget: React.FC = () => {
   };
 
   const sendMessage = async (textToSend?: string) => {
+    const rawText = (textToSend ?? input).trim();
+
+    // Deterministic zero-token `/crawl <url> --depth=2 --max=15 --strategy=relevance`
+    if (/^\/crawl(?:\s|$)/i.test(rawText)) {
+      const parsedCrawl = parseCrawlCommandArgs(rawText);
+      setToolsMenuOpen(false);
+      setSpiderPopoverOpen(false);
+      if (parsedCrawl?.seedUrl) {
+        if (!textToSend) setInput('');
+        startSpiderCrawl(parsedCrawl as SpiderCrawlOptions);
+      } else {
+        setSpiderPopoverOpen(true);
+      }
+      return;
+    }
+
     if (guestLimitReached) {
       openGuestAuthModal();
       return;
     }
-    const rawText = (textToSend ?? input).trim();
     const attachmentsToSend = textToSend ? [] : pendingAttachments;
     if ((!rawText && attachmentsToSend.length === 0) || loading) return;
 
     setToolsMenuOpen(false);
+    setSpiderPopoverOpen(false);
     cancelEditingMessage();
 
     const displayPrompt =
@@ -2290,42 +3034,61 @@ export const AiAssistantWidget: React.FC = () => {
     : siteSettings.aiPlaceholderEn?.trim() ||
       'Ask about science, blog articles, or Parsa...';
 
-  // Respect admin position choice ('left' | 'right' | 'auto') while keeping clear of 3D D-pad
+  // Respect admin position choice ('left' | 'right' | 'auto') while keeping clear of 3D HUD & D-pad
   const posChoice = siteSettings.aiWidgetPosition || 'auto';
   const launcherPosClass =
     posChoice === 'left'
       ? viewMode === '3D' && freeOrbit
-        ? 'bottom-44 left-3 sm:bottom-48 sm:left-5'
+        ? 'bottom-44 left-3.5 sm:bottom-48 sm:left-5'
         : viewMode === '3D'
-          ? 'bottom-14 left-3 sm:bottom-5 sm:left-5'
-          : 'bottom-4 left-3 sm:bottom-5 sm:left-5'
+          ? 'bottom-[4.5rem] left-3.5 xl:bottom-5 xl:left-5'
+          : 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-3.5 sm:bottom-5 sm:left-5'
       : posChoice === 'right'
         ? viewMode === '3D'
-          ? 'bottom-14 right-3 sm:bottom-5 sm:right-5'
-          : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
+          ? 'bottom-[4.5rem] right-3.5 xl:bottom-5 xl:right-5'
+          : 'bottom-[max(1rem,env(safe-area-inset-bottom))] right-3.5 sm:bottom-5 sm:right-5'
         : viewMode === '3D'
           ? freeOrbit
-            ? 'bottom-44 left-3 sm:bottom-48 sm:left-5'
-            : 'bottom-14 left-3 sm:bottom-5 sm:left-5'
-          : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
+            ? 'bottom-44 left-3.5 sm:bottom-48 sm:left-5'
+            : 'bottom-[4.5rem] end-3.5 xl:bottom-5 xl:left-5 xl:right-auto'
+          : 'bottom-[max(1rem,env(safe-area-inset-bottom))] end-3.5 sm:bottom-5 sm:end-5';
+
+  // In 3D view on mobile/tablet (< xl), the top HUD bar already provides a dedicated Sparkles AI button
+  // when aiShowInNavbar is enabled; hide the redundant floating launcher there so it never collides with
+  // the bottom 3D HUD capsules or mobile details panel.
+  const launcherVisibilityClass =
+    viewMode === '3D'
+      ? siteSettings.aiShowInNavbar
+        ? 'hidden xl:inline-flex'
+        : panelOpen
+          ? 'hidden md:inline-flex'
+          : 'inline-flex'
+      : 'inline-flex';
 
   const dialogPosClass =
     posChoice === 'left'
       ? viewMode === '3D'
-        ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
-        : 'bottom-4 left-3 sm:bottom-5 sm:left-5'
+        ? 'md:bottom-16 md:left-5'
+        : 'md:bottom-5 md:left-5'
       : posChoice === 'right'
         ? viewMode === '3D'
-          ? 'bottom-24 right-3 sm:bottom-24 sm:right-5'
-          : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
+          ? 'md:bottom-16 md:right-5'
+          : 'md:bottom-5 md:right-5'
         : viewMode === '3D'
-          ? 'bottom-24 left-3 sm:bottom-24 sm:left-5'
-          : 'bottom-4 end-3 sm:bottom-5 sm:end-5';
+          ? 'md:bottom-16 md:left-5'
+          : 'md:bottom-5 md:end-5';
+
+  const activeOrchMeta = getOrchestrationModeUiMeta(activeModelMeta.id);
+  const activeModelDisplayShortLabel = activeOrchMeta
+    ? isRtl
+      ? activeOrchMeta.shortLabelFa
+      : activeOrchMeta.shortLabelEn
+    : activeModelMeta.shortLabel;
 
   // Liquid Glass mode & surface styling
   const isLiquidGlass = siteSettings.enableLiquidGlassMode;
   const surfaceClass = isLiquidGlass
-    ? 'backdrop-blur-2xl bg-[#030914]/82 border border-white/28 shadow-[0_30px_90px_rgba(2,6,23,0.95),inset_0_1px_0_rgba(255,255,255,0.35)]'
+    ? 'backdrop-blur-2xl bg-[#030914]/92 md:bg-[#030914]/82 border border-white/28 shadow-[0_30px_90px_rgba(2,6,23,0.95),inset_0_1px_0_rgba(255,255,255,0.35)]'
     : 'border bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
 
   const intentLabels = isRtl ? INTENT_LABELS_FA : INTENT_LABELS_EN;
@@ -2339,14 +3102,15 @@ export const AiAssistantWidget: React.FC = () => {
           data-testid="ai-assistant-launcher"
           dir={isRtl ? 'rtl' : 'ltr'}
           aria-label={isRtl ? `باز کردن ${assistantName}` : `Open ${assistantName}`}
+          title={assistantName}
           style={{
             borderColor: hexToRgba(accentHex, 0.55),
             boxShadow: `0 8px 28px ${hexToRgba(accentHex, 0.28)}`,
           }}
-          className={`fixed z-30 inline-flex h-11 items-center gap-2 rounded-full border bg-[#050d1c] px-4 text-xs font-semibold text-white transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 ${launcherPosClass}`}
+          className={`fixed z-30 ${launcherVisibilityClass} h-12 w-12 items-center justify-center gap-2 rounded-full border bg-[#050d1c]/95 p-0 text-xs font-semibold text-white backdrop-blur-md transition-transform hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 lg:h-11 lg:w-auto lg:px-4 ${launcherPosClass}`}
         >
-          <Sparkles className="h-4 w-4 shrink-0" style={{ color: accentHex }} />
-          <span className="max-w-[160px] truncate">{assistantName}</span>
+          <Sparkles className="h-4.5 w-4.5 shrink-0 lg:h-4 lg:w-4" style={{ color: accentHex }} />
+          <span className="hidden max-w-[160px] truncate lg:inline">{assistantName}</span>
         </button>
       )}
 
@@ -2378,10 +3142,10 @@ export const AiAssistantWidget: React.FC = () => {
           }}
           className={`fixed flex flex-col overflow-hidden text-slate-100 transition-opacity duration-150 ${
             isMaximized
-              ? 'inset-0 z-50 h-[100dvh] w-screen rounded-none bg-[#12161F]'
+              ? 'inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#12161F]'
               : activeArtifact
-                ? `z-40 ${viewMode === '3D' ? 'h-[min(640px,calc(100dvh-7rem))]' : 'h-[min(680px,calc(100dvh-4.5rem))]'} w-[min(960px,calc(100vw-2rem))] rounded-2xl ${surfaceClass} ${dialogPosClass}`
-                : `z-40 ${viewMode === '3D' ? 'h-[min(520px,calc(100dvh-9.5rem))]' : 'h-[min(560px,calc(100dvh-6rem))]'} w-[min(410px,calc(100vw-1.5rem))] rounded-2xl ${surfaceClass} ${dialogPosClass}`
+                ? `inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#050c1a] md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(640px,calc(100dvh-6.5rem))]' : 'md:h-[min(680px,calc(100dvh-4.5rem))]'} md:w-[min(960px,calc(100vw-2rem))] md:rounded-2xl ${surfaceClass} ${dialogPosClass}`
+                : `inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#050c1a] md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(560px,calc(100dvh-7.5rem))]' : 'md:h-[min(580px,calc(100dvh-5rem))]'} md:w-[min(430px,calc(100vw-2rem))] md:rounded-2xl ${surfaceClass} ${dialogPosClass}`
           }`}
         >
           {isDraggingFile && (
@@ -2398,7 +3162,7 @@ export const AiAssistantWidget: React.FC = () => {
             </div>
           )}
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/12 bg-slate-900/75 px-4 py-3">
+          <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/12 bg-slate-900/85 px-3.5 pt-[max(0.65rem,env(safe-area-inset-top))] pb-2.5 md:px-4 md:py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border"
@@ -2414,18 +3178,139 @@ export const AiAssistantWidget: React.FC = () => {
                 <p className="truncate text-xs font-bold text-white">
                   {assistantName}
                 </p>
-                <p
-                  className="truncate text-[10px] opacity-85"
-                  style={{ color: accentHex }}
-                >
-                  {isRtl
-                    ? siteSettings.aiAllowScientificQuestions
-                      ? 'علمی · مقالات وبلاگ · راهنمای سایت'
-                      : 'مقالات وبلاگ · راهنمای سایت و پروژه‌ها'
-                    : siteSettings.aiAllowScientificQuestions
-                      ? 'Science · Blog Articles · Portfolio'
-                      : 'Blog Articles · Site & Projects'}
-                </p>
+                <div ref={modelMenuRef} className="relative mt-0.5">
+                  <button
+                    type="button"
+                    data-testid="ai-header-model-btn"
+                    disabled={loading}
+                    onClick={() => setModelMenuOpen((prev) => !prev)}
+                    aria-expanded={modelMenuOpen}
+                    aria-label={isRtl ? 'انتخاب مدل هوش مصنوعی' : 'Select AI model'}
+                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-white/10 bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 transition-colors hover:border-cyan-400/50 hover:text-cyan-200 disabled:opacity-50"
+                  >
+                    {activeOrchMeta ? (
+                      <OrchestrationModeIcon
+                        iconKey={activeOrchMeta.iconKey}
+                        className={`h-2.5 w-2.5 shrink-0 ${activeOrchMeta.iconColorClass}`}
+                      />
+                    ) : (
+                      <Cpu
+                        className={`h-2.5 w-2.5 shrink-0 ${
+                          isNvidiaModel(activeModelMeta.id)
+                            ? 'text-emerald-400'
+                            : 'text-cyan-400'
+                        }`}
+                      />
+                    )}
+                    <span dir={isRtl && Boolean(activeOrchMeta) ? 'rtl' : 'ltr'} className="truncate">
+                      {selectedModel === 'auto'
+                        ? `Auto · ${activeModelDisplayShortLabel}`
+                        : activeModelDisplayShortLabel}
+                    </span>
+                    <ChevronDown
+                      className={`h-2.5 w-2.5 shrink-0 text-slate-400 transition-transform ${
+                        modelMenuOpen ? 'rotate-180 text-cyan-300' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {modelMenuOpen && (
+                    <div
+                      dir={isRtl ? 'rtl' : 'ltr'}
+                      data-testid="ai-header-model-menu"
+                      className={`absolute top-full mt-1.5 z-[75] w-[min(21rem,calc(100vw-1.5rem))] sm:w-[22rem] max-h-[65dvh] sm:max-h-[70dvh] overflow-y-auto rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl ${
+                        isRtl ? 'right-0' : 'left-0'
+                      }`}
+                    >
+                      <div className="border-b border-white/8 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
+                        {isRtl ? 'حالت‌های ارکستراسیون چندمدله' : 'Multi-Agent Orchestration Modes'}
+                      </div>
+                      <FeaturedOrchestrationModeGrid
+                        selectedModel={selectedModel}
+                        isRtl={isRtl}
+                        actorTier={spiderActor.tier}
+                        onSelect={handleSelectChatModel}
+                        onLockedSelect={() => {
+                          setModelMenuOpen(false);
+                          openGuestAuthModal();
+                        }}
+                      />
+                      <div className="mt-1 border-y border-white/8 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
+                        {isRtl ? 'مدل‌های تکی مستقیم' : 'Direct Individual Models'}
+                      </div>
+                      <div className="space-y-1 p-1">
+                        {CHAT_MODEL_CATALOG.filter((m) => !isAnyOrchestrationMode(m.id)).map((m) => {
+                          const active = selectedModel === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              data-testid={`ai-model-option-${m.id}`}
+                              onClick={() => handleSelectChatModel(m.id)}
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
+                                active
+                                  ? m.provider === 'nvidia'
+                                    ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-100'
+                                    : 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
+                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span dir="ltr" className="truncate text-xs font-semibold">
+                                    {m.label}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                                      m.provider === 'nvidia'
+                                        ? 'bg-emerald-500/20 text-emerald-300'
+                                        : 'bg-cyan-500/20 text-cyan-300'
+                                    }`}
+                                  >
+                                    {isRtl ? m.badgeFa : m.badgeEn}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                                  {isRtl ? m.descFa : m.descEn}
+                                </p>
+                              </div>
+                              {active && (
+                                <Check
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    m.provider === 'nvidia'
+                                      ? 'text-emerald-400'
+                                      : 'text-cyan-400'
+                                  }`}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => handleSelectChatModel('auto')}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
+                            selectedModel === 'auto'
+                              ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
+                              : 'border border-transparent text-slate-200 hover:bg-white/5'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold">
+                              {isRtl ? 'پیش‌فرض تنظیمات سایت (Auto)' : 'Auto (Site Default)'}
+                            </p>
+                            <p className="truncate text-[10px] text-slate-400">
+                              {siteSettings.aiModel}
+                            </p>
+                          </div>
+                          {selectedModel === 'auto' && (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -2464,7 +3349,7 @@ export const AiAssistantWidget: React.FC = () => {
                       ? 'بزرگ‌نمایی صفحه چت'
                       : 'Maximize chat'
                 }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white md:inline-flex"
               >
                 {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               </button>
@@ -2664,24 +3549,36 @@ export const AiAssistantWidget: React.FC = () => {
                     : 'w-full'
                 }`}
               >
+                <OfflineStatusBar isRtl={isRtl} />
                 {!isAuthenticated && (
                   <div
                     dir={isRtl ? 'rtl' : 'ltr'}
                     data-testid="ai-guest-banner"
-                    className={`mx-3 mt-2 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                    className={`mx-2.5 mt-1.5 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[10.5px] sm:mx-3 sm:mt-2 sm:px-3 sm:py-2 sm:text-[11px] ${
                       guestLimitReached
                         ? 'border-rose-500/35 bg-rose-500/12 text-rose-100'
                         : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
                     }`}
                   >
-                    <span className="leading-relaxed">
-                      {guestLimitReached
-                        ? isRtl
-                          ? 'سقف ۱ سوال رایگان حالت مهمان تکمیل شد. برای استفاده نامحدود از هوش مصنوعی و ذخیره تاریخچه چت وارد حساب کاربری شوید.'
-                          : 'Free guest limit reached (1 question). Sign in for unlimited AI chat and saved chat history.'
-                        : isRtl
-                          ? 'حالت مهمان (یک‌بارمصرف · ۱ سوال رایگان باقی‌مانده): گفتگو ذخیره نمی‌شود. برای پرسش نامحدود و حافظه چت وارد شوید.'
-                          : 'Guest mode (ephemeral · 1 free question left): Chats are not saved. Sign in for unlimited questions and chat history.'}
+                    <span className="min-w-0 leading-snug sm:leading-relaxed">
+                      <span className="sm:hidden">
+                        {guestLimitReached
+                          ? isRtl
+                            ? 'سقف ۱ سوال رایگان تکمیل شد — برای چت نامحدود وارد شوید.'
+                            : '1 free guest question used — sign in for unlimited chat.'
+                          : isRtl
+                            ? 'حالت مهمان (۱ سوال رایگان) · برای چت نامحدود وارد شوید.'
+                            : 'Guest mode (1 free question) · Sign in for unlimited chat.'}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {guestLimitReached
+                          ? isRtl
+                            ? 'سقف ۱ سوال رایگان حالت مهمان تکمیل شد. برای استفاده نامحدود از هوش مصنوعی و ذخیره تاریخچه چت وارد حساب کاربری شوید.'
+                            : 'Free guest limit reached (1 question). Sign in for unlimited AI chat and saved chat history.'
+                          : isRtl
+                            ? 'حالت مهمان (یک‌بارمصرف · ۱ سوال رایگان باقی‌مانده): گفتگو ذخیره نمی‌شود. برای پرسش نامحدود و حافظه چت وارد شوید.'
+                            : 'Guest mode (ephemeral · 1 free question left): Chats are not saved. Sign in for unlimited questions and chat history.'}
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -2692,7 +3589,10 @@ export const AiAssistantWidget: React.FC = () => {
                           : 'bg-amber-500/25 text-amber-300 hover:bg-amber-500/35'
                       }`}
                     >
-                      {isRtl ? 'ورود / ثبت‌نام' : 'Sign In / Register'}
+                      <span className="sm:hidden">{isRtl ? 'ورود' : 'Sign In'}</span>
+                      <span className="hidden sm:inline">
+                        {isRtl ? 'ورود / ثبت‌نام' : 'Sign In / Register'}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -2718,9 +3618,8 @@ export const AiAssistantWidget: React.FC = () => {
                 className="min-h-[120px] min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain p-4 text-xs"
               >
                 {messages.map((m, idx) => {
-                  const uiFallbackDir: 'rtl' | 'ltr' = isRtl ? 'rtl' : 'ltr';
-                  const isMsgRTL =
-                    detectMessageDirection(m.text, uiFallbackDir) === 'rtl';
+                  const textToCheck = m.transcribedText || m.text || '';
+                  const isMsgRTL = textToCheck ? /[\u0600-\u06FF]/.test(textToCheck) : isRtl;
                   const markdownComponents = createMarkdownComponents(
                     isMsgRTL,
                     setLightboxImage,
@@ -2837,11 +3736,13 @@ export const AiAssistantWidget: React.FC = () => {
                         <>
                           <div
                             dir={isMsgRTL ? 'rtl' : 'ltr'}
-                            style={
-                              m.role === 'user'
+                            style={{
+                              direction: isMsgRTL ? 'rtl' : 'ltr',
+                              textAlign: isMsgRTL ? 'right' : 'left',
+                              ...(m.role === 'user'
                                 ? { backgroundColor: accentHex, color: accentTextOnSolid }
-                                : undefined
-                            }
+                                : {}),
+                            }}
                             className={`group min-w-0 max-w-[88%] overflow-hidden [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 font-sans ${
                               isMsgRTL ? 'text-right' : 'text-left'
                             } ${
@@ -2918,47 +3819,169 @@ export const AiAssistantWidget: React.FC = () => {
                                     isRtl={isRtl}
                                   />
                                 ) : (
-                                  <p dir="auto" className="text-start whitespace-pre-wrap leading-relaxed font-sans [overflow-wrap:anywhere]">
+                                  <p
+                                    dir={isMsgRTL ? 'rtl' : 'ltr'}
+                                    style={{
+                                      direction: isMsgRTL ? 'rtl' : 'ltr',
+                                      textAlign: isMsgRTL ? 'right' : 'left',
+                                    }}
+                                    className="whitespace-pre-wrap leading-relaxed font-sans [overflow-wrap:anywhere]"
+                                  >
                                     {m.text}
                                   </p>
                                 )}
                               </div>
                             ) : (
-                              <div dir={isMsgRTL ? 'rtl' : 'ltr'} className={`min-w-0 max-w-full ${isMsgRTL ? 'text-right' : 'text-left'} leading-relaxed text-sm text-slate-200 font-sans [overflow-wrap:anywhere]`}>
+                              <div
+                                dir={isMsgRTL ? 'rtl' : 'ltr'}
+                                style={{
+                                  direction: isMsgRTL ? 'rtl' : 'ltr',
+                                  textAlign: isMsgRTL ? 'right' : 'left',
+                                }}
+                                className={`min-w-0 max-w-full ${isMsgRTL ? 'text-right' : 'text-left'} leading-relaxed text-sm text-slate-200 font-sans [overflow-wrap:anywhere]`}
+                              >
+                                {m.orchestrationData?.mode === 'symphony-orchestrator' && (
+                                  <SymphonyOrchestrationView
+                                    state={m.orchestrationData}
+                                    isStreaming={m.isStreaming}
+                                    isRtl={isRtl}
+                                    onStopSymphony={
+                                      m.isStreaming ? handleStopActiveOrchestration : undefined
+                                    }
+                                    onResumeCheckpoint={(jobId) => {
+                                      const meta = orchestrationJobPromptsRef.current[jobId];
+                                      if (!meta || loading) return;
+                                      void executeChatRequest({
+                                        rawPrompt: meta.prompt,
+                                        baseMessages: messagesRef.current,
+                                        userMsg: {
+                                          id: `resume-${Date.now()}`,
+                                          role: 'user',
+                                          text: isRtl
+                                            ? `ادامه سمفونی از نقطه ذخیره (${jobId})`
+                                            : `Resume Symphony checkpoint (${jobId})`,
+                                        },
+                                        attachmentsToSend: [],
+                                        resumeJobId: jobId,
+                                        overrideMode: 'symphony-orchestrator',
+                                      });
+                                    }}
+                                  />
+                                )}
+                                {m.orchestrationData?.mode === 'autonomous-agent' && (
+                                  <AutonomousAgentChecklistView
+                                    state={m.orchestrationData}
+                                    isStreaming={m.isStreaming}
+                                    isRtl={isRtl}
+                                    onStopAgent={m.isStreaming ? handleStopAutonomousAgent : undefined}
+                                    onResolveConfirmation={handleResolveAgentConfirmation}
+                                    onResumeAgent={(jobId) => {
+                                      const meta = orchestrationJobPromptsRef.current[jobId];
+                                      if (!meta || loading) return;
+                                      void executeChatRequest({
+                                        rawPrompt: meta.prompt,
+                                        baseMessages: messagesRef.current,
+                                        userMsg: {
+                                          id: `resume-${Date.now()}`,
+                                          role: 'user',
+                                          text: isRtl
+                                            ? `ادامه ایجنت خودکار از نقطه ذخیره (${jobId})`
+                                            : `Resume Autonomous Agent (${jobId})`,
+                                        },
+                                        attachmentsToSend: [],
+                                        resumeJobId: jobId,
+                                        overrideMode: 'autonomous-agent',
+                                      });
+                                    }}
+                                  />
+                                )}
+                                {m.orchestrationData?.mode === 'academic-writer' && (
+                                  <AcademicPaperProgressTracker
+                                    state={m.orchestrationData}
+                                    isStreaming={m.isStreaming}
+                                    isRtl={isRtl}
+                                    onStopPaper={
+                                      m.isStreaming ? handleStopActiveOrchestration : undefined
+                                    }
+                                    onResumePaper={(jobId) => {
+                                      const meta = orchestrationJobPromptsRef.current[jobId];
+                                      if (!meta || loading) return;
+                                      void executeChatRequest({
+                                        rawPrompt: meta.prompt,
+                                        baseMessages: messagesRef.current,
+                                        userMsg: {
+                                          id: `resume-${Date.now()}`,
+                                          role: 'user',
+                                          text: isRtl
+                                            ? `ادامه نگارش مقاله از نقطه ذخیره (${jobId})`
+                                            : `Resume Academic Paper (${jobId})`,
+                                        },
+                                        attachmentsToSend: [],
+                                        resumeJobId: jobId,
+                                        overrideMode: 'academic-writer',
+                                      });
+                                    }}
+                                  />
+                                )}
                                 {m.text ? (() => {
-                                  const parsed = parseArtifactsFromMarkdown(m.text, {
+                                  const docParsed = extractDocumentDeliverables(m.text, {
                                     isStreaming: Boolean(m.isStreaming),
                                     messageId: m.id,
                                   });
-                                  const lastSegment = parsed.segments[parsed.segments.length - 1];
+                                  const lastDocSeg =
+                                    docParsed.segments[docParsed.segments.length - 1];
                                   return (
                                     <>
-                                      {parsed.segments.map((seg, segIdx) =>
-                                        seg.kind === 'markdown' ? (
-                                          <ReactMarkdown
-                                            key={`${m.id}-md-${segIdx}`}
-                                            remarkPlugins={[remarkGfm, remarkMath]}
-                                            rehypePlugins={[rehypeKatex]}
-                                            components={markdownComponents}
-                                          >
-                                            {normalizePersianMarkdown(seg.content)}
-                                          </ReactMarkdown>
-                                        ) : (
-                                          <ArtifactInlineCard
-                                            key={seg.artifact.id}
-                                            artifact={seg.artifact}
-                                            isActive={activeArtifact?.id === seg.artifact.id}
-                                            isRtl={isRtl}
-                                            onOpen={handleOpenArtifact}
-                                          />
-                                        )
-                                      )}
-                                      {m.isStreaming && lastSegment?.kind === 'markdown' && (
-                                        <span
-                                          aria-hidden="true"
-                                          className="ms-1 inline-block h-3.5 w-1.5 animate-pulse rounded-xs bg-cyan-400 align-middle"
-                                        />
-                                      )}
+                                      {docParsed.segments.map((docSeg, docSegIdx) => {
+                                        if (docSeg.kind === 'document') {
+                                          return (
+                                            <DocumentDeliverableCard
+                                              key={docSeg.deliverable.id}
+                                              deliverable={docSeg.deliverable}
+                                              isRtl={isRtl}
+                                            />
+                                          );
+                                        }
+                                        const parsed = parseArtifactsFromMarkdown(docSeg.content, {
+                                          isStreaming: Boolean(m.isStreaming),
+                                          messageId: `${m.id}-seg${docSegIdx}`,
+                                        });
+                                        const isLastTextSeg = docSeg === lastDocSeg;
+                                        const lastArtifactSeg =
+                                          parsed.segments[parsed.segments.length - 1];
+                                        return (
+                                          <React.Fragment key={`${m.id}-docseg-${docSegIdx}`}>
+                                            {parsed.segments.map((seg, segIdx) =>
+                                              seg.kind === 'markdown' ? (
+                                                <ReactMarkdown
+                                                  key={`${m.id}-md-${docSegIdx}-${segIdx}`}
+                                                  remarkPlugins={[remarkGfm, remarkMath]}
+                                                  rehypePlugins={[rehypeKatex]}
+                                                  components={markdownComponents}
+                                                >
+                                                  {normalizePersianMarkdown(seg.content)}
+                                                </ReactMarkdown>
+                                              ) : (
+                                                <ArtifactInlineCard
+                                                  key={seg.artifact.id}
+                                                  artifact={seg.artifact}
+                                                  isActive={activeArtifact?.id === seg.artifact.id}
+                                                  isRtl={isRtl}
+                                                  onOpen={handleOpenArtifact}
+                                                />
+                                              )
+                                            )}
+                                            {m.isStreaming &&
+                                              isLastTextSeg &&
+                                              lastArtifactSeg?.kind === 'markdown' && (
+                                                <span
+                                                  aria-hidden="true"
+                                                  className="ms-1 inline-block h-3.5 w-1.5 animate-pulse rounded-xs bg-cyan-400 align-middle"
+                                                />
+                                              )}
+                                          </React.Fragment>
+                                        );
+                                      })}
                                     </>
                                   );
                                 })() : m.isStreaming ? (
@@ -2969,11 +3992,17 @@ export const AiAssistantWidget: React.FC = () => {
                                       color:
                                         loadingStep === 'searching' || loadingStep === 'scraping'
                                           ? '#34D399'
-                                          : accentHex,
+                                          : loadingStep === 'orchestrating' ||
+                                              loadingStep === 'synthesizing'
+                                            ? '#C084FC'
+                                            : accentHex,
                                     }}
                                   >
                                     {loadingStep === 'searching' || loadingStep === 'scraping' ? (
                                       <Globe className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+                                    ) : loadingStep === 'orchestrating' ||
+                                      loadingStep === 'synthesizing' ? (
+                                      <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse" />
                                     ) : (
                                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                                     )}
@@ -2984,23 +4013,35 @@ export const AiAssistantWidget: React.FC = () => {
                                             ? 'در حال تبدیل پیام صوتی و تحلیل سوال...'
                                             : 'Transcribing voice & analyzing prompt...'
                                           : isRtl
-                                            ? 'در حال تحلیل سوال...'
-                                            : 'Analyzing prompt...'
-                                        : loadingStep === 'searching'
+                                            ? 'در حال مهندسی و تحلیل سوال...'
+                                            : 'Engineering & analyzing prompt...'
+                                        : loadingStep === 'orchestrating'
                                           ? isRtl
-                                            ? 'در حال جستجوی زنده وب...'
-                                            : 'Searching live web...'
-                                          : loadingStep === 'scraping'
+                                            ? orchestratingSpecialists.length > 0
+                                              ? `در حال مشورت هم‌زمان با مدل‌های متخصص (${orchestratingSpecialists.slice(0, 3).join('، ')})...`
+                                              : 'در حال مشورت هم‌زمان با مدل‌های متخصص...'
+                                            : orchestratingSpecialists.length > 0
+                                              ? `Consulting specialist APIs (${orchestratingSpecialists.slice(0, 3).join(', ')})...`
+                                              : 'Consulting specialist APIs in parallel...'
+                                          : loadingStep === 'synthesizing'
                                             ? isRtl
-                                              ? scrapingDomains.length > 0
-                                                ? `در حال استخراج محتوا از ${scrapingDomains.join('، ')}...`
-                                                : 'در حال استخراج محتوای وب...'
-                                              : scrapingDomains.length > 0
-                                                ? `Extracting content from ${scrapingDomains.join(', ')}...`
-                                                : 'Extracting live page content...'
-                                            : isRtl
-                                              ? 'در حال تولید پاسخ...'
-                                              : 'Generating response...'}
+                                              ? 'در حال جمع‌بندی نهایی پاسخ از خروجی مدل‌ها...'
+                                              : 'Synthesizing final answer from specialist outputs...'
+                                            : loadingStep === 'searching'
+                                              ? isRtl
+                                                ? 'در حال جستجوی زنده وب...'
+                                                : 'Searching live web...'
+                                              : loadingStep === 'scraping'
+                                                ? isRtl
+                                                  ? scrapingDomains.length > 0
+                                                    ? `در حال استخراج محتوا از ${scrapingDomains.join('، ')}...`
+                                                    : 'در حال استخراج محتوای وب...'
+                                                  : scrapingDomains.length > 0
+                                                    ? `Extracting content from ${scrapingDomains.join(', ')}...`
+                                                    : 'Extracting live page content...'
+                                                : isRtl
+                                                  ? 'در حال تولید پاسخ...'
+                                                  : 'Generating response...'}
                                     </span>
                                   </span>
                                 ) : null}
@@ -3011,6 +4052,177 @@ export const AiAssistantWidget: React.FC = () => {
                                     onOpenLightbox={setLightboxImage}
                                   />
                                 )}
+                                {!m.isStreaming &&
+                                  !m.isError &&
+                                  m.orchestrationData?.mode === 'academic-writer' &&
+                                  m.text.trim().length > 0 && (
+                                    <AcademicPaperActionBar
+                                      markdownText={m.text}
+                                      config={m.orchestrationData.academicConfig ?? academicConfig}
+                                      bibtex={m.orchestrationData.bibtex}
+                                      isRtl={isRtl}
+                                      busyKey={exportingDocKey}
+                                      messageId={m.id}
+                                      onExportPdf={() =>
+                                        void handleExportMessageAsDocument(m.id, 'pdf', m.text)
+                                      }
+                                      onExportDocx={() =>
+                                        void handleExportMessageAsDocument(m.id, 'docx', m.text)
+                                      }
+                                    />
+                                  )}
+                                {!m.isStreaming &&
+                                  !m.isError &&
+                                  m.role === 'assistant' &&
+                                  m.text &&
+                                  (() => {
+                                    const proposals = parseProposalBlocks(m.text);
+                                    if (
+                                      proposals.glossaryProposals.length === 0 &&
+                                      proposals.adrProposals.length === 0
+                                    ) {
+                                      return null;
+                                    }
+                                    return (
+                                      <div
+                                        data-testid={`proposals-card-${m.id}`}
+                                        className="mt-3 rounded-xl border border-indigo-400/35 bg-indigo-950/40 p-3 text-xs text-indigo-100 shadow-lg shadow-indigo-950/20 backdrop-blur-sm space-y-2.5"
+                                      >
+                                        <div className="flex items-center justify-between border-b border-indigo-400/20 pb-1.5 font-semibold text-indigo-300">
+                                          <span className="flex items-center gap-1.5">
+                                            <span className="inline-block h-2 w-2 rounded-full bg-indigo-400 animate-pulse" />
+                                            {isRtl
+                                              ? 'پیشنهادهای ثبت در زمینه پروژه (Living Context)'
+                                              : 'Proposed Living Project Context'}
+                                          </span>
+                                          <span className="text-[10px] text-indigo-400/70 font-mono">
+                                            {proposals.glossaryProposals.length + proposals.adrProposals.length}{' '}
+                                            {isRtl ? 'مورد' : 'items'}
+                                          </span>
+                                        </div>
+
+                                        {proposals.glossaryProposals.map((item, pIdx) => {
+                                          const key = `glossary-${item.term}-${pIdx}`;
+                                          const isAccepted = acceptedProposalKeys.has(key);
+                                          return (
+                                            <div
+                                              key={key}
+                                              className="flex items-start justify-between gap-3 rounded-lg border border-indigo-500/20 bg-indigo-900/30 p-2 text-[11px]"
+                                            >
+                                              <div className="flex-1 space-y-0.5 min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                  <span className="rounded bg-indigo-500/30 px-1.5 py-0.2 text-[9px] font-mono text-indigo-200 uppercase">
+                                                    Glossary
+                                                  </span>
+                                                  <strong className="text-white truncate">{item.term}</strong>
+                                                </div>
+                                                <p className="text-indigo-200/90 leading-relaxed text-[11px]">
+                                                  {item.definition}
+                                                </p>
+                                                {item.category && (
+                                                  <p className="text-[10px] text-indigo-300/60 italic">
+                                                    {item.category}
+                                                  </p>
+                                                )}
+                                              </div>
+                                              <button
+                                                type="button"
+                                                disabled={isAccepted}
+                                                onClick={() => {
+                                                  projectContextStore.addGlossaryEntry(currentSessionId, {
+                                                    term: item.term,
+                                                    definition: item.definition,
+                                                    category: item.category,
+                                                  });
+                                                  setAcceptedProposalKeys((prev) => new Set([...prev, key]));
+                                                  refreshProjectContext();
+                                                }}
+                                                className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                                                  isAccepted
+                                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                                    : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
+                                                }`}
+                                              >
+                                                {isAccepted
+                                                  ? isRtl
+                                                    ? '✓ ذخیره شد'
+                                                    : '✓ Saved'
+                                                  : isRtl
+                                                    ? 'تأیید و ذخیره'
+                                                    : 'Accept & Save'}
+                                              </button>
+                                            </div>
+                                          );
+                                        })}
+
+                                        {proposals.adrProposals.map((adr, pIdx) => {
+                                          const key = `adr-${adr.title}-${pIdx}`;
+                                          const isAccepted = acceptedProposalKeys.has(key);
+                                          return (
+                                            <div
+                                              key={key}
+                                              className="flex items-start justify-between gap-3 rounded-lg border border-indigo-500/20 bg-indigo-900/30 p-2 text-[11px]"
+                                            >
+                                              <div className="flex-1 space-y-1 min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                  <span className="rounded bg-purple-500/30 px-1.5 py-0.2 text-[9px] font-mono text-purple-200 uppercase">
+                                                    ADR
+                                                  </span>
+                                                  <strong className="text-white truncate">{adr.title}</strong>
+                                                </div>
+                                                <p className="text-indigo-200/90 leading-relaxed text-[11px]">
+                                                  <span className="text-indigo-300/70 font-semibold">
+                                                    {isRtl ? 'تصمیم:' : 'Decision:'}{' '}
+                                                  </span>
+                                                  {adr.decision}
+                                                </p>
+                                                {adr.context && (
+                                                  <p className="text-[10px] text-indigo-300/60 leading-tight">
+                                                    <span className="font-semibold">{isRtl ? 'زمینه:' : 'Context:'} </span>
+                                                    {adr.context}
+                                                  </p>
+                                                )}
+                                                {adr.consequences && (
+                                                  <p className="text-[10px] text-indigo-300/60 leading-tight">
+                                                    <span className="font-semibold">{isRtl ? 'پیامدها:' : 'Consequences:'} </span>
+                                                    {adr.consequences}
+                                                  </p>
+                                                )}
+                                              </div>
+                                              <button
+                                                type="button"
+                                                disabled={isAccepted}
+                                                onClick={() => {
+                                                  projectContextStore.addAdrEntry(currentSessionId, {
+                                                    title: adr.title,
+                                                    context: adr.context,
+                                                    decision: adr.decision,
+                                                    consequences: adr.consequences,
+                                                    status: adr.status ?? 'accepted',
+                                                  });
+                                                  setAcceptedProposalKeys((prev) => new Set([...prev, key]));
+                                                  refreshProjectContext();
+                                                }}
+                                                className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                                                  isAccepted
+                                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                                    : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
+                                                }`}
+                                              >
+                                                {isAccepted
+                                                  ? isRtl
+                                                    ? '✓ ذخیره شد'
+                                                    : '✓ Saved'
+                                                  : isRtl
+                                                    ? 'تأیید و ذخیره'
+                                                    : 'Accept & Save'}
+                                              </button>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
                               </div>
                             )}
 
@@ -3036,9 +4248,11 @@ export const AiAssistantWidget: React.FC = () => {
                               </div>
                             )}
 
-                            {m.role === 'assistant' && m.id !== 'welcome' && !m.isError && !m.isStreaming && (() => {
+                            {m.role === 'assistant' && m.id !== 'welcome' && !m.isError && !m.isStreaming && m.text.trim().length > 0 && (() => {
                               const tables = extractMarkdownTables(m.text);
                               const jsonBlocks = extractJsonBlocks(m.text);
+                              const isAcademicPaperMsg =
+                                m.orchestrationData?.mode === 'academic-writer';
                               return (
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-1.5 text-[10px] text-slate-400">
                                   <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -3053,6 +4267,65 @@ export const AiAssistantWidget: React.FC = () => {
                                       : ''}
                                   </span>
                                   <div className="flex flex-wrap items-center gap-2">
+                                    {(
+                                      [
+                                        {
+                                          format: 'pdf' as const,
+                                          label: 'PDF',
+                                          testId: 'ai-export-pdf-btn',
+                                          colorClass: 'text-rose-300 hover:border-rose-400/60',
+                                          ariaFa: 'دانلود پاسخ به صورت PDF',
+                                          ariaEn: 'Export response as PDF',
+                                        },
+                                        {
+                                          format: 'docx' as const,
+                                          label: 'Word',
+                                          testId: 'ai-export-docx-btn',
+                                          colorClass: 'text-sky-300 hover:border-sky-400/60',
+                                          ariaFa: 'دانلود پاسخ به صورت Word (DOCX)',
+                                          ariaEn: 'Export response as Word (DOCX)',
+                                        },
+                                        {
+                                          format: 'pptx' as const,
+                                          label: 'PPT',
+                                          testId: 'ai-export-pptx-btn',
+                                          colorClass: 'text-amber-300 hover:border-amber-400/60',
+                                          ariaFa: 'دانلود پاسخ به صورت PowerPoint (PPTX)',
+                                          ariaEn: 'Export response as PowerPoint (PPTX)',
+                                        },
+                                      ] as const
+                                    )
+                                      .filter(
+                                        (btn) =>
+                                          !isAcademicPaperMsg || btn.format === 'pptx'
+                                      )
+                                      .map((btn) => {
+                                      const busy = exportingDocKey === `${m.id}:${btn.format}`;
+                                      return (
+                                        <button
+                                          key={btn.format}
+                                          type="button"
+                                          data-testid={btn.testId}
+                                          disabled={exportingDocKey !== null}
+                                          onClick={() =>
+                                            void handleExportMessageAsDocument(
+                                              m.id,
+                                              btn.format,
+                                              m.text
+                                            )
+                                          }
+                                          aria-label={isRtl ? btn.ariaFa : btn.ariaEn}
+                                          className={`inline-flex items-center gap-1 rounded border border-[#3E4451] bg-[#1E222A] px-1.5 py-0.5 transition-colors hover:bg-[#282C34] disabled:opacity-45 ${btn.colorClass}`}
+                                        >
+                                          {busy ? (
+                                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                          ) : (
+                                            <Download className="h-2.5 w-2.5" />
+                                          )}
+                                          <span>{btn.label}</span>
+                                        </button>
+                                      );
+                                    })}
                                     {tables.length > 0 && (
                                       <button
                                         type="button"
@@ -3112,6 +4385,22 @@ export const AiAssistantWidget: React.FC = () => {
                                 </div>
                               );
                             })()}
+                            {!m.isStreaming && !m.isError && m.text.trim().length > 0 && (
+                              <MessageActionToolbar
+                                messageId={m.id}
+                                text={m.text}
+                                role={m.role}
+                                isRtl={isRtl}
+                                isDeterministic={Boolean(m.intent === 'exact_match')}
+                                crawledPagesCount={m.webMedia ? m.webMedia.sources?.length : undefined}
+                                onCopy={() => handleCopy(m.id, m.text)}
+                                onRegenerate={m.role === 'assistant' ? () => void handleRetryErrorMessage(idx) : undefined}
+                                onOpenCanvas={m.role === 'assistant' ? () => {
+                                  setCanvasContent(m.text);
+                                  setCanvasOpen(true);
+                                } : undefined}
+                              />
+                            )}
                           </div>
 
                           {m.role === 'user' && (
@@ -3174,10 +4463,19 @@ export const AiAssistantWidget: React.FC = () => {
                   <div className="flex justify-start">
                     <div
                       className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5"
-                      style={{ color: loadingStep === 'searching' || loadingStep === 'scraping' ? '#34D399' : accentHex }}
+                      style={{
+                        color:
+                          loadingStep === 'searching' || loadingStep === 'scraping'
+                            ? '#34D399'
+                            : loadingStep === 'orchestrating' || loadingStep === 'synthesizing'
+                              ? '#C084FC'
+                              : accentHex,
+                      }}
                     >
                       {loadingStep === 'searching' || loadingStep === 'scraping' ? (
                         <Globe className="h-3.5 w-3.5 animate-pulse" />
+                      ) : loadingStep === 'orchestrating' || loadingStep === 'synthesizing' ? (
+                        <Sparkles className="h-3.5 w-3.5 animate-pulse" />
                       ) : (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       )}
@@ -3188,23 +4486,35 @@ export const AiAssistantWidget: React.FC = () => {
                               ? 'در حال تبدیل پیام صوتی به متن و تحلیل سوال...'
                               : 'Transcribing voice & analyzing prompt...'
                             : isRtl
-                              ? 'در حال تحلیل و بهینه‌سازی سوال...'
-                              : 'Analyzing and refining prompt...'
-                          : loadingStep === 'searching'
+                              ? 'در حال مهندسی و بهینه‌سازی سوال...'
+                              : 'Engineering and refining prompt...'
+                          : loadingStep === 'orchestrating'
                             ? isRtl
-                              ? 'در حال جستجوی زنده در اینترنت...'
-                              : 'Searching the live web...'
-                            : loadingStep === 'scraping'
+                              ? orchestratingSpecialists.length > 0
+                                ? `در حال مشورت هم‌زمان با مدل‌های متخصص (${orchestratingSpecialists.slice(0, 3).join('، ')})...`
+                                : 'در حال ارسال هوشمند به APIهای متخصص...'
+                              : orchestratingSpecialists.length > 0
+                                ? `Consulting specialist APIs (${orchestratingSpecialists.slice(0, 3).join(', ')})...`
+                                : 'Dispatching to specialist APIs in parallel...'
+                            : loadingStep === 'synthesizing'
                               ? isRtl
-                                ? scrapingDomains.length > 0
-                                  ? `در حال اسکرپ و استخراج تصاویر، ویدیو و محتوا از ${scrapingDomains.join('، ')}...`
-                                  : 'در حال اسکرپ و استخراج محتوا، تصاویر و ویدیوها...'
-                                : scrapingDomains.length > 0
-                                  ? `Scraping content, images & videos from ${scrapingDomains.join(', ')}...`
-                                  : 'Scraping live web pages, images & videos...'
-                              : isRtl
-                                ? 'در حال نوشتن پاسخ زنده...'
-                                : 'Writing live response...'}
+                                ? 'در حال جمع‌بندی نهایی پاسخ از خروجی مدل‌ها...'
+                                : 'Synthesizing final answer from specialist outputs...'
+                              : loadingStep === 'searching'
+                                ? isRtl
+                                  ? 'در حال جستجوی زنده در اینترنت...'
+                                  : 'Searching the live web...'
+                                : loadingStep === 'scraping'
+                                  ? isRtl
+                                    ? scrapingDomains.length > 0
+                                      ? `در حال اسکرپ و استخراج تصاویر، ویدیو و محتوا از ${scrapingDomains.join('، ')}...`
+                                      : 'در حال اسکرپ و استخراج محتوا، تصاویر و ویدیوها...'
+                                    : scrapingDomains.length > 0
+                                      ? `Scraping content, images & videos from ${scrapingDomains.join(', ')}...`
+                                      : 'Scraping live web pages, images & videos...'
+                                  : isRtl
+                                    ? 'در حال نوشتن پاسخ زنده...'
+                                    : 'Writing live response...'}
                       </span>
                     </div>
                   </div>
@@ -3213,7 +4523,7 @@ export const AiAssistantWidget: React.FC = () => {
                 <div ref={endRef} />
               </div>
 
-              {/* Starter Quick Questions */}
+              {/* Starter Quick Questions (horizontal swipe carousel on mobile so messages keep generous height) */}
               {siteSettings.aiShowStarterPrompts &&
                 !guestLimitReached &&
                 messages.length <= 2 &&
@@ -3221,7 +4531,7 @@ export const AiAssistantWidget: React.FC = () => {
                 !loading && (
                   <div
                     data-allow-scroll="true"
-                    className="flex max-h-48 shrink-0 flex-wrap gap-1.5 overflow-y-auto border-t border-white/10 bg-white/[0.02] px-3 pt-2 pb-2.5"
+                    className="flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-white/10 bg-white/[0.02] px-3 py-2 sm:max-h-36 sm:flex-wrap sm:overflow-x-hidden sm:overflow-y-auto sm:pb-2.5"
                   >
                     {starterPrompts.map((q) => (
                       <button
@@ -3232,7 +4542,7 @@ export const AiAssistantWidget: React.FC = () => {
                           borderColor: hexToRgba(accentHex, 0.3),
                           backgroundColor: hexToRgba(accentHex, 0.1),
                         }}
-                        className="rounded-lg border px-2.5 py-1 text-start text-[11px] leading-snug font-medium text-slate-100 transition-opacity hover:opacity-90"
+                        className="shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-start text-[11px] leading-snug font-medium text-slate-100 transition-opacity hover:opacity-90 sm:shrink sm:whitespace-normal sm:py-1"
                       >
                         {q}
                       </button>
@@ -3372,6 +4682,105 @@ export const AiAssistantWidget: React.FC = () => {
                 </div>
               )}
 
+              {documentFormat && !guestLimitReached && (
+                <div
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  data-testid="ai-document-mode-banner"
+                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-[11px] text-amber-200"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    <span className="truncate">
+                      {isRtl
+                        ? `حالت تولید فایل ${
+                            documentFormat === 'pdf'
+                              ? 'PDF'
+                              : documentFormat === 'docx'
+                                ? 'Word (DOCX)'
+                                : 'PowerPoint (PPTX)'
+                          } فعال است`
+                        : `Agentic ${documentFormat.toUpperCase()} document generator active`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDocumentFormat(null)}
+                    aria-label={isRtl ? 'خاموش کردن تولید فایل' : 'Disable document generator'}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20 hover:text-white"
+                  >
+                    {isRtl ? 'خاموش' : 'Off'}
+                  </button>
+                </div>
+              )}
+
+              {activeCuoptSkills.length > 0 && !guestLimitReached && (
+                <div
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  data-testid="ai-cuopt-skills-banner"
+                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 py-1.5 text-[11px] text-emerald-200"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span className="truncate">
+                      {isRtl
+                        ? `مهارت‌های NVIDIA cuOpt فعال (${activeCuoptSkills.length}): ${activeCuoptSkills.join('، ')}`
+                        : `NVIDIA cuOpt skills active (${activeCuoptSkills.length}): ${activeCuoptSkills.join(', ')}`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCuoptSkills([])}
+                    aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 hover:text-white"
+                  >
+                    {isRtl ? 'پاک کردن' : 'Clear'}
+                  </button>
+                </div>
+              )}
+
+              {!guestLimitReached &&
+                isAcademicWriterModel(
+                  selectedModel === 'auto' ? siteSettings.aiModel : selectedModel
+                ) && (
+                  <AcademicConfigBar
+                    config={academicConfig}
+                    isRtl={isRtl}
+                    disabled={loading}
+                    onChange={setAcademicConfig}
+                  />
+                )}
+
+              {spiderProgress && (
+                <SpiderCrawlPanel
+                  progress={spiderProgress}
+                  isRtl={isRtl}
+                  onPause={() => spiderControllerRef.current?.pause()}
+                  onResume={() => spiderControllerRef.current?.resume()}
+                  onStop={() => spiderControllerRef.current?.stop()}
+                  onDismiss={() => {
+                    spiderControllerRef.current?.stop();
+                    spiderControllerRef.current = null;
+                    setSpiderProgress(null);
+                  }}
+                  onOpenAuth={() => openGuestAuthModal()}
+                  onSynthesizeWithAi={(prog) => {
+                    const contextBody =
+                      prog.compressedContext?.markdownContext ||
+                      prog.pages
+                        .filter((p) => p.status === 'crawled')
+                        .map((p) => `## ${p.title}\nSource: ${p.canonicalUrl}\n${p.markdown}`)
+                        .join('\n\n')
+                        .slice(0, 12_000);
+                    if (!contextBody.trim()) return;
+                    const safeBlock = wrapUntrustedWebData(prog.seedUrl, contextBody);
+                    const promptText = isRtl
+                      ? `لطفاً داده‌های استخراج‌شده از خزش وب (${prog.crawledCount} صفحه از ${prog.seedUrl}) را تحلیل، جمع‌بندی و نکات کلیدی آن را با ارجاع به آدرس صفحات ارائه بده:\n\n${safeBlock}`
+                      : `Please analyze and synthesize the following crawled web dataset (${prog.crawledCount} pages from ${prog.seedUrl}), highlighting key findings and citing source URLs:\n\n${safeBlock}`;
+                    void sendMessage(promptText);
+                  }}
+                />
+              )}
+
               {/* Input Composer (or Guest 1-Question Limit Gate) */}
               {guestLimitReached ? (
                 <div
@@ -3494,23 +4903,53 @@ export const AiAssistantWidget: React.FC = () => {
                   (input.trim().length > 0 || pendingAttachments.length > 0) &&
                   !loading &&
                   quotaCooldownSec === 0;
-                const activePlaceholder = webScrapeEnabled
+                const activePlaceholder = documentFormat
                   ? isRtl
-                    ? 'لینک سایت یا سوالت رو برای اسکرپ و جستجوی زنده اینترنت بنویس...'
-                    : 'Paste a website URL or ask to scrape & search the live web...'
-                  : artifactModeEnabled
+                    ? `موضوع فایل ${
+                        documentFormat === 'pdf'
+                          ? 'PDF'
+                          : documentFormat === 'docx'
+                            ? 'Word'
+                            : 'پاورپوینت'
+                      } که می‌خوای ایجنت برات بسازه رو بنویس...`
+                    : `Describe the ${documentFormat.toUpperCase()} document you want the AI agent to generate...`
+                  : activeCuoptSkills.length > 0
                     ? isRtl
-                      ? 'نمودار، فلوچارت، شماتیک مدار یا وب‌ویو تعاملی که می‌خوای بکشه رو بنویس...'
-                      : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
-                    : composerPlaceholder;
+                      ? 'مسئله بهینه‌سازی (LP/MILP/VRP، پورتفولیو یا چندهدفه) را برای حل با NVIDIA cuOpt بنویس...'
+                      : 'Describe your LP/MILP/VRP, portfolio, or multi-objective problem for NVIDIA cuOpt...'
+                    : webScrapeEnabled
+                      ? isRtl
+                        ? 'لینک سایت یا سوالت رو برای اسکرپ و جستجوی زنده اینترنت بنویس...'
+                        : 'Paste a website URL or ask to scrape & search the live web...'
+                      : artifactModeEnabled
+                        ? isRtl
+                          ? 'نمودار، فلوچارت، شماتیک مدار یا وب‌ویو تعاملی که می‌خوای بکشه رو بنویس...'
+                          : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
+                        : composerPlaceholder;
                 return (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void sendMessage();
-                    }}
-                    className="flex shrink-0 items-center gap-1.5 border-t border-white/12 bg-slate-900/90 p-3 sm:gap-2"
-                  >
+                  <div className="flex flex-col shrink-0 border-t border-white/12 bg-slate-900/90">
+                    <ExtensionToolsBar isRtl={isRtl} />
+                    <ActiveSkillPill
+                      activeSkill={activeSkill}
+                      autoDisciplinesEnabled={autoDisciplinesEnabled}
+                      projectContextCount={{
+                        glossary: projectContextData.glossary.length,
+                        adrs: projectContextData.adrs.length,
+                      }}
+                      projectContextEnabled={projectContextData.enabled}
+                      isRtl={isRtl}
+                      onExitSkill={() => setActiveSkill(null)}
+                      onToggleAutoDisciplines={toggleAutoDisciplines}
+                      onOpenProjectContext={() => setProjectContextDrawerOpen(true)}
+                      onOpenSkillStore={() => setSkillStoreModalOpen(true)}
+                    />
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void sendMessage();
+                      }}
+                      className="flex shrink-0 items-center gap-1.5 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-2 md:p-3"
+                    >
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -3539,7 +4978,13 @@ export const AiAssistantWidget: React.FC = () => {
                             : 'AI tools & features (Web Scraping, Artifacts, Prompt Inspector, Attachments)'
                         }
                         className={`relative inline-flex h-10 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-                          toolsMenuOpen || webScrapeEnabled || artifactModeEnabled || inspectRefinedPrompt || pendingAttachments.length > 0
+                          toolsMenuOpen ||
+                          webScrapeEnabled ||
+                          artifactModeEnabled ||
+                          inspectRefinedPrompt ||
+                          Boolean(documentFormat) ||
+                          activeCuoptSkills.length > 0 ||
+                          pendingAttachments.length > 0
                             ? 'border-cyan-400/70 bg-cyan-500/18 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.22)]'
                             : 'border-white/15 bg-slate-950/90 text-slate-300 hover:border-cyan-400/50 hover:text-cyan-300'
                         }`}
@@ -3549,6 +4994,10 @@ export const AiAssistantWidget: React.FC = () => {
                             <Globe className="h-3.5 w-3.5 text-emerald-400" />
                             <Layers className="h-3.5 w-3.5 text-cyan-400" />
                           </span>
+                        ) : documentFormat ? (
+                          <FileText className="h-4 w-4 text-amber-400" />
+                        ) : activeCuoptSkills.length > 0 ? (
+                          <Cpu className="h-4 w-4 text-emerald-400" />
                         ) : webScrapeEnabled ? (
                           <Globe className="h-4 w-4 text-emerald-400" />
                         ) : artifactModeEnabled ? (
@@ -3567,7 +5016,12 @@ export const AiAssistantWidget: React.FC = () => {
                           }`}
                         />
 
-                        {(webScrapeEnabled || artifactModeEnabled || inspectRefinedPrompt || pendingAttachments.length > 0) && (
+                        {(webScrapeEnabled ||
+                          artifactModeEnabled ||
+                          inspectRefinedPrompt ||
+                          Boolean(documentFormat) ||
+                          activeCuoptSkills.length > 0 ||
+                          pendingAttachments.length > 0) && (
                           <span className="absolute -top-1 -right-1 flex h-2 w-2">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-500" />
@@ -3580,13 +5034,17 @@ export const AiAssistantWidget: React.FC = () => {
                         <div
                           dir={isRtl ? 'rtl' : 'ltr'}
                           data-testid="ai-chat-tools-dropdown"
-                          className={`absolute bottom-full mb-2 z-50 w-72 sm:w-80 overflow-hidden rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl ${
+                          className={`absolute bottom-full mb-2 z-50 w-[min(19.5rem,calc(100vw-1.5rem))] sm:w-80 max-h-[62dvh] sm:max-h-[72dvh] overflow-y-auto rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl ${
                             isRtl ? 'right-0' : 'left-0'
                           }`}
                         >
                           <div className="flex items-center justify-between border-b border-white/8 px-3 py-2 text-[11px] font-semibold text-slate-400">
                             <span>{isRtl ? 'ویژگی‌ها و قابلیت‌های چت‌بات' : 'Chat Tools & Capabilities'}</span>
-                            {(webScrapeEnabled || artifactModeEnabled || inspectRefinedPrompt) && (
+                            {(webScrapeEnabled ||
+                              artifactModeEnabled ||
+                              inspectRefinedPrompt ||
+                              Boolean(documentFormat) ||
+                              activeCuoptSkills.length > 0) && (
                               <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-300">
                                 {isRtl ? 'فعال' : 'Active'}
                               </span>
@@ -3594,6 +5052,204 @@ export const AiAssistantWidget: React.FC = () => {
                           </div>
 
                           <div className="space-y-1 p-1">
+                            {/* 0. Model Selector inside Tools Dropdown */}
+                            <div
+                              data-testid="ai-tools-model-selector"
+                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
+                            >
+                              <div className="mb-1.5 flex items-center justify-between px-1">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                                  <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+                                  {isRtl ? 'انتخاب مدل هوش مصنوعی' : 'AI Model'}
+                                </span>
+                                <span
+                                  dir={isRtl && Boolean(activeOrchMeta) ? 'rtl' : 'ltr'}
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                                    activeOrchMeta
+                                      ? activeOrchMeta.badgeClass
+                                      : isNvidiaModel(activeModelMeta.id)
+                                        ? 'bg-emerald-500/20 text-emerald-300'
+                                        : 'bg-cyan-500/20 text-cyan-300'
+                                  }`}
+                                >
+                                  {selectedModel === 'auto' ? 'Auto' : activeModelDisplayShortLabel}
+                                </span>
+                              </div>
+                              <div className="mb-2">
+                                <FeaturedOrchestrationModeGrid
+                                  selectedModel={selectedModel}
+                                  isRtl={isRtl}
+                                  compact
+                                  actorTier={spiderActor.tier}
+                                  onSelect={handleSelectChatModel}
+                                  onLockedSelect={() => {
+                                    setToolsMenuOpen(false);
+                                    openGuestAuthModal();
+                                  }}
+                                />
+                              </div>
+                              <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto pr-0.5">
+                                {CHAT_MODEL_CATALOG.filter(
+                                  (m) => !isAnyOrchestrationMode(m.id)
+                                ).map((m) => {
+                                  const active = selectedModel === m.id;
+                                  return (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      onClick={() => handleSelectChatModel(m.id)}
+                                      className={`truncate rounded-lg border px-2 py-1 text-start text-[10px] font-medium transition-colors ${
+                                        active
+                                          ? m.provider === 'nvidia'
+                                            ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
+                                            : 'border-cyan-500/50 bg-cyan-500/20 text-cyan-100'
+                                          : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
+                                      }`}
+                                    >
+                                      {m.shortLabel}
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectChatModel('auto')}
+                                  className={`truncate rounded-lg border px-2 py-1 text-start text-[10px] font-medium transition-colors ${
+                                    selectedModel === 'auto'
+                                      ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-100'
+                                      : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
+                                  }`}
+                                >
+                                  {isRtl ? 'پیش‌فرض سایت (Auto)' : 'Auto (Site Default)'}
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* 0b. Agentic File Generator (PDF / Word / PowerPoint) */}
+                            <div
+                              data-testid="ai-tools-doc-generator"
+                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
+                            >
+                              <div className="mb-1.5 flex items-center justify-between px-1">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                                  <FileText className="h-3.5 w-3.5 text-amber-400" />
+                                  {isRtl ? 'تولید فایل ایجنتیک (PDF / Word / PPT)' : 'Agentic Document Generator'}
+                                </span>
+                                {documentFormat && (
+                                  <span
+                                    dir="ltr"
+                                    className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-200"
+                                  >
+                                    {documentFormat}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    {
+                                      id: 'pdf' as const,
+                                      labelFa: 'فایل PDF',
+                                      labelEn: 'PDF',
+                                      activeClass:
+                                        'border-rose-500/60 bg-rose-500/22 text-rose-100',
+                                    },
+                                    {
+                                      id: 'docx' as const,
+                                      labelFa: 'فایل Word',
+                                      labelEn: 'Word',
+                                      activeClass:
+                                        'border-sky-500/60 bg-sky-500/22 text-sky-100',
+                                    },
+                                    {
+                                      id: 'pptx' as const,
+                                      labelFa: 'پاورپوینت',
+                                      labelEn: 'PPTX',
+                                      activeClass:
+                                        'border-amber-500/60 bg-amber-500/22 text-amber-100',
+                                    },
+                                  ] as const
+                                ).map((opt) => {
+                                  const active = documentFormat === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      data-testid={`ai-doc-mode-${opt.id}`}
+                                      disabled={loading}
+                                      onClick={() =>
+                                        setDocumentFormat((prev) =>
+                                          prev === opt.id ? null : opt.id
+                                        )
+                                      }
+                                      className={`rounded-lg border px-2 py-1.5 text-center text-[10px] font-semibold transition-colors ${
+                                        active
+                                          ? opt.activeClass
+                                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                                      }`}
+                                    >
+                                      {isRtl ? opt.labelFa : opt.labelEn}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* 0c. NVIDIA cuOpt Agentic Skills */}
+                            <div
+                              data-testid="ai-tools-cuopt-skills"
+                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
+                            >
+                              <div className="mb-1.5 flex items-center justify-between px-1">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                                  <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+                                  {isRtl ? 'مهارت‌های NVIDIA cuOpt' : 'NVIDIA cuOpt Skills'}
+                                </span>
+                                {activeCuoptSkills.length > 0 && (
+                                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200">
+                                    {activeCuoptSkills.length}/4
+                                  </span>
+                                )}
+                              </div>
+                              <div className="space-y-1">
+                                {NVIDIA_CUOPT_SKILL_CATALOG.map((skill) => {
+                                  const active = activeCuoptSkills.includes(skill.id);
+                                  return (
+                                    <button
+                                      key={skill.id}
+                                      type="button"
+                                      data-testid={`ai-cuopt-skill-${skill.id}`}
+                                      disabled={loading}
+                                      onClick={() => toggleCuoptSkill(skill.id)}
+                                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-start transition-colors ${
+                                        active
+                                          ? 'border-emerald-500/55 bg-emerald-500/18 text-emerald-100'
+                                          : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="truncate text-[10px] font-semibold">
+                                          {isRtl ? skill.titleFa : skill.titleEn}
+                                        </p>
+                                        <p className="truncate text-[9px] text-slate-400">
+                                          {isRtl ? skill.descFa : skill.descEn}
+                                        </p>
+                                      </div>
+                                      <span
+                                        dir="ltr"
+                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono ${
+                                          active
+                                            ? 'bg-emerald-500/30 text-emerald-100'
+                                            : 'bg-white/10 text-slate-400'
+                                        }`}
+                                      >
+                                        {active ? 'ON' : skill.shortLabel}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
                             {/* 1. Web Scraping & Live Search Toggle */}
                             <button
                               type="button"
@@ -3774,31 +5430,173 @@ export const AiAssistantWidget: React.FC = () => {
                                 PNG / CODE
                               </span>
                             </button>
+
+                            {/* 5. Account & Quotas */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountModalOpen(true);
+                                setToolsMenuOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-cyan-400">
+                                  <Lock className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold">
+                                    {isRtl ? 'حساب کاربری، سهمیه‌ها و ارتقا' : 'Account & Quotas'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-slate-400">
+                                    {isRtl ? 'مدیریت اعتبار، مصرف توکن و پلن' : 'Manage usage caps & upgrade'}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+
+                            {/* 6. Privacy & Memory Opt-Out */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrivacyModalOpen(true);
+                                setToolsMenuOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-purple-400">
+                                  <History className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold">
+                                    {isRtl ? 'حریم خصوصی و حافظه هوش مصنوعی' : 'Privacy & AI Memory'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-slate-400">
+                                    {isRtl ? 'عدم آموزش مدل، حذف حافظه و خروجی داده' : 'Zero model training & memory inspector'}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+
+                            {/* 7. Help Center */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHelpModalOpen(true);
+                                setToolsMenuOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-blue-400">
+                                  <FileText className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold">
+                                    {isRtl ? 'راهنما، آموزش و پشتیبانی فنی' : 'Help Center & FAQ'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-slate-400">
+                                    {isRtl ? 'پرسش‌های متداول و تیکت مهندسی' : 'Documentation & human support'}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+
+                            {/* 8. AI Studio Admin Dashboard */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAiAdminOpen(true);
+                                setToolsMenuOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 px-3 py-2 text-start text-cyan-200 transition-colors hover:bg-cyan-900/40"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-cyan-300">
+                                  <Sliders className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-bold text-white">
+                                    {isRtl ? 'پنل جامع ادمین (۸ ماژول)' : 'AI Studio Admin Dashboard'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-cyan-300/80">
+                                    {isRtl ? 'مدل‌ها، استودیو پرامپت، RAG و ممیزی' : 'Models, prompt eval, RAG & audit'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="rounded bg-cyan-500/30 px-1.5 py-0.5 text-[9px] font-mono text-cyan-100">
+                                RBAC
+                              </span>
+                            </button>
                           </div>
                         </div>
                       )}
                     </div>
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      data-testid="ai-assistant-input"
-                      dir={input.length === 0 ? (isRtl ? 'rtl' : 'ltr') : 'auto'}
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onPaste={(e) => {
-                        const pastedFiles = Array.from(e.clipboardData?.files ?? []);
-                        if (pastedFiles.length > 0) {
-                          e.preventDefault();
-                          void handleAddFiles(pastedFiles);
+                    <div ref={spiderPopoverRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        data-testid="ai-spider-crawl-btn"
+                        disabled={loading}
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          setSpiderPopoverOpen((v) => !v);
+                        }}
+                        aria-label={
+                          isRtl ? 'خزنده وب بدون توکن (Spider Crawl)' : 'Zero-Token Spider Crawl'
                         }
-                      }}
-                      placeholder={activePlaceholder}
-                      aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
-                      maxLength={maxPromptLength}
-                      className={`lg-input min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 font-sans text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs ${
-                        input.length === 0 && isRtl ? 'text-right' : 'text-start'
-                      }`}
-                    />
+                        title={
+                          isRtl ? 'خزنده وب بدون توکن (Spider Crawl)' : 'Zero-Token Spider Crawl'
+                        }
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                          spiderPopoverOpen || spiderProgress?.status === 'running'
+                            ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                            : 'border-white/15 bg-white/5 text-slate-300 hover:border-cyan-400/40 hover:bg-cyan-500/15 hover:text-cyan-200'
+                        }`}
+                      >
+                        <Bug className="h-4 w-4" />
+                      </button>
+                      <SpiderQuickConfigPopover
+                        open={spiderPopoverOpen}
+                        isRtl={isRtl}
+                        disabled={loading}
+                        onClose={() => setSpiderPopoverOpen(false)}
+                        onStartCrawl={startSpiderCrawl}
+                      />
+                    </div>
+                    <div className="relative flex min-w-0 flex-1 items-center">
+                      {slashMenuOpen && (
+                        <SlashCommandMenu
+                          filter={slashFilter}
+                          selectedIndex={slashSelectedIndex}
+                          isRtl={isRtl}
+                          onSelect={handleSelectSlashMenuItem}
+                          onClose={() => setSlashMenuOpen(false)}
+                        />
+                      )}
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        data-testid="ai-assistant-input"
+                        dir={input.length === 0 ? (isRtl ? 'rtl' : 'ltr') : 'auto'}
+                        value={input}
+                        onChange={handleInputChange}
+                        onKeyDown={handleInputKeyDown}
+                        onPaste={(e) => {
+                          const pastedFiles = Array.from(e.clipboardData?.files ?? []);
+                          if (pastedFiles.length > 0) {
+                            e.preventDefault();
+                            void handleAddFiles(pastedFiles);
+                          }
+                        }}
+                        placeholder={activePlaceholder}
+                        aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
+                        maxLength={maxPromptLength}
+                        className={`lg-input w-full rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 font-sans text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs ${
+                          input.length === 0 && isRtl ? 'text-right' : 'text-start'
+                        }`}
+                      />
+                    </div>
                     <button
                       type="button"
                       data-testid="ai-voice-mic-btn"
@@ -3832,7 +5630,8 @@ export const AiAssistantWidget: React.FC = () => {
                       <Send className="h-4 w-4" />
                     </button>
                   </form>
-                );
+                </div>
+              );
               })()}
               </div>
             </div>
@@ -3906,6 +5705,54 @@ export const AiAssistantWidget: React.FC = () => {
           </div>
         </div>
       )}
+      <ProjectContextDrawer
+        isOpen={projectContextDrawerOpen}
+        sessionId={currentSessionId}
+        isRtl={isRtl}
+        onClose={() => setProjectContextDrawerOpen(false)}
+        onContextChanged={refreshProjectContext}
+      />
+      <SkillStoreModal
+        isOpen={skillStoreModalOpen}
+        isRtl={isRtl}
+        onClose={() => setSkillStoreModalOpen(false)}
+        onStoreChanged={refreshProjectContext}
+      />
+      <AccountModal
+        isOpen={accountModalOpen}
+        isRtl={isRtl}
+        isAuthenticated={isAuthenticated}
+        userEmail={userId}
+        userTier={spiderActor.tier}
+        onClose={() => setAccountModalOpen(false)}
+        onLoginSuccess={() => setAccountModalOpen(false)}
+        onLogout={() => {
+          useCustomerStore.getState().logout?.();
+          setAccountModalOpen(false);
+        }}
+      />
+      <PrivacyMemoryModal
+        isOpen={privacyModalOpen}
+        isRtl={isRtl}
+        onClose={() => setPrivacyModalOpen(false)}
+      />
+      <HelpCenterModal
+        isOpen={helpModalOpen}
+        isRtl={isRtl}
+        onClose={() => setHelpModalOpen(false)}
+      />
+      <AiAdminDashboard
+        isOpen={aiAdminOpen}
+        isRtl={isRtl}
+        onClose={() => setAiAdminOpen(false)}
+      />
+      <InlineCanvasDrawer
+        isOpen={canvasOpen}
+        initialContent={canvasContent}
+        isRtl={isRtl}
+        onClose={() => setCanvasOpen(false)}
+        onSave={(updated) => setCanvasContent(updated)}
+      />
       <WebImageLightbox
         image={lightboxImage}
         isRtl={isRtl}

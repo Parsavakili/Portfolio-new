@@ -42,12 +42,12 @@ function getArtifactTypeLabel(type: ChatArtifact['type'], isRtl: boolean): strin
 
 function ArtifactTypeIcon({ type }: { type: ChatArtifact['type'] }) {
   if (type === 'mermaid') {
-    return <GitBranch className="h-4 w-4 text-emerald-400" />;
+    return <GitBranch className="h-4 w-4 shrink-0 text-emerald-400" />;
   }
   if (type === 'svg') {
-    return <PenTool className="h-4 w-4 text-amber-400" />;
+    return <PenTool className="h-4 w-4 shrink-0 text-amber-400" />;
   }
-  return <Globe className="h-4 w-4 text-cyan-400" />;
+  return <Globe className="h-4 w-4 shrink-0 text-cyan-400" />;
 }
 
 export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
@@ -70,15 +70,15 @@ export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
         data-testid="artifact-streaming-card"
-        className="my-2.5 flex items-center justify-between gap-3 rounded-xl border border-cyan-500/35 bg-[#161B22] px-3.5 py-2.5 text-xs text-slate-200"
+        className="my-2.5 flex items-center justify-between gap-3 w-full overflow-hidden rounded-xl border border-cyan-500/35 bg-[#161B22] px-3.5 py-2.5 text-xs text-slate-200"
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/12">
-            <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+            <Loader2 className="h-4 w-4 animate-spin text-cyan-400 shrink-0" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-white">{artifact.title}</p>
-            <p className="mt-0.5 text-[11px] text-cyan-300/90">
+            <p className="mt-0.5 text-[11px] text-cyan-300/90 truncate">
               {isRtl
                 ? `در حال تولید ${getArtifactTypeLabel(artifact.type, true)}...`
                 : `Generating ${getArtifactTypeLabel(artifact.type, false)}...`}
@@ -117,21 +117,35 @@ export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
           : 'border-[#3E4451] bg-[#161B22] hover:border-cyan-500/55 hover:bg-[#1B222D]'
       }`}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0D1117]">
-          <ArtifactTypeIcon type={artifact.type} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-white" title={artifact.title}>
-            {artifact.title}
-          </p>
-          <p className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
-            <span className="truncate">{getArtifactTypeLabel(artifact.type, isRtl)}</span>
-            <span dir="ltr" className="shrink-0 font-mono text-slate-500">
-              {lineCount}L
-            </span>
-          </p>
+      <div className="flex items-center justify-between gap-3 w-full overflow-hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0D1117]">
+            <ArtifactTypeIcon type={artifact.type} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold text-white" title={artifact.title}>
+              {artifact.title}
+            </p>
+            <p className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
+              <span className="truncate">{getArtifactTypeLabel(artifact.type, isRtl)}</span>
+              <span dir="ltr" className="shrink-0 font-mono text-slate-500">
+                {lineCount}L
+              </span>
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          data-testid="artifact-card-preview-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(artifact, 'preview');
+          }}
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/18 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/30 hover:text-white"
+        >
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span>{isRtl ? 'پیش‌نمایش' : 'Preview'}</span>
+        </button>
       </div>
 
       {artifact.type === 'svg' && sanitizedSvg && (
@@ -183,18 +197,6 @@ export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
       )}
 
       <div className="flex items-center justify-end gap-1.5 border-t border-white/8 pt-2">
-        <button
-          type="button"
-          data-testid="artifact-card-preview-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen(artifact, 'preview');
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/18 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/30 hover:text-white"
-        >
-          <Eye className="h-3.5 w-3.5" />
-          <span>{isRtl ? 'پیش‌نمایش' : 'Preview'}</span>
-        </button>
         <button
           type="button"
           data-testid="artifact-card-code-btn"

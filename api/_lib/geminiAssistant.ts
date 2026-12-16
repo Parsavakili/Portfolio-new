@@ -28,27 +28,60 @@ import {
   evictWorkingModel,
   extractGeminiErrorDiagnostics,
   getCachedWorkingModel,
+  isAcademicWriterModel,
+  isAnyOrchestrationMode,
+  isAutonomousAgentModel,
   isModelNotFoundOrUnsupportedError,
+  isNvidiaModel,
   isRetryableGeminiModelError,
+  isSmartOrchestratorModel,
+  isSymphonyOrchestratorModel,
   modelSupportsThinkingConfig,
   recordWorkingModel,
   resolveMainFallbackChain,
   resolveStage1FallbackChain,
   shouldStripThinkingConfigOn400,
+  type NvidiaModelId,
 } from './modelConfig';
 import {
+  executeNvidiaNimRequest,
+  isChatbothelperKeyConfigured,
+  isNvidiaRateLimitOrQuotaError,
+  orderNvidiaKeyPoolByHealth,
+  resolveNvidiaApiKeyPool,
+  sanitizeNvidiaErrorReason,
+  type NvidiaApiKeySlot,
+} from './nvidiaNemotron';
+import {
+  buildCuoptSkillsSystemDirective,
+  detectMatchingCuoptSkills,
+} from './nvidiaCuoptSkills';
+import { runSmartMultiModelOrchestrator } from './smartOrchestrator';
+import {
+  runAcademicPaperOrchestrator,
+  runAutonomousAgentOrchestrator,
+  runSymphonyOrchestrator,
+} from './orchestrator';
+import {
   applySlidingHistoryWindow,
+  buildAgenticDocumentDirective,
   buildArtifactSystemDirective,
   buildCurrentDateContextBlock,
   buildStage1XmlPayload,
   detectArtifactIntent,
+  detectDocumentGenerationIntent,
   determineScrapeMode,
   evaluateStage1PreFilter,
   extractSafeJsonObject,
   getCurrentDateStrings,
+  isAgenticDocumentFormat,
   normalizeImageQueries,
   normalizeSearchQueries,
   shouldEnableGoogleSearch,
+  type AcademicPaperConfig,
+  type AcademicPaperFormat,
+  type OrchestrationLiveState,
+  type OrchestrationStepTrace,
   type PromptComplexity,
   type PromptEngineDebugMeta,
   type PromptEngineStatus,
@@ -78,12 +111,29 @@ import {
 export const GEMINI_FREE_CHAT_MODEL: AiModelId = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
 
 const ALLOWED_GEMINI_MODELS = new Set<AiModelId>([
+  'smart-orchestrator',
+  'symphony-orchestrator',
+  'autonomous-agent',
+  'academic-writer',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-preview',
+  'gemini-3-flash-preview',
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
   'gemini-4-neon',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3.5-bolt-e4b',
+  'moonshotai/kimi-k3.1-pro',
+  'minimaxai/minimax-m3.1-flash',
+  'z-ai/glm-5.3-flash',
+  'perplexity-ai/pplx-decider-v1.3',
+  'nvidia/nemotron-3.5-decision-8b',
+  'kumo-tabular',
+  'kumo-relational',
 ]);
 
 const AI_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
@@ -1013,11 +1063,16 @@ export function buildStage2ModelConfig(params: {
   includeThinkingBudget?: boolean;
   model?: string;
   abortSignal?: AbortSignal;
+  temperatureOverride?: number;
+  maxTokensOverride?: number;
 }): Record<string, unknown> {
   const config: Record<string, unknown> = {
     systemInstruction: params.systemInstruction,
-    maxOutputTokens: STAGE2_TOKEN_CONFIG.maxOutputTokens,
+    maxOutputTokens: params.maxTokensOverride ?? STAGE2_TOKEN_CONFIG.maxOutputTokens,
   };
+  if (typeof params.temperatureOverride === 'number') {
+    config.temperature = params.temperatureOverride;
+  }
   // Eliminate 20-40s default thinking stalls on capable Flash models while
   // skipping thinkingConfig on -lite models that reject it with 400 INVALID_ARGUMENT.
   if (params.includeThinkingBudget !== false && modelSupportsThinkingConfig(params.model)) {
@@ -1071,19 +1126,27 @@ function mergeDistinctSources(
 async function generateWithRetry(params: {
   apiKey: string;
   model: AiModelId;
+  explicitUserModel?: boolean;
   systemInstruction: string;
   contents: ReturnType<typeof buildOptimizedPromptPackage>['contents'];
   enableGoogleSearch?: boolean;
   initialAttemptedModels?: string[];
+  temperatureOverride?: number;
+  maxTokensOverride?: number;
+  abortSignal?: AbortSignal;
   onSearchToolFallback?: () => Promise<LiveWebSearchFallbackResult | null>;
 }): Promise<{
   text: string;
+  reasoningContent?: string;
   latencyMs: number;
   groundingSources: ScrapedWebSource[];
   modelUsed: string;
   attemptedModels: string[];
   finishReason?: string;
 }> {
+  if (params.abortSignal?.aborted) {
+    throw new Error('ABORTED_BY_USER: Request aborted by user');
+  }
   const ai = createGeminiClient(params.apiKey);
 
   const startedAt = Date.now();
@@ -1091,8 +1154,13 @@ async function generateWithRetry(params: {
   const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
   let safeContents = sanitizeContentsForGemini(params.contents);
   const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+  const baseChain = resolveMainFallbackChain(params.model);
   const fallbackChain: string[] = Array.from(
-    new Set([...(cachedStage2 ? [cachedStage2] : []), ...resolveMainFallbackChain(params.model)])
+    new Set([
+      ...(params.explicitUserModel && !isNvidiaModel(params.model) ? [params.model] : []),
+      ...baseChain,
+      ...(cachedStage2 ? [cachedStage2] : []),
+    ])
   );
   const attemptedModels = [...(params.initialAttemptedModels ?? [])];
   const dead404Models = new Set<string>();
@@ -1120,6 +1188,9 @@ async function generateWithRetry(params: {
   };
 
   for (let attempt = 0; attempt < 14; attempt++) {
+    if (params.abortSignal?.aborted) {
+      throw new Error('ABORTED_BY_USER: Request aborted by user');
+    }
     const remainingBudgetMs = overallDeadlineMs - Date.now();
     if (remainingBudgetMs <= 500) break;
 
@@ -1139,6 +1210,14 @@ async function generateWithRetry(params: {
       : remainingBudgetMs;
 
     const attemptAbort = new AbortController();
+    let abortedByExternal = false;
+    const onExternalAbort = () => {
+      abortedByExternal = true;
+      attemptAbort.abort();
+    };
+    if (params.abortSignal) {
+      params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     let timedOutThisAttempt = false;
     const attemptTimer = setTimeout(() => {
       timedOutThisAttempt = true;
@@ -1152,6 +1231,8 @@ async function generateWithRetry(params: {
         includeThinkingBudget,
         model: currentModel,
         abortSignal: attemptAbort.signal,
+        temperatureOverride: params.temperatureOverride,
+        maxTokensOverride: params.maxTokensOverride,
       });
 
       const response = await ai.models.generateContent({
@@ -1189,6 +1270,9 @@ async function generateWithRetry(params: {
         finishReason,
       };
     } catch (err: unknown) {
+      if (abortedByExternal || params.abortSignal?.aborted) {
+        throw new Error('ABORTED_BY_USER: Request aborted by user');
+      }
       const effectiveErr = timedOutThisAttempt
         ? new Error(`DEADLINE_EXCEEDED: Request exceeded ${perAttemptBudgetMs}ms`)
         : err;
@@ -1216,8 +1300,17 @@ async function generateWithRetry(params: {
             [...attemptedModels, ...dead404Models],
             { preferLite: false, limit: 6 }
           );
+          const insertAt = fallbackChain.findIndex((m, idx) => idx > modelIdx && m.includes('2.5'));
+          let offset = 0;
           for (const d of discoveredList) {
-            if (!fallbackChain.includes(d)) fallbackChain.push(d);
+            if (!fallbackChain.includes(d)) {
+              if (insertAt !== -1 && !d.includes('2.5')) {
+                fallbackChain.splice(insertAt + offset, 0, d);
+                offset += 1;
+              } else {
+                fallbackChain.push(d);
+              }
+            }
           }
         }
         const nextIdx = findNextHealthyIdx(modelIdx + 1);
@@ -1299,6 +1392,9 @@ async function generateWithRetry(params: {
       throw new GeminiStageExecutionError(currentModel, attemptedModels, effectiveErr);
     } finally {
       clearTimeout(attemptTimer);
+      if (params.abortSignal) {
+        params.abortSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -1312,19 +1408,27 @@ async function generateWithRetry(params: {
 async function generateStreamWithRetry(params: {
   apiKey: string;
   model: AiModelId;
+  explicitUserModel?: boolean;
   systemInstruction: string;
   contents: ReturnType<typeof buildOptimizedPromptPackage>['contents'];
   enableGoogleSearch?: boolean;
+  temperatureOverride?: number;
+  maxTokensOverride?: number;
+  abortSignal?: AbortSignal;
   onDelta: (textChunk: string) => void;
   onSearchToolFallback?: () => Promise<LiveWebSearchFallbackResult | null>;
 }): Promise<{
   text: string;
+  reasoningContent?: string;
   latencyMs: number;
   groundingSources: ScrapedWebSource[];
   modelUsed: string;
   attemptedModels: string[];
   finishReason?: string;
 }> {
+  if (params.abortSignal?.aborted) {
+    throw new Error('ABORTED_BY_USER: Request aborted by user');
+  }
   const ai = createGeminiClient(params.apiKey);
 
   const startedAt = Date.now();
@@ -1332,8 +1436,13 @@ async function generateStreamWithRetry(params: {
   const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
   let safeContents = sanitizeContentsForGemini(params.contents);
   const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+  const baseChain = resolveMainFallbackChain(params.model);
   const fallbackChain: string[] = Array.from(
-    new Set([...(cachedStage2 ? [cachedStage2] : []), ...resolveMainFallbackChain(params.model)])
+    new Set([
+      ...(params.explicitUserModel && !isNvidiaModel(params.model) ? [params.model] : []),
+      ...baseChain,
+      ...(cachedStage2 ? [cachedStage2] : []),
+    ])
   );
   const attemptedModels: string[] = [];
   const dead404Models = new Set<string>();
@@ -1361,6 +1470,9 @@ async function generateStreamWithRetry(params: {
   };
 
   for (let attempt = 0; attempt < 14; attempt++) {
+    if (params.abortSignal?.aborted) {
+      throw new Error('ABORTED_BY_USER: Request aborted by user');
+    }
     const remainingBudgetMs = overallFirstChunkDeadlineMs - Date.now();
     if (remainingBudgetMs <= 500) break;
 
@@ -1388,6 +1500,14 @@ async function generateStreamWithRetry(params: {
       : remainingBudgetMs;
 
     const attemptAbort = new AbortController();
+    let abortedByExternal = false;
+    const onExternalAbort = () => {
+      abortedByExternal = true;
+      attemptAbort.abort();
+    };
+    if (params.abortSignal) {
+      params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     let timedOutFirstChunk = false;
 
     try {
@@ -1397,6 +1517,8 @@ async function generateStreamWithRetry(params: {
         includeThinkingBudget,
         model: currentModel,
         abortSignal: attemptAbort.signal,
+        temperatureOverride: params.temperatureOverride,
+        maxTokensOverride: params.maxTokensOverride,
       });
 
       const firstChunkDeadlineMs = Date.now() + perAttemptFirstChunkBudgetMs;
@@ -1521,8 +1643,17 @@ async function generateStreamWithRetry(params: {
           [...attemptedModels, ...dead404Models],
           { preferLite: false, limit: 6 }
         );
+        const insertAt = fallbackChain.findIndex((m, idx) => idx > modelIdx && m.includes('2.5'));
+        let offset = 0;
         for (const d of discoveredList) {
-          if (!fallbackChain.includes(d)) fallbackChain.push(d);
+          if (!fallbackChain.includes(d)) {
+            if (insertAt !== -1 && !d.includes('2.5')) {
+              fallbackChain.splice(insertAt + offset, 0, d);
+              offset += 1;
+            } else {
+              fallbackChain.push(d);
+            }
+          }
         }
         const discoveredIdx = findNextHealthyIdx(modelIdx + 1);
         if (discoveredIdx !== -1) {
@@ -1532,7 +1663,13 @@ async function generateStreamWithRetry(params: {
       }
       break;
     } catch (err: unknown) {
+      if (params.abortSignal) {
+        params.abortSignal.removeEventListener('abort', onExternalAbort);
+      }
       attemptAbort.abort();
+      if (abortedByExternal || params.abortSignal?.aborted) {
+        throw new Error('ABORTED_BY_USER: Request aborted by user');
+      }
       const effectiveErr = timedOutFirstChunk
         ? new Error(`DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`)
         : err;
@@ -1576,8 +1713,17 @@ async function generateStreamWithRetry(params: {
             [...attemptedModels, ...dead404Models],
             { preferLite: false, limit: 6 }
           );
+          const insertAt = fallbackChain.findIndex((m, idx) => idx > modelIdx && m.includes('2.5'));
+          let offset = 0;
           for (const d of discoveredList) {
-            if (!fallbackChain.includes(d)) fallbackChain.push(d);
+            if (!fallbackChain.includes(d)) {
+              if (insertAt !== -1 && !d.includes('2.5')) {
+                fallbackChain.splice(insertAt + offset, 0, d);
+                offset += 1;
+              } else {
+                fallbackChain.push(d);
+              }
+            }
           }
         }
         const nextIdx = findNextHealthyIdx(modelIdx + 1);
@@ -1726,7 +1872,8 @@ export function mapGeminiFailureResponse(
     stageErr && stageErr.attemptedModels.length > 0 ? stageErr.attemptedModels : [modelUsed];
 
   const codeLabel = diag.httpStatus ? String(diag.httpStatus) : diag.apiCode;
-  const reason = diag.reason || 'Upstream request failed';
+  const reason = sanitizeNvidiaErrorReason(diag.reason || 'Upstream request failed');
+  const isNvidiaErr = isNvidiaModel(modelUsed) || /nvidia nim/i.test(reason);
   const detail = `code=${codeLabel} (${diag.apiCode}), model=${modelUsed}, attempted=[${attemptedModels.join(' -> ')}]: ${reason}`;
 
   if (
@@ -1737,11 +1884,14 @@ export function mapGeminiFailureResponse(
   ) {
     return {
       status: 401,
-      error:
-        preferredLang === 'fa'
+      error: isNvidiaErr
+        ? preferredLang === 'fa'
+          ? `کلید NVIDIA_API_KEY معتبر نیست یا دسترسی ندارد (کد ${codeLabel}، مدل ${modelUsed}): ${reason}`
+          : `NVIDIA NIM API error (code: ${codeLabel}, model: ${modelUsed}): ${reason}. Please verify NVIDIA_API_KEY in Settings > Secrets.`
+        : preferredLang === 'fa'
           ? `کلید API معتبر نیست یا دسترسی ندارد (کد ${codeLabel}، مدل ${modelUsed}): ${reason}`
           : `Gemini API error (code: ${codeLabel}, model: ${modelUsed}): ${reason}. Please verify GEMINI_API_KEY in Settings > Secrets.`,
-      code: 'GEMINI_KEY_INVALID',
+      code: isNvidiaErr ? 'NVIDIA_KEY_INVALID' : 'GEMINI_KEY_INVALID',
       detail,
       modelUsed,
       attemptedModels,
@@ -2448,12 +2598,57 @@ export async function handleGeminiAiChat(
       prompt?: unknown;
       history?: unknown;
       language?: unknown;
+      model?: unknown;
       pageContext?: unknown;
       attachments?: unknown;
       audioInput?: unknown;
       webScrape?: unknown;
       artifactMode?: unknown;
+      cuoptSkills?: unknown;
+      documentFormat?: unknown;
+      academicConfig?: unknown;
       stream?: unknown;
+    };
+
+    const requestedModelRaw = typeof body.model === 'string' ? body.model.trim() : '';
+    const requestedModelOverride =
+      requestedModelRaw &&
+      requestedModelRaw !== 'auto' &&
+      ALLOWED_GEMINI_MODELS.has(requestedModelRaw as AiModelId)
+        ? (requestedModelRaw as AiModelId)
+        : undefined;
+    const activeModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
+    const usingSmartOrchestrator = isSmartOrchestratorModel(activeModel);
+    const usingSymphony = isSymphonyOrchestratorModel(activeModel);
+    const usingAutonomousAgent = isAutonomousAgentModel(activeModel);
+    const usingAcademicWriter = isAcademicWriterModel(activeModel);
+    const usingAnyOrchestration = isAnyOrchestrationMode(activeModel);
+    const usingNvidia = isNvidiaModel(activeModel);
+
+    const parsedAcademicFormatRaw =
+      body.academicConfig &&
+      typeof body.academicConfig === 'object' &&
+      !Array.isArray(body.academicConfig) &&
+      typeof (body.academicConfig as { format?: unknown }).format === 'string'
+        ? (body.academicConfig as { format: string }).format.trim().toLowerCase()
+        : 'ieee';
+    const academicFormat: AcademicPaperFormat = (
+      ['ieee', 'acm', 'nature', 'general'] as const
+    ).includes(parsedAcademicFormatRaw as AcademicPaperFormat)
+      ? (parsedAcademicFormatRaw as AcademicPaperFormat)
+      : 'ieee';
+    const parsedAcademicLangRaw =
+      body.academicConfig &&
+      typeof body.academicConfig === 'object' &&
+      !Array.isArray(body.academicConfig) &&
+      typeof (body.academicConfig as { language?: unknown }).language === 'string'
+        ? (body.academicConfig as { language: string }).language.trim().toLowerCase()
+        : body.language === 'fa'
+          ? 'fa'
+          : 'en';
+    const academicConfig: AcademicPaperConfig = {
+      format: academicFormat,
+      language: parsedAcademicLangRaw === 'fa' ? 'fa' : 'en',
     };
 
     const parsedAudio = parseChatAudioInput(body.audioInput);
@@ -2468,6 +2663,9 @@ export async function handleGeminiAiChat(
 
     const webScrapeEnabled = body.webScrape === true;
     const artifactModeEnabled = body.artifactMode === true;
+    const explicitDocumentFormat = isAgenticDocumentFormat(body.documentFormat)
+      ? body.documentFormat
+      : null;
     const streamEnabled = body.stream === true;
 
     const parsedAttachments = parseChatAttachments(body.attachments);
@@ -2506,7 +2704,37 @@ export async function handleGeminiAiChat(
     }
 
     const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-    if (!apiKey) {
+    const nvidiaKeyPool = resolveNvidiaApiKeyPool();
+    const orderedNvidiaPool = orderNvidiaKeyPoolByHealth(nvidiaKeyPool);
+    const nvidiaApiKey = orderedNvidiaPool[0]?.key ?? '';
+
+    if (usingAnyOrchestration && !apiKey && !nvidiaApiKey) {
+      aiRuntimeTelemetry.totalErrors += 1;
+      aiRuntimeTelemetry.lastError = 'AI_KEYS_MISSING';
+      res.status(503).json({
+        error:
+          body.language === 'en'
+            ? 'Multi-model orchestration requires GEMINI_API_KEY, NVIDIA_API_KEY, or CHATBOTHELPER_API_KEY in Settings > Secrets.'
+            : 'برای حالت‌های هوشمند چندمدله حداقل یکی از کلیدهای GEMINI_API_KEY، NVIDIA_API_KEY یا CHATBOTHELPER_API_KEY باید در تنظیمات سرور ثبت شده باشد.',
+        code: 'GEMINI_KEY_MISSING',
+      });
+      return;
+    }
+
+    if (usingNvidia && !nvidiaApiKey) {
+      aiRuntimeTelemetry.totalErrors += 1;
+      aiRuntimeTelemetry.lastError = 'NVIDIA_KEY_MISSING';
+      res.status(503).json({
+        error:
+          body.language === 'en'
+            ? 'NVIDIA API key is not configured. Please add NVIDIA_API_KEY or CHATBOTHELPER_API_KEY in Settings > Secrets.'
+            : 'کلید NVIDIA_API_KEY یا CHATBOTHELPER_API_KEY در تنظیمات سرور (Settings > Secrets) ثبت نشده است.',
+        code: 'NVIDIA_KEY_MISSING',
+      });
+      return;
+    }
+
+    if (!usingNvidia && !usingAnyOrchestration && !apiKey && !nvidiaApiKey) {
       aiRuntimeTelemetry.totalErrors += 1;
       aiRuntimeTelemetry.lastError = 'GEMINI_KEY_MISSING';
       res.status(503).json({
@@ -2583,10 +2811,19 @@ export async function handleGeminiAiChat(
       }
       res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
     };
-    res.on('close', stopSseKeepAlive);
+    const requestAbortController = new AbortController();
+    const handleClientDisconnect = () => {
+      stopSseKeepAlive();
+      if (!res.writableEnded) {
+        requestAbortController.abort();
+      }
+    };
+    res.on('close', handleClientDisconnect);
+    req.on('aborted', () => {
+      requestAbortController.abort();
+    });
 
     try {
-      const activeModel = resolveConfiguredModel(cfg.aiModel);
       const rawHistoryParsed = parseChatHistory(body.history, Math.max(8, cfg.aiMaxHistoryTurns || 8));
       // Strict sliding-window quota protection: cap Stage 2 history at last 8 messages
       const historyParsed = applySlidingHistoryWindow(rawHistoryParsed, {
@@ -2644,7 +2881,7 @@ export async function handleGeminiAiChat(
         latencyMs: 0,
       };
 
-      if (stage1Decision.shouldRunStage1) {
+      if (stage1Decision.shouldRunStage1 && Boolean(apiKey)) {
         sendSse('stage', { phase: 'refining' });
         refinedResult = await refineUserPrompt(
           apiKey,
@@ -2821,10 +3058,30 @@ export async function handleGeminiAiChat(
         targetLanguage: optimized.targetLanguage,
       });
 
+      const activeCuoptSkills = detectMatchingCuoptSkills(
+        `${rawPrompt}\n${refinedResult.compiledPrompt || ''}`,
+        body.cuoptSkills
+      );
+      const cuoptDirective = buildCuoptSkillsSystemDirective(
+        activeCuoptSkills,
+        optimized.targetLanguage
+      );
+
+      const documentIntent = detectDocumentGenerationIntent(
+        `${rawPrompt}\n${refinedResult.compiledPrompt || ''}`,
+        explicitDocumentFormat
+      );
+      const documentDirective = buildAgenticDocumentDirective({
+        format: documentIntent.format,
+        targetLanguage: optimized.targetLanguage,
+      });
+
       const systemInstructionWithDate = [
         buildCurrentDateContextBlock(),
         personaInjection,
         specDirectivesInSystem,
+        cuoptDirective,
+        documentDirective,
         artifactDirective,
         searchQualityDirective,
         optimized.systemInstruction,
@@ -3058,26 +3315,436 @@ export async function handleGeminiAiChat(
           }
         : undefined;
 
-      const result = streamEnabled
-        ? await generateStreamWithRetry({
-            apiKey,
-            model: activeModel,
-            systemInstruction: systemInstructionWithDate,
-            contents: stage2Contents,
-            enableGoogleSearch: shouldAttachGeminiGoogleSearch,
-            onDelta: (chunkText) => {
-              sendSse('delta', { text: chunkText });
-            },
-            onSearchToolFallback: handleSearchToolFallback,
-          })
-        : await generateWithRetry({
-            apiKey,
-            model: activeModel,
-            systemInstruction: systemInstructionWithDate,
-            contents: stage2Contents,
-            enableGoogleSearch: shouldAttachGeminiGoogleSearch,
-            onSearchToolFallback: handleSearchToolFallback,
-          });
+      let nvidiaPreSearchSources: ScrapedWebSource[] = [];
+      let nvidiaContents = stage2Contents;
+      if (
+        (usingNvidia || (usingAnyOrchestration && !apiKey)) &&
+        shouldAttachGeminiGoogleSearch &&
+        handleSearchToolFallback
+      ) {
+        const fb = await handleSearchToolFallback().catch(() => null);
+        if (fb) {
+          if (fb.contextBlock) {
+            nvidiaContents = appendFallbackContextBlockToContents(nvidiaContents, fb.contextBlock);
+          }
+          if (fb.sources.length > 0) {
+            nvidiaPreSearchSources = fb.sources;
+          }
+        }
+      }
+
+      const hasImageAttachments = attachments.some((att) => att.kind === 'image');
+      const decisionContextText = [
+        urlContextBlock,
+        ...historyParsed.map((h) => `${h.role}: ${h.text}`),
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const buildSharedGeminiRunner = () =>
+        apiKey
+          ? async (runnerParams: {
+              systemInstruction: string;
+              contents: GeminiContentMessage[];
+              temperatureOverride?: number;
+              maxTokensOverride?: number;
+              enableGoogleSearch?: boolean;
+              abortSignal?: AbortSignal;
+              onDelta?: (chunkText: string) => void;
+            }) => {
+              const shouldSearch =
+                typeof runnerParams.enableGoogleSearch === 'boolean'
+                  ? runnerParams.enableGoogleSearch
+                  : shouldAttachGeminiGoogleSearch;
+              return runnerParams.onDelta && streamEnabled
+                ? generateStreamWithRetry({
+                    apiKey,
+                    model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+                    explicitUserModel: false,
+                    systemInstruction: runnerParams.systemInstruction,
+                    contents: runnerParams.contents,
+                    enableGoogleSearch: shouldSearch,
+                    temperatureOverride: runnerParams.temperatureOverride,
+                    maxTokensOverride: runnerParams.maxTokensOverride,
+                    abortSignal: runnerParams.abortSignal ?? requestAbortController.signal,
+                    onDelta: runnerParams.onDelta,
+                    onSearchToolFallback: shouldSearch ? handleSearchToolFallback : undefined,
+                  })
+                : generateWithRetry({
+                    apiKey,
+                    model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+                    explicitUserModel: false,
+                    systemInstruction: runnerParams.systemInstruction,
+                    contents: runnerParams.contents,
+                    enableGoogleSearch: shouldSearch,
+                    temperatureOverride: runnerParams.temperatureOverride,
+                    maxTokensOverride: runnerParams.maxTokensOverride,
+                    abortSignal: runnerParams.abortSignal ?? requestAbortController.signal,
+                    onSearchToolFallback: shouldSearch ? handleSearchToolFallback : undefined,
+                  });
+            }
+          : undefined;
+
+      const result: {
+        text: string;
+        reasoningContent?: string;
+        latencyMs: number;
+        groundingSources: ScrapedWebSource[];
+        modelUsed: string;
+        attemptedModels: string[];
+        orchestrationSteps?: OrchestrationStepTrace[];
+        orchestrationData?: OrchestrationLiveState;
+        finishReason?: string;
+      } = usingSymphony
+        ? await (async () => {
+            try {
+              const orchResult = await runSymphonyOrchestrator({
+                nvidiaApiKey,
+                nvidiaKeyPool,
+                geminiApiKey: apiKey,
+                rawPrompt: optimized.cleanedInput || rawPrompt,
+                compiledPrompt: refinedResult.compiledPrompt,
+                systemInstruction: systemInstructionWithDate,
+                contents: nvidiaContents,
+                hasImages: hasImageAttachments,
+                needsWebSearch: shouldAttachGeminiGoogleSearch,
+                thinkingLevel: cfg.aiThinkingLevel,
+                targetLanguage: optimized.targetLanguage,
+                activeCuoptSkills,
+                contextTextForDecision: decisionContextText,
+                stream: streamEnabled,
+                abortSignal: requestAbortController.signal,
+                onOrchestration: (orchState) => {
+                  sendSse('orchestration', orchState);
+                },
+                onDelta: streamEnabled
+                  ? (chunkText) => {
+                      sendSse('delta', { text: chunkText });
+                    }
+                  : undefined,
+                runGeminiRunner: buildSharedGeminiRunner(),
+              });
+              return {
+                text: orchResult.text,
+                reasoningContent: orchResult.reasoningContent,
+                latencyMs: orchResult.latencyMs,
+                groundingSources:
+                  orchResult.groundingSources.length > 0
+                    ? orchResult.groundingSources
+                    : nvidiaPreSearchSources,
+                modelUsed: orchResult.modelUsed,
+                attemptedModels: orchResult.attemptedModels,
+                orchestrationSteps: orchResult.orchestrationSteps,
+                orchestrationData: orchResult.orchestrationData,
+                finishReason: orchResult.finishReason,
+              };
+            } catch (orchErr) {
+              throw new GeminiStageExecutionError(activeModel, [activeModel], orchErr);
+            }
+          })()
+        : usingAutonomousAgent
+          ? await (async () => {
+              try {
+                const orchResult = await runAutonomousAgentOrchestrator({
+                  nvidiaApiKey,
+                  nvidiaKeyPool,
+                  geminiApiKey: apiKey,
+                  rawPrompt: optimized.cleanedInput || rawPrompt,
+                  compiledPrompt: refinedResult.compiledPrompt,
+                  systemInstruction: systemInstructionWithDate,
+                  contents: nvidiaContents,
+                  needsWebSearch: shouldAttachGeminiGoogleSearch,
+                  thinkingLevel: cfg.aiThinkingLevel,
+                  targetLanguage: optimized.targetLanguage,
+                  activeCuoptSkills,
+                  artifactEnabled: artifactDecision.enabled,
+                  documentFormat: documentIntent.format,
+                  stream: streamEnabled,
+                  abortSignal: requestAbortController.signal,
+                  onOrchestration: (orchState) => {
+                    sendSse('orchestration', orchState);
+                  },
+                  onDelta: streamEnabled
+                    ? (chunkText) => {
+                        sendSse('delta', { text: chunkText });
+                      }
+                    : undefined,
+                  runGeminiRunner: buildSharedGeminiRunner(),
+                });
+                return {
+                  text: orchResult.text,
+                  reasoningContent: orchResult.reasoningContent,
+                  latencyMs: orchResult.latencyMs,
+                  groundingSources:
+                    orchResult.groundingSources.length > 0
+                      ? orchResult.groundingSources
+                      : nvidiaPreSearchSources,
+                  modelUsed: orchResult.modelUsed,
+                  attemptedModels: orchResult.attemptedModels,
+                  orchestrationSteps: orchResult.orchestrationSteps,
+                  orchestrationData: orchResult.orchestrationData,
+                  finishReason: orchResult.finishReason,
+                };
+              } catch (orchErr) {
+                throw new GeminiStageExecutionError(activeModel, [activeModel], orchErr);
+              }
+            })()
+          : usingAcademicWriter
+            ? await (async () => {
+                try {
+                  const orchResult = await runAcademicPaperOrchestrator({
+                    nvidiaApiKey,
+                    nvidiaKeyPool,
+                    geminiApiKey: apiKey,
+                    rawPrompt: optimized.cleanedInput || rawPrompt,
+                    academicConfig,
+                    systemInstruction: systemInstructionWithDate,
+                    contents: nvidiaContents,
+                    needsWebSearch: shouldAttachGeminiGoogleSearch,
+                    thinkingLevel: cfg.aiThinkingLevel,
+                    stream: streamEnabled,
+                    abortSignal: requestAbortController.signal,
+                    onOrchestration: (orchState) => {
+                      sendSse('orchestration', orchState);
+                    },
+                    onDelta: streamEnabled
+                      ? (chunkText) => {
+                          sendSse('delta', { text: chunkText });
+                        }
+                      : undefined,
+                    runGeminiRunner: buildSharedGeminiRunner(),
+                  });
+                  return {
+                    text: orchResult.text,
+                    reasoningContent: orchResult.reasoningContent,
+                    latencyMs: orchResult.latencyMs,
+                    groundingSources:
+                      orchResult.groundingSources.length > 0
+                        ? orchResult.groundingSources
+                        : nvidiaPreSearchSources,
+                    modelUsed: orchResult.modelUsed,
+                    attemptedModels: orchResult.attemptedModels,
+                    orchestrationSteps: orchResult.orchestrationSteps,
+                    orchestrationData: orchResult.orchestrationData,
+                    finishReason: orchResult.finishReason,
+                  };
+                } catch (orchErr) {
+                  throw new GeminiStageExecutionError(activeModel, [activeModel], orchErr);
+                }
+              })()
+            : usingSmartOrchestrator
+              ? await (async () => {
+                  try {
+                    const orchResult = await runSmartMultiModelOrchestrator({
+                      nvidiaApiKey,
+                      nvidiaKeyPool,
+                      geminiApiKey: apiKey,
+                      rawPrompt: optimized.cleanedInput || rawPrompt,
+                      compiledPrompt: refinedResult.compiledPrompt,
+                      systemInstruction: systemInstructionWithDate,
+                      contents: nvidiaContents,
+                      hasImages: hasImageAttachments,
+                      intent: refinedResult.intent,
+                      complexity: refinedResult.complexity,
+                      thinkingLevel: cfg.aiThinkingLevel,
+                      targetLanguage: optimized.targetLanguage,
+                      activeCuoptSkills,
+                      documentFormat: documentIntent.format,
+                      contextTextForDecision: decisionContextText,
+                      stream: streamEnabled,
+                      onStage: (payload) => {
+                        sendSse('stage', payload);
+                      },
+                      onDelta: streamEnabled
+                        ? (chunkText) => {
+                            sendSse('delta', { text: chunkText });
+                          }
+                        : undefined,
+                      runGeminiAggregator: apiKey
+                        ? async (aggParams) =>
+                            streamEnabled
+                              ? generateStreamWithRetry({
+                                  apiKey,
+                                  model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+                                  explicitUserModel: false,
+                                  systemInstruction: aggParams.systemInstruction,
+                                  contents: aggParams.contents,
+                                  enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+                                  onDelta: aggParams.onDelta ?? (() => {}),
+                                  onSearchToolFallback: handleSearchToolFallback,
+                                })
+                              : generateWithRetry({
+                                  apiKey,
+                                  model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+                                  explicitUserModel: false,
+                                  systemInstruction: aggParams.systemInstruction,
+                                  contents: aggParams.contents,
+                                  enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+                                  onSearchToolFallback: handleSearchToolFallback,
+                                })
+                        : undefined,
+                    });
+                    return {
+                      text: orchResult.text,
+                      reasoningContent: orchResult.reasoningContent,
+                      latencyMs: orchResult.latencyMs,
+                      groundingSources:
+                        orchResult.groundingSources.length > 0
+                          ? orchResult.groundingSources
+                          : nvidiaPreSearchSources,
+                      modelUsed: orchResult.modelUsed,
+                      attemptedModels: orchResult.attemptedModels,
+                      orchestrationSteps: orchResult.orchestrationSteps,
+                      finishReason: orchResult.finishReason,
+                    };
+                  } catch (orchErr) {
+                    throw new GeminiStageExecutionError(activeModel, [activeModel], orchErr);
+                  }
+                })()
+        : usingNvidia
+          ? await (async () => {
+              try {
+                const nimResult = await executeNvidiaNimRequest({
+                  apiKey: nvidiaApiKey,
+                  fallbackKeyPool: nvidiaKeyPool,
+                  model: activeModel as NvidiaModelId,
+                  rawPrompt: optimized.cleanedInput || rawPrompt,
+                  systemInstruction: systemInstructionWithDate,
+                  contents: nvidiaContents,
+                  stream: streamEnabled,
+                  thinkingLevel: cfg.aiThinkingLevel,
+                  targetLanguage: optimized.targetLanguage,
+                  contextTextForDecision: decisionContextText,
+                  onDelta: streamEnabled
+                    ? (chunkText) => {
+                        sendSse('delta', { text: chunkText });
+                      }
+                    : undefined,
+                });
+                return {
+                  text: nimResult.text,
+                  reasoningContent: nimResult.reasoningContent,
+                  latencyMs: nimResult.latencyMs,
+                  groundingSources: nvidiaPreSearchSources,
+                  modelUsed: nimResult.modelUsed,
+                  attemptedModels: nimResult.attemptedModels,
+                  finishReason: nimResult.finishReason,
+                };
+              } catch (nimErr) {
+                throw new GeminiStageExecutionError(activeModel, [activeModel], nimErr);
+              }
+            })()
+          : await (async () => {
+              const buildFailoverPool = (): NvidiaApiKeySlot[] => {
+                const helperSlots = nvidiaKeyPool.filter((s) => s.label === 'chatbothelper');
+                const primarySlots = nvidiaKeyPool.filter((s) => s.label !== 'chatbothelper');
+                return [...helperSlots, ...primarySlots];
+              };
+
+              if (!apiKey && nvidiaKeyPool.length > 0) {
+                const failoverModel: NvidiaModelId = hasImageAttachments
+                  ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+                  : 'nvidia/nemotron-3.5-lightning-30b-a3b';
+                const nimFailover = await executeNvidiaNimRequest({
+                  apiKey: buildFailoverPool()[0].key,
+                  fallbackKeyPool: buildFailoverPool(),
+                  model: failoverModel,
+                  rawPrompt: optimized.cleanedInput || rawPrompt,
+                  systemInstruction: systemInstructionWithDate,
+                  contents: nvidiaContents,
+                  stream: streamEnabled,
+                  thinkingLevel: cfg.aiThinkingLevel,
+                  targetLanguage: optimized.targetLanguage,
+                  onDelta: streamEnabled
+                    ? (chunkText) => {
+                        sendSse('delta', { text: chunkText });
+                      }
+                    : undefined,
+                });
+                return {
+                  text: nimFailover.text,
+                  reasoningContent: nimFailover.reasoningContent,
+                  latencyMs: nimFailover.latencyMs,
+                  groundingSources: nvidiaPreSearchSources,
+                  modelUsed: nimFailover.modelUsed,
+                  attemptedModels: nimFailover.attemptedModels,
+                  finishReason: nimFailover.finishReason,
+                };
+              }
+
+              let emittedGeminiDelta = false;
+              try {
+                return streamEnabled
+                  ? await generateStreamWithRetry({
+                      apiKey,
+                      model: activeModel,
+                      explicitUserModel: Boolean(requestedModelOverride),
+                      systemInstruction: systemInstructionWithDate,
+                      contents: stage2Contents,
+                      enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+                      onDelta: (chunkText) => {
+                        emittedGeminiDelta = true;
+                        sendSse('delta', { text: chunkText });
+                      },
+                      onSearchToolFallback: handleSearchToolFallback,
+                    })
+                  : await generateWithRetry({
+                      apiKey,
+                      model: activeModel,
+                      explicitUserModel: Boolean(requestedModelOverride),
+                      systemInstruction: systemInstructionWithDate,
+                      contents: stage2Contents,
+                      enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+                      onSearchToolFallback: handleSearchToolFallback,
+                    });
+              } catch (geminiErr: unknown) {
+                const geminiDiag = extractGeminiErrorDiagnostics(geminiErr);
+                const isQuotaOrLimit =
+                  geminiDiag.httpStatus === 429 ||
+                  geminiDiag.httpStatus === 503 ||
+                  geminiDiag.apiCode === 'RESOURCE_EXHAUSTED' ||
+                  isNvidiaRateLimitOrQuotaError(geminiErr);
+
+                if (!emittedGeminiDelta && isQuotaOrLimit && nvidiaKeyPool.length > 0) {
+                  const failoverPool = buildFailoverPool();
+                  const failoverModel: NvidiaModelId = hasImageAttachments
+                    ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+                    : 'nvidia/nemotron-3.5-lightning-30b-a3b';
+                  const priorAttempts =
+                    geminiErr instanceof GeminiStageExecutionError
+                      ? [...geminiErr.attemptedModels]
+                      : [activeModel];
+                  const nimFailover = await executeNvidiaNimRequest({
+                    apiKey: failoverPool[0].key,
+                    fallbackKeyPool: failoverPool,
+                    model: failoverModel,
+                    rawPrompt: optimized.cleanedInput || rawPrompt,
+                    systemInstruction: systemInstructionWithDate,
+                    contents: nvidiaContents,
+                    stream: streamEnabled,
+                    thinkingLevel: cfg.aiThinkingLevel,
+                    targetLanguage: optimized.targetLanguage,
+                    onDelta: streamEnabled
+                      ? (chunkText) => {
+                          sendSse('delta', { text: chunkText });
+                        }
+                      : undefined,
+                  });
+                  return {
+                    text: nimFailover.text,
+                    reasoningContent: nimFailover.reasoningContent,
+                    latencyMs: nimFailover.latencyMs,
+                    groundingSources: nvidiaPreSearchSources,
+                    modelUsed: nimFailover.modelUsed,
+                    attemptedModels: Array.from(
+                      new Set([...priorAttempts, ...nimFailover.attemptedModels])
+                    ),
+                    finishReason: nimFailover.finishReason,
+                  };
+                }
+                throw geminiErr;
+              }
+            })();
 
       const finalReply =
         result.text ||
@@ -3141,6 +3808,11 @@ export async function handleGeminiAiChat(
         stage1Model: refinedResult.stage1Model,
         stage2Model: finalStage2Model,
         attemptedModels: result.attemptedModels,
+        ...(result.reasoningContent ? { reasoningContent: result.reasoningContent } : {}),
+        ...(result.orchestrationSteps && result.orchestrationSteps.length > 0
+          ? { orchestrationSteps: result.orchestrationSteps }
+          : {}),
+        ...(result.orchestrationData ? { orchestrationData: result.orchestrationData } : {}),
         latencyMs: refinedResult.latencyMs,
       };
 
@@ -3155,6 +3827,7 @@ export async function handleGeminiAiChat(
         refinedPrompt: refinedResult.needsRefinement ? refinedResult.refinedPrompt : undefined,
         refinedPromptSpec: refinedResult.needsRefinement ? refinedResult.promptSpec : undefined,
         debugMeta,
+        ...(result.orchestrationData ? { orchestrationData: result.orchestrationData } : {}),
         webScrapeUsed: activeScrapeMode !== 'none',
         transcribedText: refinedResult.transcribedText,
         unlimited: isCallerAuthenticated,
@@ -3184,7 +3857,7 @@ export async function handleGeminiAiChat(
     } catch (innerErr: unknown) {
       stopSseKeepAlive();
       const preferredLang: 'fa' | 'en' = body.language === 'en' ? 'en' : 'fa';
-      const mapped = mapGeminiFailureResponse(innerErr, preferredLang, resolveConfiguredModel(cfg.aiModel));
+      const mapped = mapGeminiFailureResponse(innerErr, preferredLang, activeModel);
       console.error(
         `[ai/chat] upstream failure (${mapped.code}, model=${mapped.modelUsed}):`,
         mapped.detail
@@ -3272,11 +3945,15 @@ export function handleGeminiAdminStatus(
     ...(snapshot?.settings ?? {}),
   };
   const keyConfigured = Boolean((process.env.GEMINI_API_KEY ?? '').trim());
+  const nvidiaKeyConfigured = Boolean((process.env.NVIDIA_API_KEY ?? '').trim());
+  const chatbothelperKeyConfigured = isChatbothelperKeyConfigured();
   const activeModel = resolveConfiguredModel(cfg.aiModel);
 
   res.json({
     ok: true,
     keyConfigured,
+    nvidiaKeyConfigured,
+    chatbothelperKeyConfigured,
     aiEnabled: cfg.aiEnabled,
     model: activeModel,
     thinkingLevel: cfg.aiThinkingLevel,
@@ -3424,8 +4101,38 @@ export async function handleGeminiAdminTestChat(
       return;
     }
 
+    const activeModel = resolveConfiguredModel(mergedSettings.aiModel);
+    const usingSmartOrchestrator = isSmartOrchestratorModel(activeModel);
+    const usingSymphony = isSymphonyOrchestratorModel(activeModel);
+    const usingAutonomousAgent = isAutonomousAgentModel(activeModel);
+    const usingAcademicWriter = isAcademicWriterModel(activeModel);
+    const usingAnyOrchestration = isAnyOrchestrationMode(activeModel);
+    const usingNvidia = isNvidiaModel(activeModel);
     const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-    if (!apiKey) {
+    const nvidiaKeyPool = resolveNvidiaApiKeyPool();
+    const nvidiaApiKey = orderNvidiaKeyPoolByHealth(nvidiaKeyPool)[0]?.key ?? '';
+
+    if (usingAnyOrchestration && !apiKey && !nvidiaApiKey) {
+      res.status(503).json({
+        error:
+          'Multi-model orchestration requires GEMINI_API_KEY, NVIDIA_API_KEY, or CHATBOTHELPER_API_KEY in Settings > Secrets.',
+        code: 'GEMINI_KEY_MISSING',
+        optimizedUserPrompt: pkg.optimizedUserPrompt,
+      });
+      return;
+    }
+
+    if (usingNvidia && !nvidiaApiKey) {
+      res.status(503).json({
+        error:
+          'NVIDIA API key is not configured. Please check Settings > Secrets (NVIDIA_API_KEY or CHATBOTHELPER_API_KEY).',
+        code: 'NVIDIA_KEY_MISSING',
+        optimizedUserPrompt: pkg.optimizedUserPrompt,
+      });
+      return;
+    }
+
+    if (!usingNvidia && !usingAnyOrchestration && !apiKey) {
       res.status(503).json({
         error: 'Gemini API key is not configured. Please check Settings > Secrets.',
         code: 'GEMINI_KEY_MISSING',
@@ -3434,13 +4141,136 @@ export async function handleGeminiAdminTestChat(
       return;
     }
 
-    const activeModel = resolveConfiguredModel(mergedSettings.aiModel);
-    const result = await generateWithRetry({
-      apiKey,
-      model: activeModel,
-      systemInstruction: pkg.systemInstruction,
-      contents: pkg.contents,
-    });
+    const adminGeminiRunner = apiKey
+      ? async (runnerParams: {
+          systemInstruction: string;
+          contents: GeminiContentMessage[];
+          temperatureOverride?: number;
+          maxTokensOverride?: number;
+          enableGoogleSearch?: boolean;
+          abortSignal?: AbortSignal;
+        }) =>
+          generateWithRetry({
+            apiKey,
+            model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+            explicitUserModel: false,
+            systemInstruction: runnerParams.systemInstruction,
+            contents: runnerParams.contents,
+            temperatureOverride: runnerParams.temperatureOverride,
+            maxTokensOverride: runnerParams.maxTokensOverride,
+            enableGoogleSearch: runnerParams.enableGoogleSearch,
+            abortSignal: runnerParams.abortSignal,
+          })
+      : undefined;
+
+    const result: {
+      text: string;
+      reasoningContent?: string;
+      modelUsed: string;
+      attemptedModels: string[];
+      orchestrationSteps?: OrchestrationStepTrace[];
+      orchestrationData?: OrchestrationLiveState;
+      latencyMs: number;
+    } = usingSymphony
+      ? await runSymphonyOrchestrator({
+          nvidiaApiKey,
+          nvidiaKeyPool,
+          geminiApiKey: apiKey,
+          rawPrompt: pkg.cleanedInput || rawPrompt,
+          systemInstruction: pkg.systemInstruction,
+          contents: pkg.contents,
+          hasImages: false,
+          thinkingLevel: mergedSettings.aiThinkingLevel,
+          targetLanguage: pkg.targetLanguage,
+          stream: false,
+          runGeminiRunner: adminGeminiRunner,
+        })
+      : usingAutonomousAgent
+        ? await runAutonomousAgentOrchestrator({
+            nvidiaApiKey,
+            nvidiaKeyPool,
+            geminiApiKey: apiKey,
+            rawPrompt: pkg.cleanedInput || rawPrompt,
+            systemInstruction: pkg.systemInstruction,
+            contents: pkg.contents,
+            needsWebSearch: false,
+            thinkingLevel: mergedSettings.aiThinkingLevel,
+            targetLanguage: pkg.targetLanguage,
+            activeCuoptSkills: [],
+            artifactEnabled: false,
+            documentFormat: null,
+            stream: false,
+            runGeminiRunner: adminGeminiRunner,
+          })
+        : usingAcademicWriter
+          ? await runAcademicPaperOrchestrator({
+              nvidiaApiKey,
+              nvidiaKeyPool,
+              geminiApiKey: apiKey,
+              rawPrompt: pkg.cleanedInput || rawPrompt,
+              academicConfig: {
+                format: 'ieee',
+                language: pkg.targetLanguage,
+              },
+              systemInstruction: pkg.systemInstruction,
+              contents: pkg.contents,
+              needsWebSearch: false,
+              thinkingLevel: mergedSettings.aiThinkingLevel,
+              stream: false,
+              runGeminiRunner: adminGeminiRunner,
+            })
+          : usingSmartOrchestrator
+            ? await runSmartMultiModelOrchestrator({
+                nvidiaApiKey,
+                nvidiaKeyPool,
+                geminiApiKey: apiKey,
+                rawPrompt: pkg.cleanedInput || rawPrompt,
+                systemInstruction: pkg.systemInstruction,
+                contents: pkg.contents,
+                hasImages: false,
+                intent: pkg.intent,
+                thinkingLevel: mergedSettings.aiThinkingLevel,
+                targetLanguage: pkg.targetLanguage,
+                stream: false,
+                runGeminiAggregator: apiKey
+                  ? async (aggParams) =>
+                      generateWithRetry({
+                        apiKey,
+                        model: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+                        explicitUserModel: false,
+                        systemInstruction: aggParams.systemInstruction,
+                        contents: aggParams.contents,
+                      })
+                  : undefined,
+              })
+            : usingNvidia
+              ? await (async () => {
+                  const nimResult = await executeNvidiaNimRequest({
+                    apiKey: nvidiaApiKey,
+                    fallbackKeyPool: nvidiaKeyPool,
+                    model: activeModel as NvidiaModelId,
+                    rawPrompt: pkg.cleanedInput || rawPrompt,
+                    systemInstruction: pkg.systemInstruction,
+                    contents: pkg.contents,
+                    stream: false,
+                    thinkingLevel: mergedSettings.aiThinkingLevel,
+                    targetLanguage: pkg.targetLanguage,
+                  });
+                  return {
+                    text: nimResult.text,
+                    reasoningContent: nimResult.reasoningContent,
+                    modelUsed: nimResult.modelUsed,
+                    attemptedModels: nimResult.attemptedModels,
+                    latencyMs: nimResult.latencyMs,
+                  };
+                })()
+              : await generateWithRetry({
+                  apiKey,
+                  model: activeModel,
+                  explicitUserModel: true,
+                  systemInstruction: pkg.systemInstruction,
+                  contents: pkg.contents,
+                });
 
     aiRuntimeTelemetry.lastModelUsed = result.modelUsed || activeModel;
     aiRuntimeTelemetry.lastLatencyMs = result.latencyMs;
@@ -3457,6 +4287,11 @@ export async function handleGeminiAdminTestChat(
       intent: pkg.intent,
       targetLanguage: pkg.targetLanguage,
       optimizedUserPrompt: pkg.optimizedUserPrompt,
+      ...(result.reasoningContent ? { reasoningContent: result.reasoningContent } : {}),
+      ...(result.orchestrationSteps && result.orchestrationSteps.length > 0
+        ? { orchestrationSteps: result.orchestrationSteps }
+        : {}),
+      ...(result.orchestrationData ? { orchestrationData: result.orchestrationData } : {}),
     });
   } catch (err: unknown) {
     const mapped = mapGeminiFailureResponse(err);

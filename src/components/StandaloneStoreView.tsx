@@ -274,7 +274,7 @@ export const StandaloneStoreView: React.FC<StandaloneStoreViewProps> = ({
       </main>
 
       {/* Minimal Store Footer (Floating Liquid Glass Capsule) */}
-      <footer className="lg-scroll-reveal relative z-10 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8">
+      <footer className="lg-scroll-reveal relative z-10 px-4 pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] pt-4 sm:px-6 lg:px-8 lg:pb-[max(2rem,env(safe-area-inset-bottom))]">
         <LiquidGlassSurface
           as="div"
           variant="adaptive"

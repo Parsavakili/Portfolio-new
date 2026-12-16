@@ -649,11 +649,11 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                 </div>
               </div>
 
-              {/* Category Filter Bar (Interactive Segmented Buttons) */}
+              {/* Category Filter Bar (Interactive Segmented Buttons — horizontal scroll on mobile so posts show above the fold) */}
               <div
                 role="tablist"
                 aria-label={isFa ? 'دسته‌بندی مطالب وبلاگ' : 'Blog categories'}
-                className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-4 dark:border-white/10"
+                className="mt-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-slate-200/70 pt-3.5 pb-0.5 sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pt-4 dark:border-white/10"
               >
                 {BLOG_CATEGORIES.map((cat) => {
                   const active = categoryFilter === cat;
@@ -808,7 +808,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
         )}
       </main>
 
-      <footer className="relative z-10 border-t border-slate-200/70 py-6 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+      <footer className="relative z-10 border-t border-slate-200/70 px-4 pt-6 pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] text-center text-xs text-slate-500 lg:pb-8 dark:border-white/10 dark:text-slate-400">
         {footerCopyright}
       </footer>
     </div>

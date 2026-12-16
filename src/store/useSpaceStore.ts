@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { parseAppRoute } from '../utils/routing';
+import { isWebGLAvailable } from '../utils/webglSupport';
 
 export type SectorIndex = 0 | 1 | 2 | 3 | 4 | 5;
 export type ViewMode = '3D' | '2D' | 'STORE' | 'BLOG';
@@ -189,6 +190,18 @@ const getInitialPanelOpen = (): boolean => {
   return window.innerWidth >= 900;
 };
 
+const INITIAL_WEBGL_SUPPORTED = isWebGLAvailable();
+const RAW_INITIAL_PORTFOLIO_VIEW = getInitialPortfolioView();
+const INITIAL_PORTFOLIO_VIEW: '3D' | '2D' =
+  RAW_INITIAL_PORTFOLIO_VIEW === '3D' && !INITIAL_WEBGL_SUPPORTED
+    ? '2D'
+    : RAW_INITIAL_PORTFOLIO_VIEW;
+const RAW_INITIAL_VIEW_MODE = getInitialViewMode();
+const INITIAL_VIEW_MODE: ViewMode =
+  RAW_INITIAL_VIEW_MODE === '3D' && !INITIAL_WEBGL_SUPPORTED
+    ? '2D'
+    : RAW_INITIAL_VIEW_MODE;
+
 export const useSpaceStore = create<SpaceStoreState>((set) => ({
   activeSector: 0,
   flightProgress: 0,
@@ -205,13 +218,13 @@ export const useSpaceStore = create<SpaceStoreState>((set) => ({
   hasInteracted: false,
 
   language: getInitialLanguage(),
-  viewMode: getInitialViewMode(),
-  previousPortfolioView: getInitialPortfolioView(),
+  viewMode: INITIAL_VIEW_MODE,
+  previousPortfolioView: INITIAL_PORTFOLIO_VIEW,
   qualityTier: 'high',
   fps: 60,
-  bootProgress: 0,
-  bootComplete: false,
-  webglSupported: true,
+  bootProgress: INITIAL_WEBGL_SUPPORTED ? 0 : 100,
+  bootComplete: !INITIAL_WEBGL_SUPPORTED,
+  webglSupported: INITIAL_WEBGL_SUPPORTED,
 
   setActiveSector: (activeSector) => set({ activeSector }),
   setFlightTelemetry: (flightProgress, warpVelocity, cameraCoords, activeSector) =>

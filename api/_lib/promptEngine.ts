@@ -91,6 +91,91 @@ export function buildArtifactSystemDirective(params: {
   ].join('\n');
 }
 
+export type AgenticDocumentFormat = 'pdf' | 'docx' | 'pptx';
+
+export function isAgenticDocumentFormat(value: unknown): value is AgenticDocumentFormat {
+  return value === 'pdf' || value === 'docx' || value === 'pptx';
+}
+
+const DOC_PDF_INTENT_REGEX =
+  /(?:فایل\s*pdf|پی[\s‌]*دی[\s‌]*اف|خروجی\s*pdf|تبدیل به\s*pdf|ساخت\s*pdf|بساز\s*pdf|گزارش\s*pdf|\b(?:generate|create|export|make|build|write|download)\b[^.\n]{0,40}\bpdf\b|\bpdf\s*(?:file|report|document|sheet|guide|whitepaper|proposal|summary)\b)/i;
+
+const DOC_WORD_INTENT_REGEX =
+  /(?:فایل\s*(?:word|ورد|docx)|خروجی\s*(?:word|ورد|docx)|ساخت\s*(?:word|ورد|docx)|تبدیل به\s*(?:word|ورد)|داکیومنت\s*ورد|گزارش\s*ورد|\b(?:generate|create|export|make|build|write|download)\b[^.\n]{0,40}\b(?:word|docx)\b|\b(?:word|docx)\s*(?:file|doc|document|report|proposal|resume|letter)\b)/i;
+
+const DOC_PPTX_INTENT_REGEX =
+  /(?:پاورپوینت|پاور\s*پوینت|اسلاید[\s‌]*ها|فایل\s*(?:ppt|pptx|ارائه)|خروجی\s*(?:پاورپوینت|ppt|pptx)|ساخت\s*(?:پاورپوینت|ارائه|اسلاید)|\b(?:generate|create|export|make|build|write|download)\b[^.\n]{0,40}\b(?:powerpoint|pptx?|slides?|pitch\s*deck|presentation)\b|\b(?:powerpoint|pptx|slide\s*deck|pitch\s*deck)\b)/i;
+
+export interface DocumentGenerationIntentDecision {
+  enabled: boolean;
+  format: AgenticDocumentFormat | null;
+}
+
+export function detectDocumentGenerationIntent(
+  rawPrompt: string,
+  explicitFormat?: unknown
+): DocumentGenerationIntentDecision {
+  if (isAgenticDocumentFormat(explicitFormat)) {
+    return { enabled: true, format: explicitFormat };
+  }
+  const text = (rawPrompt || '').trim();
+  if (!text) return { enabled: false, format: null };
+
+  if (DOC_PPTX_INTENT_REGEX.test(text)) {
+    return { enabled: true, format: 'pptx' };
+  }
+  if (DOC_WORD_INTENT_REGEX.test(text)) {
+    return { enabled: true, format: 'docx' };
+  }
+  if (DOC_PDF_INTENT_REGEX.test(text)) {
+    return { enabled: true, format: 'pdf' };
+  }
+  return { enabled: false, format: null };
+}
+
+export function buildAgenticDocumentDirective(params: {
+  format: AgenticDocumentFormat | null;
+  targetLanguage: 'fa' | 'en';
+}): string {
+  if (!params.format) return '';
+
+  const langNote =
+    params.targetLanguage === 'fa'
+      ? 'Write the entire document content inside <document> in polished, executive Persian (فارسی) with accurate English technical terms where appropriate.'
+      : 'Write the entire document content inside <document> in polished, executive English.';
+
+  if (params.format === 'pptx') {
+    return [
+      '[Agentic PowerPoint Presentation (.pptx) Generator — ACTIVE]',
+      langNote,
+      'Mandatory Output Protocol:',
+      '1. Wrap the complete slide deck inside ONE tag block:',
+      '   <document type="pptx" title="Clear Presentation Title" filename="presentation-slug.pptx">',
+      '   ...structured Markdown slides...',
+      '   </document>',
+      '2. Inside <document>, structure each slide cleanly using `## Slide N: Concise Slide Title` (or `## عنوان اسلاید`), separated by `---`. Aim for 6 to 10 high-impact slides (Cover/Title, Executive Summary, Core Technical/Strategic Sections, Data Table or Comparison, Roadmap/Recommendations, Conclusion).',
+      '3. Keep each slide concise and presentation-ready: 3–5 crisp bullet points per slide (12–20 words each), optional compact Markdown comparison table, and an optional `> Speaker Note: ...` line at the bottom of slides.',
+      '4. Do NOT wrap the `<document>` contents in triple backticks. Outside `<document>`, add only a 1–2 sentence helpful introduction telling the user their PowerPoint deck is ready to download.',
+    ].join('\n');
+  }
+
+  const ext = params.format === 'docx' ? 'docx' : 'pdf';
+  const label = params.format === 'docx' ? 'Word Document (.docx)' : 'PDF Document (.pdf)';
+
+  return [
+    `[Agentic ${label} Generator — ACTIVE]`,
+    langNote,
+    'Mandatory Output Protocol:',
+    '1. Wrap the complete ready-to-export document inside ONE tag block:',
+    `   <document type="${params.format}" title="Clear Document Title" filename="document-slug.${ext}">`,
+    '   ...well-structured Markdown document...',
+    '   </document>',
+    '2. Inside `<document>`, write a publication-grade document using clean Markdown hierarchy: `# Document Title`, optional subtitle blockquote `> Prepared ...`, clear `## Section` & `### Subsection` headings, structured bullet/numbered lists, Markdown tables (`| Col | Col |`) for key specs/KPIs/comparisons, and fenced code blocks where technical code/models are needed.',
+    '3. Make the document comprehensive, self-contained, and directly usable without placeholders like "[insert data here]".',
+    '4. Do NOT wrap `<document>...</document>` inside triple backticks. Outside `<document>`, include only a brief 1–2 sentence summary confirming the file is ready for one-click download.',
+  ].join('\n');
+}
+
 export type PromptEngineStatus =
   | 'bypassed_local'
   | 'compiled'
@@ -140,6 +225,69 @@ export interface Stage1PreFilterDecision {
     | 'disambiguation_needed';
 }
 
+export type AcademicPaperFormat = 'ieee' | 'acm' | 'nature' | 'general';
+
+export interface AcademicPaperConfig {
+  format: AcademicPaperFormat;
+  language: 'en' | 'fa';
+}
+
+export interface SymphonyTimelineStage {
+  id: 'conductor' | 'specialists' | 'critic' | 'synthesizer';
+  labelEn: string;
+  labelFa: string;
+  status: 'pending' | 'running' | 'done' | 'fallback' | 'error';
+  detail?: string;
+}
+
+export interface SymphonyDebateEntry {
+  role: string;
+  model: string;
+  status: 'ok' | 'fallback' | 'error';
+  latencyMs: number;
+  content: string;
+}
+
+export interface AgentChecklistStep {
+  id: string;
+  index: number;
+  title: string;
+  tool: 'web_search' | 'cuopt' | 'artifact' | 'document' | 'reasoning';
+  status: 'pending' | 'running' | 'retrying' | 'verified' | 'failed' | 'stopped';
+  attempts?: number;
+  model?: string;
+  summary?: string;
+}
+
+export interface AcademicSectionProgress {
+  id: 'abstract' | 'intro' | 'methodology' | 'results' | 'references';
+  labelEn: string;
+  labelFa: string;
+  status: 'pending' | 'running' | 'done';
+}
+
+export interface OrchestrationLiveState {
+  mode: 'symphony-orchestrator' | 'autonomous-agent' | 'academic-writer';
+  phaseLabelEn?: string;
+  phaseLabelFa?: string;
+  fallbackNotice?: string;
+  symphonyTimeline?: SymphonyTimelineStage[];
+  symphonyDebateLog?: SymphonyDebateEntry[];
+  agentSteps?: AgentChecklistStep[];
+  agentStoppedByUser?: boolean;
+  academicConfig?: AcademicPaperConfig;
+  academicSections?: AcademicSectionProgress[];
+}
+
+export interface OrchestrationStepTrace {
+  stage: 'prompt_engineering' | 'specialist' | 'critic' | 'tool' | 'verifier' | 'aggregator';
+  role: string;
+  model: string;
+  status: 'ok' | 'error' | 'skipped';
+  latencyMs: number;
+  summary?: string;
+}
+
 export interface PromptEngineDebugMeta {
   status: PromptEngineStatus;
   intent: string;
@@ -158,6 +306,9 @@ export interface PromptEngineDebugMeta {
   stage1Model: string;
   stage2Model?: string;
   attemptedModels?: string[];
+  reasoningContent?: string;
+  orchestrationSteps?: OrchestrationStepTrace[];
+  orchestrationData?: OrchestrationLiveState;
   errorCode?: string;
   errorDetail?: string;
   latencyMs: number;

@@ -9,11 +9,13 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  Shield,
   ShieldAlert,
   Sliders,
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { AiAdminDashboard } from './modules/AiAdminDashboard';
 import {
   DEFAULT_SITE_SETTINGS,
   SITE_SETTINGS_LIMITS,
@@ -68,6 +70,8 @@ interface AiPreset {
 interface AiServerStatusResponse {
   ok?: boolean;
   keyConfigured: boolean;
+  nvidiaKeyConfigured?: boolean;
+  chatbothelperKeyConfigured?: boolean;
   aiEnabled: boolean;
   model: string;
   thinkingLevel: string;
@@ -152,6 +156,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
   const openAiChatWithPrompt = useSpaceStore((s) => s.openAiChatWithPrompt);
 
   const [subtab, setSubtab] = useState<AiAdminSubtab>('status_test');
+  const [dashboardOpen, setDashboardOpen] = useState(false);
 
   // Server health & metrics state
   const [serverStatus, setServerStatus] = useState<AiServerStatusResponse | null>(
@@ -311,8 +316,12 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             ? isFa
               ? 'کلید GEMINI_API_KEY در تنظیمات سرور (Settings > Secrets) تنظیم نشده است.'
               : 'GEMINI_API_KEY is missing. Add it under Settings > Secrets.'
-            : json?.error ||
-                (isFa ? 'تست زنده هوش مصنوعی ناموفق بود.' : 'Live Gemini test failed.')
+            : json?.code === 'NVIDIA_KEY_MISSING'
+              ? isFa
+                ? 'کلید NVIDIA_API_KEY در تنظیمات سرور (Settings > Secrets) تنظیم نشده است.'
+                : 'NVIDIA_API_KEY is missing. Add it under Settings > Secrets.'
+              : json?.error ||
+                  (isFa ? 'تست زنده هوش مصنوعی ناموفق بود.' : 'Live AI test failed.')
         );
         setTestResult(null);
       } else {
@@ -496,6 +505,37 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
           testId="toggle-ai-enabled"
         />
 
+        {/* Phase 5: 8-Module AI Studio Dashboard Trigger Banner */}
+        <div className="mt-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-cyan-400/40 bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 p-3.5 shadow-lg shadow-cyan-950/20">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/50 bg-cyan-500/20 text-cyan-300">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <span>{isFa ? 'داشبورد مدیریتی ۸ ماژوله هوش مصنوعی (RBAC Studio)' : '8-Module AI Studio Command Center'}</span>
+                <span className="rounded bg-cyan-500/20 px-1.5 py-0.2 text-[9px] font-mono text-cyan-300 border border-cyan-400/30">
+                  PHASE 5
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-400">
+                {isFa
+                  ? 'مدیریت استودیو پرامپت، سهمیه سطوح کاربری، پایگاه دانش RAG، فایروال خزنده و ممیزی سیستم.'
+                  : 'Manage model params, prompt eval harness, tier quotas, RAG index, and safety audit trail.'}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDashboardOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-900/30 hover:bg-cyan-500 transition-colors shrink-0"
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            <span>{isFa ? 'ورود به پنل جامع ۸ ماژوله' : 'Launch 8-Module Dashboard'}</span>
+          </button>
+        </div>
+
         {/* Subtab Navigation */}
         <div
           role="tablist"
@@ -583,28 +623,67 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
                 <p className="text-[10px] text-slate-400">
-                  {isFa ? 'وضعیت کلید API' : 'API Key Status'}
+                  {isFa ? 'وضعیت کلیدهای API' : 'API Key Status'}
                 </p>
-                <div className="mt-1 flex items-center gap-1.5">
-                  {serverStatus?.keyConfigured ? (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                      <span className="text-xs font-bold text-emerald-300">
-                        {isFa ? 'متصل و فعال' : 'Configured'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                      <span className="text-xs font-bold text-amber-300">
-                        {serverStatus
-                          ? isFa
-                            ? 'تنظیم‌نشده'
-                            : 'Missing'
-                          : '—'}
-                      </span>
-                    </>
-                  )}
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    {serverStatus?.keyConfigured ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="text-[11px] font-bold text-emerald-300">
+                          Gemini
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="text-[11px] font-bold text-amber-300">
+                          {serverStatus ? 'Gemini' : '—'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {serverStatus?.nvidiaKeyConfigured ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="text-[11px] font-bold text-emerald-300">
+                          NVIDIA
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3.5 w-3.5 text-slate-500" />
+                        <span className="text-[11px] font-medium text-slate-400">
+                          {serverStatus ? 'NVIDIA' : '—'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div
+                    className="flex items-center gap-1"
+                    title={
+                      isFa
+                        ? 'کلید پشتیبان خودکار انویدیا (CHATBOTHELPER_API_KEY) در زمان محدودیت سهمیه'
+                        : 'Automatic NVIDIA failover key (CHATBOTHELPER_API_KEY) on rate/quota limits'
+                    }
+                  >
+                    {serverStatus?.chatbothelperKeyConfigured ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-cyan-400" />
+                        <span className="text-[11px] font-bold text-cyan-300">
+                          Chatbothelper
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3.5 w-3.5 text-slate-500" />
+                        <span className="text-[11px] font-medium text-slate-400">
+                          {serverStatus ? 'Chatbothelper' : '—'}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1152,31 +1231,59 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
           >
             <div className="space-y-4">
               <AdminSegmentedChoice
-                label={isFa ? 'مدل هوش مصنوعی بک‌اند' : 'Backend Gemini Model'}
+                label={isFa ? 'مدل هوش مصنوعی بک‌اند' : 'Backend AI Model'}
                 value={draft.aiModel}
                 onChange={(next) =>
                   persistSingleSetting(
                     'aiModel',
                     next,
-                    isFa ? 'مدل هوش مصنوعی ذخیره شد.' : 'Gemini model saved.'
+                    isFa ? 'مدل هوش مصنوعی ذخیره شد.' : 'AI model saved.'
                   )
                 }
                 testIdPrefix="ai-model"
                 options={[
                   {
+                    value: 'smart-orchestrator',
+                    label: isFa ? 'هوشمند چندمدله (Smart Orchestrator)' : 'Smart Multi-Model Orchestrator',
+                    sublabel: isFa
+                      ? 'مهندسی پرامپت + مشورت چند API متخصص + جمع‌بندی نهایی'
+                      : 'Multi-stage prompt planner + specialist fan-out + synthesis',
+                  },
+                  {
+                    value: 'symphony-orchestrator',
+                    label: isFa ? 'سمفونی دانشمندان (Symphony Mode)' : 'Symphony Mode (Council of Scientists)',
+                    sublabel: isFa
+                      ? 'رهبر ارکستر، تحلیل موازی متخصصان، داور علمی و جمع‌بندی'
+                      : '4-stage Conductor + Parallel Panel + Peer-Review Critic + Chief',
+                  },
+                  {
+                    value: 'autonomous-agent',
+                    label: isFa ? 'ایجنت خودکار (Autonomous Agent)' : 'Autonomous Agent Mode (ReAct Loop)',
+                    sublabel: isFa
+                      ? 'برنامه‌ریزی تا ۵ گام خودکار با ابزارهای وب، cuOpt و آرتیفکت'
+                      : 'Autonomous <=5-step ReAct loop with Web, cuOpt, Artifacts & verification',
+                  },
+                  {
+                    value: 'academic-writer',
+                    label: isFa ? 'مقاله‌نویس آکادمیک (IEEE/ACM/Nature)' : 'Academic Paper Writer (IEEE/ACM/Nature)',
+                    sublabel: isFa
+                      ? 'نگارش ساختاریافته مقاله با فرمول‌های LaTeX و خروجی PDF/Word'
+                      : 'Literature outline, technical math & peer-reviewed LaTeX paper',
+                  },
+                  {
+                    value: 'gemini-3.5-flash',
+                    label: 'Gemini 3.5 Flash',
+                    sublabel: isFa ? 'پیش‌فرض اصلی و سریع' : 'Primary fast engine',
+                  },
+                  {
                     value: 'gemini-2.5-flash',
                     label: 'Gemini 2.5 Flash',
-                    sublabel: isFa ? 'پیش‌فرض اصلی و پایدار' : 'Primary calibrated engine',
+                    sublabel: isFa ? 'نسخه پایدار گوگل' : 'Stable balanced Gemini',
                   },
                   {
                     value: 'gemini-2.5-flash-lite',
                     label: 'Gemini 2.5 Flash Lite',
                     sublabel: isFa ? 'مدل پشتیبان سریع و سبک' : 'Stable lightweight fallback',
-                  },
-                  {
-                    value: 'gemini-3.5-flash',
-                    label: 'Gemini 3.5 Flash',
-                    sublabel: isFa ? 'نسخه ۳.۵ فلش' : 'Gemini 3.5 Flash',
                   },
                   {
                     value: 'gemini-3.5-flash-lite',
@@ -1192,6 +1299,61 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                     value: 'gemini-4-neon',
                     label: 'Gemini 4 Neon',
                     sublabel: isFa ? 'تحلیل علمی پیشرفته' : 'Deep reasoning tier',
+                  },
+                  {
+                    value: 'nvidia/nemotron-3-ultra-550b-a55b',
+                    label: 'NVIDIA Nemotron 3 Ultra 550B',
+                    sublabel: isFa ? 'استدلال فوق‌عمیق 550B (NIM)' : 'Flagship 550B Thinking (NIM)',
+                  },
+                  {
+                    value: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                    label: 'NVIDIA Nemotron 3.5 VL 120B',
+                    sublabel: isFa ? 'Thinking + Vision (NIM)' : 'Thinking + Vision (NIM)',
+                  },
+                  {
+                    value: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+                    label: 'NVIDIA Nemotron 3.5 Lightning 30B',
+                    sublabel: isFa ? 'استدلال سریع 30B (NIM)' : 'Fast Reasoning 30B (NIM)',
+                  },
+                  {
+                    value: 'nvidia/nemotron-3.5-bolt-e4b',
+                    label: 'NVIDIA Nemotron 3.5 Bolt E4B',
+                    sublabel: isFa ? 'فوق‌سریع با تفکر (NIM)' : 'Ultra-fast Thinking (NIM)',
+                  },
+                  {
+                    value: 'moonshotai/kimi-k3.1-pro',
+                    label: 'Moonshot Kimi K3.1 Pro',
+                    sublabel: isFa ? 'Vision + Reasoning (NIM)' : 'Vision + Reasoning (NIM)',
+                  },
+                  {
+                    value: 'minimaxai/minimax-m3.1-flash',
+                    label: 'MiniMax M3.1 Flash',
+                    sublabel: isFa ? 'Vision سریع چندوجهی (NIM)' : 'Fast Multimodal Vision (NIM)',
+                  },
+                  {
+                    value: 'z-ai/glm-5.3-flash',
+                    label: 'Z.AI GLM 5.3 Flash',
+                    sublabel: isFa ? 'تحلیل متنی دقیق و سریع (NIM)' : 'Crisp Analytical Text (NIM)',
+                  },
+                  {
+                    value: 'perplexity-ai/pplx-decider-v1.3',
+                    label: 'Perplexity Decider v1.3',
+                    sublabel: isFa ? 'سرویس تصمیم‌گیری (/v1/decisions)' : 'Decisions API (/v1/decisions)',
+                  },
+                  {
+                    value: 'nvidia/nemotron-3.5-decision-8b',
+                    label: 'NVIDIA Nemotron 3.5 Decision 8B',
+                    sublabel: isFa ? 'سرویس SystemOne (/v1/systemone)' : 'SystemOne API (/v1/systemone)',
+                  },
+                  {
+                    value: 'kumo-tabular',
+                    label: 'NVIDIA Kumo Tabular',
+                    sublabel: isFa ? 'پیش‌بینی داده‌های جدولی (Tabular ML)' : 'Structured Tabular Predictions',
+                  },
+                  {
+                    value: 'kumo-relational',
+                    label: 'NVIDIA Kumo Relational',
+                    sublabel: isFa ? 'پیش‌بینی جداول رابطه‌ای (Relational ML)' : 'Multi-Table Relational Predictions',
                   },
                 ]}
               />
@@ -1932,6 +2094,12 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             : 'Switches, selectors, and sliders save live; click Save Changes below to persist text edits.'}
         </span>
       </div>
+
+      <AiAdminDashboard
+        isOpen={dashboardOpen}
+        isRtl={isFa}
+        onClose={() => setDashboardOpen(false)}
+      />
     </div>
   );
 };

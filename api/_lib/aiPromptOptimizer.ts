@@ -10,12 +10,29 @@ export type AiReplyLanguage = 'auto' | 'fa' | 'en';
 export type AiResponseDetail = 'concise' | 'balanced' | 'detailed';
 
 export type AiModelId =
+  | 'smart-orchestrator'
+  | 'symphony-orchestrator'
+  | 'autonomous-agent'
+  | 'academic-writer'
+  | 'gemini-3.5-flash'
+  | 'gemini-3.5-flash-preview'
+  | 'gemini-3-flash-preview'
   | 'gemini-2.5-flash'
   | 'gemini-2.5-flash-lite'
-  | 'gemini-3.5-flash'
   | 'gemini-3.5-flash-lite'
   | 'gemini-4-hydrogen'
-  | 'gemini-4-neon';
+  | 'gemini-4-neon'
+  | 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+  | 'nvidia/nemotron-3-ultra-550b-a55b'
+  | 'nvidia/nemotron-3.5-lightning-30b-a3b'
+  | 'nvidia/nemotron-3.5-bolt-e4b'
+  | 'moonshotai/kimi-k3.1-pro'
+  | 'minimaxai/minimax-m3.1-flash'
+  | 'z-ai/glm-5.3-flash'
+  | 'perplexity-ai/pplx-decider-v1.3'
+  | 'nvidia/nemotron-3.5-decision-8b'
+  | 'kumo-tabular'
+  | 'kumo-relational';
 
 export type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
 

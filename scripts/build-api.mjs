@@ -57,7 +57,13 @@ const HELPERS = [
   'promptEngine.ts',
   'webScraper.ts',
   'webScraperEngine.ts',
+  'nvidiaNemotron.ts',
+  'nvidiaCuoptSkills.ts',
+  'smartOrchestrator.ts',
+  'orchestrator.ts',
   'geminiAssistant.ts',
+  'llmGateway.ts',
+  'spiderGateway.ts',
 ];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
@@ -116,6 +122,12 @@ const NEEDED = [
   'handleGeminiGuestQuota',
   'handleGeminiPromptPreview',
   'refineUserPrompt',
+  'handleLlmGatewayChat',
+  'handleLlmGatewayModels',
+  'handleTierPolicyGet',
+  'handleTierPolicyUpdate',
+  'handleTierQuotaGet',
+  'handleSpiderCrawlProxy',
 ];
 
 /**

@@ -89,7 +89,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
         />
       )}
 
-      <div className="relative mx-auto max-w-6xl px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-16 lg:px-8 lg:pb-24 lg:pt-20">
+      <div className="relative mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pb-16 sm:pt-14 lg:px-8 lg:pb-24 lg:pt-20">
         {announcement && (
           <LiquidGlassSurface
             as="div"
@@ -186,15 +186,15 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               </div>
             )}
 
-            <h1 className="typo-display mt-4 text-3xl font-extrabold text-slate-950 sm:mt-5 sm:text-5xl lg:text-[3.5rem] dark:text-white">
+            <h1 className="typo-display mt-4 text-3xl font-extrabold text-slate-950 [text-wrap:balance] sm:mt-5 sm:text-5xl lg:text-[3.5rem] dark:text-white">
               {profile.name}
             </h1>
 
-            <p className="typo-ui mt-4 text-sm font-semibold leading-relaxed text-cyan-700 sm:text-base dark:text-cyan-400">
+            <p className="typo-ui mt-3.5 text-sm font-semibold leading-relaxed text-cyan-700 sm:mt-4 sm:text-base dark:text-cyan-400">
               {profile.headline}
             </p>
 
-            <p className="mt-5 max-w-2xl text-[15px] text-slate-600 sm:text-base dark:text-slate-300">
+            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:mt-5 sm:text-base dark:text-slate-300">
               {profile.bio}
             </p>
 

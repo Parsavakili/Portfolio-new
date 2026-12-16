@@ -487,12 +487,17 @@ test('parseChatAudioInput validates MIME allowlist, base64 integrity, duration c
 });
 
 test('modelConfig exports stable GA model chains without thinkingConfig, initializes v1beta client, and supports models.list() auto-discovery', async () => {
-  assert.deepEqual([...MAIN_MODEL_CHAIN], ['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+  assert.deepEqual([...MAIN_MODEL_CHAIN], [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
+  ]);
   assert.equal(REFINER_TEXT_MODEL, 'gemini-2.5-flash-lite');
   assert.equal(REFINER_AUDIO_MODEL, 'gemini-2.5-flash');
 
-  assert.equal(GEMINI_MODELS.MAIN_ANSWER_ENGINE, 'gemini-2.5-flash');
-  assert.equal(GEMINI_MODELS.MAIN_ANSWER_FALLBACK, 'gemini-2.5-flash-lite');
+  assert.equal(GEMINI_MODELS.MAIN_ANSWER_ENGINE, 'gemini-3.5-flash');
+  assert.equal(GEMINI_MODELS.MAIN_ANSWER_FALLBACK, 'gemini-3.5-flash-preview');
   assert.equal(GEMINI_MODELS.PROMPT_REFINER_TEXT, 'gemini-2.5-flash-lite');
   assert.equal(GEMINI_MODELS.PROMPT_REFINER_AUDIO, 'gemini-2.5-flash');
 
@@ -554,16 +559,28 @@ test('modelConfig exports stable GA model chains without thinkingConfig, initial
   );
 
   assert.deepEqual(resolveMainFallbackChain(), [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
   ]);
   assert.deepEqual(resolveMainFallbackChain('gemini-2.5-flash-lite'), [
-    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
+  ]);
+  assert.deepEqual(resolveMainFallbackChain('gemini-2.5-flash'), [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
     'gemini-2.5-flash',
   ]);
   assert.deepEqual(resolveMainFallbackChain('gemini-3.5-flash'), [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
   ]);
   assert.deepEqual(resolveStage1FallbackChain(false), [
     'gemini-2.5-flash-lite',
@@ -861,16 +878,20 @@ test('ranked Flash discovery excludes non-text variants, skips thinkingConfig on
       { name: 'models/gemini-2.5-flash-image', supportedActions: ['generateContent'] },
       { name: 'models/gemini-omni-flash-preview', supportedActions: ['generateContent'] },
       { name: 'models/gemini-3.1-flash-live-preview', supportedActions: ['bidiGenerateContent'] },
+      { name: 'models/gemini-2.5-flash', supportedActions: ['generateContent'] },
       { name: 'models/gemini-flash-latest', supportedActions: ['generateContent'] },
       { name: 'models/gemini-3.5-flash-lite', supportedActions: ['generateContent'] },
       { name: 'models/gemini-3-flash-preview', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.5-flash', supportedActions: ['generateContent'] },
     ],
-    ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
+    ['gemini-2.5-flash-lite']
   );
 
   assert.deepEqual(ranked, [
-    'gemini-3-flash-preview',
+    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
     'gemini-flash-latest',
   ]);
 

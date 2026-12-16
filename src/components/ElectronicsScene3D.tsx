@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+import { acquireWebGL2Context } from '../utils/webglSupport';
 import {
   createCapacitorModel,
   createInductorModel,
@@ -67,19 +68,32 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const acquired = acquireWebGL2Context({
+      alpha: true,
+      powerPreference: 'high-performance',
+      failIfMajorPerformanceCaveat: false,
+    });
+    if (!acquired) {
+      setWebglFailed(true);
+      return;
+    }
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        canvas: acquired.canvas,
+        context: acquired.context,
+        antialias: !acquired.isSoftwareGl,
         alpha: true,
         powerPreference: 'high-performance',
+        failIfMajorPerformanceCaveat: false,
       });
     } catch {
       setWebglFailed(true);
       return;
     }
 
-    const isSoftwareGl = detectSoftwareWebGL(renderer);
+    const isSoftwareGl = acquired.isSoftwareGl || detectSoftwareWebGL(renderer);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -715,7 +729,7 @@ export const ElectronicsScene3D: React.FC<ElectronicsScene3DProps> = ({
       ref={mountRef}
       aria-hidden="true"
       className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 ${
-        enabled ? 'opacity-100' : 'opacity-0'
+        enabled ? 'opacity-35 dark:opacity-45' : 'opacity-0'
       }`}
     />
   );

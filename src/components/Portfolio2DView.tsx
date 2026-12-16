@@ -70,11 +70,32 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
   const { isRtl } = usePortfolioI18n();
   const siteSettings = useSiteSettingsStore((s) => s.settings);
   // Defer decorative 3D PCB background until after initial 2D Hero paint so
-  // Classic view opens immediately without waiting for the Three.js vendor chunk.
+  // Classic view opens immediately without waiting for the Three.js vendor chunk,
+  // and restrict it to wide desktop viewports (>= 1280px) so mobile & tablet
+  // typography is never obstructed by floating 3D hardware meshes.
+  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(min-width: 1280px)').matches;
+  });
   const [sceneReady, setSceneReady] = useState(false);
 
   useEffect(() => {
-    if (!effects3D) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const handleChange = () => setIsWideDesktop(mq.matches);
+    handleChange();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (!effects3D || !isWideDesktop) return;
     if (sceneReady) return;
     let cancelled = false;
     const enable = () => {
@@ -96,12 +117,12 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [effects3D, sceneReady]);
+  }, [effects3D, isWideDesktop, sceneReady]);
 
   // Scroll reveals for `.reveal-section` and `.lg-scroll-reveal` are managed
   // globally by `<ScrollLiquidController />` across every view and modal.
 
-  const effectiveTilt3D = effects3D && siteSettings.enableCardTilt;
+  const effectiveTilt3D = effects3D && isWideDesktop && siteSettings.enableCardTilt;
 
   // Maps a section id to whether the admin currently shows it.
   const sectionVisibility: Record<string, boolean> = {
@@ -129,10 +150,10 @@ export const Portfolio2DView: React.FC<Portfolio2DViewProps> = ({
         </div>
       )}
 
-      {effects3D && siteSettings.enable2dBgScene && sceneReady && (
+      {effects3D && isWideDesktop && siteSettings.enable2dBgScene && sceneReady && (
         <Background3DBoundary>
           <Suspense fallback={null}>
-            <LazyElectronicsScene3D theme={theme} enabled={effects3D} />
+            <LazyElectronicsScene3D theme={theme} enabled={effects3D && isWideDesktop} />
           </Suspense>
         </Background3DBoundary>
       )}

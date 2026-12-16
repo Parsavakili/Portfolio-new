@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { SpaceEngine } from '../three/engine/SpaceEngine';
 import { mountCosmicSectors } from '../three/sectors';
+import { isWebGLAvailable } from '../utils/webglSupport';
 
 export const SpaceViewport: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -9,6 +10,19 @@ export const SpaceViewport: React.FC = () => {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    const fallbackTo2D = () => {
+      const store = useSpaceStore.getState();
+      store.setWebglSupported(false);
+      store.setBootProgress(100);
+      store.setBootComplete(true);
+      store.setViewMode('2D');
+    };
+
+    if (!isWebGLAvailable()) {
+      fallbackTo2D();
+      return;
+    }
 
     let engine: SpaceEngine | null = null;
     let unmountSectors: (() => void) | null = null;
@@ -22,11 +36,7 @@ export const SpaceViewport: React.FC = () => {
       useSpaceStore.getState().setWebglSupported(true);
     } catch {
       // Clean fallback to 2D Observatory Deck if browser disables WebGL
-      const store = useSpaceStore.getState();
-      store.setWebglSupported(false);
-      store.setBootProgress(100);
-      store.setBootComplete(true);
-      store.setViewMode('2D');
+      fallbackTo2D();
       return;
     }
 

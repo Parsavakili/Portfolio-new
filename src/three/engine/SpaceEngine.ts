@@ -7,6 +7,7 @@ import {
   type SectorIndex,
 } from '../../store/useSpaceStore';
 import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
+import { acquireWebGL2Context } from '../../utils/webglSupport';
 import {
   createNebulaSkyDome,
   createPcbMotherboardFloor,
@@ -174,16 +175,28 @@ export class SpaceEngine implements SpaceEngineBridge {
     const store = useSpaceStore.getState();
     store.setBootProgress(20);
 
+    const acquired = acquireWebGL2Context({
+      alpha: false,
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
+      stencil: false,
+      failIfMajorPerformanceCaveat: false,
+    });
+    if (!acquired) {
+      throw new Error('WEBGL_UNAVAILABLE');
+    }
+
     // 1. Renderer setup with cinema ACES Filmic tone mapping & mobile-safe VRAM profile
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      canvas: acquired.canvas,
+      context: acquired.context,
+      antialias: !acquired.isSoftwareGl,
       alpha: false,
       powerPreference: this.isMobile ? 'default' : 'high-performance',
       stencil: false,
       failIfMajorPerformanceCaveat: false,
     });
 
-    this.isSoftwareGl = detectSoftwareWebGL(this.renderer);
+    this.isSoftwareGl = acquired.isSoftwareGl || detectSoftwareWebGL(this.renderer);
     const targetDpr = this.isSoftwareGl
       ? 1
       : Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.75 : 2);

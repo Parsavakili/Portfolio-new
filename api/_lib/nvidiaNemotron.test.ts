@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  CHAT_MODEL_CATALOG,
+  MAIN_MODEL_CHAIN,
+  NVIDIA_MODEL_IDS,
+  SMART_ORCHESTRATOR_MODEL_ID,
+  isNvidiaModel,
+  isSmartOrchestratorModel,
+} from '../../src/services/modelConfig';
+import {
+  buildNvidiaChatRequestPayload,
+  buildNvidiaDecisionRequestPayload,
+  buildNvidiaStructuredDataPayload,
+  convertGeminiContentsToOpenAiMessages,
+  formatNvidiaDecisionMarkdown,
+  formatNvidiaStructuredDataMarkdown,
+  getNvidiaEndpointForModel,
+  mapThinkingLevelToReasoningEffort,
+  nvidiaModelSupportsVision,
+  parseNvidiaSseLine,
+  sanitizeNvidiaErrorReason,
+} from './nvidiaNemotron';
+import {
+  buildAggregatorSynthesisPrompt,
+  planSmartOrchestration,
+} from './smartOrchestrator';
+
+test('NVIDIA_MODEL_IDS, SMART_ORCHESTRATOR_MODEL_ID, and MAIN_MODEL_CHAIN are configured cleanly', () => {
+  assert.deepEqual(MAIN_MODEL_CHAIN, [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-preview',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
+  ]);
+  assert.equal(SMART_ORCHESTRATOR_MODEL_ID, 'smart-orchestrator');
+  assert.equal(isSmartOrchestratorModel('smart-orchestrator'), true);
+  assert.equal(isSmartOrchestratorModel('gemini-3.5-flash'), false);
+
+  assert.equal(NVIDIA_MODEL_IDS.length, 11);
+  for (const id of NVIDIA_MODEL_IDS) {
+    assert.equal(isNvidiaModel(id), true, `Expected isNvidiaModel(${id}) to be true`);
+  }
+  assert.equal(isNvidiaModel('gemini-3.5-flash'), false);
+  assert.equal(isNvidiaModel('smart-orchestrator'), false);
+
+  const catalogIds = CHAT_MODEL_CATALOG.map((m) => m.id);
+  assert.equal(catalogIds[0], 'smart-orchestrator');
+  for (const id of NVIDIA_MODEL_IDS) {
+    assert.ok(catalogIds.includes(id), `Expected catalog to include ${id}`);
+  }
+});
+
+test('getNvidiaEndpointForModel maps all 11 NVIDIA NIM models to exact endpoints', () => {
+  const chatModels = [
+    'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    'nvidia/nemotron-3-ultra-550b-a55b',
+    'nvidia/nemotron-3.5-lightning-30b-a3b',
+    'nvidia/nemotron-3.5-bolt-e4b',
+    'moonshotai/kimi-k3.1-pro',
+    'minimaxai/minimax-m3.1-flash',
+    'z-ai/glm-5.3-flash',
+  ] as const;
+
+  for (const m of chatModels) {
+    assert.equal(
+      getNvidiaEndpointForModel(m),
+      'https://integrate.api.nvidia.com/v1/chat/completions'
+    );
+  }
+
+  assert.equal(
+    getNvidiaEndpointForModel('perplexity-ai/pplx-decider-v1.3'),
+    'https://integrate.api.nvidia.com/v1/decisions'
+  );
+  assert.equal(
+    getNvidiaEndpointForModel('nvidia/nemotron-3.5-decision-8b'),
+    'https://integrate.api.nvidia.com/v1/systemone'
+  );
+  assert.equal(
+    getNvidiaEndpointForModel('kumo-tabular'),
+    'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/predictions'
+  );
+  assert.equal(
+    getNvidiaEndpointForModel('kumo-relational'),
+    'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-relational/predictions'
+  );
+});
+
+test('nvidiaModelSupportsVision accurately flags multimodal NVIDIA models', () => {
+  assert.equal(nvidiaModelSupportsVision('nvidia/nemotron-3.5-super-vl-120b-a12b'), true);
+  assert.equal(nvidiaModelSupportsVision('moonshotai/kimi-k3.1-pro'), true);
+  assert.equal(nvidiaModelSupportsVision('minimaxai/minimax-m3.1-flash'), true);
+  assert.equal(nvidiaModelSupportsVision('nvidia/nemotron-3-ultra-550b-a55b'), false);
+  assert.equal(nvidiaModelSupportsVision('z-ai/glm-5.3-flash'), false);
+});
+
+test('buildNvidiaChatRequestPayload configures Nemotron Super VL, Bolt E4B, Ultra 550B, Lightning 30B, MiniMax M3.1, GLM 5.3, and Kimi K3.1', () => {
+  const vlPayload = buildNvidiaChatRequestPayload({
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    systemInstruction: 'You are an expert.',
+    stream: true,
+    contents: [
+      { role: 'user', parts: [{ text: 'Hello' }] },
+      { role: 'model', parts: [{ text: 'Hi!' }] },
+      {
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: 'image/jpeg', data: 'AQID' } },
+          { text: 'What is in this image?' },
+        ],
+      },
+    ],
+  });
+  assert.equal(vlPayload.model, 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+  assert.equal(vlPayload.temperature, 1);
+  assert.equal(vlPayload.top_p, 0.95);
+  assert.equal(vlPayload.max_tokens, 16384);
+  assert.equal(vlPayload.seed, 42);
+  assert.equal(vlPayload.parallel_tool_calls, true);
+  assert.deepEqual(vlPayload.chat_template_kwargs, { enable_thinking: true });
+  const vlMsgs = vlPayload.messages as Array<{ role: string; content: unknown }>;
+  assert.deepEqual(vlMsgs[3].content, [
+    { type: 'text', text: 'What is in this image?' },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AQID' } },
+  ]);
+
+  const boltPayload = buildNvidiaChatRequestPayload({
+    model: 'nvidia/nemotron-3.5-bolt-e4b',
+    systemInstruction: '',
+    stream: true,
+    contents: [{ role: 'user', parts: [{ text: 'Which number is larger, 9.11 or 9.8?' }] }],
+  });
+  assert.equal(boltPayload.max_tokens, 1024);
+  assert.equal(boltPayload.seed, 42);
+  assert.equal(boltPayload.parallel_tool_calls, true);
+  assert.deepEqual(boltPayload.chat_template_kwargs, { enable_thinking: true });
+
+  const ultraPayload = buildNvidiaChatRequestPayload({
+    model: 'nvidia/nemotron-3-ultra-550b-a55b',
+    systemInstruction: '',
+    stream: true,
+    contents: [{ role: 'user', parts: [{ text: 'Derive Kalman gain' }] }],
+  });
+  assert.equal(ultraPayload.temperature, 1);
+  assert.equal(ultraPayload.top_p, 0.95);
+  assert.equal(ultraPayload.max_tokens, 16384);
+  assert.deepEqual(ultraPayload.chat_template_kwargs, { enable_thinking: true });
+
+  const lightningPayload = buildNvidiaChatRequestPayload({
+    model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    systemInstruction: '',
+    stream: true,
+    contents: [{ role: 'user', parts: [{ text: 'Optimize CAN filter' }] }],
+  });
+  assert.equal(lightningPayload.max_tokens, 16384);
+  assert.equal(lightningPayload.reasoning_budget, 16384);
+  assert.deepEqual(lightningPayload.chat_template_kwargs, { enable_thinking: true });
+
+  const minimaxPayload = buildNvidiaChatRequestPayload({
+    model: 'minimaxai/minimax-m3.1-flash',
+    systemInstruction: '',
+    stream: true,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: 'image/png', data: 'ABCD' } },
+          { text: 'Describe sign' },
+        ],
+      },
+    ],
+  });
+  assert.equal(minimaxPayload.max_tokens, 16384);
+  assert.equal(minimaxPayload.seed, 0);
+  assert.equal(minimaxPayload.temperature, 1);
+  assert.equal(minimaxPayload.top_p, 0.95);
+  const mmMsgs = minimaxPayload.messages as Array<{ role: string; content: unknown }>;
+  assert.ok(Array.isArray(mmMsgs[0].content));
+
+  const glmPayload = buildNvidiaChatRequestPayload({
+    model: 'z-ai/glm-5.3-flash',
+    systemInstruction: '',
+    stream: true,
+    contents: [{ role: 'user', parts: [{ text: 'Hello GLM' }] }],
+  });
+  assert.equal(glmPayload.max_tokens, 1024);
+  assert.equal(glmPayload.temperature, 0.5);
+  assert.equal(glmPayload.top_p, 1);
+  assert.equal(glmPayload.frequency_penalty, 0);
+  assert.equal(glmPayload.presence_penalty, 0);
+  assert.equal(glmPayload.seed, 0);
+
+  assert.equal(mapThinkingLevelToReasoningEffort('minimal'), 'low');
+  assert.equal(mapThinkingLevelToReasoningEffort('medium'), 'medium');
+  assert.equal(mapThinkingLevelToReasoningEffort('high'), 'high');
+  const kimiPayload = buildNvidiaChatRequestPayload({
+    model: 'moonshotai/kimi-k3.1-pro',
+    systemInstruction: 'Sys prompt',
+    stream: false,
+    thinkingLevel: 'minimal',
+    contents: [{ role: 'user', parts: [{ text: 'Analyze circuit' }] }],
+  });
+  assert.equal(kimiPayload.max_tokens, 16384);
+  assert.equal(kimiPayload.seed, 0);
+  assert.equal(kimiPayload.reasoning_effort, 'low');
+});
+
+test('buildNvidiaDecisionRequestPayload preserves explicit {state, questions} JSON or converts natural language prompts', () => {
+  const rawJson = JSON.stringify({
+    state: 'Proposed tool call: delete_rows(table="customers")',
+    questions: {
+      safe_to_run: {
+        type: 'noul',
+        instructions: 'Is this safe?',
+        criteria: { true: 'Safe', false: 'Unsafe' },
+      },
+    },
+  });
+
+  const direct = buildNvidiaDecisionRequestPayload({
+    model: 'perplexity-ai/pplx-decider-v1.3',
+    rawPrompt: rawJson,
+  });
+  assert.equal(direct.model, 'perplexity-ai/pplx-decider-v1.3');
+  assert.equal(direct.state, 'Proposed tool call: delete_rows(table="customers")');
+  assert.ok('safe_to_run' in direct.questions);
+
+  const nl = buildNvidiaDecisionRequestPayload({
+    model: 'nvidia/nemotron-3.5-decision-8b',
+    rawPrompt: 'Should we overwrite the approved report without backup?',
+    contextText: 'Previous turn: preparing quarterly report',
+  });
+  assert.equal(nl.model, 'nvidia/nemotron-3.5-decision-8b');
+  assert.match(nl.state, /Previous turn: preparing quarterly report/);
+  assert.equal(nl.questions.safe_to_run.type, 'noul');
+});
+
+test('buildNvidiaStructuredDataPayload & formatNvidiaStructuredDataMarkdown support Kumo Tabular and Relational', () => {
+  const tabJson = JSON.stringify({
+    model: 'kumo-tabular',
+    task: { type: 'binary_classification', target: 'churned' },
+    schema: {
+      instance_table: {
+        columns: [
+          { name: 'age', type: 'numerical' },
+          { name: 'churned', type: 'categorical' },
+        ],
+      },
+    },
+    context: { instance_table: { rows: [[28, 'no']] } },
+    predict: { instance_table: { rows: [[45, null]] } },
+  });
+
+  const parsedTab = buildNvidiaStructuredDataPayload({
+    model: 'kumo-tabular',
+    rawPrompt: tabJson,
+  });
+  assert.ok(parsedTab);
+  assert.equal(parsedTab?.model, 'kumo-tabular');
+  assert.deepEqual(parsedTab?.output, { fields: ['prediction', 'probabilities'] });
+
+  const md = formatNvidiaStructuredDataMarkdown(
+    'kumo-tabular',
+    { predictions: [{ predicted_value: 'no', probabilities: { no: 0.87, yes: 0.13 } }] },
+    'en'
+  );
+  assert.match(md, /Structured Data Prediction \(kumo-tabular\)/);
+  assert.match(md, /Row 1/);
+  assert.match(md, /0\.87/);
+  assert.match(md, /```json/);
+});
+
+test('planSmartOrchestration routes each domain to the right specialist APIs and buildAggregatorSynthesisPrompt unifies outputs', () => {
+  const visionPlan = planSmartOrchestration({
+    rawPrompt: 'Read the schematic in this photo',
+    hasImages: true,
+    targetLanguage: 'en',
+  });
+  assert.equal(visionPlan.category, 'vision');
+  assert.ok(visionPlan.specialists.some((s) => s.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b'));
+  assert.ok(visionPlan.specialists.some((s) => s.model === 'moonshotai/kimi-k3.1-pro'));
+  assert.ok(visionPlan.specialists.some((s) => s.model === 'minimaxai/minimax-m3.1-flash'));
+
+  const decisionPlan = planSmartOrchestration({
+    rawPrompt: 'Is it safe_to_run delete_rows on customers without backup?',
+    hasImages: false,
+    targetLanguage: 'en',
+  });
+  assert.equal(decisionPlan.category, 'decision');
+  assert.ok(decisionPlan.specialists.some((s) => s.model === 'perplexity-ai/pplx-decider-v1.3'));
+  assert.ok(decisionPlan.specialists.some((s) => s.model === 'nvidia/nemotron-3.5-decision-8b'));
+
+  const codingPlan = planSmartOrchestration({
+    rawPrompt: 'Write STM32 CAN bus filter firmware in C++',
+    hasImages: false,
+    intent: 'coding',
+    targetLanguage: 'en',
+  });
+  assert.equal(codingPlan.category, 'coding_engineering');
+  assert.ok(codingPlan.specialists.some((s) => s.model === 'nvidia/nemotron-3-ultra-550b-a55b'));
+  assert.ok(codingPlan.specialists.some((s) => s.model === 'moonshotai/kimi-k3.1-pro'));
+
+  const tabularPlan = planSmartOrchestration({
+    rawPrompt: 'Run kumo-tabular prediction on instance_table',
+    hasImages: false,
+    targetLanguage: 'en',
+  });
+  assert.equal(tabularPlan.category, 'tabular');
+  assert.equal(tabularPlan.specialists[0].model, 'kumo-tabular');
+
+  const relationalPlan = planSmartOrchestration({
+    rawPrompt: 'Run kumo-relational with related_tables and anchor_time_column',
+    hasImages: false,
+    targetLanguage: 'en',
+  });
+  assert.equal(relationalPlan.category, 'relational');
+  assert.equal(relationalPlan.specialists[0].model, 'kumo-relational');
+
+  const generalPlan = planSmartOrchestration({
+    rawPrompt: 'سلام چطوری؟ امروز هوا چطوره؟',
+    hasImages: false,
+    targetLanguage: 'fa',
+  });
+  assert.equal(generalPlan.category, 'general');
+  assert.equal(generalPlan.specialists.length, 3);
+
+  const synth = buildAggregatorSynthesisPrompt({
+    rawPrompt: 'Compare STM32 and ESP32',
+    engineeredPrompt: 'Compare STM32F4 and ESP32-S3 for automotive telemetry',
+    category: 'coding_engineering',
+    aggregatorHint: 'Merge architectural depth and practical advice.',
+    targetLanguage: 'fa',
+    specialistOutputs: [
+      { role: 'Architect', model: 'nvidia/nemotron-3-ultra-550b-a55b', output: 'STM32 has native bxCAN.' },
+      { role: 'Verifier', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', output: 'ESP32 has TWAI controller.' },
+    ],
+  });
+  assert.match(synth, /Smart Multi-Model Synthesis Task/);
+  assert.match(synth, /bxCAN/);
+  assert.match(synth, /TWAI/);
+});
+
+test('parseNvidiaSseLine, decision formatting, and secret redaction remain intact', () => {
+  const thinkingChunk = parseNvidiaSseLine(
+    'data: {"choices":[{"delta":{"reasoning_content":"Let me think...","content":null}}]}'
+  );
+  assert.deepEqual(thinkingChunk, {
+    done: false,
+    deltaText: '',
+    reasoningDelta: 'Let me think...',
+  });
+
+  const textChunk = parseNvidiaSseLine(
+    'data: {"choices":[{"delta":{"content":"ESP32 Bluetooth overview"},"finish_reason":"stop"}]}'
+  );
+  assert.deepEqual(textChunk, {
+    done: false,
+    deltaText: 'ESP32 Bluetooth overview',
+    reasoningDelta: '',
+    finishReason: 'stop',
+  });
+
+  const doneChunk = parseNvidiaSseLine('data: [DONE]');
+  assert.deepEqual(doneChunk, { done: true, deltaText: '', reasoningDelta: '' });
+
+  const md = formatNvidiaDecisionMarkdown(
+    'perplexity-ai/pplx-decider-v1.3',
+    { results: { safe_to_run: { answer: false, probability: 0.94, explanation: 'No backup.' } } },
+    'en'
+  );
+  assert.match(md, /Decision Evaluation \(perplexity-ai\/pplx-decider-v1\.3\)/);
+  assert.match(md, /94\.0%/);
+
+  const messages = convertGeminiContentsToOpenAiMessages({
+    systemInstruction: '',
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'abc' } }] }],
+    supportsVision: false,
+  });
+  assert.equal(messages.length, 0);
+
+  const redacted = sanitizeNvidiaErrorReason(
+    'Authorization: Bearer nvapi-ExampleSecretToken123456 failed'
+  );
+  assert.equal(redacted.includes('nvapi-ExampleSecretToken'), false);
+});

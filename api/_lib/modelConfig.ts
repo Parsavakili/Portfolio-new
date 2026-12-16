@@ -10,8 +10,10 @@ import crypto from 'node:crypto';
  */
 
 export const MAIN_MODEL_CHAIN = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-preview',
+  'gemini-3-flash-preview',
   'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
 ] as const;
 
 export const REFINER_TEXT_MODEL = 'gemini-2.5-flash-lite' as const;
@@ -29,6 +31,77 @@ export const GEMINI_MODELS = {
 } as const;
 
 export type TaskGeminiModelId = (typeof GEMINI_MODELS)[keyof typeof GEMINI_MODELS];
+
+export const SMART_ORCHESTRATOR_MODEL_ID = 'smart-orchestrator' as const;
+export const SYMPHONY_ORCHESTRATOR_MODEL_ID = 'symphony-orchestrator' as const;
+export const AUTONOMOUS_AGENT_MODEL_ID = 'autonomous-agent' as const;
+export const ACADEMIC_WRITER_MODEL_ID = 'academic-writer' as const;
+
+export const ORCHESTRATION_MODE_IDS = [
+  SMART_ORCHESTRATOR_MODEL_ID,
+  SYMPHONY_ORCHESTRATOR_MODEL_ID,
+  AUTONOMOUS_AGENT_MODEL_ID,
+  ACADEMIC_WRITER_MODEL_ID,
+] as const;
+
+export type OrchestrationModeId = (typeof ORCHESTRATION_MODE_IDS)[number];
+
+export const NVIDIA_MODEL_IDS = [
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3.5-bolt-e4b',
+  'moonshotai/kimi-k3.1-pro',
+  'minimaxai/minimax-m3.1-flash',
+  'z-ai/glm-5.3-flash',
+  'perplexity-ai/pplx-decider-v1.3',
+  'nvidia/nemotron-3.5-decision-8b',
+  'kumo-tabular',
+  'kumo-relational',
+] as const;
+
+export type NvidiaModelId = (typeof NVIDIA_MODEL_IDS)[number];
+
+export const ORCAROUTER_MODEL_IDS = [
+  'orcarouter/free',
+  'deepseek/deepseek-v4.1-flash-1214-free',
+  'z-ai/glm-5.3-flash-free',
+] as const;
+
+export type OrcaRouterModelId = (typeof ORCAROUTER_MODEL_IDS)[number];
+
+export function isOrcaRouterModel(model?: string | null): model is OrcaRouterModelId {
+  return Boolean(
+    model && (ORCAROUTER_MODEL_IDS as readonly string[]).includes(model.trim())
+  );
+}
+
+export function isSmartOrchestratorModel(model?: string | null): boolean {
+  return (model || '').trim() === SMART_ORCHESTRATOR_MODEL_ID;
+}
+
+export function isSymphonyOrchestratorModel(model?: string | null): boolean {
+  return (model || '').trim() === SYMPHONY_ORCHESTRATOR_MODEL_ID;
+}
+
+export function isAutonomousAgentModel(model?: string | null): boolean {
+  return (model || '').trim() === AUTONOMOUS_AGENT_MODEL_ID;
+}
+
+export function isAcademicWriterModel(model?: string | null): boolean {
+  return (model || '').trim() === ACADEMIC_WRITER_MODEL_ID;
+}
+
+export function isAnyOrchestrationMode(model?: string | null): model is OrchestrationModeId {
+  const trimmed = (model || '').trim();
+  return (ORCHESTRATION_MODE_IDS as readonly string[]).includes(trimmed);
+}
+
+export function isNvidiaModel(model?: string | null): model is NvidiaModelId {
+  return Boolean(
+    model && (NVIDIA_MODEL_IDS as readonly string[]).includes(model.trim())
+  );
+}
 
 /** Stage 1 Token Budget: fast complete JSON in <500ms without thinkingConfig */
 export const STAGE1_TOKEN_CONFIG = {
@@ -117,6 +190,7 @@ export function extractGeminiErrorDiagnostics(err: unknown): GeminiErrorDiagnost
 
   cleanReason = cleanReason
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-key]')
+    .replace(/nvapi-[0-9A-Za-z_-]{8,}/gi, '[redacted-nvidia-key]')
     .replace(/(?:key|token|authorization)=[^\s&]+/gi, 'key=[redacted]')
     .replace(/\s+/g, ' ')
     .trim()
@@ -239,8 +313,13 @@ export function resolveStage1FallbackChain(hasAudio: boolean): string[] {
  */
 export function resolveMainFallbackChain(primaryModel?: string): string[] {
   const trimmed = (primaryModel || '').trim();
-  const inMainChain = (MAIN_MODEL_CHAIN as readonly string[]).includes(trimmed);
-  const candidates = inMainChain
+  const allowAsPrimary =
+    trimmed.length > 0 &&
+    !trimmed.includes('2.5') &&
+    !trimmed.includes('-lite') &&
+    (MAIN_MODEL_CHAIN as readonly string[]).includes(trimmed);
+
+  const candidates = allowAsPrimary
     ? [trimmed, ...MAIN_MODEL_CHAIN]
     : [...MAIN_MODEL_CHAIN];
   return Array.from(new Set(candidates));
@@ -269,36 +348,47 @@ const DISALLOWED_DISCOVERY_TOKENS = [
   'audio',
 ] as const;
 
+function getDiscoveredModelVersionTier(lower: string): number {
+  if (lower.includes('3.5')) return 1;
+  if (lower.includes('3-') || lower.includes('3.')) return 2;
+  if (lower.includes('2.5')) return 3;
+  if (lower === 'gemini-flash-latest' || lower === 'gemini-flash-lite-latest') return 9;
+  return 4;
+}
+
 const STAGE2_DISCOVERY_PRIORITY = [
-  'gemini-3-flash-preview',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-preview',
   'gemini-3.5-flash-lite',
+  'gemini-3.5-flash-lite-preview',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash',
   'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
-  'gemini-flash-lite-latest',
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-001',
-  'gemini-2.5-flash-lite',
-  'gemini-3.5-flash',
   'gemini-3.6-flash',
   'gemini-3.7-flash',
   'gemini-3.8-flash',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-001',
+  'gemini-2.5-flash-lite',
 ] as const;
 
 const STAGE1_DISCOVERY_PRIORITY = [
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.1-flash-lite-preview',
+  'gemini-3.5-flash-lite-preview',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-preview',
   'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
   'gemini-3-flash-preview',
   'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
-  'gemini-3.5-flash',
 ] as const;
 
 /**
  * Picks ALL eligible Gemini Flash models suitable for text/chat generation,
- * sorted with proven low-latency models first and slow/contended `-latest`
- * aliases last. Excludes image, audio, live, omni, TTS, embedding, video, and
+ * sorted by version priority: any model containing '3.5' first, then '3-' / '3.', then '2.5'.
+ * Excludes image, audio, live, omni, TTS, embedding, video, and
  * robotics models as well as already-attempted models.
  */
 export function selectDiscoveredGeminiFlashModels(
@@ -348,6 +438,21 @@ export function selectDiscoveredGeminiFlashModels(
   };
 
   eligible.sort((a, b) => {
+    const tierA = getDiscoveredModelVersionTier(a.lower);
+    const tierB = getDiscoveredModelVersionTier(b.lower);
+    if (tierA !== tierB) return tierA - tierB;
+
+    // Within the same version tier: prefer full flash for Stage 2, or lite for Stage 1
+    if (!options.preferLite) {
+      const isLiteA = a.lower.includes('-lite');
+      const isLiteB = b.lower.includes('-lite');
+      if (isLiteA !== isLiteB) return isLiteA ? 1 : -1;
+    } else {
+      const isLiteA = a.lower.includes('-lite');
+      const isLiteB = b.lower.includes('-lite');
+      if (isLiteA !== isLiteB) return isLiteA ? -1 : 1;
+    }
+
     const ra = rankOf(a.lower);
     const rb = rankOf(b.lower);
     if (ra !== rb) return ra - rb;

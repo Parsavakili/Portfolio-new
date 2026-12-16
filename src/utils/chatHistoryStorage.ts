@@ -1,3 +1,5 @@
+import type { OrchestrationLiveState } from '../services/promptEngine';
+
 export interface ChatAttachmentMeta {
   id: string;
   kind: 'image' | 'text';
@@ -63,6 +65,7 @@ export interface ChatMessageSession {
   isVoiceMessage?: boolean;
   transcribedText?: string;
   voiceDurationSec?: number;
+  orchestrationData?: OrchestrationLiveState;
 }
 
 export interface ChatSession {
@@ -151,6 +154,43 @@ function sanitizeWebMediaForStorage(raw: ChatWebMedia | undefined): ChatWebMedia
   return { sources, images, videos, links };
 }
 
+function sanitizeOrchestrationDataForStorage(
+  raw: OrchestrationLiveState | undefined
+): OrchestrationLiveState | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  return {
+    mode: raw.mode,
+    ...(raw.phaseLabelEn ? { phaseLabelEn: String(raw.phaseLabelEn).slice(0, 120) } : {}),
+    ...(raw.phaseLabelFa ? { phaseLabelFa: String(raw.phaseLabelFa).slice(0, 120) } : {}),
+    ...(raw.fallbackNotice ? { fallbackNotice: String(raw.fallbackNotice).slice(0, 220) } : {}),
+    ...(Array.isArray(raw.symphonyTimeline)
+      ? { symphonyTimeline: raw.symphonyTimeline.slice(0, 6) }
+      : {}),
+    ...(Array.isArray(raw.symphonyDebateLog)
+      ? {
+          symphonyDebateLog: raw.symphonyDebateLog.slice(0, 6).map((d) => ({
+            ...d,
+            content: String(d.content || '').slice(0, 3200),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(raw.agentSteps)
+      ? {
+          agentSteps: raw.agentSteps.slice(0, 6).map((s) => ({
+            ...s,
+            title: String(s.title || '').slice(0, 140),
+            ...(s.summary ? { summary: String(s.summary).slice(0, 140) } : {}),
+          })),
+        }
+      : {}),
+    ...(raw.agentStoppedByUser ? { agentStoppedByUser: true } : {}),
+    ...(raw.academicConfig ? { academicConfig: raw.academicConfig } : {}),
+    ...(Array.isArray(raw.academicSections)
+      ? { academicSections: raw.academicSections.slice(0, 6) }
+      : {}),
+  };
+}
+
 /**
  * Strips heavy internal prompt payloads (refinedPrompt), base64 image blobs
  * (previewUrl), and transient error bubbles before persisting to storage so
@@ -163,6 +203,7 @@ export function sanitizeMessagesForStorage(
     .filter((m) => m && typeof m.text === 'string' && !m.isError)
     .map((m) => {
       const cleanWebMedia = sanitizeWebMediaForStorage(m.webMedia);
+      const cleanOrchestration = sanitizeOrchestrationDataForStorage(m.orchestrationData);
       return {
         id: m.id,
         role: m.role,
@@ -176,6 +217,7 @@ export function sanitizeMessagesForStorage(
           ? { voiceDurationSec: Math.max(0, Math.round(m.voiceDurationSec)) }
           : {}),
         ...(cleanWebMedia ? { webMedia: cleanWebMedia } : {}),
+        ...(cleanOrchestration ? { orchestrationData: cleanOrchestration } : {}),
         ...(Array.isArray(m.attachments) && m.attachments.length > 0
           ? {
               attachments: m.attachments.map((att) => ({

@@ -7,11 +7,13 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      devOptions: {
-        enabled: false,
-      },
+    ...(command === 'build'
+      ? [
+          VitePWA({
+            registerType: 'autoUpdate',
+            devOptions: {
+              enabled: false,
+            },
       includeAssets: [
         'favicon.ico',
         'icon.svg',
@@ -82,7 +84,9 @@ export default defineConfig(({ command }) => ({
           },
         ],
       },
-    }),
+          }),
+        ]
+      : []),
   ],
   define:
     command === 'build'
@@ -125,6 +129,8 @@ export default defineConfig(({ command }) => ({
   build: {
     target: 'es2020',
     cssCodeSplit: true,
+    sourcemap: false,
+    reportCompressedSize: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
