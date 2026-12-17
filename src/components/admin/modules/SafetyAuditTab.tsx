@@ -277,6 +277,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label={isRtl ? 'افزودن دامنه به فهرست مجاز خزنده' : 'Add domain to crawler allowlist'}
                   placeholder="e.g. *.nature.com"
                   value={newAllowedDomain}
                   onChange={(e) => setNewAllowedDomain(e.target.value)}
@@ -284,6 +285,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
                 />
                 <button
                   type="button"
+                  aria-label={isRtl ? 'افزودن دامنه مجاز' : 'Add allowed domain'}
                   onClick={handleAddAllowed}
                   className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-xs font-semibold"
                 >
@@ -301,6 +303,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
                   {canEdit && (
                     <button
                       type="button"
+                      aria-label={isRtl ? `حذف دامنه مجاز ${d}` : `Remove allowed domain ${d}`}
                       onClick={() => setAllowedDomains(allowedDomains.filter((_, idx) => idx !== i))}
                       className="text-slate-500 hover:text-rose-400"
                     >
@@ -322,6 +325,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label={isRtl ? 'افزودن دامنه به فهرست مسدود شده خزنده' : 'Add domain to crawler blocklist'}
                   placeholder="e.g. trap-site.com"
                   value={newBlockedDomain}
                   onChange={(e) => setNewBlockedDomain(e.target.value)}
@@ -329,6 +333,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
                 />
                 <button
                   type="button"
+                  aria-label={isRtl ? 'افزودن دامنه مسدودشده' : 'Add blocked domain'}
                   onClick={handleAddBlocked}
                   className="rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold"
                 >
@@ -346,6 +351,7 @@ export const SafetyAuditTab: React.FC<SafetyAuditTabProps> = ({
                   {canEdit && (
                     <button
                       type="button"
+                      aria-label={isRtl ? `حذف دامنه مسدودشده ${d}` : `Remove blocked domain ${d}`}
                       onClick={() => setBlockedDomains(blockedDomains.filter((_, idx) => idx !== i))}
                       className="text-slate-500 hover:text-rose-400"
                     >

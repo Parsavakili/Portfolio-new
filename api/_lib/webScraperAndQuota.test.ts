@@ -74,7 +74,6 @@ import {
   releaseGuestQuestionSlot,
   reserveGuestQuestionSlot,
   resetGuestQuestionQuotaForTests,
-  runWithAbortTimeout,
 } from './geminiAssistant';
 
 test('buildCurrentDateContextBlock includes Gregorian ISO date and Persian fa-IR date', () => {
@@ -536,28 +535,6 @@ test('modelConfig exports stable GA model chains without thinkingConfig, initial
     false
   );
 
-  let signalAborted = false;
-  await assert.rejects(
-    () =>
-      runWithAbortTimeout(
-        (signal) =>
-          new Promise((_resolve, reject) => {
-            signal.addEventListener('abort', () => {
-              signalAborted = true;
-              reject(new Error('aborted'));
-            });
-          }),
-        25,
-        'STAGE1_TIMEOUT_EXCEEDED'
-      ),
-    /STAGE1_TIMEOUT_EXCEEDED/
-  );
-  assert.equal(signalAborted, true);
-  assert.equal(
-    await runWithAbortTimeout(async () => 'fast-ok', 500, 'STAGE1_TIMEOUT_EXCEEDED'),
-    'fast-ok'
-  );
-
   assert.deepEqual(resolveMainFallbackChain(), [
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
@@ -917,6 +894,9 @@ test('ranked Flash discovery excludes non-text variants, skips thinkingConfig on
   assert.equal(getCachedWorkingModel('test-key-alpha', 'stage2', 2000), 'gemini-3-flash-preview');
   evictWorkingModel('test-key-alpha', 'stage2', 'gemini-3-flash-preview');
   assert.equal(getCachedWorkingModel('test-key-alpha', 'stage2', 2000), null);
+  recordWorkingModel('shared-provider-key', 'stage2', 'gemini-3-flash-preview', 1000, 'gemini:model-a');
+  assert.equal(getCachedWorkingModel('shared-provider-key', 'stage2', 2000, 'gemini:model-a'), 'gemini-3-flash-preview');
+  assert.equal(getCachedWorkingModel('shared-provider-key', 'stage2', 2000, 'nvidia:model-a'), null);
 });
 
 test('featured search image helpers strip temporal filler and reject icons/flags/maps', () => {

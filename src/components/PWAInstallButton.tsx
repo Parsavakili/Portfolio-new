@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { usePortfolioI18n } from '../i18n/translations';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -23,6 +24,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const isFa = isRtl;
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const [fallbackGuideOpen, setFallbackGuideOpen] = useState(false);
+  const guideDialogRef = useAccessibleDialog(iosGuideOpen || fallbackGuideOpen, () => {
+    setIosGuideOpen(false);
+    setFallbackGuideOpen(false);
+  });
 
   if (isInstalled) return null;
 
@@ -76,6 +81,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
       {(iosGuideOpen || fallbackGuideOpen) && (
         <div
+          ref={guideDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={isFa ? 'راهنمای نصب وب‌اپلیکیشن' : 'Install Web App Guide'}

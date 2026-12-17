@@ -713,6 +713,20 @@ export async function runSmartMultiModelOrchestrator(params: {
         });
       }
     }
+
+    const failedSpecialists = traces.filter(
+      (trace) => trace.stage === 'specialist' && trace.status === 'error'
+    );
+    if (failedSpecialists.length > 0) {
+      traces.push({
+        stage: 'aggregator',
+        role: 'Specialist Fan-Out Recovery Notice',
+        model: 'deterministic-fallback',
+        status: 'skipped',
+        latencyMs: 0,
+        summary: `${failedSpecialists.length}/${plan.specialists.length} specialist(s) failed; continuing synthesis with available outputs.`,
+      });
+    }
   }
 
   // Stage 3: Final Aggregator / Synthesizer API

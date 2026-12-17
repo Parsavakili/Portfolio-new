@@ -627,6 +627,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                     <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="search"
+                      aria-label={isFa ? 'جستجو در نوشته‌های وبلاگ' : 'Search blog posts'}
                       data-testid="blog-search-input"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -651,7 +652,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
 
               {/* Category Filter Bar (Interactive Segmented Buttons — horizontal scroll on mobile so posts show above the fold) */}
               <div
-                role="tablist"
+                role="group"
                 aria-label={isFa ? 'دسته‌بندی مطالب وبلاگ' : 'Blog categories'}
                 className="mt-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-slate-200/70 pt-3.5 pb-0.5 sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pt-4 dark:border-white/10"
               >
@@ -669,8 +670,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                     <button
                       key={cat}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      aria-pressed={active}
                       onClick={() => setCategoryFilter(cat)}
                       className={`min-h-[38px] rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap transition ${
                         active

@@ -38,6 +38,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const apiUnavailable = useSiteSettingsStore((s) => s.apiUnavailable);
   const authBusy = useSiteSettingsStore((s) => s.authBusy);
   const authNotice = useSiteSettingsStore((s) => s.authNotice);
+  const errorMessage = useSiteSettingsStore((s) => s.errorMessage);
   const lockoutUntilMs = useSiteSettingsStore((s) => s.lockoutUntilMs);
 
   const setupManualAdmin = useSiteSettingsStore((s) => s.setupManualAdmin);
@@ -207,6 +208,17 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
           </div>
         )}
 
+        {errorMessage && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-100"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         {/* Lockout Countdown Banner */}
         {isLockedOut && !needsSetup && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
@@ -231,10 +243,11 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
         {needsSetup ? (
           <form onSubmit={handleSetupSubmit} className="space-y-3.5">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label htmlFor="admin-setup-username" className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'نام کاربری (۳ تا ۳۲ کاراکتر)' : 'Username (3–32 characters)'}
               </label>
               <input
+                id="admin-setup-username"
                 type="text"
                 dir="ltr"
                 required
@@ -249,11 +262,12 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label htmlFor="admin-setup-password" className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'رمز عبور قوی' : 'Strong Password'}
               </label>
               <div className="relative">
                 <input
+                  id="admin-setup-password"
                   type={showPassword ? 'text' : 'password'}
                   dir="ltr"
                   required
@@ -286,10 +300,11 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             />
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label htmlFor="admin-setup-confirm-password" className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'تکرار رمز عبور' : 'Confirm Password'}
               </label>
               <input
+                id="admin-setup-confirm-password"
                 type={showPassword ? 'text' : 'password'}
                 dir="ltr"
                 required
@@ -322,10 +337,11 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
         ) : (
           <form onSubmit={handleManualLoginSubmit} className="space-y-3.5">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label htmlFor="admin-login-username" className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'نام کاربری' : 'Username'}
               </label>
               <input
+                id="admin-login-username"
                 type="text"
                 dir="ltr"
                 required
@@ -339,11 +355,12 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label htmlFor="admin-login-password" className="mb-1.5 block text-xs font-medium text-slate-300">
                 {isFa ? 'رمز عبور' : 'Password'}
               </label>
               <div className="relative">
                 <input
+                  id="admin-login-password"
                   type={showPassword ? 'text' : 'password'}
                   dir="ltr"
                   required

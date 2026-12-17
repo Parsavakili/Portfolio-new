@@ -13,17 +13,13 @@ import {
   type GeminiContentPart,
 } from './aiPromptOptimizer';
 import { resolveTrustedClientIp } from './securityHelpers';
+import { awaitWithManualAbort } from './patientAbort';
 import {
   GEMINI_MODELS,
   MAIN_MODEL_CHAIN,
   MAX_TOKENS_FOOTER_FA,
-  STAGE1_TIMEOUT_MS,
   STAGE1_TOKEN_CONFIG,
-  STAGE2_CHUNK_IDLE_TIMEOUT_MS,
-  STAGE2_FIRST_CHUNK_TIMEOUT_MS,
-  STAGE2_PER_ATTEMPT_FIRST_CHUNK_TIMEOUT_MS,
   STAGE2_TOKEN_CONFIG,
-  STAGE2_TOTAL_FIRST_CHUNK_BUDGET_MS,
   discoverAvailableGeminiFlashModels,
   evictWorkingModel,
   extractGeminiErrorDiagnostics,
@@ -1028,35 +1024,6 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
-export async function runWithAbortTimeout<T>(
-  fn: (signal: AbortSignal) => Promise<T>,
-  timeoutMs: number,
-  timeoutMessage: string
-): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let timedOut = false;
-  try {
-    return await Promise.race([
-      fn(controller.signal),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-          reject(new Error(timeoutMessage));
-        }, timeoutMs);
-      }),
-    ]);
-  } catch (err) {
-    if (timedOut) {
-      throw new Error(timeoutMessage);
-    }
-    throw err;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 export function buildStage2ModelConfig(params: {
   systemInstruction: string;
   useSearchTool: boolean;
@@ -1150,10 +1117,9 @@ async function generateWithRetry(params: {
   const ai = createGeminiClient(params.apiKey);
 
   const startedAt = Date.now();
-  const overallDeadlineMs = startedAt + STAGE2_TOTAL_FIRST_CHUNK_BUDGET_MS;
   const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
   let safeContents = sanitizeContentsForGemini(params.contents);
-  const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+  const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2', Date.now(), `gemini:${params.model}`);
   const baseChain = resolveMainFallbackChain(params.model);
   const fallbackChain: string[] = Array.from(
     new Set([
@@ -1191,9 +1157,6 @@ async function generateWithRetry(params: {
     if (params.abortSignal?.aborted) {
       throw new Error('ABORTED_BY_USER: Request aborted by user');
     }
-    const remainingBudgetMs = overallDeadlineMs - Date.now();
-    if (remainingBudgetMs <= 500) break;
-
     const healthyIdx = findNextHealthyIdx(modelIdx);
     if (healthyIdx === -1) break;
     modelIdx = healthyIdx;
@@ -1204,11 +1167,6 @@ async function generateWithRetry(params: {
       attemptedModels.push(currentModel);
     }
 
-    const hasMoreCandidates = findNextHealthyIdx(modelIdx + 1) !== -1 || !discoveredModelTried;
-    const perAttemptBudgetMs = hasMoreCandidates
-      ? Math.min(STAGE2_PER_ATTEMPT_FIRST_CHUNK_TIMEOUT_MS, remainingBudgetMs)
-      : remainingBudgetMs;
-
     const attemptAbort = new AbortController();
     let abortedByExternal = false;
     const onExternalAbort = () => {
@@ -1218,12 +1176,6 @@ async function generateWithRetry(params: {
     if (params.abortSignal) {
       params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    let timedOutThisAttempt = false;
-    const attemptTimer = setTimeout(() => {
-      timedOutThisAttempt = true;
-      attemptAbort.abort();
-    }, perAttemptBudgetMs);
-
     try {
       const config = buildStage2ModelConfig({
         systemInstruction: safeSystemInstruction,
@@ -1235,17 +1187,20 @@ async function generateWithRetry(params: {
         maxTokensOverride: params.maxTokensOverride,
       });
 
-      const response = await ai.models.generateContent({
-        model: currentModel,
-        contents: safeContents,
-        config,
-      });
+      const response = await awaitWithManualAbort(
+        ai.models.generateContent({
+          model: currentModel,
+          contents: safeContents,
+          config,
+        }),
+        attemptAbort.signal
+      );
 
       const finishReason = extractFinishReasonFromCandidate(response);
       let text = (response.text ?? '').trim();
       if (!text) {
         unusableModels.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         lastErr = new Error('Empty response from Gemini');
         const nextIdx = findNextHealthyIdx(modelIdx + 1);
         if (nextIdx !== -1) {
@@ -1259,7 +1214,7 @@ async function generateWithRetry(params: {
         text += MAX_TOKENS_FOOTER_FA;
       }
 
-      recordWorkingModel(params.apiKey, 'stage2', currentModel);
+      recordWorkingModel(params.apiKey, 'stage2', currentModel, Date.now(), `gemini:${params.model}`);
       const modelSources = deduplicateAndFormatGroundingSources(response, MAX_GROUNDING_CITATIONS);
       return {
         text,
@@ -1273,9 +1228,7 @@ async function generateWithRetry(params: {
       if (abortedByExternal || params.abortSignal?.aborted) {
         throw new Error('ABORTED_BY_USER: Request aborted by user');
       }
-      const effectiveErr = timedOutThisAttempt
-        ? new Error(`DEADLINE_EXCEEDED: Request exceeded ${perAttemptBudgetMs}ms`)
-        : err;
+      const effectiveErr = err;
       lastErr = effectiveErr;
       const diag = extractGeminiErrorDiagnostics(effectiveErr);
 
@@ -1292,7 +1245,7 @@ async function generateWithRetry(params: {
       // 1. Track 404/NOT_FOUND so dead models are never retried, and discover all eligible Flash models.
       if (isModelNotFoundOrUnsupportedError(effectiveErr)) {
         dead404Models.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         if (!discoveredModelTried) {
           discoveredModelTried = true;
           const discoveredList = await discoverAvailableGeminiFlashModels(
@@ -1357,14 +1310,13 @@ async function generateWithRetry(params: {
       }
 
       if (
-        timedOutThisAttempt ||
         diag.httpStatus === 503 ||
         diag.apiCode === 'DEADLINE_EXCEEDED' ||
         diag.apiCode === 'UNAVAILABLE' ||
         diag.apiCode === 'OVERLOADED'
       ) {
         unusableModels.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
       }
 
       // 3. Automatically retry across remaining healthy fallback models
@@ -1377,12 +1329,11 @@ async function generateWithRetry(params: {
         continue;
       }
 
-      // 4. One brief backoff retry on transient 503 / network blips if budget allows
+      // 4. One brief backoff retry on transient 503 / network blips
       if (
         !transientPauseUsed &&
         !unusableModels.has(currentModel) &&
-        isTransientGeminiError(effectiveErr) &&
-        overallDeadlineMs - Date.now() > 3000
+        isTransientGeminiError(effectiveErr)
       ) {
         transientPauseUsed = true;
         await sleepMs(400);
@@ -1391,7 +1342,6 @@ async function generateWithRetry(params: {
 
       throw new GeminiStageExecutionError(currentModel, attemptedModels, effectiveErr);
     } finally {
-      clearTimeout(attemptTimer);
       if (params.abortSignal) {
         params.abortSignal.removeEventListener('abort', onExternalAbort);
       }
@@ -1432,10 +1382,9 @@ async function generateStreamWithRetry(params: {
   const ai = createGeminiClient(params.apiKey);
 
   const startedAt = Date.now();
-  const overallFirstChunkDeadlineMs = startedAt + STAGE2_TOTAL_FIRST_CHUNK_BUDGET_MS;
   const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
   let safeContents = sanitizeContentsForGemini(params.contents);
-  const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+  const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2', Date.now(), `gemini:${params.model}`);
   const baseChain = resolveMainFallbackChain(params.model);
   const fallbackChain: string[] = Array.from(
     new Set([
@@ -1473,9 +1422,6 @@ async function generateStreamWithRetry(params: {
     if (params.abortSignal?.aborted) {
       throw new Error('ABORTED_BY_USER: Request aborted by user');
     }
-    const remainingBudgetMs = overallFirstChunkDeadlineMs - Date.now();
-    if (remainingBudgetMs <= 500) break;
-
     const healthyIdx = findNextHealthyIdx(modelIdx);
     if (healthyIdx === -1) break;
     modelIdx = healthyIdx;
@@ -1491,13 +1437,7 @@ async function generateStreamWithRetry(params: {
     const seenUris = new Set<string>();
     const seenTitles = new Set<string>();
     let emittedAnyChunk = false;
-    let receivedAnyStreamChunk = false;
     let lastFinishReason: string | undefined;
-
-    const hasMoreCandidates = findNextHealthyIdx(modelIdx + 1) !== -1 || !discoveredModelTried;
-    const perAttemptFirstChunkBudgetMs = hasMoreCandidates
-      ? Math.min(STAGE2_PER_ATTEMPT_FIRST_CHUNK_TIMEOUT_MS, remainingBudgetMs)
-      : remainingBudgetMs;
 
     const attemptAbort = new AbortController();
     let abortedByExternal = false;
@@ -1508,7 +1448,6 @@ async function generateStreamWithRetry(params: {
     if (params.abortSignal) {
       params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    let timedOutFirstChunk = false;
 
     try {
       const config = buildStage2ModelConfig({
@@ -1521,69 +1460,23 @@ async function generateStreamWithRetry(params: {
         maxTokensOverride: params.maxTokensOverride,
       });
 
-      const firstChunkDeadlineMs = Date.now() + perAttemptFirstChunkBudgetMs;
-
-      let initTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
-      const stream = await Promise.race([
+      const stream = await awaitWithManualAbort(
         ai.models.generateContentStream({
           model: currentModel,
           contents: safeContents,
           config,
         }),
-        new Promise<never>((_, reject) => {
-          initTimeoutHandle = setTimeout(() => {
-            timedOutFirstChunk = true;
-            attemptAbort.abort();
-            reject(
-              new Error(
-                `DEADLINE_EXCEEDED: Stream init exceeded ${perAttemptFirstChunkBudgetMs}ms`
-              )
-            );
-          }, perAttemptFirstChunkBudgetMs);
-        }),
-      ]).finally(() => {
-        if (initTimeoutHandle) clearTimeout(initTimeoutHandle);
-      });
+        attemptAbort.signal
+      );
 
       const iterator = stream[Symbol.asyncIterator]();
       while (true) {
-        // Chunk-activity watchdog:
-        // - Wait up to `perAttemptFirstChunkBudgetMs` for the first chunk (leaving time for fallbacks inside client's 45s window)
-        // - Reset 20s inactivity watchdog on every subsequent chunk (no 60s total ceiling)
-        const waitBudgetMs = receivedAnyStreamChunk
-          ? STAGE2_CHUNK_IDLE_TIMEOUT_MS
-          : Math.max(1, firstChunkDeadlineMs - Date.now());
-
-        if (!receivedAnyStreamChunk && waitBudgetMs <= 0) {
-          timedOutFirstChunk = true;
-          attemptAbort.abort();
-          throw new Error(
-            `DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`
-          );
-        }
-
-        let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-        const nextStep = await Promise.race([
+        const nextStep = await awaitWithManualAbort(
           iterator.next(),
-          new Promise<never>((_, reject) => {
-            timeoutHandle = setTimeout(() => {
-              if (!receivedAnyStreamChunk) timedOutFirstChunk = true;
-              attemptAbort.abort();
-              reject(
-                new Error(
-                  receivedAnyStreamChunk
-                    ? `DEADLINE_EXCEEDED: Stream stalled with no chunk for ${STAGE2_CHUNK_IDLE_TIMEOUT_MS}ms`
-                    : `DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`
-                )
-              );
-            }, waitBudgetMs);
-          }),
-        ]).finally(() => {
-          if (timeoutHandle) clearTimeout(timeoutHandle);
-        });
+          attemptAbort.signal
+        );
 
         if (nextStep.done) break;
-        receivedAnyStreamChunk = true;
         const chunk = nextStep.value;
 
         const chunkFinish = extractFinishReasonFromCandidate(chunk);
@@ -1617,7 +1510,7 @@ async function generateStreamWithRetry(params: {
           fullText += MAX_TOKENS_FOOTER_FA;
           params.onDelta(MAX_TOKENS_FOOTER_FA);
         }
-        recordWorkingModel(params.apiKey, 'stage2', currentModel);
+        recordWorkingModel(params.apiKey, 'stage2', currentModel, Date.now(), `gemini:${params.model}`);
         return {
           text: fullText.trim(),
           latencyMs: Math.max(1, Date.now() - startedAt),
@@ -1629,7 +1522,7 @@ async function generateStreamWithRetry(params: {
       }
 
       unusableModels.add(currentModel);
-      evictWorkingModel(params.apiKey, 'stage2', currentModel);
+      evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
       lastErr = new Error('Empty streaming response from Gemini');
       const nextIdx = findNextHealthyIdx(modelIdx + 1);
       if (nextIdx !== -1) {
@@ -1666,13 +1559,10 @@ async function generateStreamWithRetry(params: {
       if (params.abortSignal) {
         params.abortSignal.removeEventListener('abort', onExternalAbort);
       }
-      attemptAbort.abort();
       if (abortedByExternal || params.abortSignal?.aborted) {
         throw new Error('ABORTED_BY_USER: Request aborted by user');
       }
-      const effectiveErr = timedOutFirstChunk
-        ? new Error(`DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`)
-        : err;
+      const effectiveErr = err;
       lastErr = effectiveErr;
       if (emittedAnyChunk && fullText.trim().length > 0) {
         if (lastFinishReason === 'MAX_TOKENS') {
@@ -1705,7 +1595,7 @@ async function generateStreamWithRetry(params: {
       // 1. Track 404/NOT_FOUND so dead models are never retried, and discover all eligible Flash models.
       if (isModelNotFoundOrUnsupportedError(effectiveErr)) {
         dead404Models.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         if (!discoveredModelTried) {
           discoveredModelTried = true;
           const discoveredList = await discoverAvailableGeminiFlashModels(
@@ -1770,14 +1660,13 @@ async function generateStreamWithRetry(params: {
       }
 
       if (
-        timedOutFirstChunk ||
         diag.httpStatus === 503 ||
         diag.apiCode === 'DEADLINE_EXCEEDED' ||
         diag.apiCode === 'UNAVAILABLE' ||
         diag.apiCode === 'OVERLOADED'
       ) {
         unusableModels.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
       }
 
       // 3. Switch to next healthy model in chain on ANY retryable error
@@ -1790,18 +1679,19 @@ async function generateStreamWithRetry(params: {
         continue;
       }
 
-      // 4. One brief pause on transient errors if overall budget still has >= 3s left
+      // 4. One brief pause on transient errors
       if (
         !transientPauseUsed &&
         !unusableModels.has(currentModel) &&
-        isTransientGeminiError(effectiveErr) &&
-        overallFirstChunkDeadlineMs - Date.now() > 3000
+        isTransientGeminiError(effectiveErr)
       ) {
         transientPauseUsed = true;
         await sleepMs(400);
         continue;
       }
       break;
+    } finally {
+      params.abortSignal?.removeEventListener('abort', onExternalAbort);
     }
   }
 
@@ -1817,8 +1707,8 @@ async function generateStreamWithRetry(params: {
     lastDiag.httpStatus === 429 ||
     lastDiag.apiCode === 'DEADLINE_EXCEEDED';
 
-  // Non-streaming rescue ONLY if plenty of time remains inside the client's 45s window
-  if (!isFatalOrAlreadyExhausted && Date.now() + 4000 < overallFirstChunkDeadlineMs) {
+  // Patient non-streaming rescue on recoverable errors; no elapsed-time cutoff.
+  if (!isFatalOrAlreadyExhausted) {
     try {
       const firstHealthy = fallbackChain.find((m) => !dead404Models.has(m) && !unusableModels.has(m));
       const fallback = await generateWithRetry({
@@ -1828,6 +1718,7 @@ async function generateStreamWithRetry(params: {
         contents: safeContents,
         enableGoogleSearch: useSearchTool,
         initialAttemptedModels: attemptedModels,
+        abortSignal: params.abortSignal,
       });
       if (fallback.text) {
         params.onDelta(fallback.text);
@@ -2092,7 +1983,8 @@ export async function refineUserPrompt(
   history: AiChatHistoryTurn[],
   attachmentSummary = '',
   audioInput?: { base64Data: string; mimeType: string; durationSec?: number },
-  isScrapingEnabled = false
+  isScrapingEnabled = false,
+  abortSignal?: AbortSignal
 ): Promise<RefinedPromptResult> {
   const startedAt = Date.now();
   const hasAudio = Boolean(audioInput?.base64Data);
@@ -2296,7 +2188,7 @@ Strict Rules:
 
     let text = '';
     const stage1Lane = hasAudio ? 'stage1_audio' : 'stage1';
-    const cachedStage1 = getCachedWorkingModel(apiKey, stage1Lane);
+    const cachedStage1 = getCachedWorkingModel(apiKey, stage1Lane, Date.now(), `gemini:${_requestedModel}`);
     const stage1Candidates = Array.from(
       new Set([...(cachedStage1 ? [cachedStage1] : []), ...stage1Chain])
     );
@@ -2304,8 +2196,8 @@ Strict Rules:
     let stage1DiscoveredTried = false;
     const deadStage1Models = new Set<string>();
 
-    await runWithAbortTimeout(
-      async (stage1AbortSignal) => {
+    await awaitWithManualAbort(
+      (async (stage1AbortSignal: AbortSignal) => {
         for (let i = 0; i < stage1Candidates.length; i++) {
           if (stage1AbortSignal.aborted) break;
           usedModel = stage1Candidates[i];
@@ -2321,21 +2213,24 @@ Strict Rules:
             abortSignal: stage1AbortSignal,
           };
           try {
-            const response = await ai.models.generateContent({
-              model: usedModel,
-              contents: [{ role: 'user', parts: contentsParts }],
-              config: refinerConfig,
-            });
+            const response = await awaitWithManualAbort(
+              ai.models.generateContent({
+                model: usedModel,
+                contents: [{ role: 'user', parts: contentsParts }],
+                config: refinerConfig,
+              }),
+              stage1AbortSignal
+            );
             text = (response.text ?? '').trim();
             if (text) {
-              recordWorkingModel(apiKey, stage1Lane, usedModel);
+              recordWorkingModel(apiKey, stage1Lane, usedModel, Date.now(), `gemini:${_requestedModel}`);
               break;
             }
           } catch (stage1Err: unknown) {
             if (stage1AbortSignal.aborted) {
               throw stage1Err;
             }
-            evictWorkingModel(apiKey, stage1Lane, usedModel);
+            evictWorkingModel(apiKey, stage1Lane, usedModel, `gemini:${_requestedModel}`);
             if (isModelNotFoundOrUnsupportedError(stage1Err)) {
               deadStage1Models.add(usedModel);
               if (!stage1DiscoveredTried) {
@@ -2357,9 +2252,8 @@ Strict Rules:
             throw stage1Err;
           }
         }
-      },
-      STAGE1_TIMEOUT_MS,
-      `STAGE1_TIMEOUT_EXCEEDED: Stage 1 exceeded ${STAGE1_TIMEOUT_MS}ms`
+      })(abortSignal ?? new AbortController().signal),
+      abortSignal
     );
 
     const latencyMs = Math.max(1, Date.now() - startedAt);
@@ -2778,6 +2672,7 @@ export async function handleGeminiAiChat(
 
     // Begin SSE live stream if requested by the client
     let sseStarted = false;
+    const sseStartedAt = Date.now();
     let sseKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
     const stopSseKeepAlive = () => {
       if (sseKeepAliveTimer) {
@@ -2797,17 +2692,19 @@ export async function handleGeminiAiChat(
         if (typeof (res as unknown as { flushHeaders?: () => void }).flushHeaders === 'function') {
           (res as unknown as { flushHeaders: () => void }).flushHeaders();
         }
+        // Flush an immediate heartbeat before expensive prompt work or upstream TTFT.
+        res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
         sseKeepAliveTimer = setInterval(() => {
-          if (!res.writableEnded) {
+          if (!res.writableEnded && !res.destroyed) {
             try {
-              res.write(': keepalive\n\n');
+              res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
             } catch {
               stopSseKeepAlive();
             }
           } else {
             stopSseKeepAlive();
           }
-        }, 4000);
+        }, 10_000);
       }
       res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
     };
@@ -2890,7 +2787,8 @@ export async function handleGeminiAiChat(
           historyParsed,
           attachmentSummary,
           audioInput,
-          webScrapeEnabled
+          webScrapeEnabled,
+          requestAbortController.signal
         );
 
         // If audio was silent or unintelligible, politely ask to repeat without wasting Stage 2 or guest quota

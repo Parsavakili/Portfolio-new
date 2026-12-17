@@ -26,6 +26,7 @@ import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { compressReceiptImageFile } from '../utils/receiptImage';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 export const CardPaymentPortalModal: React.FC = () => {
   const { language, isRtl, t } = usePortfolioI18n();
@@ -42,6 +43,7 @@ export const CardPaymentPortalModal: React.FC = () => {
   const shopPaymentInstructions = useShopStore((s) => s.paymentInstructions);
 
   const closePaymentPortal = useShopStore((s) => s.closePaymentPortal);
+  const dialogRef = useAccessibleDialog(paymentPortalOpen, closePaymentPortal);
   const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
   const openDrawer = useShopStore((s) => s.openDrawer);
   const submitPaymentProof = useShopStore((s) => s.submitPaymentProof);
@@ -102,17 +104,6 @@ export const CardPaymentPortalModal: React.FC = () => {
   ]);
 
   useBodyScrollLock(Boolean(paymentPortalOpen));
-
-  useEffect(() => {
-    if (!paymentPortalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closePaymentPortal();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [paymentPortalOpen, closePaymentPortal]);
 
   if (!paymentPortalOpen || !activeOrder) return null;
 
@@ -224,6 +215,8 @@ export const CardPaymentPortalModal: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'درگاه پرداخت کارت‌به‌کارت و ارسال رسید' : 'Card-to-Card Payment Portal'}
@@ -494,6 +487,7 @@ export const CardPaymentPortalModal: React.FC = () => {
                 <input
                   ref={fileInputRef}
                   type="file"
+                  aria-label={isFa ? 'انتخاب تصویر رسید پرداخت' : 'Choose payment receipt image'}
                   accept="image/jpeg,image/png,image/webp"
                   data-testid="portal-receipt-file-input"
                   onChange={(e) => void processReceiptFile(e.target.files?.[0])}

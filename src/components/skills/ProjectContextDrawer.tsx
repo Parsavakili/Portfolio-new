@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   Check,
   Copy,
@@ -48,6 +49,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
   const [newAdrStatus, setNewAdrStatus] = useState<AdrStatus>('accepted');
 
   const [copiedJson, setCopiedJson] = useState(false);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   const refresh = () => {
     const updated = projectContextStore.getContext(sessionId);
@@ -127,8 +129,11 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isRtl ? 'مستندات زنده پروژه' : 'Project Living Context'}
       data-testid="project-context-drawer"
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
@@ -230,6 +235,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input
                     type="text"
+                    aria-label={isRtl ? 'اصطلاح یا نام اختصاری' : 'Term or acronym'}
                     required
                     placeholder={isRtl ? 'اصطلاح یا نام اختصاری' : 'Term or acronym'}
                     value={newTerm}
@@ -238,6 +244,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                   />
                   <input
                     type="text"
+                    aria-label={isRtl ? 'دسته‌بندی اصطلاح (اختیاری)' : 'Term category (optional)'}
                     placeholder={isRtl ? 'دسته‌بندی (اختیاری)' : 'Category (optional)'}
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
@@ -245,6 +252,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                   />
                 </div>
                 <textarea
+                  aria-label={isRtl ? 'تعریف دقیق اصطلاح در این پروژه' : 'Precise term definition for this project'}
                   required
                   rows={2}
                   placeholder={isRtl ? 'تعریف دقیق اصطلاح در این پروژه...' : 'Precise definition in this project...'}
@@ -318,6 +326,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                     {isRtl ? 'ثبت رکورد تصمیم معماری (ADR)' : 'Record Architectural Decision (ADR)'}
                   </span>
                   <select
+                    aria-label={isRtl ? 'وضعیت تصمیم معماری' : 'Architectural decision status'}
                     value={newAdrStatus}
                     onChange={(e) => setNewAdrStatus(e.target.value as AdrStatus)}
                     className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-200"
@@ -330,6 +339,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                 </div>
                 <input
                   type="text"
+                  aria-label={isRtl ? 'عنوان تصمیم معماری' : 'Architectural decision title'}
                   required
                   placeholder={isRtl ? 'عنوان تصمیم معماری' : 'Decision Title'}
                   value={newAdrTitle}
@@ -337,6 +347,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                   className="w-full rounded-lg border border-white/15 bg-slate-900/90 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-400 focus:outline-none"
                 />
                 <textarea
+                  aria-label={isRtl ? 'زمینه و مسئله تصمیم' : 'Decision context and problem statement'}
                   rows={2}
                   placeholder={isRtl ? 'زمینه‌چینی و مسئله...' : 'Context & problem statement...'}
                   value={newAdrContext}
@@ -344,6 +355,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                   className="w-full rounded-lg border border-white/15 bg-slate-900/90 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-400 focus:outline-none"
                 />
                 <textarea
+                  aria-label={isRtl ? 'تصمیم اتخاذشده' : 'Decision made'}
                   required
                   rows={2}
                   placeholder={isRtl ? 'تصمیم اتخاذشده...' : 'Decision made...'}
@@ -352,6 +364,7 @@ export const ProjectContextDrawer: React.FC<ProjectContextDrawerProps> = ({
                   className="w-full rounded-lg border border-white/15 bg-slate-900/90 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-400 focus:outline-none"
                 />
                 <textarea
+                  aria-label={isRtl ? 'پیامدها و بده‌بستان‌های تصمیم' : 'Decision consequences and trade-offs'}
                   rows={2}
                   placeholder={isRtl ? 'پیامدها و دستاوردها...' : 'Consequences & trade-offs...'}
                   value={newAdrConsequences}

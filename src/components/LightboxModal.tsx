@@ -6,6 +6,7 @@ import { isMiniCcsAsset } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 const LazyMiniCcs3DViewer = lazy(() =>
   import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
@@ -27,6 +28,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   const [index, setIndex] = useState(initialIndex);
   const [show3d, setShow3d] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dialogRef = useAccessibleDialog(images.length > 0, onClose);
 
   useEffect(() => {
     setIndex(initialIndex);
@@ -47,7 +49,6 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (images.length > 1 && e.key === 'ArrowRight') {
         setIndex((prev) => (prev + 1) % images.length);
       }
@@ -91,6 +92,8 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={active.caption}

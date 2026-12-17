@@ -142,9 +142,13 @@ export interface ChatModelCatalogEntry {
   supportsVision: boolean;
   isDecisionModel?: boolean;
   isStructuredDataModel?: boolean;
+  endpoint?: string;
+  upstreamModelId?: string;
+  apiKeyEnvVar?: string;
+  apiKeySlot?: string;
 }
 
-export const CHAT_MODEL_CATALOG: readonly ChatModelCatalogEntry[] = [
+const CHAT_MODEL_CATALOG_BASE: readonly ChatModelCatalogEntry[] = [
   {
     id: 'smart-orchestrator',
     provider: 'smart',
@@ -374,4 +378,28 @@ export const CHAT_MODEL_CATALOG: readonly ChatModelCatalogEntry[] = [
     isStructuredDataModel: true,
   },
 ] as const;
+
+
+export const DIRECT_MODEL_BINDINGS: Readonly<Record<string, Pick<ChatModelCatalogEntry, 'endpoint' | 'upstreamModelId' | 'apiKeyEnvVar' | 'apiKeySlot'>>> = {
+  'orcarouter/free': { endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'orcarouter/free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  'deepseek/deepseek-v4.1-flash-1214-free': { endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  'z-ai/glm-5.3-flash-free': { endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  'gemini-3.5-flash': { endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  'gemini-2.5-flash': { endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  'nvidia/nemotron-3-ultra-550b-a55b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'nvidia/nemotron-3.5-super-vl-120b-a12b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'nvidia/nemotron-3.5-lightning-30b-a3b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'nvidia/nemotron-3.5-bolt-e4b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-bolt-e4b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'moonshotai/kimi-k3.1-pro': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'moonshotai/kimi-k3.1-pro', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'minimaxai/minimax-m3.1-flash': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'minimaxai/minimax-m3.1-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'z-ai/glm-5.3-flash': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'perplexity-ai/pplx-decider-v1.3': { endpoint: 'https://integrate.api.nvidia.com/v1/decisions', upstreamModelId: 'perplexity-ai/pplx-decider-v1.3', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'nvidia/nemotron-3.5-decision-8b': { endpoint: 'https://integrate.api.nvidia.com/v1/systemone', upstreamModelId: 'nvidia/nemotron-3.5-decision-8b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'kumo-tabular': { endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/predictions', upstreamModelId: 'kumo-tabular', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  'kumo-relational': { endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-relational/predictions', upstreamModelId: 'kumo-relational', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+};
+
+export const CHAT_MODEL_CATALOG: readonly ChatModelCatalogEntry[] = CHAT_MODEL_CATALOG_BASE.map(
+  (entry) => ({ ...entry, ...(DIRECT_MODEL_BINDINGS[entry.id] ?? {}) })
+);
 

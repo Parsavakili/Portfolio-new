@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import type { Request, Response } from 'express';
 import { resolveTrustedClientIp } from './securityHelpers';
+import { getDirectModelBinding } from './modelConfig';
 import {
   NVIDIA_API_BASE_URL,
   markNvidiaKeyRateLimited,
@@ -25,8 +26,24 @@ import {
  */
 
 export const GATEWAY_ORCAROUTER_BASE_URL = 'https://api.orcarouter.ai/v1';
-export const GATEWAY_HEARTBEAT_INTERVAL_MS = 12_000;
-export const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-4-hydrogen';
+export const GATEWAY_HEARTBEAT_INTERVAL_MS = 10_000;
+export const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
+
+export interface GatewayModelUsage {
+  internalModelId: string;
+  provider: string;
+  apiKeySlot: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  updatedAt: number;
+}
+
+const gatewayModelUsage = new Map<string, GatewayModelUsage>();
+
+export function getGatewayModelUsageSnapshot(): GatewayModelUsage[] {
+  return [...gatewayModelUsage.values()].map((entry) => ({ ...entry }));
+}
 
 export type GatewayTier = 'guest' | 'regular' | 'vip' | 'admin';
 
@@ -528,6 +545,16 @@ function gatewayEstimateTokens(text: string): number {
 function gatewaySseFrame(eventName: string, data: unknown): string {
   const payload = typeof data === 'string' ? data : JSON.stringify(data);
   return `event: ${eventName}\ndata: ${payload}\n\n`;
+}
+
+function isHardTerminalProviderFailure(error: unknown): boolean {
+  const status =
+    error && typeof error === 'object' && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : Number(String(error ?? '').match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return status === 429 || status === 402 || (status >= 500 && status <= 599) ||
+    /quota exhausted|resource_exhausted|insufficient credits|credit limit/i.test(message);
 }
 
 function resolveOrcaRouterApiKey(req: Request): string {
@@ -1058,6 +1085,21 @@ export async function handleLlmGatewayChat(
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let activeStage = 'connecting';
   let activeModel = requestedModel;
+  let activeProvider = isOrcaRouterTarget(requestedModel, providerHint)
+    ? 'orcarouter'
+    : isNvidiaTarget(requestedModel, providerHint)
+      ? 'nvidia'
+      : 'gemini';
+  let activeApiKeySlot = activeProvider === 'orcarouter'
+    ? 'orcarouter:server'
+    : activeProvider === 'nvidia'
+      ? 'nvidia:key-pool'
+      : 'gemini:server';
+  let activeEndpoint = activeProvider === 'orcarouter'
+    ? `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`
+    : activeProvider === 'nvidia'
+      ? `${NVIDIA_API_BASE_URL}/chat/completions`
+      : '/api/llm/chat#gemini-interactions';
 
   if (wantStream) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1067,6 +1109,15 @@ export async function handleLlmGatewayChat(
     if (typeof res.flushHeaders === 'function') {
       res.flushHeaders();
     }
+    // Emit immediately so a silent upstream thinking phase is never mistaken for a dead connection.
+    res.write(gatewaySseFrame('heartbeat', {
+      jobId,
+      mode: modeLabel,
+      stage: activeStage,
+      activeModelOrTool: activeModel,
+      elapsedMs: 0,
+      timestamp: new Date().toISOString(),
+    }));
     heartbeatTimer = setInterval(() => {
       if (res.writableEnded || res.destroyed) {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -1085,7 +1136,9 @@ export async function handleLlmGatewayChat(
     }, GATEWAY_HEARTBEAT_INTERVAL_MS);
   }
 
+  let streamedAnyOutput = false;
   const emitDelta = (delta: { text?: string; reasoning?: string }) => {
+    if (delta.text || delta.reasoning) streamedAnyOutput = true;
     activeStage = 'streaming';
     if (wantStream && !res.writableEnded) {
       res.write(gatewaySseFrame('message', delta));
@@ -1095,10 +1148,36 @@ export async function handleLlmGatewayChat(
   let finalText = '';
   let finalReasoning = '';
   let fallbackUsed = false;
+  const buildDiagnostic = (error: unknown, failingLayer = 'provider') => {
+    const message = error instanceof Error ? error.message : String(error ?? 'Unknown provider failure');
+    const status =
+      error && typeof error === 'object' && 'status' in error
+        ? Number((error as { status?: unknown }).status)
+        : Number(message.match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+    const masked = message
+      .replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+      .replace(/nvapi-[A-Za-z0-9_-]{8,}/gi, '[redacted-nvidia-key]')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-google-key]');
+    return {
+      internalModelId: requestedModel,
+      provider: activeProvider,
+      apiKeySlot: activeApiKeySlot,
+      endpoint: activeEndpoint,
+      stage: activeStage,
+      failingLayer,
+      httpStatus: status > 0 ? status : null,
+      elapsedSeconds: Math.max(0, (Date.now() - startedAt) / 1000),
+      upstreamError: masked.slice(0, 800),
+      fallbackUsed,
+    };
+  };
 
   try {
     activeStage = 'generating';
     if (isOrcaRouterTarget(requestedModel, providerHint)) {
+      activeProvider = 'orcarouter';
+      activeApiKeySlot = 'orcarouter:server';
+      activeEndpoint = `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`;
       const orcaKey = resolveOrcaRouterApiKey(req);
       if (!orcaKey) {
         throw new Error('ORCAROUTER_API_KEY is not configured on the server.');
@@ -1120,46 +1199,63 @@ export async function handleLlmGatewayChat(
       finalText = out.text;
       finalReasoning = out.reasoning;
     } else if (isNvidiaTarget(requestedModel, providerHint)) {
-      const pool = orderNvidiaKeyPoolByHealth(resolveNvidiaApiKeyPool());
+      activeProvider = 'nvidia';
+      activeEndpoint = getDirectModelBinding(requestedModel)?.endpoint ?? `${NVIDIA_API_BASE_URL}/chat/completions`;
+      const pool = orderNvidiaKeyPoolByHealth(resolveNvidiaApiKeyPool(), Date.now(), requestedModel);
       if (pool.length === 0) {
         throw new Error('NVIDIA_API_KEY is not configured on the server.');
       }
       let lastErr: unknown;
       let succeeded = false;
-      for (const slot of pool) {
-        try {
-          const out = await streamOpenAiCompatibleUpstream({
-            url: `${NVIDIA_API_BASE_URL}/chat/completions`,
-            apiKey: slot.key,
-            model: requestedModel,
-            messages: sanitizedMessages,
-            temperature,
-            top_p: topP,
-            max_tokens: maxTokens,
-            presence_penalty: presencePenalty,
-            frequency_penalty: frequencyPenalty,
-            stream: wantStream,
-            signal: abortController.signal,
-            onDelta: emitDelta,
-          });
-          finalText = out.text;
-          finalReasoning = out.reasoning;
-          succeeded = true;
-          break;
-        } catch (slotErr) {
-          lastErr = slotErr;
-          const status = (slotErr as { status?: number })?.status;
-          if (status === 429) {
-            markNvidiaKeyRateLimited(slot.label);
-            continue;
+      slotLoop: for (const slot of pool) {
+        activeApiKeySlot = `nvidia:${slot.label}`;
+        let rateLimitAttempt = 0;
+        while (true) {
+          try {
+            const out = await streamOpenAiCompatibleUpstream({
+              url: `${NVIDIA_API_BASE_URL}/chat/completions`,
+              apiKey: slot.key,
+              model: requestedModel,
+              messages: sanitizedMessages,
+              temperature,
+              top_p: topP,
+              max_tokens: maxTokens,
+              presence_penalty: presencePenalty,
+              frequency_penalty: frequencyPenalty,
+              stream: wantStream,
+              signal: abortController.signal,
+              onDelta: emitDelta,
+            });
+            finalText = out.text;
+            finalReasoning = out.reasoning;
+            succeeded = true;
+            break slotLoop;
+          } catch (slotErr) {
+            lastErr = slotErr;
+            const status = (slotErr as { status?: number })?.status ?? 0;
+            if (status === 429) {
+              markNvidiaKeyRateLimited(slot.label, Date.now(), requestedModel);
+              if (!streamedAnyOutput && rateLimitAttempt < 2) {
+                rateLimitAttempt += 1;
+                await new Promise((resolve) => setTimeout(resolve, 300 * rateLimitAttempt));
+                if (abortController.signal.aborted) throw slotErr;
+                continue;
+              }
+            }
+            if (!streamedAnyOutput && isHardTerminalProviderFailure(slotErr)) {
+              continue slotLoop;
+            }
+            throw slotErr;
           }
-          break;
         }
       }
       if (!succeeded) {
         throw lastErr ?? new Error('NVIDIA provider request failed.');
       }
     } else {
+      activeProvider = 'gemini';
+      activeApiKeySlot = 'gemini:server';
+      activeEndpoint = '/api/llm/chat#gemini-interactions';
       const out = await streamGeminiGateway({
         messages: sanitizedMessages,
         stream: wantStream,
@@ -1182,12 +1278,17 @@ export async function handleLlmGatewayChat(
     // Terminal-error-only fallback to Gemini (never triggered by slow thinking)
     const canFallbackToGemini =
       !finalText &&
+      !streamedAnyOutput &&
+      isHardTerminalProviderFailure(primaryErr) &&
       Boolean((process.env.GEMINI_API_KEY ?? '').trim()) &&
       providerHint !== 'gemini';
 
     if (canFallbackToGemini) {
       fallbackUsed = true;
       activeModel = GATEWAY_GEMINI_FALLBACK_MODEL;
+      activeProvider = 'gemini';
+      activeApiKeySlot = 'gemini:server';
+      activeEndpoint = '/api/llm/chat#gemini-interactions';
       activeStage = 'fallback-gemini';
       const reason =
         primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
@@ -1196,7 +1297,7 @@ export async function handleLlmGatewayChat(
           gatewaySseFrame('message', {
             fallback: {
               fromModel: requestedModel,
-              toModel: 'gemini-3.5-flash',
+              toModel: GATEWAY_GEMINI_FALLBACK_MODEL,
               reason,
             },
           })
@@ -1210,30 +1311,28 @@ export async function handleLlmGatewayChat(
         });
         finalText = out.text;
       } catch (fallbackErr) {
-        const msg =
-          fallbackErr instanceof Error
-            ? fallbackErr.message
-            : 'All configured LLM providers failed.';
+        const diagnostic = buildDiagnostic(fallbackErr, 'gemini-fallback');
+        const msg = diagnostic.upstreamError || 'All configured LLM providers failed.';
+        console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
         if (wantStream && !res.writableEnded) {
-          res.write(gatewaySseFrame('error', { error: msg }));
+          res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
           res.end();
         } else if (!res.headersSent) {
-          res.status(502).json({ error: msg });
+          res.status(502).json({ error: msg, diagnostic });
         }
         if (heartbeatTimer) clearInterval(heartbeatTimer);
         req.off('close', onClientClose);
         return;
       }
     } else {
-      const msg =
-        primaryErr instanceof Error
-          ? primaryErr.message
-          : 'LLM provider request failed.';
+      const diagnostic = buildDiagnostic(primaryErr);
+      const msg = diagnostic.upstreamError || 'LLM provider request failed.';
+      console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
       if (wantStream && !res.writableEnded) {
-        res.write(gatewaySseFrame('error', { error: msg }));
+        res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
         res.end();
       } else if (!res.headersSent) {
-        res.status(502).json({ error: msg });
+        res.status(502).json({ error: msg, diagnostic });
       }
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       req.off('close', onClientClose);
@@ -1249,8 +1348,25 @@ export async function handleLlmGatewayChat(
   usage.dailyMessages += 1;
   usage.monthlyMessages += 1;
   usage.dailyInputTokens += estimatedInputTokens;
-  usage.dailyOutputTokens += gatewayEstimateTokens(finalText);
+  const outputTokenEstimate = gatewayEstimateTokens(finalText);
+  usage.dailyOutputTokens += outputTokenEstimate;
   usage.timestamps.push(Date.now());
+  const telemetryModel = fallbackUsed ? activeModel : requestedModel;
+  const modelUsageKey = JSON.stringify([activeProvider, activeApiKeySlot, telemetryModel]);
+  const modelUsage = gatewayModelUsage.get(modelUsageKey) ?? {
+    internalModelId: telemetryModel,
+    provider: activeProvider,
+    apiKeySlot: activeApiKeySlot,
+    requests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    updatedAt: 0,
+  };
+  modelUsage.requests += 1;
+  modelUsage.inputTokens += estimatedInputTokens;
+  modelUsage.outputTokens += outputTokenEstimate;
+  modelUsage.updatedAt = Date.now();
+  gatewayModelUsage.set(modelUsageKey, modelUsage);
 
   if (wantStream) {
     if (!res.writableEnded) {

@@ -127,6 +127,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
                 <button
                   key={m.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedModelId(m.id)}
                   className={`w-full text-start p-3 rounded-xl border transition-all flex items-center justify-between ${
                     isSelected
@@ -233,6 +234,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="range"
+                aria-label={isRtl ? 'دما' : 'Temperature'}
                 min="0"
                 max="1"
                 step="0.05"
@@ -257,6 +259,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="range"
+                aria-label="Top-P (Nucleus Sampling)"
                 min="0.5"
                 max="1"
                 step="0.05"
@@ -278,6 +281,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="number"
+                aria-label={isRtl ? 'حداکثر توکن خروجی' : 'Maximum output tokens'}
                 disabled={!canEdit}
                 value={activeModel.maxTokens}
                 onChange={(e) => handleUpdateActiveModel({ maxTokens: parseInt(e.target.value, 10) || 4096 })}
@@ -293,6 +297,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="number"
+                aria-label={isRtl ? 'تعداد تلاش مجدد صبورانه' : 'Patient retries'}
                 min="1"
                 max="10"
                 disabled={!canEdit}
@@ -317,6 +322,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={isRtl ? 'فعال‌سازی عدم تایم‌اوت نامحدود' : 'Enable infinite zero-timeout'}
                 disabled={!canEdit}
                 checked={activeModel.zeroTimeoutEnabled}
                 onChange={(e) => handleUpdateActiveModel({ zeroTimeoutEnabled: e.target.checked })}
@@ -336,6 +342,7 @@ export const ModelManagerTab: React.FC<ModelManagerTabProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={isRtl ? 'فعال‌سازی کش قطعی صفر توکن' : 'Enable zero-token deterministic cache'}
                 disabled={!canEdit}
                 checked={activeModel.deterministicCacheEnabled}
                 onChange={(e) => handleUpdateActiveModel({ deterministicCacheEnabled: e.target.checked })}

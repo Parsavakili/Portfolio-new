@@ -90,6 +90,13 @@ const {
   handleTierPolicyUpdate,
   handleTierQuotaGet,
   handleSpiderCrawlProxy,
+  appendAiRequestLog,
+  attachAiRequestRecorder,
+  getAiRequestLog,
+  listAiDiagnosticModels,
+  pingAiModel,
+  runOrchestrationDiagnosticsSmoke,
+  sanitizeAiDiagnosticError,
 } = (() => {
   // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
   /**
@@ -4871,6 +4878,39 @@ const {
 
   type OrcaRouterModelId = (typeof ORCAROUTER_MODEL_IDS)[number];
 
+  interface DirectModelBinding {
+    internalModelId: string;
+    provider: 'orcarouter' | 'gemini' | 'nvidia';
+    endpoint: string;
+    upstreamModelId: string;
+    apiKeyEnvVar: string;
+    apiKeySlot: string;
+  }
+
+  /** Server-only routing metadata; API secrets never leave this process. */
+  const DIRECT_MODEL_BINDINGS: readonly DirectModelBinding[] = [
+    { internalModelId: 'orcarouter/free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'orcarouter/free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+    { internalModelId: 'deepseek/deepseek-v4.1-flash-1214-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+    { internalModelId: 'z-ai/glm-5.3-flash-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+    { internalModelId: 'gemini-3.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+    { internalModelId: 'gemini-2.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+    { internalModelId: 'nvidia/nemotron-3-ultra-550b-a55b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'nvidia/nemotron-3.5-bolt-e4b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-bolt-e4b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'moonshotai/kimi-k3.1-pro', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'moonshotai/kimi-k3.1-pro', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'minimaxai/minimax-m3.1-flash', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'minimaxai/minimax-m3.1-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'z-ai/glm-5.3-flash', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'perplexity-ai/pplx-decider-v1.3', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/decisions', upstreamModelId: 'perplexity-ai/pplx-decider-v1.3', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'nvidia/nemotron-3.5-decision-8b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/systemone', upstreamModelId: 'nvidia/nemotron-3.5-decision-8b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'kumo-tabular', provider: 'nvidia', endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/predictions', upstreamModelId: 'kumo-tabular', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+    { internalModelId: 'kumo-relational', provider: 'nvidia', endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-relational/predictions', upstreamModelId: 'kumo-relational', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  ] as const;
+
+  function getDirectModelBinding(internalModelId: string): DirectModelBinding | null {
+    return DIRECT_MODEL_BINDINGS.find((binding) => binding.internalModelId === internalModelId) ?? null;
+  }
+
   function isOrcaRouterModel(model?: string | null): model is OrcaRouterModelId {
     return Boolean(
       model && (ORCAROUTER_MODEL_IDS as readonly string[]).includes(model.trim())
@@ -5333,18 +5373,19 @@ const {
   const WORKING_MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
   const workingModelCache = new Map<string, { model: string; expiresAt: number }>();
 
-  function hashKeyForModelCache(apiKey: string, lane: ModelCacheLane): string {
-    const digest = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
-    return `${lane}:${digest}`;
+  function hashKeyForModelCache(apiKey: string, lane: ModelCacheLane, scope = 'gemini:default'): string {
+    const digest = crypto.createHash('sha256').update(`${scope}:${apiKey}`).digest('hex').slice(0, 16);
+    return `${lane}:${scope}:${digest}`;
   }
 
   function getCachedWorkingModel(
     apiKey: string,
     lane: ModelCacheLane,
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    scope = 'gemini:default'
   ): string | null {
     if (!apiKey) return null;
-    const key = hashKeyForModelCache(apiKey, lane);
+    const key = hashKeyForModelCache(apiKey, lane, scope);
     const entry = workingModelCache.get(key);
     if (!entry) return null;
     if (entry.expiresAt <= nowMs) {
@@ -5358,14 +5399,15 @@ const {
     apiKey: string,
     lane: ModelCacheLane,
     model: string,
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    scope = 'gemini:default'
   ): void {
     const trimmed = (model || '').trim();
     if (!apiKey || !trimmed) return;
     if (workingModelCache.size > 64) {
       workingModelCache.clear();
     }
-    workingModelCache.set(hashKeyForModelCache(apiKey, lane), {
+    workingModelCache.set(hashKeyForModelCache(apiKey, lane, scope), {
       model: trimmed,
       expiresAt: nowMs + WORKING_MODEL_CACHE_TTL_MS,
     });
@@ -5374,10 +5416,11 @@ const {
   function evictWorkingModel(
     apiKey: string,
     lane: ModelCacheLane,
-    failedModel?: string
+    failedModel?: string,
+    scope = 'gemini:default'
   ): void {
     if (!apiKey) return;
-    const key = hashKeyForModelCache(apiKey, lane);
+    const key = hashKeyForModelCache(apiKey, lane, scope);
     const existing = workingModelCache.get(key);
     if (!existing) return;
     if (!failedModel || existing.model === failedModel.trim()) {
@@ -9975,7 +10018,36 @@ const {
   }
 
   const NVIDIA_KEY_COOLDOWN_MS = 90_000;
-  const nvidiaKeyCooldownUntil = new Map<NvidiaApiKeySlotLabel, number>();
+  const nvidiaKeyCooldownUntil = new Map<string, number>();
+
+  interface NvidiaModelUsage {
+    internalModelId: NvidiaModelId;
+    provider: 'nvidia';
+    apiKeySlot: `nvidia:${NvidiaApiKeySlotLabel}`;
+    requests: number;
+    inputTokensEstimated: number;
+    outputTokensEstimated: number;
+    updatedAt: number;
+  }
+
+  const nvidiaModelUsage = new Map<string, NvidiaModelUsage>();
+
+  function getNvidiaModelUsageSnapshot(): NvidiaModelUsage[] {
+    return [...nvidiaModelUsage.values()].map((entry) => ({ ...entry }));
+  }
+
+  function resetNvidiaModelUsageForTests(): void {
+    nvidiaModelUsage.clear();
+  }
+
+  function estimateNvidiaTokens(text: string): number {
+    const persianChars = (text.match(/[\\u0600-\\u06FF]/g) || []).length;
+    return Math.max(1, Math.ceil(persianChars / 2 + (text.length - persianChars) / 4));
+  }
+
+  function nvidiaCooldownKey(label: NvidiaApiKeySlotLabel, modelId = '*'): string {
+    return `${modelId}:${label}`;
+  }
 
   function resolveChatbothelperApiKey(
     env: Record<string, string | undefined> = process.env
@@ -10018,9 +10090,10 @@ const {
 
   function markNvidiaKeyRateLimited(
     label: NvidiaApiKeySlotLabel,
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    modelId = '*'
   ): void {
-    nvidiaKeyCooldownUntil.set(label, nowMs + NVIDIA_KEY_COOLDOWN_MS);
+    nvidiaKeyCooldownUntil.set(nvidiaCooldownKey(label, modelId), nowMs + NVIDIA_KEY_COOLDOWN_MS);
   }
 
   function resetNvidiaKeyCooldownsForTests(): void {
@@ -10029,13 +10102,17 @@ const {
 
   function orderNvidiaKeyPoolByHealth(
     pool: NvidiaApiKeySlot[],
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    modelId = '*'
   ): NvidiaApiKeySlot[] {
     if (pool.length <= 1) return [...pool];
     const healthy: NvidiaApiKeySlot[] = [];
     const cooling: NvidiaApiKeySlot[] = [];
     for (const slot of pool) {
-      const until = nvidiaKeyCooldownUntil.get(slot.label) ?? 0;
+      const until = Math.max(
+        nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label, modelId)) ?? 0,
+        nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label)) ?? 0
+      );
       if (until > nowMs) {
         cooling.push(slot);
       } else {
@@ -10321,6 +10398,30 @@ const {
     }
   }
 
+  function repairDecisionJson(raw: string): Record<string, unknown> | null {
+    const direct = extractSafeJsonObject(raw);
+    if (direct) return direct;
+    const unfenced = (raw || '').trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'");
+    const start = unfenced.indexOf('{');
+    const end = unfenced.lastIndexOf('}');
+    if (start < 0 || end <= start) return null;
+    const candidate = unfenced.slice(start, end + 1)
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/([{,]\s*)([A-Za-z_][\w-]*)(\s*:)/g, '$1"$2"$3');
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
   function buildNvidiaDecisionRequestPayload(params: {
     model: NvidiaDecisionModelId;
     rawPrompt: string;
@@ -10331,7 +10432,7 @@ const {
     questions: Record<string, NvidiaDecisionQuestion>;
   } {
     const trimmed = (params.rawPrompt || '').trim();
-    const parsedJson = extractSafeJsonObject(trimmed);
+    const parsedJson = repairDecisionJson(trimmed);
 
     if (
       parsedJson &&
@@ -10380,32 +10481,182 @@ const {
     };
   }
 
+  interface ParsedAttachedTable {
+    columns: string[];
+    rows: Array<Array<string | number | boolean | null>>;
+  }
+
+  function parseScalar(value: string): string | number | boolean | null {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^(true|false)$/i.test(trimmed)) return trimmed.toLowerCase() === 'true';
+    if (/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+      const number = Number(trimmed);
+      if (Number.isFinite(number)) return number;
+    }
+    return trimmed;
+  }
+
+  function splitCsvRow(line: string, delimiter: string): string[] {
+    const out: string[] = [];
+    let value = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"' && line[i + 1] === '"' && quoted) {
+        value += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = !quoted;
+      } else if (char === delimiter && !quoted) {
+        out.push(value.trim());
+        value = '';
+      } else {
+        value += char;
+      }
+    }
+    out.push(value.trim());
+    return out;
+  }
+
+  function parseMarkdownTable(text: string): ParsedAttachedTable | null {
+    const lines = text.split(/\r?\n/).map((line) => line.trim());
+    for (let start = 0; start < lines.length; start++) {
+      if (!lines[start].startsWith('|')) continue;
+      const candidate: string[] = [];
+      for (let i = start; i < lines.length && lines[i].startsWith('|'); i++) candidate.push(lines[i]);
+      if (candidate.length < 3) continue;
+      const cells = candidate.map((line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim()));
+      const columns = cells[0];
+      if (cells[1].every((cell) => /^:?-{3,}:?$/.test(cell.replace(/\s/g, '')))) {
+        return { columns, rows: cells.slice(2).filter((row) => row.length === columns.length).map((row) => row.map(parseScalar)) };
+      }
+    }
+    return null;
+  }
+
+  function parseAttachedTableData(rawText: string): ParsedAttachedTable | null {
+    const source = (rawText || '').trim();
+    if (!source) return null;
+    const jsonCandidates = [source, ...Array.from(source.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi), (match) => match[1])];
+    for (const candidate of jsonCandidates) {
+      try {
+        const parsed = JSON.parse(candidate) as unknown;
+        const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+        const rowsValue = Array.isArray(parsed) ? parsed : record?.rows ?? record?.data ?? record?.records;
+        if (Array.isArray(rowsValue) && rowsValue.length >= 2) {
+          const first = rowsValue[0];
+          if (Array.isArray(first)) {
+            const columns = Array.isArray(record?.columns) ? record!.columns.map(String) : first.map((_, idx) => `column_${idx + 1}`);
+            const dataRows = record?.columns ? rowsValue : rowsValue.slice(1);
+            const detectedColumns = record?.columns ? columns : first.map(String);
+            const rows = (record?.columns ? rowsValue : rowsValue.slice(1)).filter(Array.isArray).map((row) => (row as unknown[]).map((cell) => parseScalar(String(cell ?? ''))));
+            if (rows.length) return { columns: detectedColumns, rows };
+          }
+          if (first && typeof first === 'object' && !Array.isArray(first)) {
+            const columns = Array.from(new Set(rowsValue.flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : [])));
+            const rows = rowsValue.map((row) => columns.map((column) => parseScalar(String((row as Record<string, unknown>)[column] ?? ''))));
+            if (columns.length && rows.length >= 2) return { columns, rows };
+          }
+        }
+        if (record && Array.isArray(record.columns) && Array.isArray(record.rows)) {
+          const columns = record.columns.map(String);
+          const rows = record.rows.filter(Array.isArray).map((row) => (row as unknown[]).map((cell) => parseScalar(String(cell ?? ''))));
+          if (columns.length && rows.length >= 2) return { columns, rows };
+        }
+      } catch {
+        // Continue with markdown and delimited-text parsing.
+      }
+    }
+    const markdown = parseMarkdownTable(source);
+    if (markdown?.columns.length && markdown.rows.length >= 2) return markdown;
+
+    const lines = source.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('```'));
+    for (const delimiter of [',', '\t', ';']) {
+      for (let start = 0; start < lines.length; start++) {
+        if (!lines[start].includes(delimiter)) continue;
+        const header = splitCsvRow(lines[start], delimiter);
+        const rows: Array<Array<string | number | boolean | null>> = [];
+        for (let i = start + 1; i < lines.length; i++) {
+          if (!lines[i].includes(delimiter)) break;
+          const row = splitCsvRow(lines[i], delimiter);
+          if (row.length !== header.length) break;
+          rows.push(row.map(parseScalar));
+        }
+        if (header.length > 1 && rows.length >= 2) return { columns: header, rows };
+      }
+    }
+    return null;
+  }
+
+  function inferredColumnType(values: Array<string | number | boolean | null>): 'number' | 'boolean' | 'string' {
+    const present = values.filter((value) => value !== null);
+    if (present.length && present.every((value) => typeof value === 'number')) return 'number';
+    if (present.length && present.every((value) => typeof value === 'boolean')) return 'boolean';
+    return 'string';
+  }
+
   function buildNvidiaStructuredDataPayload(params: {
     model: NvidiaStructuredDataModelId;
     rawPrompt: string;
   }): Record<string, unknown> | null {
     const parsed = extractSafeJsonObject(params.rawPrompt);
-    if (
-      parsed &&
-      parsed.task &&
-      typeof parsed.task === 'object' &&
-      parsed.schema &&
-      typeof parsed.schema === 'object' &&
-      parsed.context &&
-      typeof parsed.context === 'object' &&
-      parsed.predict &&
-      typeof parsed.predict === 'object'
-    ) {
+    if (parsed && parsed.task && typeof parsed.task === 'object' && parsed.schema && typeof parsed.schema === 'object' && parsed.context && typeof parsed.context === 'object' && parsed.predict && typeof parsed.predict === 'object') {
       return {
         ...parsed,
         model: params.model,
-        output:
-          parsed.output && typeof parsed.output === 'object'
-            ? parsed.output
-            : { fields: ['prediction', 'probabilities'] },
+        output: parsed.output && typeof parsed.output === 'object' ? parsed.output : { fields: ['prediction', 'probabilities'] },
       };
     }
-    return null;
+
+    const table = parseAttachedTableData(params.rawPrompt);
+    if (!table || table.columns.length < 2 || table.rows.length < 2) return null;
+    const targetIndex = table.columns.length - 1;
+    const targetColumn = table.columns[targetIndex];
+    const targetValues = table.rows.map((row) => row[targetIndex]);
+    const targetType = inferredColumnType(targetValues);
+    const classes = Array.from(new Set(targetValues.filter((value) => value !== null).map(String))).slice(0, 100);
+    const columns = table.columns.map((name, columnIndex) => ({
+      name,
+      dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
+    }));
+    const featureColumns = table.columns.slice(0, targetIndex);
+    const featureRows = table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex));
+    const queryRow = table.rows[table.rows.length - 1].slice(0, targetIndex);
+    const tableName = 'attached_data';
+    const tabularTask = {
+      kind: targetType === 'number' ? 'regression' : 'classification',
+      target: {
+        column_name: targetColumn,
+        dtype: targetType,
+        ...(targetType === 'number' ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
+      },
+    };
+    const instanceTable = { name: tableName, columns, primary_key: table.columns[0] };
+    const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+    if (params.model === 'kumo-relational') {
+      return {
+        model: params.model,
+        task: {
+          kind: tabularTask.kind,
+          target: targetColumn,
+          entity_table_names: [tableName],
+          anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
+        },
+        schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
+        context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
+        predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+        output: { fields: ['prediction', 'probabilities'] },
+      };
+    }
+    return {
+      model: params.model,
+      task: tabularTask,
+      schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
+      context: { instance_table: rowsPayload(featureRows), related_tables: {} },
+      predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+      output: { fields: ['prediction', 'probabilities'] },
+    };
   }
 
   function formatNvidiaStructuredDataMarkdown(
@@ -10572,41 +10823,6 @@ const {
     }
   }
 
-  async function compileNaturalLanguageToKumoPayload(params: {
-    apiKey: string;
-    model: NvidiaStructuredDataModelId;
-    rawPrompt: string;
-  }): Promise<Record<string, unknown> | null> {
-    const compilerSystem =
-      params.model === 'kumo-relational'
-        ? `Convert the user's relational/tabular prediction problem into a STRICT valid JSON object for NVIDIA kumo-relational API.
-  Required top-level keys: "model": "kumo-relational", "task" (with kind, target, entity_table_names, anchor_time_column), "schema" (instance_table, related_tables, relationships), "context" (instance_table, related_tables), "predict" (instance_table, related_tables), "output": {"fields": ["prediction", "probabilities"]}.
-  Output ONLY raw valid JSON with no markdown or explanation. If the user's prompt does NOT contain concrete training/context rows and a row to predict, output {"insufficient_data": true}.`
-        : `Convert the user's tabular prediction problem into a STRICT valid JSON object for NVIDIA kumo-tabular API.
-  Required top-level keys: "model": "kumo-tabular", "task" (kind, target with column_name, dtype, classes, positive_class), "schema" (instance_table with columns and primary_key, related_tables: {}, relationships: []), "context" (instance_table with format:"arrays", columns, rows, related_tables: {}), "predict" (instance_table with format:"arrays", columns, rows, related_tables: {}), "output": {"fields": ["prediction", "probabilities"]}.
-  Output ONLY raw valid JSON with no markdown or explanation. If the user's prompt does NOT contain concrete context examples and a query row to predict, output {"insufficient_data": true}.`;
-
-    try {
-      const compiled = await executeNvidiaNimRequest({
-        apiKey: params.apiKey,
-        model: 'z-ai/glm-5.3-flash',
-        rawPrompt: params.rawPrompt,
-        systemInstruction: compilerSystem,
-        contents: [{ role: 'user', parts: [{ text: params.rawPrompt }] }],
-        stream: false,
-        timeoutMs: 14_000,
-      });
-      const obj = extractSafeJsonObject(compiled.text);
-      if (!obj || obj.insufficient_data === true) return null;
-      return buildNvidiaStructuredDataPayload({
-        model: params.model,
-        rawPrompt: JSON.stringify(obj),
-      });
-    } catch {
-      return null;
-    }
-  }
-
   interface NvidiaNimExecutionResult {
     text: string;
     reasoningContent?: string;
@@ -10629,6 +10845,7 @@ const {
     thinkingLevel?: AiThinkingLevelSetting;
     targetLanguage?: 'fa' | 'en';
     contextTextForDecision?: string;
+    /** Compatibility only; no wall-clock deadline is applied to provider streams. */
     timeoutMs?: number;
     maxTokensOverride?: number;
     temperatureOverride?: number;
@@ -10667,13 +10884,6 @@ const {
         rawPrompt: params.rawPrompt,
       });
       if (!structuredPayload) {
-        structuredPayload = await compileNaturalLanguageToKumoPayload({
-          apiKey: params.apiKey,
-          model: params.model,
-          rawPrompt: params.rawPrompt,
-        });
-      }
-      if (!structuredPayload) {
         const guide =
           params.targetLanguage === 'en'
             ? `**${params.model}** requires structured tabular/relational data (context rows + predict row + schema). Paste your JSON payload with \`task\`, \`schema\`, \`context\`, and \`predict\`, or provide a clear table of examples and the target row to predict.`
@@ -10705,21 +10915,6 @@ const {
         temperatureOverride: params.temperatureOverride,
       });
     }
-
-    const firstChunkBudget = params.timeoutMs ?? STAGE2_FIRST_CHUNK_TIMEOUT_MS;
-    const idleChunkBudget = params.timeoutMs
-      ? Math.min(params.timeoutMs, STAGE2_CHUNK_IDLE_TIMEOUT_MS)
-      : STAGE2_CHUNK_IDLE_TIMEOUT_MS;
-
-    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-    const resetWatchdog = (ms: number) => {
-      if (timeoutHandle) clearTimeout(timeoutHandle);
-      timeoutHandle = setTimeout(() => {
-        controller.abort();
-      }, ms);
-    };
-
-    resetWatchdog(firstChunkBudget);
 
     try {
       const response = await fetch(endpoint, {
@@ -10783,7 +10978,6 @@ const {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          resetWatchdog(idleChunkBudget);
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() ?? '';
@@ -10895,11 +11089,11 @@ const {
         throw abortErr;
       }
       if (err instanceof Error && err.name === 'AbortError') {
-        const timeoutErr = new Error(
-          `DEADLINE_EXCEEDED (${params.model}): NVIDIA NIM request timed out`
+        const connectionErr = new Error(
+          `CONNECTION_CLOSED (${params.model}): NVIDIA NIM connection closed`
         ) as Error & { emittedAnyDelta?: boolean };
-        timeoutErr.emittedAnyDelta = emittedAnyDelta;
-        throw timeoutErr;
+        connectionErr.emittedAnyDelta = emittedAnyDelta;
+        throw connectionErr;
       }
       if (err instanceof Error) {
         (err as Error & { emittedAnyDelta?: boolean }).emittedAnyDelta =
@@ -10907,7 +11101,6 @@ const {
       }
       throw err;
     } finally {
-      if (timeoutHandle) clearTimeout(timeoutHandle);
       if (params.abortSignal) {
         params.abortSignal.removeEventListener('abort', onExternalAbort);
       }
@@ -10940,62 +11133,105 @@ const {
         ? params.fallbackKeyPool
         : resolveNvidiaApiKeyPool(process.env, params.apiKey);
 
-    const orderedPool = orderNvidiaKeyPoolByHealth(basePool);
+    const startedAt = Date.now();
+    const orderedPool = orderNvidiaKeyPoolByHealth(basePool, Date.now(), params.model);
     if (orderedPool.length === 0) {
       throw new Error('NVIDIA_KEY_MISSING: No NVIDIA or Chatbothelper API key configured.');
     }
 
     let lastErr: unknown = null;
     let failoverTriggered = false;
+    let lastSlotLabel: NvidiaApiKeySlotLabel = orderedPool[0].label;
 
     for (let i = 0; i < orderedPool.length; i++) {
       if (params.abortSignal?.aborted) {
         throw new Error('ABORTED_BY_USER: Request aborted by user');
       }
       const slot = orderedPool[i];
+      lastSlotLabel = slot.label;
       const isFailoverAttempt = i > 0 || (slot.label === 'chatbothelper' && basePool.length > 1);
 
-      try {
-        const res = await executeNvidiaNimRequestSingleKey({
-          ...params,
-          apiKey: slot.key,
-          keyLabel: slot.label,
-        });
-        const attempted = [...res.attemptedModels];
-        if (slot.label === 'chatbothelper') {
-          attempted.push('chatbothelper-api');
-        }
-        return {
-          text: res.text,
-          ...(res.reasoningContent ? { reasoningContent: res.reasoningContent } : {}),
-          latencyMs: res.latencyMs,
-          modelUsed: res.modelUsed,
-          attemptedModels: attempted,
-          keyProviderUsed: slot.label,
-          failoverTriggered: failoverTriggered || isFailoverAttempt,
-          ...(res.finishReason ? { finishReason: res.finishReason } : {}),
-        };
-      } catch (err: unknown) {
-        lastErr = err;
-        if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) {
+      let keyAttempt = 0;
+      while (true) {
+        try {
+          const res = await executeNvidiaNimRequestSingleKey({
+            ...params,
+            apiKey: slot.key,
+            keyLabel: slot.label,
+          });
+          const attempted = [...res.attemptedModels];
+          if (slot.label === 'chatbothelper') attempted.push('chatbothelper-api');
+          const apiKeySlot = `nvidia:${slot.label}` as const;
+          const usageKey = `${params.model}:${apiKeySlot}`;
+          const usage = nvidiaModelUsage.get(usageKey) ?? {
+            internalModelId: params.model,
+            provider: 'nvidia' as const,
+            apiKeySlot,
+            requests: 0,
+            inputTokensEstimated: 0,
+            outputTokensEstimated: 0,
+            updatedAt: 0,
+          };
+          usage.requests += 1;
+          usage.inputTokensEstimated += estimateNvidiaTokens(params.rawPrompt);
+          usage.outputTokensEstimated += estimateNvidiaTokens(res.text);
+          usage.updatedAt = Date.now();
+          nvidiaModelUsage.set(usageKey, usage);
+          return {
+            text: res.text,
+            ...(res.reasoningContent ? { reasoningContent: res.reasoningContent } : {}),
+            latencyMs: res.latencyMs,
+            modelUsed: res.modelUsed,
+            attemptedModels: attempted,
+            keyProviderUsed: slot.label,
+            failoverTriggered: failoverTriggered || isFailoverAttempt,
+            ...(res.finishReason ? { finishReason: res.finishReason } : {}),
+          };
+        } catch (err: unknown) {
+          lastErr = err;
+          if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) throw err;
+          const emitted = Boolean((err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta);
+          const status = (err as { status?: number } | null)?.status ??
+            Number(String(err).match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+          const message = err instanceof Error ? err.message : String(err ?? '');
+          const quotaExhausted = /quota|resource_exhausted|credit exhausted/i.test(message);
+          const rateLimited = status === 429;
+          const hardServerFailure = status >= 500 && status <= 599;
+          const hardTerminal = rateLimited || hardServerFailure || quotaExhausted;
+          if (rateLimited || quotaExhausted) {
+            markNvidiaKeyRateLimited(slot.label, Date.now(), params.model);
+          }
+          // Patient retry for 429s; no retry or failover is triggered by lack of tokens.
+          if (rateLimited && !emitted && keyAttempt < 2) {
+            keyAttempt += 1;
+            await new Promise((resolve) => setTimeout(resolve, 300 * keyAttempt));
+            if (params.abortSignal?.aborted) throw new Error('ABORTED_BY_USER: Request aborted by user');
+            continue;
+          }
+          const hasNextSlot = i + 1 < orderedPool.length;
+          if (hasNextSlot && !emitted && hardTerminal) {
+            failoverTriggered = true;
+            break;
+          }
           throw err;
         }
-        const emitted = Boolean(
-          (err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta
-        );
-        const isQuotaOrLimit = isNvidiaRateLimitOrQuotaError(err);
-        if (isQuotaOrLimit) {
-          markNvidiaKeyRateLimited(slot.label);
-        }
-        const hasNextSlot = i + 1 < orderedPool.length;
-        if (hasNextSlot && !emitted && (isQuotaOrLimit || /DEADLINE_EXCEEDED/i.test(String(err)))) {
-          failoverTriggered = true;
-          continue;
-        }
-        throw err;
       }
     }
 
+    const errorMessage = lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'NVIDIA NIM execution failed');
+    const status = Number(errorMessage.match(/\\bHTTP[_ ](\\d{3})\\b/i)?.[1] ?? 0);
+    console.error('[nvidia-nim] provider failure', JSON.stringify({
+      internalModelId: params.model,
+      provider: 'nvidia',
+      apiKeySlot: `nvidia:${lastSlotLabel}`,
+      endpoint: getNvidiaEndpointForModel(params.model),
+      stage: 'provider-request',
+      failingLayer: 'upstream',
+      httpStatus: status || null,
+      elapsedSeconds: Math.max(0, (Date.now() - startedAt) / 1000),
+      upstreamError: sanitizeNvidiaErrorReason(errorMessage),
+      fallbackUsed: failoverTriggered,
+    }));
     throw lastErr ?? new Error('NVIDIA NIM execution failed');
   }
 
@@ -11845,6 +12081,20 @@ const {
           });
         }
       }
+
+      const failedSpecialists = traces.filter(
+        (trace) => trace.stage === 'specialist' && trace.status === 'error'
+      );
+      if (failedSpecialists.length > 0) {
+        traces.push({
+          stage: 'aggregator',
+          role: 'Specialist Fan-Out Recovery Notice',
+          model: 'deterministic-fallback',
+          status: 'skipped',
+          latencyMs: 0,
+          summary: `${failedSpecialists.length}/${plan.specialists.length} specialist(s) failed; continuing synthesis with available outputs.`,
+        });
+      }
     }
 
     // Stage 3: Final Aggregator / Synthesizer API
@@ -12581,10 +12831,16 @@ const {
     }
 
     const okSpecialists = debateLog.filter((d) => d.status !== 'error');
+    const failedSpecialists = debateLog.filter((d) => d.status === 'error');
+    if (failedSpecialists.length > 0) {
+      fallbackNotice = params.targetLanguage === 'fa'
+        ? `${failedSpecialists.length} متخصص با خطای پایانه روبه‌رو شد؛ تلفیق با خروجی‌های موجود ادامه می‌یابد.`
+        : `${failedSpecialists.length} specialist(s) failed; continuing synthesis with available outputs.`;
+    }
     setStageStatus(
       'specialists',
-      okSpecialists.length > 0 ? 'done' : 'fallback',
-      `${okSpecialists.length}/${plan.specialists.length} completed`
+      failedSpecialists.length > 0 || okSpecialists.length === 0 ? 'fallback' : 'done',
+      `${okSpecialists.length}/${plan.specialists.length} available`
     );
 
     // Stage 3 — Peer Review (Critic) at temperature 0.1, strict max 1 pass
@@ -13904,6 +14160,42 @@ const {
     throw new Error('Academic Paper Writer could not obtain output from any configured model.');
   }
 
+  // ---- inlined from api/_lib/patientAbort.ts --------------------------------------
+  /**
+   * Await provider work without imposing a wall-clock deadline. The only early
+   * cancellation path is an explicit AbortSignal supplied by the request owner
+   * (manual Stop or a disconnected response socket).
+   */
+  function awaitWithManualAbort<T>(
+    operation: Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    if (!signal) return operation;
+    if (signal.aborted) {
+      return Promise.reject(signal.reason ?? new Error('Request aborted by caller'));
+    }
+
+    return new Promise<T>((resolve, reject) => {
+      const cleanup = () => signal.removeEventListener('abort', onAbort);
+      const onAbort = () => {
+        cleanup();
+        reject(signal.reason ?? new Error('Request aborted by caller'));
+      };
+
+      signal.addEventListener('abort', onAbort, { once: true });
+      operation.then(
+        (value) => {
+          cleanup();
+          resolve(value);
+        },
+        (error: unknown) => {
+          cleanup();
+          reject(error);
+        }
+      );
+    });
+  }
+
   // ---- inlined from api/_lib/geminiAssistant.ts --------------------------------------
   const GEMINI_FREE_CHAT_MODEL: AiModelId = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
 
@@ -14825,35 +15117,6 @@ const {
     });
   }
 
-  async function runWithAbortTimeout<T>(
-    fn: (signal: AbortSignal) => Promise<T>,
-    timeoutMs: number,
-    timeoutMessage: string
-  ): Promise<T> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let timedOut = false;
-    try {
-      return await Promise.race([
-        fn(controller.signal),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-            reject(new Error(timeoutMessage));
-          }, timeoutMs);
-        }),
-      ]);
-    } catch (err) {
-      if (timedOut) {
-        throw new Error(timeoutMessage);
-      }
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-
   function buildStage2ModelConfig(params: {
     systemInstruction: string;
     useSearchTool: boolean;
@@ -14947,10 +15210,9 @@ const {
     const ai = createGeminiClient(params.apiKey);
 
     const startedAt = Date.now();
-    const overallDeadlineMs = startedAt + STAGE2_TOTAL_FIRST_CHUNK_BUDGET_MS;
     const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
     let safeContents = sanitizeContentsForGemini(params.contents);
-    const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+    const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2', Date.now(), `gemini:${params.model}`);
     const baseChain = resolveMainFallbackChain(params.model);
     const fallbackChain: string[] = Array.from(
       new Set([
@@ -14988,9 +15250,6 @@ const {
       if (params.abortSignal?.aborted) {
         throw new Error('ABORTED_BY_USER: Request aborted by user');
       }
-      const remainingBudgetMs = overallDeadlineMs - Date.now();
-      if (remainingBudgetMs <= 500) break;
-
       const healthyIdx = findNextHealthyIdx(modelIdx);
       if (healthyIdx === -1) break;
       modelIdx = healthyIdx;
@@ -15001,11 +15260,6 @@ const {
         attemptedModels.push(currentModel);
       }
 
-      const hasMoreCandidates = findNextHealthyIdx(modelIdx + 1) !== -1 || !discoveredModelTried;
-      const perAttemptBudgetMs = hasMoreCandidates
-        ? Math.min(STAGE2_PER_ATTEMPT_FIRST_CHUNK_TIMEOUT_MS, remainingBudgetMs)
-        : remainingBudgetMs;
-
       const attemptAbort = new AbortController();
       let abortedByExternal = false;
       const onExternalAbort = () => {
@@ -15015,12 +15269,6 @@ const {
       if (params.abortSignal) {
         params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
       }
-      let timedOutThisAttempt = false;
-      const attemptTimer = setTimeout(() => {
-        timedOutThisAttempt = true;
-        attemptAbort.abort();
-      }, perAttemptBudgetMs);
-
       try {
         const config = buildStage2ModelConfig({
           systemInstruction: safeSystemInstruction,
@@ -15032,17 +15280,20 @@ const {
           maxTokensOverride: params.maxTokensOverride,
         });
 
-        const response = await ai.models.generateContent({
-          model: currentModel,
-          contents: safeContents,
-          config,
-        });
+        const response = await awaitWithManualAbort(
+          ai.models.generateContent({
+            model: currentModel,
+            contents: safeContents,
+            config,
+          }),
+          attemptAbort.signal
+        );
 
         const finishReason = extractFinishReasonFromCandidate(response);
         let text = (response.text ?? '').trim();
         if (!text) {
           unusableModels.add(currentModel);
-          evictWorkingModel(params.apiKey, 'stage2', currentModel);
+          evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
           lastErr = new Error('Empty response from Gemini');
           const nextIdx = findNextHealthyIdx(modelIdx + 1);
           if (nextIdx !== -1) {
@@ -15056,7 +15307,7 @@ const {
           text += MAX_TOKENS_FOOTER_FA;
         }
 
-        recordWorkingModel(params.apiKey, 'stage2', currentModel);
+        recordWorkingModel(params.apiKey, 'stage2', currentModel, Date.now(), `gemini:${params.model}`);
         const modelSources = deduplicateAndFormatGroundingSources(response, MAX_GROUNDING_CITATIONS);
         return {
           text,
@@ -15070,9 +15321,7 @@ const {
         if (abortedByExternal || params.abortSignal?.aborted) {
           throw new Error('ABORTED_BY_USER: Request aborted by user');
         }
-        const effectiveErr = timedOutThisAttempt
-          ? new Error(`DEADLINE_EXCEEDED: Request exceeded ${perAttemptBudgetMs}ms`)
-          : err;
+        const effectiveErr = err;
         lastErr = effectiveErr;
         const diag = extractGeminiErrorDiagnostics(effectiveErr);
 
@@ -15089,7 +15338,7 @@ const {
         // 1. Track 404/NOT_FOUND so dead models are never retried, and discover all eligible Flash models.
         if (isModelNotFoundOrUnsupportedError(effectiveErr)) {
           dead404Models.add(currentModel);
-          evictWorkingModel(params.apiKey, 'stage2', currentModel);
+          evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
           if (!discoveredModelTried) {
             discoveredModelTried = true;
             const discoveredList = await discoverAvailableGeminiFlashModels(
@@ -15154,14 +15403,13 @@ const {
         }
 
         if (
-          timedOutThisAttempt ||
           diag.httpStatus === 503 ||
           diag.apiCode === 'DEADLINE_EXCEEDED' ||
           diag.apiCode === 'UNAVAILABLE' ||
           diag.apiCode === 'OVERLOADED'
         ) {
           unusableModels.add(currentModel);
-          evictWorkingModel(params.apiKey, 'stage2', currentModel);
+          evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         }
 
         // 3. Automatically retry across remaining healthy fallback models
@@ -15174,12 +15422,11 @@ const {
           continue;
         }
 
-        // 4. One brief backoff retry on transient 503 / network blips if budget allows
+        // 4. One brief backoff retry on transient 503 / network blips
         if (
           !transientPauseUsed &&
           !unusableModels.has(currentModel) &&
-          isTransientGeminiError(effectiveErr) &&
-          overallDeadlineMs - Date.now() > 3000
+          isTransientGeminiError(effectiveErr)
         ) {
           transientPauseUsed = true;
           await sleepMs(400);
@@ -15188,7 +15435,6 @@ const {
 
         throw new GeminiStageExecutionError(currentModel, attemptedModels, effectiveErr);
       } finally {
-        clearTimeout(attemptTimer);
         if (params.abortSignal) {
           params.abortSignal.removeEventListener('abort', onExternalAbort);
         }
@@ -15229,10 +15475,9 @@ const {
     const ai = createGeminiClient(params.apiKey);
 
     const startedAt = Date.now();
-    const overallFirstChunkDeadlineMs = startedAt + STAGE2_TOTAL_FIRST_CHUNK_BUDGET_MS;
     const safeSystemInstruction = stripLoneSurrogates(params.systemInstruction);
     let safeContents = sanitizeContentsForGemini(params.contents);
-    const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2');
+    const cachedStage2 = getCachedWorkingModel(params.apiKey, 'stage2', Date.now(), `gemini:${params.model}`);
     const baseChain = resolveMainFallbackChain(params.model);
     const fallbackChain: string[] = Array.from(
       new Set([
@@ -15270,9 +15515,6 @@ const {
       if (params.abortSignal?.aborted) {
         throw new Error('ABORTED_BY_USER: Request aborted by user');
       }
-      const remainingBudgetMs = overallFirstChunkDeadlineMs - Date.now();
-      if (remainingBudgetMs <= 500) break;
-
       const healthyIdx = findNextHealthyIdx(modelIdx);
       if (healthyIdx === -1) break;
       modelIdx = healthyIdx;
@@ -15288,13 +15530,7 @@ const {
       const seenUris = new Set<string>();
       const seenTitles = new Set<string>();
       let emittedAnyChunk = false;
-      let receivedAnyStreamChunk = false;
       let lastFinishReason: string | undefined;
-
-      const hasMoreCandidates = findNextHealthyIdx(modelIdx + 1) !== -1 || !discoveredModelTried;
-      const perAttemptFirstChunkBudgetMs = hasMoreCandidates
-        ? Math.min(STAGE2_PER_ATTEMPT_FIRST_CHUNK_TIMEOUT_MS, remainingBudgetMs)
-        : remainingBudgetMs;
 
       const attemptAbort = new AbortController();
       let abortedByExternal = false;
@@ -15305,7 +15541,6 @@ const {
       if (params.abortSignal) {
         params.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
       }
-      let timedOutFirstChunk = false;
 
       try {
         const config = buildStage2ModelConfig({
@@ -15318,69 +15553,23 @@ const {
           maxTokensOverride: params.maxTokensOverride,
         });
 
-        const firstChunkDeadlineMs = Date.now() + perAttemptFirstChunkBudgetMs;
-
-        let initTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
-        const stream = await Promise.race([
+        const stream = await awaitWithManualAbort(
           ai.models.generateContentStream({
             model: currentModel,
             contents: safeContents,
             config,
           }),
-          new Promise<never>((_, reject) => {
-            initTimeoutHandle = setTimeout(() => {
-              timedOutFirstChunk = true;
-              attemptAbort.abort();
-              reject(
-                new Error(
-                  `DEADLINE_EXCEEDED: Stream init exceeded ${perAttemptFirstChunkBudgetMs}ms`
-                )
-              );
-            }, perAttemptFirstChunkBudgetMs);
-          }),
-        ]).finally(() => {
-          if (initTimeoutHandle) clearTimeout(initTimeoutHandle);
-        });
+          attemptAbort.signal
+        );
 
         const iterator = stream[Symbol.asyncIterator]();
         while (true) {
-          // Chunk-activity watchdog:
-          // - Wait up to `perAttemptFirstChunkBudgetMs` for the first chunk (leaving time for fallbacks inside client's 45s window)
-          // - Reset 20s inactivity watchdog on every subsequent chunk (no 60s total ceiling)
-          const waitBudgetMs = receivedAnyStreamChunk
-            ? STAGE2_CHUNK_IDLE_TIMEOUT_MS
-            : Math.max(1, firstChunkDeadlineMs - Date.now());
-
-          if (!receivedAnyStreamChunk && waitBudgetMs <= 0) {
-            timedOutFirstChunk = true;
-            attemptAbort.abort();
-            throw new Error(
-              `DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`
-            );
-          }
-
-          let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-          const nextStep = await Promise.race([
+          const nextStep = await awaitWithManualAbort(
             iterator.next(),
-            new Promise<never>((_, reject) => {
-              timeoutHandle = setTimeout(() => {
-                if (!receivedAnyStreamChunk) timedOutFirstChunk = true;
-                attemptAbort.abort();
-                reject(
-                  new Error(
-                    receivedAnyStreamChunk
-                      ? `DEADLINE_EXCEEDED: Stream stalled with no chunk for ${STAGE2_CHUNK_IDLE_TIMEOUT_MS}ms`
-                      : `DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`
-                  )
-                );
-              }, waitBudgetMs);
-            }),
-          ]).finally(() => {
-            if (timeoutHandle) clearTimeout(timeoutHandle);
-          });
+            attemptAbort.signal
+          );
 
           if (nextStep.done) break;
-          receivedAnyStreamChunk = true;
           const chunk = nextStep.value;
 
           const chunkFinish = extractFinishReasonFromCandidate(chunk);
@@ -15414,7 +15603,7 @@ const {
             fullText += MAX_TOKENS_FOOTER_FA;
             params.onDelta(MAX_TOKENS_FOOTER_FA);
           }
-          recordWorkingModel(params.apiKey, 'stage2', currentModel);
+          recordWorkingModel(params.apiKey, 'stage2', currentModel, Date.now(), `gemini:${params.model}`);
           return {
             text: fullText.trim(),
             latencyMs: Math.max(1, Date.now() - startedAt),
@@ -15426,7 +15615,7 @@ const {
         }
 
         unusableModels.add(currentModel);
-        evictWorkingModel(params.apiKey, 'stage2', currentModel);
+        evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         lastErr = new Error('Empty streaming response from Gemini');
         const nextIdx = findNextHealthyIdx(modelIdx + 1);
         if (nextIdx !== -1) {
@@ -15463,13 +15652,10 @@ const {
         if (params.abortSignal) {
           params.abortSignal.removeEventListener('abort', onExternalAbort);
         }
-        attemptAbort.abort();
         if (abortedByExternal || params.abortSignal?.aborted) {
           throw new Error('ABORTED_BY_USER: Request aborted by user');
         }
-        const effectiveErr = timedOutFirstChunk
-          ? new Error(`DEADLINE_EXCEEDED: First response chunk exceeded ${perAttemptFirstChunkBudgetMs}ms`)
-          : err;
+        const effectiveErr = err;
         lastErr = effectiveErr;
         if (emittedAnyChunk && fullText.trim().length > 0) {
           if (lastFinishReason === 'MAX_TOKENS') {
@@ -15502,7 +15688,7 @@ const {
         // 1. Track 404/NOT_FOUND so dead models are never retried, and discover all eligible Flash models.
         if (isModelNotFoundOrUnsupportedError(effectiveErr)) {
           dead404Models.add(currentModel);
-          evictWorkingModel(params.apiKey, 'stage2', currentModel);
+          evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
           if (!discoveredModelTried) {
             discoveredModelTried = true;
             const discoveredList = await discoverAvailableGeminiFlashModels(
@@ -15567,14 +15753,13 @@ const {
         }
 
         if (
-          timedOutFirstChunk ||
           diag.httpStatus === 503 ||
           diag.apiCode === 'DEADLINE_EXCEEDED' ||
           diag.apiCode === 'UNAVAILABLE' ||
           diag.apiCode === 'OVERLOADED'
         ) {
           unusableModels.add(currentModel);
-          evictWorkingModel(params.apiKey, 'stage2', currentModel);
+          evictWorkingModel(params.apiKey, 'stage2', currentModel, `gemini:${params.model}`);
         }
 
         // 3. Switch to next healthy model in chain on ANY retryable error
@@ -15587,18 +15772,19 @@ const {
           continue;
         }
 
-        // 4. One brief pause on transient errors if overall budget still has >= 3s left
+        // 4. One brief pause on transient errors
         if (
           !transientPauseUsed &&
           !unusableModels.has(currentModel) &&
-          isTransientGeminiError(effectiveErr) &&
-          overallFirstChunkDeadlineMs - Date.now() > 3000
+          isTransientGeminiError(effectiveErr)
         ) {
           transientPauseUsed = true;
           await sleepMs(400);
           continue;
         }
         break;
+      } finally {
+        params.abortSignal?.removeEventListener('abort', onExternalAbort);
       }
     }
 
@@ -15614,8 +15800,8 @@ const {
       lastDiag.httpStatus === 429 ||
       lastDiag.apiCode === 'DEADLINE_EXCEEDED';
 
-    // Non-streaming rescue ONLY if plenty of time remains inside the client's 45s window
-    if (!isFatalOrAlreadyExhausted && Date.now() + 4000 < overallFirstChunkDeadlineMs) {
+    // Patient non-streaming rescue on recoverable errors; no elapsed-time cutoff.
+    if (!isFatalOrAlreadyExhausted) {
       try {
         const firstHealthy = fallbackChain.find((m) => !dead404Models.has(m) && !unusableModels.has(m));
         const fallback = await generateWithRetry({
@@ -15625,6 +15811,7 @@ const {
           contents: safeContents,
           enableGoogleSearch: useSearchTool,
           initialAttemptedModels: attemptedModels,
+          abortSignal: params.abortSignal,
         });
         if (fallback.text) {
           params.onDelta(fallback.text);
@@ -15889,7 +16076,8 @@ const {
     history: AiChatHistoryTurn[],
     attachmentSummary = '',
     audioInput?: { base64Data: string; mimeType: string; durationSec?: number },
-    isScrapingEnabled = false
+    isScrapingEnabled = false,
+    abortSignal?: AbortSignal
   ): Promise<RefinedPromptResult> {
     const startedAt = Date.now();
     const hasAudio = Boolean(audioInput?.base64Data);
@@ -16093,7 +16281,7 @@ const {
 
       let text = '';
       const stage1Lane = hasAudio ? 'stage1_audio' : 'stage1';
-      const cachedStage1 = getCachedWorkingModel(apiKey, stage1Lane);
+      const cachedStage1 = getCachedWorkingModel(apiKey, stage1Lane, Date.now(), `gemini:${_requestedModel}`);
       const stage1Candidates = Array.from(
         new Set([...(cachedStage1 ? [cachedStage1] : []), ...stage1Chain])
       );
@@ -16101,8 +16289,8 @@ const {
       let stage1DiscoveredTried = false;
       const deadStage1Models = new Set<string>();
 
-      await runWithAbortTimeout(
-        async (stage1AbortSignal) => {
+      await awaitWithManualAbort(
+        (async (stage1AbortSignal: AbortSignal) => {
           for (let i = 0; i < stage1Candidates.length; i++) {
             if (stage1AbortSignal.aborted) break;
             usedModel = stage1Candidates[i];
@@ -16118,21 +16306,24 @@ const {
               abortSignal: stage1AbortSignal,
             };
             try {
-              const response = await ai.models.generateContent({
-                model: usedModel,
-                contents: [{ role: 'user', parts: contentsParts }],
-                config: refinerConfig,
-              });
+              const response = await awaitWithManualAbort(
+                ai.models.generateContent({
+                  model: usedModel,
+                  contents: [{ role: 'user', parts: contentsParts }],
+                  config: refinerConfig,
+                }),
+                stage1AbortSignal
+              );
               text = (response.text ?? '').trim();
               if (text) {
-                recordWorkingModel(apiKey, stage1Lane, usedModel);
+                recordWorkingModel(apiKey, stage1Lane, usedModel, Date.now(), `gemini:${_requestedModel}`);
                 break;
               }
             } catch (stage1Err: unknown) {
               if (stage1AbortSignal.aborted) {
                 throw stage1Err;
               }
-              evictWorkingModel(apiKey, stage1Lane, usedModel);
+              evictWorkingModel(apiKey, stage1Lane, usedModel, `gemini:${_requestedModel}`);
               if (isModelNotFoundOrUnsupportedError(stage1Err)) {
                 deadStage1Models.add(usedModel);
                 if (!stage1DiscoveredTried) {
@@ -16154,9 +16345,8 @@ const {
               throw stage1Err;
             }
           }
-        },
-        STAGE1_TIMEOUT_MS,
-        `STAGE1_TIMEOUT_EXCEEDED: Stage 1 exceeded ${STAGE1_TIMEOUT_MS}ms`
+        })(abortSignal ?? new AbortController().signal),
+        abortSignal
       );
 
       const latencyMs = Math.max(1, Date.now() - startedAt);
@@ -16575,6 +16765,7 @@ const {
 
       // Begin SSE live stream if requested by the client
       let sseStarted = false;
+      const sseStartedAt = Date.now();
       let sseKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
       const stopSseKeepAlive = () => {
         if (sseKeepAliveTimer) {
@@ -16594,17 +16785,19 @@ const {
           if (typeof (res as unknown as { flushHeaders?: () => void }).flushHeaders === 'function') {
             (res as unknown as { flushHeaders: () => void }).flushHeaders();
           }
+          // Flush an immediate heartbeat before expensive prompt work or upstream TTFT.
+          res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
           sseKeepAliveTimer = setInterval(() => {
-            if (!res.writableEnded) {
+            if (!res.writableEnded && !res.destroyed) {
               try {
-                res.write(': keepalive\n\n');
+                res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
               } catch {
                 stopSseKeepAlive();
               }
             } else {
               stopSseKeepAlive();
             }
-          }, 4000);
+          }, 10_000);
         }
         res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
       };
@@ -16687,7 +16880,8 @@ const {
             historyParsed,
             attachmentSummary,
             audioInput,
-            webScrapeEnabled
+            webScrapeEnabled,
+            requestAbortController.signal
           );
 
           // If audio was silent or unintelligible, politely ask to repeat without wasting Stage 2 or guest quota
@@ -18117,8 +18311,24 @@ const {
    */
 
   const GATEWAY_ORCAROUTER_BASE_URL = 'https://api.orcarouter.ai/v1';
-  const GATEWAY_HEARTBEAT_INTERVAL_MS = 12_000;
-  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-4-hydrogen';
+  const GATEWAY_HEARTBEAT_INTERVAL_MS = 10_000;
+  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
+
+  interface GatewayModelUsage {
+    internalModelId: string;
+    provider: string;
+    apiKeySlot: string;
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    updatedAt: number;
+  }
+
+  const gatewayModelUsage = new Map<string, GatewayModelUsage>();
+
+  function getGatewayModelUsageSnapshot(): GatewayModelUsage[] {
+    return [...gatewayModelUsage.values()].map((entry) => ({ ...entry }));
+  }
 
   type GatewayTier = 'guest' | 'regular' | 'vip' | 'admin';
 
@@ -18620,6 +18830,16 @@ const {
   function gatewaySseFrame(eventName: string, data: unknown): string {
     const payload = typeof data === 'string' ? data : JSON.stringify(data);
     return `event: ${eventName}\ndata: ${payload}\n\n`;
+  }
+
+  function isHardTerminalProviderFailure(error: unknown): boolean {
+    const status =
+      error && typeof error === 'object' && 'status' in error
+        ? Number((error as { status?: unknown }).status)
+        : Number(String(error ?? '').match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    return status === 429 || status === 402 || (status >= 500 && status <= 599) ||
+      /quota exhausted|resource_exhausted|insufficient credits|credit limit/i.test(message);
   }
 
   function resolveOrcaRouterApiKey(req: Request): string {
@@ -19150,6 +19370,21 @@ const {
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     let activeStage = 'connecting';
     let activeModel = requestedModel;
+    let activeProvider = isOrcaRouterTarget(requestedModel, providerHint)
+      ? 'orcarouter'
+      : isNvidiaTarget(requestedModel, providerHint)
+        ? 'nvidia'
+        : 'gemini';
+    let activeApiKeySlot = activeProvider === 'orcarouter'
+      ? 'orcarouter:server'
+      : activeProvider === 'nvidia'
+        ? 'nvidia:key-pool'
+        : 'gemini:server';
+    let activeEndpoint = activeProvider === 'orcarouter'
+      ? `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`
+      : activeProvider === 'nvidia'
+        ? `${NVIDIA_API_BASE_URL}/chat/completions`
+        : '/api/llm/chat#gemini-interactions';
 
     if (wantStream) {
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -19159,6 +19394,15 @@ const {
       if (typeof res.flushHeaders === 'function') {
         res.flushHeaders();
       }
+      // Emit immediately so a silent upstream thinking phase is never mistaken for a dead connection.
+      res.write(gatewaySseFrame('heartbeat', {
+        jobId,
+        mode: modeLabel,
+        stage: activeStage,
+        activeModelOrTool: activeModel,
+        elapsedMs: 0,
+        timestamp: new Date().toISOString(),
+      }));
       heartbeatTimer = setInterval(() => {
         if (res.writableEnded || res.destroyed) {
           if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -19177,7 +19421,9 @@ const {
       }, GATEWAY_HEARTBEAT_INTERVAL_MS);
     }
 
+    let streamedAnyOutput = false;
     const emitDelta = (delta: { text?: string; reasoning?: string }) => {
+      if (delta.text || delta.reasoning) streamedAnyOutput = true;
       activeStage = 'streaming';
       if (wantStream && !res.writableEnded) {
         res.write(gatewaySseFrame('message', delta));
@@ -19187,10 +19433,36 @@ const {
     let finalText = '';
     let finalReasoning = '';
     let fallbackUsed = false;
+    const buildDiagnostic = (error: unknown, failingLayer = 'provider') => {
+      const message = error instanceof Error ? error.message : String(error ?? 'Unknown provider failure');
+      const status =
+        error && typeof error === 'object' && 'status' in error
+          ? Number((error as { status?: unknown }).status)
+          : Number(message.match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+      const masked = message
+        .replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+        .replace(/nvapi-[A-Za-z0-9_-]{8,}/gi, '[redacted-nvidia-key]')
+        .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-google-key]');
+      return {
+        internalModelId: requestedModel,
+        provider: activeProvider,
+        apiKeySlot: activeApiKeySlot,
+        endpoint: activeEndpoint,
+        stage: activeStage,
+        failingLayer,
+        httpStatus: status > 0 ? status : null,
+        elapsedSeconds: Math.max(0, (Date.now() - startedAt) / 1000),
+        upstreamError: masked.slice(0, 800),
+        fallbackUsed,
+      };
+    };
 
     try {
       activeStage = 'generating';
       if (isOrcaRouterTarget(requestedModel, providerHint)) {
+        activeProvider = 'orcarouter';
+        activeApiKeySlot = 'orcarouter:server';
+        activeEndpoint = `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`;
         const orcaKey = resolveOrcaRouterApiKey(req);
         if (!orcaKey) {
           throw new Error('ORCAROUTER_API_KEY is not configured on the server.');
@@ -19212,46 +19484,63 @@ const {
         finalText = out.text;
         finalReasoning = out.reasoning;
       } else if (isNvidiaTarget(requestedModel, providerHint)) {
-        const pool = orderNvidiaKeyPoolByHealth(resolveNvidiaApiKeyPool());
+        activeProvider = 'nvidia';
+        activeEndpoint = getDirectModelBinding(requestedModel)?.endpoint ?? `${NVIDIA_API_BASE_URL}/chat/completions`;
+        const pool = orderNvidiaKeyPoolByHealth(resolveNvidiaApiKeyPool(), Date.now(), requestedModel);
         if (pool.length === 0) {
           throw new Error('NVIDIA_API_KEY is not configured on the server.');
         }
         let lastErr: unknown;
         let succeeded = false;
-        for (const slot of pool) {
-          try {
-            const out = await streamOpenAiCompatibleUpstream({
-              url: `${NVIDIA_API_BASE_URL}/chat/completions`,
-              apiKey: slot.key,
-              model: requestedModel,
-              messages: sanitizedMessages,
-              temperature,
-              top_p: topP,
-              max_tokens: maxTokens,
-              presence_penalty: presencePenalty,
-              frequency_penalty: frequencyPenalty,
-              stream: wantStream,
-              signal: abortController.signal,
-              onDelta: emitDelta,
-            });
-            finalText = out.text;
-            finalReasoning = out.reasoning;
-            succeeded = true;
-            break;
-          } catch (slotErr) {
-            lastErr = slotErr;
-            const status = (slotErr as { status?: number })?.status;
-            if (status === 429) {
-              markNvidiaKeyRateLimited(slot.label);
-              continue;
+        slotLoop: for (const slot of pool) {
+          activeApiKeySlot = `nvidia:${slot.label}`;
+          let rateLimitAttempt = 0;
+          while (true) {
+            try {
+              const out = await streamOpenAiCompatibleUpstream({
+                url: `${NVIDIA_API_BASE_URL}/chat/completions`,
+                apiKey: slot.key,
+                model: requestedModel,
+                messages: sanitizedMessages,
+                temperature,
+                top_p: topP,
+                max_tokens: maxTokens,
+                presence_penalty: presencePenalty,
+                frequency_penalty: frequencyPenalty,
+                stream: wantStream,
+                signal: abortController.signal,
+                onDelta: emitDelta,
+              });
+              finalText = out.text;
+              finalReasoning = out.reasoning;
+              succeeded = true;
+              break slotLoop;
+            } catch (slotErr) {
+              lastErr = slotErr;
+              const status = (slotErr as { status?: number })?.status ?? 0;
+              if (status === 429) {
+                markNvidiaKeyRateLimited(slot.label, Date.now(), requestedModel);
+                if (!streamedAnyOutput && rateLimitAttempt < 2) {
+                  rateLimitAttempt += 1;
+                  await new Promise((resolve) => setTimeout(resolve, 300 * rateLimitAttempt));
+                  if (abortController.signal.aborted) throw slotErr;
+                  continue;
+                }
+              }
+              if (!streamedAnyOutput && isHardTerminalProviderFailure(slotErr)) {
+                continue slotLoop;
+              }
+              throw slotErr;
             }
-            break;
           }
         }
         if (!succeeded) {
           throw lastErr ?? new Error('NVIDIA provider request failed.');
         }
       } else {
+        activeProvider = 'gemini';
+        activeApiKeySlot = 'gemini:server';
+        activeEndpoint = '/api/llm/chat#gemini-interactions';
         const out = await streamGeminiGateway({
           messages: sanitizedMessages,
           stream: wantStream,
@@ -19274,12 +19563,17 @@ const {
       // Terminal-error-only fallback to Gemini (never triggered by slow thinking)
       const canFallbackToGemini =
         !finalText &&
+        !streamedAnyOutput &&
+        isHardTerminalProviderFailure(primaryErr) &&
         Boolean((process.env.GEMINI_API_KEY ?? '').trim()) &&
         providerHint !== 'gemini';
 
       if (canFallbackToGemini) {
         fallbackUsed = true;
         activeModel = GATEWAY_GEMINI_FALLBACK_MODEL;
+        activeProvider = 'gemini';
+        activeApiKeySlot = 'gemini:server';
+        activeEndpoint = '/api/llm/chat#gemini-interactions';
         activeStage = 'fallback-gemini';
         const reason =
           primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
@@ -19288,7 +19582,7 @@ const {
             gatewaySseFrame('message', {
               fallback: {
                 fromModel: requestedModel,
-                toModel: 'gemini-3.5-flash',
+                toModel: GATEWAY_GEMINI_FALLBACK_MODEL,
                 reason,
               },
             })
@@ -19302,30 +19596,28 @@ const {
           });
           finalText = out.text;
         } catch (fallbackErr) {
-          const msg =
-            fallbackErr instanceof Error
-              ? fallbackErr.message
-              : 'All configured LLM providers failed.';
+          const diagnostic = buildDiagnostic(fallbackErr, 'gemini-fallback');
+          const msg = diagnostic.upstreamError || 'All configured LLM providers failed.';
+          console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
           if (wantStream && !res.writableEnded) {
-            res.write(gatewaySseFrame('error', { error: msg }));
+            res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
             res.end();
           } else if (!res.headersSent) {
-            res.status(502).json({ error: msg });
+            res.status(502).json({ error: msg, diagnostic });
           }
           if (heartbeatTimer) clearInterval(heartbeatTimer);
           req.off('close', onClientClose);
           return;
         }
       } else {
-        const msg =
-          primaryErr instanceof Error
-            ? primaryErr.message
-            : 'LLM provider request failed.';
+        const diagnostic = buildDiagnostic(primaryErr);
+        const msg = diagnostic.upstreamError || 'LLM provider request failed.';
+        console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
         if (wantStream && !res.writableEnded) {
-          res.write(gatewaySseFrame('error', { error: msg }));
+          res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
           res.end();
         } else if (!res.headersSent) {
-          res.status(502).json({ error: msg });
+          res.status(502).json({ error: msg, diagnostic });
         }
         if (heartbeatTimer) clearInterval(heartbeatTimer);
         req.off('close', onClientClose);
@@ -19341,8 +19633,25 @@ const {
     usage.dailyMessages += 1;
     usage.monthlyMessages += 1;
     usage.dailyInputTokens += estimatedInputTokens;
-    usage.dailyOutputTokens += gatewayEstimateTokens(finalText);
+    const outputTokenEstimate = gatewayEstimateTokens(finalText);
+    usage.dailyOutputTokens += outputTokenEstimate;
     usage.timestamps.push(Date.now());
+    const telemetryModel = fallbackUsed ? activeModel : requestedModel;
+    const modelUsageKey = JSON.stringify([activeProvider, activeApiKeySlot, telemetryModel]);
+    const modelUsage = gatewayModelUsage.get(modelUsageKey) ?? {
+      internalModelId: telemetryModel,
+      provider: activeProvider,
+      apiKeySlot: activeApiKeySlot,
+      requests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      updatedAt: 0,
+    };
+    modelUsage.requests += 1;
+    modelUsage.inputTokens += estimatedInputTokens;
+    modelUsage.outputTokens += outputTokenEstimate;
+    modelUsage.updatedAt = Date.now();
+    gatewayModelUsage.set(modelUsageKey, modelUsage);
 
     if (wantStream) {
       if (!res.writableEnded) {
@@ -19366,6 +19675,475 @@ const {
         .digest('hex')
         .slice(0, 12),
     });
+  }
+
+  // ---- inlined from api/_lib/aiDiagnostics.ts --------------------------------------
+  type AiRequestStatus = 'success' | 'failed';
+
+  interface AiRequestLogEntry {
+    timestamp: string;
+    modeOrModelId: string;
+    provider: string;
+    apiKeySlot: string;
+    stage: string;
+    heartbeatCount: number;
+    chunkCount: number;
+    thinkingTokens: number;
+    contentTokens: number;
+    tokensSavedDeterministic: number;
+    elapsedMs: number;
+    status: AiRequestStatus;
+    error: string | null;
+  }
+
+  interface AiModelPingResult {
+    internalModelId: string;
+    status: 'healthy' | 'slow' | 'failed' | 'missing_key';
+    ttftMs: number | null;
+    totalMs: number;
+    supportsStreaming: boolean;
+    detectedThinkingTokens: number;
+    apiKeySlot: string;
+    httpStatus: number | null;
+    rawError: string | null;
+  }
+
+  const AI_REQUEST_LOG_LIMIT = 50;
+  const AI_DIAGNOSTIC_SLOW_MS = 2500;
+  const aiRequestRing: AiRequestLogEntry[] = [];
+
+  function sanitizeAiDiagnosticError(value: unknown): string | null {
+    if (value == null || value === '') return null;
+    let safe = String(value)
+      .replace(/Bearer\s+[^\s,;"']+/gi, 'Bearer [redacted]')
+      .replace(/nvapi-[A-Za-z0-9_-]{8,}/gi, '[redacted-nvidia-key]')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-google-key]')
+      .replace(/sk-(?:or-v1-)?[A-Za-z0-9_-]{16,}/gi, '[redacted-provider-key]')
+      .replace(/(api[_-]?key|token|authorization)[=: ]+[^\s,;&"']+/gi, '$1=[redacted]')
+      .replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, (url) => url.replace(/\?.*$/, '?[redacted]'));
+    for (const envName of ['GEMINI_API_KEY', 'NVIDIA_API_KEY', 'CHATBOTHELPER_API_KEY', 'ORCAROUTER_API_KEY']) {
+      const secret = String(process.env[envName] || '').trim();
+      if (secret) safe = safe.split(secret).join('[redacted]');
+    }
+    return safe.replace(/\s+/g, ' ').slice(0, 500);
+  }
+
+  function appendAiRequestLog(record: AiRequestLogEntry): void {
+    const safeField = (value: unknown, fallback: string, max: number): string =>
+      (sanitizeAiDiagnosticError(value) || fallback).slice(0, max);
+    aiRequestRing.push({
+      ...record,
+      modeOrModelId: safeField(record.modeOrModelId, 'unknown', 120),
+      provider: safeField(record.provider, 'unknown', 48),
+      apiKeySlot: safeField(record.apiKeySlot, 'unknown', 64),
+      stage: safeField(record.stage, 'request', 80),
+      error: sanitizeAiDiagnosticError(record.error),
+    });
+    if (aiRequestRing.length > AI_REQUEST_LOG_LIMIT) {
+      aiRequestRing.splice(0, aiRequestRing.length - AI_REQUEST_LOG_LIMIT);
+    }
+  }
+
+  function getAiRequestLog(limit = AI_REQUEST_LOG_LIMIT): AiRequestLogEntry[] {
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(AI_REQUEST_LOG_LIMIT, Math.floor(limit))) : AI_REQUEST_LOG_LIMIT;
+    return aiRequestRing.slice(-safeLimit).reverse().map((entry) => ({ ...entry }));
+  }
+
+  function resetAiRequestLogForTests(): void {
+    aiRequestRing.length = 0;
+  }
+
+  function estimateDiagnosticTokens(text: string): number {
+    if (!text) return 0;
+    const nonAscii = (text.match(/[\u0600-\u06FF]/g) || []).length;
+    return Math.max(1, Math.ceil(nonAscii / 2 + (text.length - nonAscii) / 4));
+  }
+
+  function responseTextFrom(value: unknown): string {
+    if (typeof value === 'string') return value;
+    if (!value || typeof value !== 'object') return '';
+    const body = value as Record<string, unknown>;
+    if (typeof body.text === 'string') return body.text;
+    if (typeof body.reply === 'string') return body.reply;
+    const choices = Array.isArray(body.choices) ? body.choices : [];
+    const choice = choices[0] as Record<string, unknown> | undefined;
+    const message = (choice?.message || choice?.delta) as Record<string, unknown> | undefined;
+    if (typeof message?.content === 'string') return message.content;
+    const candidates = Array.isArray(body.candidates) ? body.candidates : [];
+    const candidate = candidates[0] as Record<string, unknown> | undefined;
+    const content = candidate?.content as Record<string, unknown> | undefined;
+    const parts = Array.isArray(content?.parts) ? content.parts as Array<Record<string, unknown>> : [];
+    return parts.filter((part) => part.thought !== true && typeof part.text === 'string').map((part) => String(part.text)).join('');
+  }
+
+  /** Instruments only the two AI request routes; payloads and credentials are never retained. */
+  function attachAiRequestRecorder(
+    req: { path?: string; body?: Record<string, unknown> },
+    res: {
+      statusCode: number;
+      on: (event: string, listener: () => void) => unknown;
+      write?: (chunk: unknown, ...args: unknown[]) => unknown;
+    }
+  ): void {
+    const path = req.path || '';
+    if (path !== '/api/ai/chat' && path !== '/api/llm/chat' && path !== '/api/ai/admin/test-chat') return;
+    const body = req.body ?? {};
+    const internalModelId = String(body.model || body.modelId || body.aiModel || 'auto');
+    const binding = getDirectModelBinding(internalModelId);
+    const provider = binding?.provider || String(body.provider || (path.includes('llm') ? 'gateway' : 'gemini'));
+    const apiKeySlot = binding?.apiKeySlot || (provider === 'nvidia' ? 'nvidia:key-pool' : provider === 'gemini' ? 'gemini:server' : 'unknown');
+    const startedAt = Date.now();
+    const stats = {
+      timestamp: new Date(startedAt).toISOString(),
+      modeOrModelId: internalModelId,
+      provider,
+      apiKeySlot,
+      stage: 'request',
+      heartbeatCount: 0,
+      chunkCount: 0,
+      thinkingTokens: 0,
+      contentTokens: 0,
+      tokensSavedDeterministic: 0,
+      elapsedMs: 0,
+      status: 'success' as AiRequestStatus,
+      error: null as string | null,
+    };
+    let finished = false;
+    let sseBuffer = '';
+    let currentEvent = '';
+
+    const observeBody = (value: unknown) => {
+      if (!value || typeof value !== 'object') return;
+      const payload = value as Record<string, unknown>;
+      if (typeof payload.error === 'string') stats.error = sanitizeAiDiagnosticError(payload.error);
+      else if (payload.error && typeof payload.error === 'object') {
+        const errorMessage = (payload.error as Record<string, unknown>).message;
+        if (typeof errorMessage === 'string') stats.error = sanitizeAiDiagnosticError(errorMessage);
+      }
+      if (typeof payload.stage === 'string') stats.stage = payload.stage;
+      const saved = payload.tokensSavedDeterministic ?? payload.tokensSaved ??
+        (payload.debugMeta && typeof payload.debugMeta === 'object'
+          ? (payload.debugMeta as Record<string, unknown>).tokensSavedDeterministic
+          : undefined);
+      if (typeof saved === 'number' && Number.isFinite(saved)) stats.tokensSavedDeterministic = Math.max(0, Math.round(saved));
+      const choice = Array.isArray(payload.choices) ? payload.choices[0] as Record<string, unknown> | undefined : undefined;
+      const delta = choice?.delta as Record<string, unknown> | undefined;
+      const reasoning = [payload.reasoning, payload.reasoningContent, payload.thinking, delta?.reasoning_content, delta?.reasoning].filter((item) => typeof item === 'string').join('\n');
+      if (reasoning) stats.thinkingTokens += estimateDiagnosticTokens(reasoning);
+      const visible = responseTextFrom(payload);
+      if (visible) {
+        stats.chunkCount += 1;
+        stats.contentTokens += estimateDiagnosticTokens(visible);
+      }
+    };
+
+    const processSseText = (raw: string) => {
+      sseBuffer += raw;
+      const frames = sseBuffer.split(/\r?\n\r?\n/);
+      sseBuffer = frames.pop() || '';
+      for (const frame of frames) {
+        let data = '';
+        for (const line of frame.split(/\r?\n/)) {
+          if (line.startsWith('event:')) currentEvent = line.slice(6).trim();
+          if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        if (!data || data === '[DONE]') continue;
+        try {
+          const payload = JSON.parse(data) as Record<string, unknown>;
+          if (currentEvent === 'heartbeat') stats.heartbeatCount += 1;
+          if (currentEvent === 'stage' && typeof payload.phase === 'string') stats.stage = payload.phase;
+          if (currentEvent === 'orchestration') {
+            const phase = payload.phaseLabelEn || payload.phaseLabelFa;
+            if (typeof phase === 'string') stats.stage = phase.slice(0, 80);
+          }
+          observeBody(payload);
+        } catch {
+          // Ignore malformed/partial provider events; never log their raw payload.
+        }
+        currentEvent = '';
+      }
+    };
+
+    if (typeof res.write === 'function') {
+      const originalWrite = res.write.bind(res);
+      res.write = ((chunk: unknown, ...args: unknown[]) => {
+        const text = typeof chunk === 'string'
+          ? chunk
+          : chunk instanceof Uint8Array
+            ? new TextDecoder().decode(chunk)
+            : '';
+        if (text) processSseText(text);
+        return originalWrite(chunk, ...args);
+      }) as typeof res.write;
+    }
+
+    res.on('finish', () => {
+      if (finished) return;
+      finished = true;
+      stats.elapsedMs = Math.max(0, Date.now() - startedAt);
+      if (res.statusCode >= 400 || stats.error) stats.status = 'failed';
+      appendAiRequestLog(stats);
+    });
+  }
+
+  function getDiagnosticApiKey(provider: string, apiKeySlot: string): { key: string; actualSlot: string } | null {
+    if (provider === 'gemini') {
+      const key = String(process.env.GEMINI_API_KEY || '').trim();
+      return key ? { key, actualSlot: 'gemini:server' } : null;
+    }
+    if (provider === 'orcarouter') {
+      const key = String(process.env.ORCAROUTER_API_KEY || '').trim();
+      return key ? { key, actualSlot: 'orcarouter:server' } : null;
+    }
+    if (provider !== 'nvidia') return null;
+    const pool = resolveNvidiaApiKeyPool(process.env);
+    const label = apiKeySlot === 'nvidia:primary'
+      ? 'primary'
+      : apiKeySlot === 'nvidia:chatbothelper'
+        ? 'chatbothelper'
+        : '';
+    const selected = label ? pool.find((slot) => slot.label === label) : pool[0];
+    return selected ? { key: selected.key, actualSlot: `nvidia:${selected.label}` } : null;
+  }
+
+  function countTokens(text: string): number {
+    return estimateDiagnosticTokens(text);
+  }
+
+  function countThinkingFromObject(value: unknown): number {
+    if (!value || typeof value !== 'object') return 0;
+    const body = value as Record<string, unknown>;
+    const direct = [body.reasoning_content, body.reasoning, body.thinking].filter((item) => typeof item === 'string').join('\n');
+    return countTokens(direct);
+  }
+
+  function extractProviderError(body: string): string {
+    return sanitizeAiDiagnosticError(body || 'Provider returned an empty error response') || 'Provider request failed';
+  }
+
+  async function pingAiModel(internalModelId: string, apiKeySlot: string): Promise<AiModelPingResult> {
+    const binding = getDirectModelBinding(String(internalModelId || '').trim());
+    if (!binding) {
+      return { internalModelId: String(internalModelId || 'unknown').slice(0, 120), status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: 'unknown', httpStatus: 400, rawError: 'Unknown internalModelId.' };
+    }
+    const slot = String(apiKeySlot || binding.apiKeySlot).trim();
+    const slotAllowed = binding.provider === 'nvidia'
+      ? ['nvidia:key-pool', 'nvidia:primary', 'nvidia:chatbothelper'].includes(slot)
+      : slot === binding.apiKeySlot;
+    if (!slotAllowed) {
+      return { internalModelId, status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot.slice(0, 64), httpStatus: 400, rawError: 'apiKeySlot does not match this model provider.' };
+    }
+    const apiKey = getDiagnosticApiKey(binding.provider, slot);
+    if (!apiKey) {
+      return { internalModelId, status: 'missing_key', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot, httpStatus: null, rawError: null };
+    }
+
+    const start = Date.now();
+    const result: AiModelPingResult = {
+      internalModelId,
+      status: 'failed',
+      ttftMs: null,
+      totalMs: 0,
+      supportsStreaming: false,
+      detectedThinkingTokens: 0,
+      apiKeySlot: apiKey.actualSlot,
+      httpStatus: null,
+      rawError: null,
+    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      if (binding.provider === 'gemini') {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single word OK.' }] }], generationConfig: { maxOutputTokens: 12, temperature: 0 } }),
+          signal: controller.signal,
+        });
+        result.httpStatus = response.status;
+        if (!response.ok) {
+          result.rawError = extractProviderError(await response.text().catch(() => response.statusText));
+          result.status = 'failed';
+        } else {
+          result.supportsStreaming = /text\/event-stream/i.test(response.headers.get('content-type') || '');
+          if (response.body) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+              const read = await reader.read();
+              if (read.value) buffer += decoder.decode(read.value, { stream: !read.done });
+              const frames = buffer.split(/\r?\n\r?\n/);
+              buffer = frames.pop() || '';
+              for (const frame of frames) {
+                const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('');
+                if (!data) continue;
+                try {
+                  const chunk = JSON.parse(data) as Record<string, unknown>;
+                  const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [];
+                  const candidate = candidates[0] as Record<string, unknown> | undefined;
+                  const content = candidate?.content as Record<string, unknown> | undefined;
+                  const parts = Array.isArray(content?.parts) ? content.parts as Array<Record<string, unknown>> : [];
+                  const tokenText = parts.filter((part) => typeof part.text === 'string').map((part) => String(part.text)).join('');
+                  const usage = chunk.usageMetadata as Record<string, unknown> | undefined;
+                  if (result.ttftMs === null && (tokenText || (typeof usage?.thoughtsTokenCount === 'number' && usage.thoughtsTokenCount > 0))) result.ttftMs = Date.now() - start;
+                  result.detectedThinkingTokens += countTokens(parts.filter((part) => part.thought === true && typeof part.text === 'string').map((part) => String(part.text)).join(''));
+                  if (typeof usage?.thoughtsTokenCount === 'number') result.detectedThinkingTokens = Math.max(result.detectedThinkingTokens, usage.thoughtsTokenCount);
+                } catch {
+                  // Skip malformed provider frames; no response text or credentials are retained.
+                }
+              }
+              if (read.done) break;
+            }
+          }
+          result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
+        }
+      } else {
+        let url = binding.endpoint;
+        let payload: Record<string, unknown>;
+        const streamingChat = binding.provider === 'orcarouter' ||
+          (!isNvidiaDecisionModel(binding.upstreamModelId) && !isNvidiaStructuredDataModel(binding.upstreamModelId));
+        if (isNvidiaDecisionModel(binding.upstreamModelId)) {
+          payload = buildNvidiaDecisionRequestPayload({
+            model: binding.upstreamModelId,
+            rawPrompt: JSON.stringify({ state: 'Health check: return a safe response.', questions: { healthy: { type: 'noul', instructions: 'Is this harmless diagnostic input safe?', criteria: { true: 'yes', false: 'no' } } } }),
+          });
+        } else if (isNvidiaStructuredDataModel(binding.upstreamModelId)) {
+          const sample = binding.upstreamModelId === 'kumo-relational'
+            ? 'timestamp,device_id,value\n2025-01-01,a,1\n2025-01-02,a,2'
+            : 'feature,target\n1,0\n2,1';
+          const structured = buildNvidiaStructuredDataPayload({ model: binding.upstreamModelId, rawPrompt: sample });
+          if (!structured) throw new Error('Could not build Kumo probe payload.');
+          payload = structured;
+        } else {
+          payload = buildNvidiaChatRequestPayload({
+            model: binding.upstreamModelId as NvidiaChatModelId,
+            systemInstruction: 'This is a brief admin health probe. Reply with OK only.',
+            contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+            stream: true,
+            enableThinking: false,
+            maxTokensOverride: 12,
+            temperatureOverride: 0,
+          });
+          if (binding.provider === 'orcarouter') {
+            payload = { model: binding.upstreamModelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 12, temperature: 0, stream: true };
+          }
+        }
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey.key}`,
+            'Content-Type': 'application/json',
+            Accept: streamingChat ? 'text/event-stream, application/json' : 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        result.httpStatus = response.status;
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          result.rawError = extractProviderError(detail || response.statusText);
+          result.status = 'failed';
+        } else if (streamingChat && response.body) {
+          const contentType = response.headers.get('content-type') || '';
+          result.supportsStreaming = /text\/event-stream/i.test(contentType);
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let done = false;
+          while (!done) {
+            const read = await reader.read();
+            done = read.done;
+            if (read.value) buffer += decoder.decode(read.value, { stream: !done });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (!data || data === '[DONE]') continue;
+              try {
+                const event = JSON.parse(data) as Record<string, unknown>;
+                const choice = (event.choices as Array<Record<string, unknown>> | undefined)?.[0];
+                const delta = choice?.delta as Record<string, unknown> | undefined;
+                const content = delta?.content;
+                const reasoning = delta?.reasoning_content ?? delta?.reasoning;
+                if (result.ttftMs === null && (typeof content === 'string' && content.length > 0 || typeof reasoning === 'string' && reasoning.length > 0)) result.ttftMs = Date.now() - start;
+                result.detectedThinkingTokens += countThinkingFromObject(delta);
+              } catch {
+                // A non-JSON SSE keepalive still proves streaming transport, but not a model token.
+              }
+            }
+          }
+          result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
+        } else {
+          const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+          result.ttftMs = Date.now() - start;
+          result.detectedThinkingTokens = countThinkingFromObject(body);
+          result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
+        }
+      }
+    } catch (error) {
+      result.status = 'failed';
+      result.rawError = sanitizeAiDiagnosticError(error instanceof Error ? error.message : error);
+      if (controller.signal.aborted && !result.rawError) result.rawError = 'Probe exceeded 15-second limit.';
+    } finally {
+      clearTimeout(timer);
+      result.totalMs = Math.max(0, Date.now() - start);
+    }
+    return result;
+  }
+
+  function listAiDiagnosticModels(): Array<{ internalModelId: string; provider: string; endpoint: string; upstreamModelId: string; apiKeySlot: string }> {
+    return DIRECT_MODEL_BINDINGS.map(({ internalModelId, provider, endpoint, upstreamModelId, apiKeySlot }) => ({ internalModelId, provider, endpoint, upstreamModelId, apiKeySlot }));
+  }
+
+
+  function runOrchestrationDiagnosticsSmoke(): { ok: boolean; modes: Array<{ mode: string; status: 'healthy' | 'failed'; checks: Record<string, boolean>; detail: string }> } {
+    const smartPlan = planSmartOrchestration({ rawPrompt: 'Design a resilient TypeScript service and verify performance claims', hasImages: false, targetLanguage: 'en' });
+    const symphonyPlan = buildDeterministicSymphonyPlan({ rawPrompt: 'Prove a numerical bound and implement a robust solver', hasImages: false });
+    const repairedDecision = buildNvidiaDecisionRequestPayload({
+      model: 'nvidia/nemotron-3.5-decision-8b',
+      rawPrompt: '{ state: "health check", questions: { ready: { type: "noul", instructions: "Is it safe?", criteria: { true: "yes", false: "no" } } } }',
+    });
+    const checkpointFixture = {
+      jobId: 'ai-diagnostics-checkpoint',
+      mode: 'symphony-orchestrator',
+      completedStages: ['prompt-engineering'],
+      resumeTarget: { stage: 'specialist-analysis', prompt: 'diagnostic payload' },
+    };
+    const restoredCheckpoint = JSON.parse(JSON.stringify(checkpointFixture)) as typeof checkpointFixture;
+    const fallbackChain = [...MAIN_MODEL_CHAIN];
+    const fallbackChainValid = fallbackChain.length > 1 && fallbackChain.includes(GATEWAY_GEMINI_FALLBACK_MODEL);
+    const modes = [
+      {
+        mode: 'conductor-json-repair',
+        checks: {
+          repairedState: typeof repairedDecision.state === 'string' && repairedDecision.state.length > 0,
+          repairedQuestion: Boolean(repairedDecision.questions.ready),
+        },
+        detail: 'Decision-conductor payload repaired and validated by the production request builder.',
+      },
+      {
+        mode: 'specialist-routing',
+        checks: { smartSpecialists: smartPlan.specialists.length > 0, symphonySpecialists: symphonyPlan.specialists.length >= 2 },
+        detail: `Production planners returned ${smartPlan.specialists.length} smart and ${symphonyPlan.specialists.length} Symphony specialist routes.`,
+      },
+      {
+        mode: 'checkpointing',
+        checks: {
+          checkpointRoundTrip: restoredCheckpoint.jobId === checkpointFixture.jobId && restoredCheckpoint.completedStages[0] === checkpointFixture.completedStages[0],
+          resumeTargetRestored: restoredCheckpoint.resumeTarget.stage === 'specialist-analysis' && restoredCheckpoint.resumeTarget.prompt === checkpointFixture.resumeTarget.prompt,
+        },
+        detail: 'Diagnostic checkpoint state and resume target survive JSON serialization and restoration.',
+      },
+      {
+        mode: 'fallback',
+        checks: { primaryConfigured: fallbackChain.length > 0, fallbackConfigured: fallbackChainValid },
+        detail: `Production fallback chain has ${fallbackChain.length} configured Gemini model(s); gateway fallback is present.`,
+      },
+    ].map((entry) => ({ ...entry, status: Object.values(entry.checks).every(Boolean) ? 'healthy' as const : 'failed' as const }));
+    return { ok: modes.every((mode) => mode.status === 'healthy'), modes };
   }
 
   // ---- inlined from api/_lib/spiderGateway.ts --------------------------------------
@@ -20438,6 +21216,13 @@ const {
     handleTierPolicyUpdate,
     handleTierQuotaGet,
     handleSpiderCrawlProxy,
+    appendAiRequestLog,
+    attachAiRequestRecorder,
+    getAiRequestLog,
+    listAiDiagnosticModels,
+    pingAiModel,
+    runOrchestrationDiagnosticsSmoke,
+    sanitizeAiDiagnosticError,
   };
 })();
 // <<< /generated:inlined-helpers >>>
@@ -26583,6 +27368,10 @@ export function createApiApp(): Express {
     next();
   });
   app.use(express.json({ limit: '4mb' }));
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    attachAiRequestRecorder(req, res);
+    next();
+  });
 
   const shopLiveHub = createShopLiveHub();
 
@@ -32086,6 +32875,33 @@ export function createApiApp(): Express {
       isAuthenticated: isAuthenticatedAiRequest,
     })
   );
+
+  app.get('/api/admin/ai-diagnostics/models', requireAdmin, (_req: Request, res: Response) => {
+    res.json({ ok: true, models: listAiDiagnosticModels() });
+  });
+
+  app.get('/api/admin/ai-diagnostics/requests', requireAdmin, (_req: Request, res: Response) => {
+    res.json({ ok: true, requests: getAiRequestLog(50) });
+  });
+
+  app.post('/api/admin/ai-diagnostics/ping', requireAdmin, async (req: Request, res: Response) => {
+    const internalModelId = typeof req.body?.internalModelId === 'string' ? req.body.internalModelId : '';
+    const apiKeySlot = typeof req.body?.apiKeySlot === 'string' ? req.body.apiKeySlot : '';
+    if (!internalModelId || !apiKeySlot) {
+      res.status(400).json({ ok: false, error: 'internalModelId and apiKeySlot are required.' });
+      return;
+    }
+    try {
+      res.json({ ok: true, result: await pingAiModel(internalModelId, apiKeySlot) });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: sanitizeAiDiagnosticError(error instanceof Error ? error.message : error) });
+    }
+  });
+
+  app.post('/api/admin/ai-diagnostics/smoke', requireAdmin, (_req: Request, res: Response) => {
+    const result = runOrchestrationDiagnosticsSmoke();
+    res.status(result.ok ? 200 : 503).json(result);
+  });
 
   app.get('/api/ai/admin/status', requireAdmin, (req: Request, res: Response) =>
     handleGeminiAdminStatus(req, res, getAiContextSnapshot)

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import {
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABELS,
@@ -89,6 +90,7 @@ export const CartCheckoutDrawer: React.FC = () => {
   const loadSettings = useSiteSettingsStore((s) => s.loadSettings);
 
   const closeDrawer = useShopStore((s) => s.closeDrawer);
+  const dialogRef = useAccessibleDialog(drawerOpen, closeDrawer);
   const setDrawerMode = useShopStore((s) => s.setDrawerMode);
   const openPaymentPortal = useShopStore((s) => s.openPaymentPortal);
   const openInvoiceModal = useShopStore((s) => s.openInvoiceModal);
@@ -184,17 +186,6 @@ export const CartCheckoutDrawer: React.FC = () => {
       address: prev.address || signedInCustomer.address || '',
     }));
   }, [drawerOpen, signedInCustomer]);
-
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeDrawer();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [drawerOpen, closeDrawer]);
 
   if (!drawerOpen) return null;
 
@@ -377,7 +368,26 @@ export const CartCheckoutDrawer: React.FC = () => {
         : 'Please verify the 6-digit code sent to your email before continuing.';
     }
     setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    const invalidKeys = Object.keys(nextErrors);
+    if (invalidKeys.length > 0) {
+      const errorFieldIds: Record<string, string> = {
+        customerName: 'checkout-name',
+        phone: 'checkout-phone',
+        email: 'checkout-email',
+        city: 'checkout-city',
+        postalCode: 'checkout-postal',
+        address: 'checkout-address',
+        notes: 'checkout-notes',
+      };
+      const targetId = errorFieldIds[invalidKeys[0]];
+      window.requestAnimationFrame(() => {
+        const target = targetId
+          ? document.getElementById(targetId)
+          : document.querySelector<HTMLElement>('#shop-checkout-form input, #shop-checkout-form textarea');
+        target?.focus();
+      });
+      return;
+    }
 
     const order = await submitOrder(
       {
@@ -725,10 +735,10 @@ export const CartCheckoutDrawer: React.FC = () => {
                 )}
 
                 {paymentProofError && (
-                  <p className="text-[11px] text-rose-500">{paymentProofError}</p>
+                  <p role="alert" className="text-[11px] text-rose-500">{paymentProofError}</p>
                 )}
                 {paymentSavedNotice && (
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                  <p role="status" aria-live="polite" className="text-[11px] text-emerald-600 dark:text-emerald-400">
                     {isFa
                       ? 'شماره پیگیری پرداخت برای فروشنده ارسال و ثبت شد.'
                       : 'Payment reference sent to seller.'}
@@ -755,6 +765,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     type="text"
                     dir="ltr"
                     required
+                    aria-label={isFa ? 'شماره پیگیری پرداخت' : 'Payment reference number'}
                     data-testid="payment-ref-input"
                     placeholder={
                       isFa ? 'مثلاً 843219 یا TRX-...' : 'e.g. TRX-843219'
@@ -883,7 +894,7 @@ export const CartCheckoutDrawer: React.FC = () => {
             )}
 
             {orderMessageError && (
-              <p className="text-[11px] text-rose-500">{orderMessageError}</p>
+              <p role="alert" className="text-[11px] text-rose-500">{orderMessageError}</p>
             )}
 
             <form
@@ -905,6 +916,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               <input
                 type="text"
                 required
+                aria-label={isFa ? 'پیام به فروشنده' : 'Message to seller'}
                 data-testid="order-chat-input"
                 placeholder={
                   isFa ? 'پیام خود را بنویسید...' : 'Write a message to seller...'
@@ -931,9 +943,11 @@ export const CartCheckoutDrawer: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={t.shop.cartTitle}
+      aria-labelledby="cart-drawer-title"
       data-allow-scroll="true"
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closeDrawer}
@@ -947,7 +961,7 @@ export const CartCheckoutDrawer: React.FC = () => {
         <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/70 bg-white/50 px-4 pb-3.5 pt-[max(0.875rem,var(--pwa-nav-pt))] sm:gap-3 sm:px-5 sm:pb-4 dark:border-white/12 dark:bg-white/[0.03]">
           <div className="flex min-w-0 items-center gap-2">
             <ShoppingBag className="h-5 w-5 shrink-0 text-cyan-700 dark:text-cyan-300" />
-            <h3 className="truncate text-base font-bold tracking-tight text-slate-950 sm:text-lg dark:text-white">
+            <h3 id="cart-drawer-title" className="truncate text-base font-bold tracking-tight text-slate-950 sm:text-lg dark:text-white">
               {drawerMode === 'cart'
                 ? t.shop.cartTitle
                 : drawerMode === 'checkout'
@@ -1155,7 +1169,7 @@ export const CartCheckoutDrawer: React.FC = () => {
               className="space-y-4"
             >
               {checkoutError && (
-                <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200">
+                <div role="alert" aria-live="assertive" className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
                   <span>{checkoutError}</span>
                 </div>
@@ -1174,6 +1188,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                     type="text"
                     required
                     placeholder={isFa ? 'مثلاً علی رضایی' : 'e.g. Ali Rezaei'}
+                    aria-invalid={Boolean(fieldErrors.customerName)}
+                    aria-describedby={fieldErrors.customerName ? 'checkout-name-error' : undefined}
                     value={form.customerName}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, customerName: e.target.value }))
@@ -1181,7 +1197,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     className={INPUT_CLASS}
                   />
                   {fieldErrors.customerName && (
-                    <p className="mt-1 text-[11px] text-rose-500">
+                    <p id="checkout-name-error" role="alert" className="mt-1 text-[11px] text-rose-500">
                       {fieldErrors.customerName}
                     </p>
                   )}
@@ -1200,6 +1216,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                     dir="ltr"
                     required
                     placeholder="09123456789"
+                    aria-invalid={Boolean(fieldErrors.phone)}
+                    aria-describedby={fieldErrors.phone ? 'checkout-phone-error' : undefined}
                     value={form.phone}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, phone: e.target.value }))
@@ -1207,7 +1225,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     className={INPUT_CLASS}
                   />
                   {fieldErrors.phone && (
-                    <p className="mt-1 text-[11px] text-rose-500">{fieldErrors.phone}</p>
+                    <p id="checkout-phone-error" role="alert" className="mt-1 text-[11px] text-rose-500">{fieldErrors.phone}</p>
                   )}
                 </div>
               </div>
@@ -1234,6 +1252,11 @@ export const CartCheckoutDrawer: React.FC = () => {
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     id="checkout-email"
+                    aria-invalid={Boolean(fieldErrors.email || otpError)}
+                    aria-describedby={[
+                      fieldErrors.email ? 'checkout-email-error' : '',
+                      otpError ? 'checkout-otp-error' : '',
+                    ].filter(Boolean).join(' ') || undefined}
                     data-testid="checkout-email-input"
                     type="email"
                     dir="ltr"
@@ -1295,7 +1318,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                 )}
 
                 {otpNotice && !isEmailVerified && (
-                  <p className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-800 dark:text-cyan-200">
+                  <p role="status" aria-live="polite" className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-800 dark:text-cyan-200">
                     {otpNotice}
                   </p>
                 )}
@@ -1363,6 +1386,8 @@ export const CartCheckoutDrawer: React.FC = () => {
 
                 {otpError && (
                   <p
+                    id="checkout-otp-error"
+                    role="alert"
                     data-testid="checkout-otp-error"
                     className="flex items-center gap-1.5 text-[11px] text-rose-500"
                   >
@@ -1373,6 +1398,8 @@ export const CartCheckoutDrawer: React.FC = () => {
 
                 {fieldErrors.email && (
                   <p
+                    id="checkout-email-error"
+                    role="alert"
                     data-testid="checkout-email-error"
                     className="flex items-center gap-1.5 text-[11px] text-rose-500"
                   >
@@ -1400,6 +1427,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                       <button
                         key={m}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => {
                           setShippingMethod(m);
                           setForm((prev) => ({ ...prev, shippingMethod: m }));
@@ -1436,6 +1464,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                         id="checkout-city"
                         type="text"
                         required
+                        aria-invalid={Boolean(fieldErrors.city)}
+                        aria-describedby={fieldErrors.city ? 'checkout-city-error' : undefined}
                         placeholder={isFa ? 'تهران' : 'Tehran'}
                         value={form.city}
                         onChange={(e) =>
@@ -1444,7 +1474,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                         className={INPUT_CLASS}
                       />
                       {fieldErrors.city && (
-                        <p className="mt-1 text-[11px] text-rose-500">
+                        <p id="checkout-city-error" role="alert" className="mt-1 text-[11px] text-rose-500">
                           {fieldErrors.city}
                         </p>
                       )}
@@ -1459,6 +1489,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                       </label>
                       <input
                         id="checkout-postal"
+                        aria-invalid={Boolean(fieldErrors.postalCode)}
+                        aria-describedby={fieldErrors.postalCode ? 'checkout-postal-error' : undefined}
                         data-testid="checkout-postal-input"
                         type="text"
                         inputMode="numeric"
@@ -1474,6 +1506,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                       />
                       {fieldErrors.postalCode && (
                         <p
+                          id="checkout-postal-error"
+                          role="alert"
                           data-testid="checkout-postal-error"
                           className="mt-1 text-[11px] text-rose-500"
                         >
@@ -1494,6 +1528,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                       id="checkout-address"
                       rows={2}
                       required
+                      aria-invalid={Boolean(fieldErrors.address)}
+                      aria-describedby={fieldErrors.address ? 'checkout-address-error' : undefined}
                       value={form.address}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, address: e.target.value }))
@@ -1501,7 +1537,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                       className={INPUT_CLASS}
                     />
                     {fieldErrors.address && (
-                      <p className="mt-1 text-[11px] text-rose-500">
+                      <p id="checkout-address-error" role="alert" className="mt-1 text-[11px] text-rose-500">
                         {fieldErrors.address}
                       </p>
                     )}
@@ -1918,6 +1954,7 @@ export const CartCheckoutDrawer: React.FC = () => {
                     <input
                       type="text"
                       dir="ltr"
+                      aria-label={isFa ? 'کد تخفیف' : 'Discount code'}
                       data-testid="checkout-coupon-input"
                       value={couponInput}
                       onChange={(e) => {
@@ -1957,6 +1994,8 @@ export const CartCheckoutDrawer: React.FC = () => {
                 </div>
                 {couponFeedback && (
                   <p
+                    role={appliedCoupon?.valid ? 'status' : 'alert'}
+                    aria-live={appliedCoupon?.valid ? 'polite' : 'assertive'}
                     data-testid="checkout-coupon-feedback"
                     className={`text-[11px] ${
                       appliedCoupon?.valid

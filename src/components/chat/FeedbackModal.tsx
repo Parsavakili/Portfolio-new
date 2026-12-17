@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import { CheckCircle2, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { feedbackStore } from '../../services/feedback/feedbackStore';
 
@@ -29,6 +30,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -55,8 +57,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isRtl ? 'ثبت بازخورد درباره کیفیت پاسخ' : 'Response Feedback & Quality Vote'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md"
     >
@@ -75,6 +80,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن بازخورد' : 'Close feedback'}
             className="rounded-lg p-1 text-slate-400 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -94,6 +100,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               <button
                 type="button"
                 onClick={() => setRating('up')}
+                aria-pressed={rating === 'up'}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border text-xs font-semibold ${
                   rating === 'up'
                     ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
@@ -106,6 +113,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               <button
                 type="button"
                 onClick={() => setRating('down')}
+                aria-pressed={rating === 'down'}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border text-xs font-semibold ${
                   rating === 'down'
                     ? 'border-rose-500/60 bg-rose-500/20 text-rose-200'
@@ -129,6 +137,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => handleToggleTag(tag)}
+                      aria-pressed={isSel}
                       className={`rounded-lg px-2.5 py-1 text-[11px] border transition-colors ${
                         isSel
                           ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 font-semibold'
@@ -145,6 +154,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             <div>
               <textarea
                 rows={3}
+                aria-label={isRtl ? 'توضیحات اختیاری بازخورد' : 'Optional feedback comment'}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder={isRtl ? 'توضیحات اختیاری درباره تجربه شما...' : 'Optional comment on how we can improve this answer...'}

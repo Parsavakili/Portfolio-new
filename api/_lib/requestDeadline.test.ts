@@ -1,3 +1,4 @@
+import { awaitWithManualAbort } from './patientAbort';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -64,4 +65,47 @@ test('the race does not keep the process alive after it settles', async () => {
   const started = Date.now();
   await withDeadline(Promise.resolve(1), 30_000);
   assert.ok(Date.now() - started < 1000);
+});
+
+
+test('patient provider work remains pending past ordinary first-token windows', async () => {
+  let finished = false;
+  const operation = new Promise<string>((resolve) => {
+    setTimeout(() => {
+      finished = true;
+      resolve('late token');
+    }, 80);
+  });
+  const controller = new AbortController();
+  const result = await awaitWithManualAbort(operation, controller.signal);
+  assert.equal(result, 'late token');
+  assert.equal(finished, true);
+  assert.equal(controller.signal.aborted, false);
+});
+
+test('patient provider work is cancelled only when the external signal aborts', async () => {
+  const controller = new AbortController();
+  const operation = new Promise<string>(() => {});
+  const waiting = awaitWithManualAbort(operation, controller.signal);
+  controller.abort(new Error('manual stop'));
+  await assert.rejects(waiting, /manual stop/);
+  assert.equal(controller.signal.aborted, true);
+});
+
+test('patient stream iteration stays pending until an explicit abort signal cancels the socket', async () => {
+  const controller = new AbortController();
+  let streamCancelled = false;
+  const pendingNext = new Promise<IteratorResult<string>>((_resolve, reject) => {
+    controller.signal.addEventListener('abort', () => {
+      streamCancelled = true;
+      reject(new Error('stream socket aborted'));
+    }, { once: true });
+  });
+  const pendingRead = awaitWithManualAbort(pendingNext, controller.signal);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(streamCancelled, false, 'silent thinking must not cancel a live stream');
+  controller.abort(new Error('client disconnected'));
+  await assert.rejects(pendingRead, /client disconnected/);
+  await Promise.resolve();
+  assert.equal(streamCancelled, true);
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -34,6 +34,7 @@ import {
   type SpiderCrawlProgress,
 } from '../../services/scraper';
 import { triggerBrowserFileDownload } from '../../utils/chatDataExport';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 
 const STRATEGY_META: Record<
   CrawlStrategy,
@@ -101,14 +102,7 @@ const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'rendered' | 'markdown' | 'json'>('rendered');
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const dialogRef = useAccessibleDialog(true, onClose);
 
   const jsonPayload = useMemo(
     () =>
@@ -149,6 +143,8 @@ const PagePreviewModal: React.FC<PagePreviewModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-5"
       onClick={onClose}
       role="dialog"
@@ -782,7 +778,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       data-testid="spider-quick-config-popover"
-      className="absolute bottom-full start-0 z-50 mb-2 w-[310px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0E1524] text-slate-100 shadow-2xl sm:w-[350px]"
+      className="absolute bottom-full left-3 right-3 z-50 mb-2 mx-auto max-h-[65vh] w-auto max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-cyan-500/30 bg-[#0E1524] text-slate-100 shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
@@ -801,12 +797,13 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3 p-3.5 text-xs">
+      <form onSubmit={handleSubmit} className="min-w-0 space-y-3 p-3 text-xs">
         <div>
           <label className="mb-1 block text-[11px] font-medium text-slate-300">
             {isRtl ? 'آدرس شروع (URL)' : 'Seed URL'}
           </label>
           <input
+            aria-label={isRtl ? 'نشانی شروع خزش' : 'Crawl seed URL'}
             type="text"
             dir="ltr"
             data-testid="spider-url-input"
@@ -816,7 +813,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
               if (urlError) setUrlError(null);
             }}
             placeholder="https://docs.example.com"
-            className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950/90 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
           />
           {urlError && (
             <p className="mt-1 text-[11px] text-rose-300">{urlError}</p>
@@ -827,7 +824,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
           <label className="mb-1 block text-[11px] font-medium text-slate-300">
             {isRtl ? 'استراتژی خزش' : 'Crawl Strategy'}
           </label>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid min-w-0 grid-cols-2 gap-1.5">
             {(['relevance', 'bfs', 'dfs', 'single'] as CrawlStrategy[]).map(
               (item) => {
                 const active = strategy === item;
@@ -836,8 +833,9 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
                   <button
                     key={item}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setStrategy(item)}
-                    className={`rounded-lg border px-2 py-1.5 text-center text-[11px] font-medium transition-colors ${
+                    className={`min-w-0 rounded-lg border px-2 py-1.5 text-center text-[11px] font-medium transition-colors ${
                       active
                         ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
                         : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -852,27 +850,29 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
         </div>
 
         {strategy !== 'single' && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 flex items-center justify-between text-[11px] text-slate-300">
+          <div className="grid min-w-0 grid-cols-2 gap-2.5">
+            <div className="min-w-0">
+              <label className="mb-1 flex min-w-0 items-center justify-between gap-1 text-[11px] text-slate-300">
                 <span>{isRtl ? 'حداکثر عمق' : 'Max Depth'}</span>
                 <span className="font-mono text-cyan-300">{maxDepth}</span>
               </label>
               <input
+                aria-label={isRtl ? 'حداکثر عمق خزش' : 'Maximum crawl depth'}
                 type="range"
                 min={1}
                 max={4}
                 value={maxDepth}
                 onChange={(e) => setMaxDepth(Number(e.target.value))}
-                className="w-full accent-cyan-400"
+                className="w-full min-w-0 accent-cyan-400"
               />
             </div>
-            <div>
-              <label className="mb-1 flex items-center justify-between text-[11px] text-slate-300">
+            <div className="min-w-0">
+              <label className="mb-1 flex min-w-0 items-center justify-between gap-1 text-[11px] text-slate-300">
                 <span>{isRtl ? 'حداکثر صفحه' : 'Max Pages'}</span>
                 <span className="font-mono text-cyan-300">{maxPages}</span>
               </label>
               <input
+                aria-label={isRtl ? 'حداکثر تعداد صفحات خزش' : 'Maximum crawl pages'}
                 type="number"
                 min={1}
                 max={100}
@@ -880,7 +880,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
                 onChange={(e) =>
                   setMaxPages(Math.max(1, Math.min(100, Number(e.target.value) || 1)))
                 }
-                className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-2 py-1 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950/90 px-2 py-1 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
               />
             </div>
           </div>
@@ -891,42 +891,43 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
             {isRtl ? 'کلیدواژه هدف (اختیاری - رتبه‌بندی BM25)' : 'Goal Keywords (optional BM25 filter)'}
           </label>
           <input
+            aria-label={isRtl ? 'کلیدواژه هدف خزش' : 'Crawl goal keywords'}
             type="text"
             value={goalQuery}
             onChange={(e) => setGoalQuery(e.target.value)}
             placeholder={
               isRtl ? 'مثلاً: pricing, API limits, authentication' : 'e.g. pricing, API reference, limits'
             }
-            className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950/90 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-300">
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-0.5 text-[11px] text-slate-300">
+          <label className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
               checked={sameDomain}
               onChange={(e) => setSameDomain(e.target.checked)}
               className="rounded border-white/20 bg-slate-900 accent-cyan-400"
             />
-            <span>{isRtl ? 'فقط همین دامنه' : 'Same-domain only'}</span>
+            <span className="min-w-0 break-words">{isRtl ? 'فقط همین دامنه' : 'Same-domain only'}</span>
           </label>
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <label className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
               checked={jsRendering}
               onChange={(e) => setJsRendering(e.target.checked)}
               className="rounded border-white/20 bg-slate-900 accent-cyan-400"
             />
-            <span>{isRtl ? 'رندر JS (SPA)' : 'JS Rendering (SPA)'}</span>
+            <span className="min-w-0 break-words">{isRtl ? 'رندر JS (SPA)' : 'JS Rendering (SPA)'}</span>
           </label>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1">
           <span
             dir="ltr"
-            className="truncate font-mono text-[10px] text-slate-400"
+            className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-400"
             title="/crawl <url> --depth=2 --max=15 --strategy=relevance"
           >
             /crawl &lt;url&gt; --depth=2 --max=15

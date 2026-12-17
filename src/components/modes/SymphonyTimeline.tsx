@@ -142,7 +142,7 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition-colors hover:bg-emerald-500/35"
             >
               <Play className="h-2.5 w-2.5 fill-current" />
-              <span>{isRtl ? 'ادامه از ذخیره' : 'Resume Checkpoint'}</span>
+              <span>{isRtl ? 'ادامه از آخرین نقطه ذخیره' : 'Resume from Last Checkpoint'}</span>
             </button>
           )}
         </div>

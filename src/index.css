@@ -2929,6 +2929,25 @@ summary:focus-visible,
   outline-offset: 3px;
 }
 
+/* Native form fields also need a visible keyboard focus ring; focus:border alone is subtle on dark surfaces. */
+input:not([type="hidden"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary, #00e5ff) !important;
+  outline-offset: 3px !important;
+}
+
+/* The chat composer already has its own inset focus treatment; avoid a second oversized ring on phones. */
+textarea[data-testid="ai-assistant-input"]:focus,
+textarea[data-testid="ai-assistant-input"]:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
 /* Prevent iOS Safari auto-zoom on mobile inputs/selects/textareas */
 @media (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

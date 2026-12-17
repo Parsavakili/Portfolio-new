@@ -499,6 +499,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'کد تخفیف (انگلیسی) *' : 'Coupon Code *'}
                 </label>
                 <input
+                  aria-label={isFa ? 'کد تخفیف' : 'Coupon code'}
                   type="text"
                   dir="ltr"
                   required
@@ -516,6 +517,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'نوع تخفیف' : 'Discount Type'}
                 </label>
                 <select
+                  aria-label={isFa ? 'نوع تخفیف' : 'Discount type'}
                   value={discountType}
                   onChange={(e) =>
                     setDiscountType(e.target.value as ShopCouponDiscountType)
@@ -536,6 +538,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'مقدار تخفیف *' : 'Discount Value *'}
                 </label>
                 <input
+                  aria-label={isFa ? 'مقدار تخفیف' : 'Discount value'}
                   type="number"
                   dir="ltr"
                   required
@@ -556,6 +559,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'حداقل سبد (تومان)' : 'Min Subtotal (Toman)'}
                 </label>
                 <input
+                  aria-label={isFa ? 'حداقل مبلغ سبد به تومان' : 'Minimum subtotal in Toman'}
                   type="number"
                   dir="ltr"
                   min={0}
@@ -569,6 +573,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'حداقل سبد (دلار)' : 'Min Subtotal (USD)'}
                 </label>
                 <input
+                  aria-label={isFa ? 'حداقل مبلغ سبد به دلار' : 'Minimum subtotal in USD'}
                   type="number"
                   dir="ltr"
                   min={0}
@@ -583,6 +588,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'سقف استفاده (۰=نامحدود)' : 'Max Uses (0=unlimited)'}
                 </label>
                 <input
+                  aria-label={isFa ? 'حداکثر تعداد استفاده' : 'Maximum uses'}
                   type="number"
                   dir="ltr"
                   min={0}
@@ -596,6 +602,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                   {isFa ? 'تاریخ انقضا (اختیاری)' : 'Expires On (optional)'}
                 </label>
                 <input
+                  aria-label={isFa ? 'تاریخ انقضای کد تخفیف' : 'Coupon expiration date'}
                   type="date"
                   dir="ltr"
                   value={expiresAt}
@@ -607,6 +614,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
 
             <div className="grid gap-3 sm:grid-cols-2">
               <input
+                aria-label={isFa ? 'توضیحات فارسی کد تخفیف' : 'Coupon description in Persian'}
                 type="text"
                 dir="rtl"
                 value={descriptionFa}
@@ -615,6 +623,7 @@ export const ShopAnalyticsCouponsManager: React.FC<ShopAnalyticsCouponsManagerPr
                 className={INPUT_CLASS}
               />
               <input
+                aria-label={isFa ? 'توضیحات انگلیسی کد تخفیف' : 'Coupon description in English'}
                 type="text"
                 dir="ltr"
                 value={descriptionEn}

@@ -806,10 +806,17 @@ export async function runSymphonyMode(
     };
   }
 
+  const failedSpecialists = specialistStatuses.filter((s) => s.status === 'error');
   const anySpecialistFallback = specialistStatuses.some((s) => s.status === 'fallback');
-  timeline[1].status = anySpecialistFallback ? 'fallback' : 'done';
+  if (failedSpecialists.length > 0) {
+    fallbackNotices.push(
+      `${failedSpecialists.length} specialist(s) failed; continuing with ${specialistStatuses.length - failedSpecialists.length} available result(s).`
+    );
+  }
+  timeline[1].status =
+    anySpecialistFallback || failedSpecialists.length > 0 ? 'fallback' : 'done';
   timeline[1].elapsedMs = Date.now() - stage2Start;
-  timeline[1].detail = `${debateLog.length}/${plan.specialists.length} specialists completed`;
+  timeline[1].detail = `${specialistStatuses.length - failedSpecialists.length}/${plan.specialists.length} specialists available`;
   emitState();
 
   // ── STAGE 3: PEER REVIEW (CRITIC — temperature 0.1, max 1 pass) ────────────

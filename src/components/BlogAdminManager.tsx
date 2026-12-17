@@ -583,6 +583,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'دسته‌بندی' : 'Category'}
                   </label>
                   <select
+                    aria-label={isFa ? 'دسته‌بندی نوشته' : 'Post category'}
                     value={category}
                     onChange={(e) => setCategory(e.target.value as BlogCategoryId)}
                     className={INPUT_CLASS}
@@ -599,6 +600,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'نامک لینک (Slug انگلیسی اختیاری)' : 'URL Slug (optional)'}
                   </label>
                   <input
+                    aria-label={isFa ? 'نامک پیوند نوشته' : 'Post URL slug'}
                     type="text"
                     dir="ltr"
                     value={slug}
@@ -612,6 +614,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'برچسب‌ها (با ویرگول جدا کنید)' : 'Tags (comma separated)'}
                   </label>
                   <input
+                    aria-label={isFa ? 'برچسب‌های نوشته' : 'Post tags'}
                     type="text"
                     value={tagsInput}
                     onChange={(e) => setTagsInput(e.target.value)}
@@ -627,6 +630,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'عنوان فارسی *' : 'Persian Title *'}
                   </label>
                   <input
+                    aria-label={isFa ? 'عنوان فارسی' : 'Persian title'}
                     type="text"
                     data-testid="admin-blog-title-fa"
                     value={titleFa}
@@ -640,6 +644,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'عنوان انگلیسی' : 'English Title'}
                   </label>
                   <input
+                    aria-label={isFa ? 'عنوان انگلیسی' : 'English title'}
                     type="text"
                     dir="ltr"
                     data-testid="admin-blog-title-en"
@@ -657,6 +662,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'خلاصه کوتاه (فارسی)' : 'Short Excerpt (FA)'}
                   </label>
                   <input
+                    aria-label={isFa ? 'خلاصه کوتاه فارسی' : 'Short excerpt in Persian'}
                     type="text"
                     value={excerptFa}
                     onChange={(e) => setExcerptFa(e.target.value)}
@@ -668,6 +674,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'خلاصه کوتاه (انگلیسی)' : 'Short Excerpt (EN)'}
                   </label>
                   <input
+                    aria-label={isFa ? 'خلاصه کوتاه انگلیسی' : 'Short excerpt in English'}
                     type="text"
                     dir="ltr"
                     value={excerptEn}
@@ -683,6 +690,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'متن کامل مطلب (فارسی)' : 'Full Body (FA)'}
                   </label>
                   <textarea
+                    aria-label={isFa ? 'متن کامل فارسی' : 'Full post text in Persian'}
                     rows={5}
                     data-testid="admin-blog-content-fa"
                     value={contentFa}
@@ -695,6 +703,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     {isFa ? 'متن کامل مطلب (انگلیسی)' : 'Full Body (EN)'}
                   </label>
                   <textarea
+                    aria-label={isFa ? 'متن کامل انگلیسی' : 'Full post text in English'}
                     rows={5}
                     dir="ltr"
                     value={contentEn}
@@ -727,6 +736,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                   </button>
                 </div>
                 <input
+                  aria-label={isFa ? 'نشانی تصویر کاور' : 'Cover image URL'}
                   type="text"
                   dir="ltr"
                   value={coverImageUrl}
@@ -772,6 +782,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                 <div className="grid gap-2.5 sm:grid-cols-4">
                   <div className="sm:col-span-3">
                     <input
+                      aria-label={isFa ? 'نشانی رسانه پیوست' : 'Attached media URL'}
                       type="text"
                       inputMode="url"
                       dir="ltr"
@@ -798,6 +809,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                   </div>
                   <div>
                     <select
+                      aria-label={isFa ? 'نوع رسانه پیوست' : 'Attached media type'}
                       value={newMediaKind}
                       onChange={(e) => setNewMediaKind(e.target.value as BlogMediaKind)}
                       className={INPUT_CLASS}
@@ -823,6 +835,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
 
                 <div className="grid gap-2.5 sm:grid-cols-3">
                   <input
+                    aria-label={isFa ? 'عنوان رسانه به فارسی' : 'Media title in Persian'}
                     type="text"
                     data-testid="admin-blog-media-title"
                     value={newMediaTitleFa}
@@ -831,6 +844,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     className={INPUT_CLASS}
                   />
                   <input
+                    aria-label={isFa ? 'عنوان رسانه به انگلیسی' : 'Media title in English'}
                     type="text"
                     dir="ltr"
                     value={newMediaTitleEn}
@@ -839,6 +853,7 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
                     className={INPUT_CLASS}
                   />
                   <input
+                    aria-label={isFa ? 'مدت زمان رسانه' : 'Media duration'}
                     type="text"
                     dir="ltr"
                     value={newMediaDuration}
@@ -1477,7 +1492,11 @@ export const BlogAdminManager: React.FC<BlogAdminManagerProps> = ({ isFa }) => {
 
                   {replyTargetId === comment.id && (
                     <div className="flex flex-col gap-2 border-t border-slate-800 pt-3 sm:flex-row">
+                      <label className="sr-only" htmlFor={`admin-reply-input-${comment.id}`}>
+                        {isFa ? `پاسخ به ${comment.authorName}` : `Reply to ${comment.authorName}`}
+                      </label>
                       <input
+                        id={`admin-reply-input-${comment.id}`}
                         type="text"
                         data-testid={`admin-reply-input-${comment.id}`}
                         value={replyText}

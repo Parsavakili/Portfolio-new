@@ -837,6 +837,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'پست پیشتاز (تومان)' : 'Post shipping (Toman)'}
               </label>
               <input
+                aria-label={isFa ? 'هزینه پست پیشتاز به تومان' : 'Standard shipping fee in Toman'}
                 type="number"
                 min={0}
                 step={1000}
@@ -851,6 +852,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'پست پیشتاز (دلار)' : 'Post shipping (USD)'}
               </label>
               <input
+                aria-label={isFa ? 'هزینه پست پیشتاز به دلار' : 'Standard shipping fee in USD'}
                 type="number"
                 min={0}
                 step={0.5}
@@ -865,6 +867,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'پست سفارشی/پیشتاز سریع (تومان)' : 'Express shipping (Toman)'}
               </label>
               <input
+                aria-label={isFa ? 'هزینه ارسال سریع به تومان' : 'Express shipping fee in Toman'}
                 type="number"
                 min={0}
                 step={1000}
@@ -879,6 +882,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'ارسال سریع (دلار)' : 'Express shipping (USD)'}
               </label>
               <input
+                aria-label={isFa ? 'هزینه ارسال سریع به دلار' : 'Express shipping fee in USD'}
                 type="number"
                 min={0}
                 step={0.5}
@@ -893,6 +897,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'آستانه ارسال رایگان (تومان)' : 'Free shipping above (Toman)'}
               </label>
               <input
+                aria-label={isFa ? 'حداقل مبلغ ارسال رایگان به تومان' : 'Free shipping threshold in Toman'}
                 type="number"
                 min={0}
                 step={10000}
@@ -907,6 +912,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'آستانه ارسال رایگان (دلار)' : 'Free shipping above (USD)'}
               </label>
               <input
+                aria-label={isFa ? 'حداقل مبلغ ارسال رایگان به دلار' : 'Free shipping threshold in USD'}
                 type="number"
                 min={0}
                 step={1}
@@ -931,6 +937,7 @@ export const StoreAlertsPaymentManager: React.FC<
           </p>
           <div className="grid gap-3">
             <textarea
+              aria-label={isFa ? 'دستورالعمل پرداخت به فارسی' : 'Payment instructions in Persian'}
               rows={3}
               dir="rtl"
               maxLength={800}
@@ -940,6 +947,7 @@ export const StoreAlertsPaymentManager: React.FC<
               className={INPUT_CLASS}
             />
             <textarea
+              aria-label={isFa ? 'دستورالعمل پرداخت به انگلیسی' : 'Payment instructions in English'}
               rows={3}
               maxLength={800}
               placeholder="e.g. After the transfer, submit the last 4 digits of the sender card."
@@ -1182,6 +1190,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'توکن ربات تلگرام (Bot Token)' : 'Telegram Bot Token'}
               </label>
               <input
+                aria-label={isFa ? 'توکن ربات تلگرام' : 'Telegram bot token'}
                 type="password"
                 dir="ltr"
                 autoComplete="off"
@@ -1202,6 +1211,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'چت‌آیدی عددی شما (Chat ID)' : 'Telegram Chat ID'}
               </label>
               <input
+                aria-label={isFa ? 'شناسه عددی چت تلگرام' : 'Telegram numeric chat ID'}
                 type="text"
                 dir="ltr"
                 placeholder="123456789"
@@ -1224,6 +1234,7 @@ export const StoreAlertsPaymentManager: React.FC<
             </span>
           </div>
           <input
+            aria-label={isFa ? 'نشانی وب‌هوک اعلان‌ها' : 'Notification webhook URL'}
             type="url"
             dir="ltr"
             placeholder="https://discord.com/api/webhooks/..."
@@ -1398,6 +1409,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   : 'Admin Alert Recipient Email'}
               </label>
               <input
+                aria-label={isFa ? 'ایمیل دریافت‌کننده هشدارهای ادمین' : 'Admin alert recipient email'}
                 type="email"
                 dir="ltr"
                 data-testid="admin-notify-email-input"
@@ -1413,6 +1425,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 {isFa ? 'نام نمایشی فرستنده (From Name)' : 'Sender Display Name (From Name)'}
               </label>
               <input
+                aria-label={isFa ? 'نام نمایشی فرستنده ایمیل' : 'Email sender display name'}
                 type="text"
                 data-testid="admin-smtp-from-name-input"
                 placeholder="Parsa Vakili Store"
@@ -1480,6 +1493,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'آدرس جیمیل فرستنده' : 'Gmail Address'}
                 </label>
                 <input
+                  aria-label={isFa ? 'نشانی جیمیل فرستنده' : 'Sender Gmail address'}
                   type="email"
                   dir="ltr"
                   data-testid="admin-gmail-user-input"
@@ -1494,6 +1508,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'رمز ۱۶ کاراکتری App Password' : '16-Character App Password'}
                 </label>
                 <input
+                  aria-label={isFa ? 'رمز برنامه جیمیل' : 'Gmail app password'}
                   type="password"
                   dir="ltr"
                   autoComplete="new-password"
@@ -1712,6 +1727,7 @@ export const StoreAlertsPaymentManager: React.FC<
               </label>
               <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                 <input
+                  aria-label={isFa ? 'ایمیل مشتری برای ارسال آزمایشی' : 'Customer email for test send'}
                   type="email"
                   dir="ltr"
                   data-testid="admin-customer-test-email-input"
@@ -1855,6 +1871,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'آدرس سرور (SMTP Host)' : 'SMTP Host'}
                 </label>
                 <input
+                  aria-label={isFa ? 'نام میزبان سرور SMTP' : 'SMTP server host'}
                   type="text"
                   dir="ltr"
                   data-testid="admin-smtp-host-input"
@@ -1894,6 +1911,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   </div>
                 </div>
                 <input
+                  aria-label={isFa ? 'درگاه سرور SMTP' : 'SMTP server port'}
                   type="number"
                   dir="ltr"
                   min={1}
@@ -1910,6 +1928,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'امنیت اتصال (TLS)' : 'Encryption'}
                 </label>
                 <select
+                  aria-label={isFa ? 'روش رمزنگاری اتصال SMTP' : 'SMTP connection encryption'}
                   data-testid="admin-smtp-secure-select"
                   value={smtpSecure}
                   onChange={(e) => setSmtpSecure(e.target.value as SmtpSecureMode)}
@@ -1928,6 +1947,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'نام کاربری SMTP (Username)' : 'SMTP Username'}
                 </label>
                 <input
+                  aria-label={isFa ? 'نام کاربری SMTP' : 'SMTP username'}
                   type="text"
                   dir="ltr"
                   autoComplete="off"
@@ -1944,6 +1964,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'رمز عبور SMTP (Password)' : 'SMTP Password'}
                 </label>
                 <input
+                  aria-label={isFa ? 'رمز عبور SMTP' : 'SMTP password'}
                   type="password"
                   dir="ltr"
                   autoComplete="new-password"
@@ -1966,6 +1987,7 @@ export const StoreAlertsPaymentManager: React.FC<
                   {isFa ? 'ایمیل فرستنده (From Email)' : 'From Email'}
                 </label>
                 <input
+                  aria-label={isFa ? 'نشانی فرستنده SMTP' : 'SMTP sender email'}
                   type="email"
                   dir="ltr"
                   data-testid="admin-smtp-from-email-input"
@@ -1998,6 +2020,7 @@ export const StoreAlertsPaymentManager: React.FC<
                 )}
             </div>
             <input
+              aria-label={isFa ? 'کلید API سرویس Resend' : 'Resend API key'}
               type="password"
               dir="ltr"
               autoComplete="off"

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   Brain,
   Download,
@@ -45,6 +46,7 @@ export const PrivacyMemoryModal: React.FC<PrivacyMemoryModalProps> = ({
   const [optOutModelTraining, setOptOutModelTraining] = useState(true);
   const [incognitoMode, setIncognitoMode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -80,8 +82,11 @@ export const PrivacyMemoryModal: React.FC<PrivacyMemoryModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isRtl ? 'حریم خصوصی، عدم آموزش مدل و حافظه بلندمدت' : 'Privacy, Opt-Out & AI Long-Term Memory'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md"
     >
@@ -104,6 +109,7 @@ export const PrivacyMemoryModal: React.FC<PrivacyMemoryModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن تنظیمات حریم خصوصی' : 'Close privacy settings'}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -131,6 +137,7 @@ export const PrivacyMemoryModal: React.FC<PrivacyMemoryModalProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={isRtl ? 'فعال‌سازی عدم استفاده از گفتگوها برای آموزش مدل' : 'Opt out of model training'}
                 checked={optOutModelTraining}
                 onChange={(e) => setOptOutModelTraining(e.target.checked)}
                 className="h-4 w-4 rounded accent-emerald-500"
@@ -149,6 +156,7 @@ export const PrivacyMemoryModal: React.FC<PrivacyMemoryModalProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={isRtl ? 'فعال‌سازی حالت گفتگوی موقت و ناشناس' : 'Enable temporary incognito chat'}
                 checked={incognitoMode}
                 onChange={(e) => setIncognitoMode(e.target.checked)}
                 className="h-4 w-4 rounded accent-cyan-500"

@@ -246,6 +246,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
 
                 {submitError && (
                   <p
+                    role="alert"
                     className={`mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs ${
                       inModal ? 'text-rose-300' : 'text-rose-700 dark:text-rose-300'
                     }`}

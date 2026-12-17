@@ -138,6 +138,7 @@ export const SystemSettingsTab: React.FC<SystemSettingsTabProps> = ({
                 </span>
                 <input
                   type="checkbox"
+                  aria-label={isRtl ? `فعال‌سازی هشدار ${al.name}` : `Enable ${al.name} alert`}
                   disabled={!canEdit}
                   checked={al.enabled}
                   onChange={() => handleToggleAlert(al.id)}

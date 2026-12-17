@@ -139,10 +139,11 @@ export const AdminProjectsLayoutControls: React.FC<AdminProjectsLayoutControlsPr
         />
 
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-projects-projectsDefaultCategory" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'دسته‌بندی پیش‌فرض هنگام باز شدن سایت' : 'Default Active Category'}
           </label>
           <select
+            id="admin-projects-projectsDefaultCategory"
             value={draft.projectsDefaultCategory}
             onChange={(e) =>
               updateField('projectsDefaultCategory', e.target.value)
@@ -208,10 +209,11 @@ export const AdminShopBehaviorControls: React.FC<AdminShopBehaviorControlsProps>
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-projects-shopTitleEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان فروشگاه (انگلیسی)' : 'Storefront Title (EN)'}
             </label>
             <input
+              id="admin-projects-shopTitleEn"
               type="text"
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.shopTitleEn.max}
@@ -221,10 +223,11 @@ export const AdminShopBehaviorControls: React.FC<AdminShopBehaviorControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-projects-shopTitleFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان فروشگاه (فارسی)' : 'Storefront Title (FA)'}
             </label>
             <input
+              id="admin-projects-shopTitleFa"
               type="text"
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.shopTitleFa.max}
@@ -236,10 +239,11 @@ export const AdminShopBehaviorControls: React.FC<AdminShopBehaviorControlsProps>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-projects-shopSubtitleEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'زیرعنوان فروشگاه (انگلیسی)' : 'Storefront Subtitle (EN)'}
             </label>
             <textarea
+              id="admin-projects-shopSubtitleEn"
               rows={2}
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.shopSubtitleEn.max}
@@ -249,10 +253,11 @@ export const AdminShopBehaviorControls: React.FC<AdminShopBehaviorControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-projects-shopSubtitleFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'زیرعنوان فروشگاه (فارسی)' : 'Storefront Subtitle (FA)'}
             </label>
             <textarea
+              id="admin-projects-shopSubtitleFa"
               rows={2}
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.shopSubtitleFa.max}

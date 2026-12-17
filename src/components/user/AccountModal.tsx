@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   CheckCircle2,
   Crown,
@@ -37,6 +38,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [phoneInput, setPhoneInput] = useState('');
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -72,8 +74,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isAuthenticated ? (isRtl ? 'حساب کاربری و مدیریت سهمیه‌ها' : 'Account & Quota Center') : (isRtl ? 'ورود یا ثبت‌نام در دستیار پارسا' : 'Sign In or Create Account')}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md"
     >
@@ -99,6 +104,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن حساب کاربری' : 'Close account'}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white transition-colors"
           >
             <X className="h-4 w-4" />
@@ -163,6 +169,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <input
                       type="email"
                       required
+                      aria-label={isRtl ? 'آدرس ایمیل' : 'Email address'}
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
                       placeholder="you@domain.com"
@@ -176,6 +183,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <input
                       type="password"
                       required
+                      aria-label={isRtl ? 'رمز عبور' : 'Password'}
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="••••••••"
@@ -191,6 +199,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <input
                     type="tel"
                     required
+                    aria-label={isRtl ? 'شماره موبایل' : 'Mobile phone number'}
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(e.target.value)}
                     placeholder="+98 912 345 6789"
@@ -371,6 +380,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                   <input
                     type="checkbox"
+                    aria-label={isRtl ? 'فعال‌سازی احراز هویت دو مرحله‌ای' : 'Enable two-factor authentication'}
                     checked={twoFactorEnabled}
                     onChange={(e) => setTwoFactorEnabled(e.target.checked)}
                     className="h-4 w-4 rounded accent-cyan-500"

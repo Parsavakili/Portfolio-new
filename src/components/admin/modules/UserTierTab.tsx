@@ -136,6 +136,7 @@ export const UserTierTab: React.FC<UserTierTabProps> = ({
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
+              aria-label={isRtl ? 'جستجوی کاربر یا ایمیل' : 'Search user or email'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isRtl ? 'جستجوی کاربر یا ایمیل...' : 'Search user or email...'}
@@ -144,6 +145,7 @@ export const UserTierTab: React.FC<UserTierTabProps> = ({
           </div>
 
           <select
+            aria-label={isRtl ? 'فیلتر سطح کاربری' : 'Filter by user tier'}
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value as any)}
             className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white focus:outline-none"
@@ -224,6 +226,7 @@ export const UserTierTab: React.FC<UserTierTabProps> = ({
                     {canEdit && (
                       <>
                         <select
+                          aria-label={isRtl ? `تغییر سطح کاربری ${u.name}` : `Change tier for ${u.name}`}
                           value={u.tier}
                           onChange={(e) => handleChangeTier(u.id, e.target.value as UserTier)}
                           className="rounded-lg border border-white/10 bg-slate-800 px-2 py-1 text-[11px] text-slate-200"
@@ -289,6 +292,7 @@ export const UserTierTab: React.FC<UserTierTabProps> = ({
                   <span className="text-[10px] text-slate-400">{isRtl ? 'سقف پیام روزانه (RPD)' : 'Requests Per Day'}</span>
                   <input
                     type="number"
+                    aria-label={isRtl ? `سقف پیام روزانه برای سطح ${t}` : `Requests per day limit for ${t} tier`}
                     disabled={!canEdit}
                     value={pol.rpd}
                     onChange={(e) =>
@@ -304,6 +308,7 @@ export const UserTierTab: React.FC<UserTierTabProps> = ({
                   <span className="text-[10px] text-slate-400">{isRtl ? 'سقف صفحات وب اسکرپر' : 'Spider Crawl Pages'}</span>
                   <input
                     type="number"
+                    aria-label={isRtl ? `سقف صفحات خزیده‌شده برای سطح ${t}` : `Crawled pages limit for ${t} tier`}
                     disabled={!canEdit}
                     value={pol.spiderCrawlCap}
                     onChange={(e) =>

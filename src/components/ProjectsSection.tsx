@@ -89,7 +89,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             <LiquidGlassSurface
               as="div"
               surfaceRef={filterTablistRef}
-              role="tablist"
+              role="group"
               aria-label={t.projects.filterAria}
               variant="adaptive"
               bezel={12}
@@ -108,9 +108,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 return (
                   <button
                     key={category}
-                    role="tab"
                     type="button"
-                    aria-selected={selected}
+                    aria-pressed={selected}
                     data-liquid-active={selected ? 'true' : undefined}
                     onClick={() => setActiveCategory(category)}
                     className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium ${

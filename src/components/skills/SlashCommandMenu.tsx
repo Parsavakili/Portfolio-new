@@ -71,6 +71,7 @@ export interface SlashCommandMenuProps {
   selectedIndex: number;
   isRtl: boolean;
   onSelect: (item: SlashMenuItem) => void;
+  onMoveSelection: (direction: 'up' | 'down', itemCount: number) => void;
   onClose: () => void;
 }
 
@@ -79,6 +80,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   selectedIndex,
   isRtl,
   onSelect,
+  onMoveSelection,
   onClose,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -136,14 +138,39 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      const target = e.target;
+      const isComposer = target instanceof HTMLElement &&
+        target.closest('[data-testid="ai-assistant-input"]');
+      if (e.key === 'Escape' && isComposer) {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (
+        flatItems.length > 0 &&
+        isComposer &&
+        (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+      ) {
+        e.preventDefault();
+        onMoveSelection(e.key === 'ArrowDown' ? 'down' : 'up', flatItems.length);
+        return;
+      }
+      if (
+        e.key === 'Enter' &&
+        !e.isComposing &&
+        e.keyCode !== 229 &&
+        isComposer
+      ) {
+        const selected = flatItems[Math.min(selectedIndex, flatItems.length - 1)];
+        if (selected) {
+          e.preventDefault();
+          onSelect(selected);
+        }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [flatItems, onClose, onSelect, onMoveSelection, selectedIndex]);
 
   if (flatItems.length === 0) return null;
 
@@ -181,6 +208,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isSelected ? 'true' : undefined}
                     data-testid={`slash-command-item-${item.id}`}
                     onClick={() => onSelect(item)}
                     className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-1.5 text-start transition-all ${
@@ -225,6 +253,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isSelected ? 'true' : undefined}
                     data-testid={`slash-command-item-${item.id}`}
                     onClick={() => onSelect(item)}
                     className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-1.5 text-start transition-all ${
@@ -269,6 +298,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isSelected ? 'true' : undefined}
                     data-testid={`slash-command-item-${item.id}`}
                     onClick={() => onSelect(item)}
                     className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-1.5 text-start transition-all ${

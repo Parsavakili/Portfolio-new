@@ -3,19 +3,18 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Cpu,
   Palette,
   Play,
   RefreshCw,
   RotateCcw,
   Send,
-  Shield,
   ShieldAlert,
   Sliders,
   Sparkles,
   Wand2,
 } from 'lucide-react';
-import { AiAdminDashboard } from './modules/AiAdminDashboard';
 import {
   DEFAULT_SITE_SETTINGS,
   SITE_SETTINGS_LIMITS,
@@ -65,6 +64,42 @@ interface AiPreset {
   instructionsEn: string;
   scientificFa: string;
   scientificEn: string;
+}
+
+interface AiDiagnosticModel {
+  internalModelId: string;
+  provider: string;
+  endpoint: string;
+  upstreamModelId: string;
+  apiKeySlot: string;
+}
+
+interface AiDiagnosticPing {
+  internalModelId: string;
+  status: 'healthy' | 'slow' | 'failed' | 'missing_key';
+  ttftMs: number | null;
+  totalMs: number;
+  supportsStreaming: boolean;
+  detectedThinkingTokens: number;
+  apiKeySlot: string;
+  httpStatus: number | null;
+  rawError: string | null;
+}
+
+interface AiRequestDiagnostic {
+  timestamp: string;
+  modeOrModelId: string;
+  provider: string;
+  apiKeySlot: string;
+  stage: string;
+  heartbeatCount: number;
+  chunkCount: number;
+  thinkingTokens: number;
+  contentTokens: number;
+  tokensSavedDeterministic: number;
+  elapsedMs: number;
+  status: 'success' | 'failed';
+  error: string | null;
 }
 
 interface AiServerStatusResponse {
@@ -156,7 +191,15 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
   const openAiChatWithPrompt = useSpaceStore((s) => s.openAiChatWithPrompt);
 
   const [subtab, setSubtab] = useState<AiAdminSubtab>('status_test');
-  const [dashboardOpen, setDashboardOpen] = useState(false);
+  const [diagnosticModels, setDiagnosticModels] = useState<AiDiagnosticModel[]>([]);
+  const [pingResults, setPingResults] = useState<Record<string, AiDiagnosticPing>>({});
+  const [pingLoading, setPingLoading] = useState<string | null>(null);
+  const [smokeResult, setSmokeResult] = useState<{ ok: boolean; modes: Array<{ mode: string; status: string; checks: Record<string, boolean>; detail: string }> } | null>(null);
+  const [smokeLoading, setSmokeLoading] = useState(false);
+  const [requestLogs, setRequestLogs] = useState<AiRequestDiagnostic[]>([]);
+  const [requestFilter, setRequestFilter] = useState('');
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
+  const [copiedDiagnostics, setCopiedDiagnostics] = useState(false);
 
   // Server health & metrics state
   const [serverStatus, setServerStatus] = useState<AiServerStatusResponse | null>(
@@ -267,6 +310,108 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
   useEffect(() => {
     void loadServerStatus();
   }, [loadServerStatus]);
+
+  const loadDiagnostics = useCallback(async () => {
+    if (!sessionToken) return;
+    const headers = { Authorization: `Bearer ${sessionToken}` };
+    try {
+      const [modelsResponse, requestsResponse] = await Promise.all([
+        fetch('/api/admin/ai-diagnostics/models', { headers }),
+        fetch('/api/admin/ai-diagnostics/requests', { headers }),
+      ]);
+      if (!modelsResponse.ok || !requestsResponse.ok) throw new Error('Admin diagnostics access was denied.');
+      const [modelsJson, requestsJson] = await Promise.all([modelsResponse.json(), requestsResponse.json()]) as [
+        { models?: AiDiagnosticModel[] },
+        { requests?: AiRequestDiagnostic[] },
+      ];
+      setDiagnosticModels(Array.isArray(modelsJson.models) ? modelsJson.models : []);
+      setRequestLogs(Array.isArray(requestsJson.requests) ? requestsJson.requests : []);
+      setDiagnosticError(null);
+    } catch (error) {
+      setDiagnosticError(error instanceof Error ? error.message : 'Failed to load AI diagnostics.');
+    }
+  }, [sessionToken]);
+
+  useEffect(() => {
+    void loadDiagnostics();
+    const timer = window.setInterval(() => void loadDiagnostics(), 12_000);
+    return () => window.clearInterval(timer);
+  }, [loadDiagnostics]);
+
+  const runModelPing = async (model: AiDiagnosticModel): Promise<AiDiagnosticPing | null> => {
+    if (!sessionToken) return null;
+    try {
+      const response = await fetch('/api/admin/ai-diagnostics/ping', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ internalModelId: model.internalModelId, apiKeySlot: model.apiKeySlot }),
+      });
+      const payload = await response.json() as { result?: AiDiagnosticPing; error?: string };
+      if (!response.ok || !payload.result) throw new Error(payload.error || 'Model probe failed.');
+      setPingResults((current) => ({ ...current, [model.internalModelId]: payload.result! }));
+      return payload.result;
+    } catch (error) {
+      const failed: AiDiagnosticPing = {
+        internalModelId: model.internalModelId,
+        status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false,
+        detectedThinkingTokens: 0, apiKeySlot: model.apiKeySlot, httpStatus: null,
+        rawError: error instanceof Error ? error.message : 'Probe failed.',
+      };
+      setPingResults((current) => ({ ...current, [model.internalModelId]: failed }));
+      return failed;
+    }
+  };
+
+  const runAllModelPings = async () => {
+    if (!diagnosticModels.length || pingLoading) return;
+    setPingLoading('all');
+    setDiagnosticError(null);
+    try {
+      for (let index = 0; index < diagnosticModels.length; index += 4) {
+        await Promise.all(diagnosticModels.slice(index, index + 4).map(runModelPing));
+      }
+    } finally {
+      setPingLoading(null);
+      void loadDiagnostics();
+    }
+  };
+
+  const runDiagnosticsSmoke = async () => {
+    if (!sessionToken || smokeLoading) return;
+    setSmokeLoading(true);
+    setDiagnosticError(null);
+    try {
+      const response = await fetch('/api/admin/ai-diagnostics/smoke', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const result = await response.json() as typeof smokeResult;
+      if (!result) throw new Error('Smoke-test response was empty.');
+      setSmokeResult(result);
+      if (!response.ok && result.ok) throw new Error('Smoke-test request failed unexpectedly.');
+    } catch (error) {
+      setDiagnosticError(error instanceof Error ? error.message : 'Smoke test failed.');
+    } finally {
+      setSmokeLoading(false);
+    }
+  };
+
+  const copyDiagnosticsJson = async () => {
+    const debugJson = JSON.stringify({ generatedAt: new Date().toISOString(), pings: pingResults, smokeTest: smokeResult, last50Requests: requestLogs }, null, 2);
+    try {
+      await navigator.clipboard.writeText(debugJson);
+      setCopiedDiagnostics(true);
+      window.setTimeout(() => setCopiedDiagnostics(false), 1800);
+    } catch {
+      setDiagnosticError(isFa ? 'کپی در کلیپ‌بورد انجام نشد.' : 'Could not copy diagnostics to clipboard.');
+    }
+  };
+
+  const filteredRequestLogs = requestLogs.filter((item) => {
+    const query = requestFilter.trim().toLowerCase();
+    return !query || [item.modeOrModelId, item.provider, item.apiKeySlot, item.stage, item.status, item.error || ''].some((value) => value.toLowerCase().includes(query));
+  });
 
   const applyPreset = (preset: AiPreset) => {
     updateField('aiPersonaTone', preset.tone);
@@ -505,40 +650,9 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
           testId="toggle-ai-enabled"
         />
 
-        {/* Phase 5: 8-Module AI Studio Dashboard Trigger Banner */}
-        <div className="mt-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-cyan-400/40 bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 p-3.5 shadow-lg shadow-cyan-950/20">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/50 bg-cyan-500/20 text-cyan-300">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                <span>{isFa ? 'داشبورد مدیریتی ۸ ماژوله هوش مصنوعی (RBAC Studio)' : '8-Module AI Studio Command Center'}</span>
-                <span className="rounded bg-cyan-500/20 px-1.5 py-0.2 text-[9px] font-mono text-cyan-300 border border-cyan-400/30">
-                  PHASE 5
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-400">
-                {isFa
-                  ? 'مدیریت استودیو پرامپت، سهمیه سطوح کاربری، پایگاه دانش RAG، فایروال خزنده و ممیزی سیستم.'
-                  : 'Manage model params, prompt eval harness, tier quotas, RAG index, and safety audit trail.'}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setDashboardOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-900/30 hover:bg-cyan-500 transition-colors shrink-0"
-          >
-            <Sliders className="h-3.5 w-3.5" />
-            <span>{isFa ? 'ورود به پنل جامع ۸ ماژوله' : 'Launch 8-Module Dashboard'}</span>
-          </button>
-        </div>
-
         {/* Subtab Navigation */}
         <div
-          role="tablist"
+          role="group"
           aria-label={isFa ? 'بخش‌های تنظیمات هوش مصنوعی' : 'AI Control Sections'}
           className="mt-3 grid grid-cols-2 gap-1.5 border-t border-slate-800/90 pt-3 sm:grid-cols-4"
         >
@@ -549,8 +663,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 data-testid={`ai-admin-subtab-${item.id}`}
                 onClick={() => setSubtab(item.id)}
                 className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${
@@ -750,6 +863,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   type="text"
+                  aria-label={isFa ? 'متن پیام آزمایشی زنده' : 'Live test message'}
                   data-testid="ai-live-test-input"
                   value={testPrompt}
                   onChange={(e) => setTestPrompt(e.target.value)}
@@ -838,6 +952,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   type="text"
+                  aria-label={isFa ? 'نمونه متن برای آزمایش بهینه‌ساز پرامپت' : 'Sample text for prompt optimizer preview'}
                   data-testid="ai-optimizer-sample-input"
                   value={samplePrompt}
                   onChange={(e) => setSamplePrompt(e.target.value)}
@@ -918,6 +1033,53 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                 </div>
               )}
             </div>
+          </AdminCard>
+
+          <AdminCard
+            title={isFa ? 'تشخیص زنده مدل‌ها و آبشار درخواست‌ها' : 'Live Model Diagnostics & Request Waterfall'}
+            description={isFa ? '۱۶ اتصال مستقیم مدل را بررسی کنید؛ کلیدها هرگز در گزارش تشخیصی ذخیره نمی‌شوند.' : 'Probe all 16 direct model bindings and inspect the in-memory, strictly masked last-50 request trace.'}
+            action={<button type="button" onClick={() => void copyDiagnosticsJson()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"><Copy className="h-3.5 w-3.5" />{copiedDiagnostics ? (isFa ? 'کپی شد' : 'Copied') : (isFa ? 'کپی JSON دیباگ' : 'Copy Debug JSON')}</button>}
+          >
+            {diagnosticError && <p role="alert" className="mb-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">{diagnosticError}</p>}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void runAllModelPings()} disabled={pingLoading !== null || diagnosticModels.length === 0} className="inline-flex h-9 items-center gap-2 rounded-lg bg-cyan-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${pingLoading === 'all' ? 'animate-spin' : ''}`} />{pingLoading === 'all' ? (isFa ? 'در حال بررسی ۱۶ مدل…' : 'Testing 16 models…') : (isFa ? 'تست همه ۱۶ مدل' : 'Test All 16 Models')}</button>
+              <button type="button" onClick={() => void runDiagnosticsSmoke()} disabled={smokeLoading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-violet-400/45 bg-violet-500/10 px-3.5 text-xs font-semibold text-violet-100 hover:bg-violet-500/20 disabled:opacity-50"><Wand2 className="h-3.5 w-3.5" />{smokeLoading ? (isFa ? 'در حال اجرا…' : 'Running smoke tests…') : (isFa ? 'تست دود چهارحالته' : 'Run Four-Mode Smoke Test')}</button>
+              <button type="button" onClick={() => void loadDiagnostics()} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs text-slate-200 hover:border-cyan-400/50"><RefreshCw className="h-3.5 w-3.5" />{isFa ? 'تازه‌سازی لاگ' : 'Refresh log'}</button>
+            </div>
+
+            <div className="mb-4 grid gap-3 xl:grid-cols-2">
+              <section className="rounded-xl border border-slate-800 bg-[#080D17]/90 p-3" aria-label={isFa ? 'نتایج پینگ مدل‌ها' : 'Model ping results'}>
+                <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-bold text-cyan-100">{isFa ? `مدل‌ها (${diagnosticModels.length}/16)` : `Model pings (${diagnosticModels.length}/16)`}</h3><span className="text-[10px] text-slate-500">OrcaRouter · NVIDIA NIM · Gemini</span></div>
+                <div className="max-h-[360px] space-y-1.5 overflow-y-auto pr-1">
+                  {diagnosticModels.map((model) => {
+                    const result = pingResults[model.internalModelId];
+                    const tone = result?.status === 'healthy' ? 'text-emerald-300 border-emerald-500/30' : result?.status === 'slow' ? 'text-amber-300 border-amber-500/30' : result ? 'text-rose-300 border-rose-500/30' : 'text-slate-400 border-slate-700';
+                    return <div key={model.internalModelId} className="rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><div className="break-all font-mono text-[10px] text-slate-200">{model.internalModelId}</div><div className="mt-0.5 text-[9px] text-slate-500">{model.provider} · {model.apiKeySlot}</div></div><div className="flex shrink-0 items-center gap-2"><span className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${tone}`}>{result?.status || 'untested'}</span><button type="button" aria-label={`${isFa ? 'پینگ' : 'Ping'} ${model.internalModelId}`} onClick={async () => { setPingLoading(model.internalModelId); await runModelPing(model); setPingLoading(null); }} disabled={pingLoading !== null} className="rounded border border-cyan-500/30 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/10 disabled:opacity-50">{pingLoading === model.internalModelId ? '…' : (isFa ? 'پینگ' : 'Ping')}</button></div></div>
+                      {result && <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[9px] text-slate-400"><span>TTFT {result.ttftMs ?? '—'}ms</span><span>Total {result.totalMs}ms</span><span>HTTP {result.httpStatus ?? '—'}</span><span>Stream {result.supportsStreaming ? 'yes' : 'no'}</span><span>Thinking {result.detectedThinkingTokens}</span>{result.rawError && <details className="basis-full"><summary className="cursor-pointer text-rose-300">{isFa ? 'خطای خام (پاک‌سازی‌شده)' : 'Sanitized raw error'}</summary><pre dir="auto" className="mt-1 whitespace-pre-wrap break-words rounded bg-rose-950/30 p-2 text-rose-200">{result.rawError}</pre></details>}</div>}
+                    </div>;
+                  })}
+                  {diagnosticModels.length === 0 && <p className="py-8 text-center text-xs text-slate-500">{isFa ? 'در انتظار اتصال به سرور مدیریتی…' : 'Waiting for the admin diagnostics API…'}</p>}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-800 bg-[#080D17]/90 p-3" aria-label={isFa ? 'تست دود چهارحالته' : 'Four-mode smoke test'}>
+                <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-bold text-violet-100">{isFa ? 'تست دود ارکستراسیون' : 'Orchestration smoke test'}</h3><span className={`text-[10px] font-bold ${smokeResult?.ok ? 'text-emerald-300' : smokeResult ? 'text-rose-300' : 'text-slate-500'}`}>{smokeResult ? smokeResult.ok ? (isFa ? 'همه سالم' : 'ALL HEALTHY') : (isFa ? 'نیازمند بررسی' : 'CHECK FAILURES') : (isFa ? 'اجرا نشده' : 'NOT RUN')}</span></div>
+                <div className="space-y-2">
+                  {(smokeResult?.modes || [
+                    { mode: 'conductor-json-repair', status: 'pending', checks: {}, detail: 'Conductor JSON repair' },
+                    { mode: 'specialist-routing', status: 'pending', checks: {}, detail: 'Specialist routing' },
+                    { mode: 'checkpointing', status: 'pending', checks: {}, detail: 'Checkpoint save/restore' },
+                    { mode: 'fallback', status: 'pending', checks: {}, detail: 'Fallback-chain wiring' },
+                  ]).map((mode) => <div key={mode.mode} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-2"><span className="min-w-0"><span className="block font-mono text-[10px] text-slate-200">{mode.mode}</span><span className="block text-[9px] text-slate-500">{'detail' in mode ? mode.detail : ''}</span></span><span className={`shrink-0 text-[9px] font-bold uppercase ${mode.status === 'healthy' ? 'text-emerald-300' : mode.status === 'failed' ? 'text-rose-300' : 'text-slate-500'}`}>{mode.status}</span></div>)}
+                </div>
+              </section>
+            </div>
+
+            <section className="overflow-hidden rounded-xl border border-slate-800 bg-[#080D17]/90">
+              <div className="flex flex-col gap-2 border-b border-slate-800 p-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="text-xs font-bold text-cyan-100">{isFa ? 'آبشار آخرین ۵۰ درخواست' : 'Last-50 request waterfall'}</h3><p className="mt-0.5 text-[10px] text-slate-500">{isFa ? 'حافظه موقت همین نمونه سرور؛ کلیدها ماسک‌شده‌اند.' : 'In-memory per-instance ring buffer · credential values are masked.'}</p></div><input type="search" value={requestFilter} onChange={(event) => setRequestFilter(event.target.value)} placeholder={isFa ? 'فیلتر مدل، مرحله یا وضعیت…' : 'Filter model, stage, provider, status…'} aria-label={isFa ? 'فیلتر درخواست‌ها' : 'Filter requests'} className="h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-100 outline-none focus:border-cyan-400/60 sm:max-w-xs" /></div>
+              <div className="max-h-[360px] overflow-auto"><table className="w-full min-w-[1050px] border-collapse text-left font-mono text-[9px]"><thead className="sticky top-0 bg-slate-950 text-slate-400"><tr>{['Time','Mode / model','Provider · key slot','Stage','HB','Chunks','Thinking','Content','Saved','Elapsed','Status'].map((heading) => <th key={heading} className="border-b border-slate-800 px-2 py-2 font-semibold">{heading}</th>)}</tr></thead><tbody>{filteredRequestLogs.map((entry, index) => <tr key={`${entry.timestamp}-${index}`} className="border-b border-slate-900/80 hover:bg-cyan-950/20"><td className="whitespace-nowrap px-2 py-2 text-slate-500">{new Date(entry.timestamp).toLocaleTimeString()}</td><td className="max-w-[180px] truncate px-2 py-2 text-cyan-100">{entry.modeOrModelId}</td><td className="px-2 py-2 text-slate-400">{entry.provider}<br />{entry.apiKeySlot}</td><td className="max-w-[150px] truncate px-2 py-2 text-amber-200">{entry.stage}</td><td className="px-2 py-2">{entry.heartbeatCount}</td><td className="px-2 py-2">{entry.chunkCount}</td><td className="px-2 py-2">{entry.thinkingTokens}</td><td className="px-2 py-2">{entry.contentTokens}</td><td className="px-2 py-2">{entry.tokensSavedDeterministic}</td><td className="whitespace-nowrap px-2 py-2">{entry.elapsedMs}ms</td><td className="px-2 py-2"><span className={entry.status === 'success' ? 'text-emerald-300' : 'text-rose-300'}>{entry.status}</span>{entry.error && <details><summary className="cursor-pointer text-rose-300">{isFa ? 'خطا' : 'error'}</summary><span dir="auto" className="block max-w-64 whitespace-pre-wrap break-words text-rose-200">{entry.error}</span></details>}</td></tr>)}{filteredRequestLogs.length === 0 && <tr><td colSpan={11} className="px-3 py-8 text-center text-slate-500">{isFa ? 'درخواستی در گزارش موجود نیست.' : 'No matching requests in the in-memory log.'}</td></tr>}</tbody></table></div>
+            </section>
           </AdminCard>
         </div>
       )}
@@ -1141,7 +1303,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             <div className="space-y-4">
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiSolarStationTitleFa" className="text-xs font-medium text-slate-300">
                     {isFa
                       ? 'متن تابلوی نئونی رصدخانه در منظومه'
                       : '3D Station Signboard Marquee Title'}
@@ -1152,6 +1314,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   </span>
                 </div>
                 <input
+                  id="admin-ai-aiSolarStationTitleFa"
                   type="text"
                   data-testid="input-ai-solar-title"
                   maxLength={SITE_SETTINGS_LIMITS.aiSolarStationTitleFa.max}
@@ -1651,10 +1814,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiAssistantNameFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'نام دستیار (فارسی)' : 'Assistant Name (FA)'}
                   </label>
                   <input
+                    id="admin-ai-aiAssistantNameFa"
                     type="text"
                     dir="rtl"
                     data-testid="input-ai-name-fa"
@@ -1665,10 +1829,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiAssistantNameEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'نام دستیار (انگلیسی)' : 'Assistant Name (EN)'}
                   </label>
                   <input
+                    id="admin-ai-aiAssistantNameEn"
                     type="text"
                     dir="ltr"
                     data-testid="input-ai-name-en"
@@ -1682,10 +1847,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiPlaceholderFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'متن داخل کادر تایپ (فارسی)' : 'Input Placeholder (FA)'}
                   </label>
                   <input
+                    id="admin-ai-aiPlaceholderFa"
                     type="text"
                     dir="rtl"
                     maxLength={SITE_SETTINGS_LIMITS.aiPlaceholderFa.max}
@@ -1695,10 +1861,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiPlaceholderEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'متن داخل کادر تایپ (انگلیسی)' : 'Input Placeholder (EN)'}
                   </label>
                   <input
+                    id="admin-ai-aiPlaceholderEn"
                     type="text"
                     dir="ltr"
                     maxLength={SITE_SETTINGS_LIMITS.aiPlaceholderEn.max}
@@ -1711,10 +1878,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiWelcomeMessageFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'پیام خوش‌آمدگویی (فارسی)' : 'Welcome Message (FA)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiWelcomeMessageFa"
                     rows={3}
                     dir="rtl"
                     maxLength={SITE_SETTINGS_LIMITS.aiWelcomeMessageFa.max}
@@ -1724,10 +1892,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiWelcomeMessageEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'پیام خوش‌آمدگویی (انگلیسی)' : 'Welcome Message (EN)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiWelcomeMessageEn"
                     rows={3}
                     dir="ltr"
                     maxLength={SITE_SETTINGS_LIMITS.aiWelcomeMessageEn.max}
@@ -1891,7 +2060,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-slate-300">
+                    <label htmlFor="admin-ai-aiSystemInstructionsFa" className="text-xs font-medium text-slate-300">
                       {isFa ? 'اینستراکشن اصلی ادمین (فارسی)' : 'Admin Instructions (FA)'}
                     </label>
                     <span className="font-mono text-[10px] tabular-nums text-slate-500">
@@ -1900,6 +2069,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                     </span>
                   </div>
                   <textarea
+                    id="admin-ai-aiSystemInstructionsFa"
                     rows={4}
                     dir="rtl"
                     data-testid="input-ai-instructions-fa"
@@ -1913,7 +2083,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                 </div>
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-slate-300">
+                    <label htmlFor="admin-ai-aiSystemInstructionsEn" className="text-xs font-medium text-slate-300">
                       {isFa ? 'اینستراکشن اصلی ادمین (انگلیسی)' : 'Admin Instructions (EN)'}
                     </label>
                     <span className="font-mono text-[10px] tabular-nums text-slate-500">
@@ -1922,6 +2092,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                     </span>
                   </div>
                   <textarea
+                    id="admin-ai-aiSystemInstructionsEn"
                     rows={4}
                     dir="ltr"
                     data-testid="input-ai-instructions-en"
@@ -1937,10 +2108,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiScientificScopeFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'قواعد پاسخ به سوالات علمی (فارسی)' : 'Scientific Q&A Rules (FA)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiScientificScopeFa"
                     rows={3}
                     dir="rtl"
                     maxLength={SITE_SETTINGS_LIMITS.aiScientificScopeFa.max}
@@ -1950,10 +2122,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiScientificScopeEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'قواعد پاسخ به سوالات علمی (انگلیسی)' : 'Scientific Q&A Rules (EN)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiScientificScopeEn"
                     rows={3}
                     dir="ltr"
                     maxLength={SITE_SETTINGS_LIMITS.aiScientificScopeEn.max}
@@ -1966,10 +2139,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiSiteOwnerContextFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'اطلاعات پایه درباره شما و سایت (فارسی)' : 'Owner & Site Context (FA)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiSiteOwnerContextFa"
                     rows={3}
                     dir="rtl"
                     maxLength={SITE_SETTINGS_LIMITS.aiSiteOwnerContextFa.max}
@@ -1979,10 +2153,11 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiSiteOwnerContextEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa ? 'اطلاعات پایه درباره شما و سایت (انگلیسی)' : 'Owner & Site Context (EN)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiSiteOwnerContextEn"
                     rows={3}
                     dir="ltr"
                     maxLength={SITE_SETTINGS_LIMITS.aiSiteOwnerContextEn.max}
@@ -1995,7 +2170,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-rose-200">
+                  <label htmlFor="admin-ai-aiBlockedTopics" className="text-xs font-medium text-rose-200">
                     {isFa
                       ? 'کلمات و موضوعات ممنوعه / خط قرمز ادمین (جدا شده با کاما یا خط جدید)'
                       : 'Restricted / Blocked Topics Guardrail (comma or newline separated)'}
@@ -2005,6 +2180,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   </span>
                 </div>
                 <textarea
+                  id="admin-ai-aiBlockedTopics"
                   rows={2}
                   data-testid="input-ai-blocked-topics"
                   maxLength={SITE_SETTINGS_LIMITS.aiBlockedTopics.max}
@@ -2026,7 +2202,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiKnowledgeBase" className="text-xs font-medium text-slate-300">
                     {isFa
                       ? 'پایگاه دانش اختصاصی و نکات دلخواه ادمین (FAQ / یادداشت‌های ویژه)'
                       : 'Custom Knowledge Base & Extra Notes (FAQ / Custom Context)'}
@@ -2036,6 +2212,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   </span>
                 </div>
                 <textarea
+                  id="admin-ai-aiKnowledgeBase"
                   rows={4}
                   value={draft.aiKnowledgeBase}
                   maxLength={SITE_SETTINGS_LIMITS.aiKnowledgeBase.max}
@@ -2051,12 +2228,13 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiQuickPromptsFa" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa
                       ? 'سوالات پیشنهادی شروع گفتگو (فارسی - هر خط یک سوال)'
                       : 'Quick Starter Prompts (FA, one per line)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiQuickPromptsFa"
                     rows={4}
                     dir="rtl"
                     maxLength={SITE_SETTINGS_LIMITS.aiQuickPromptsFa.max}
@@ -2066,12 +2244,13 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                  <label htmlFor="admin-ai-aiQuickPromptsEn" className="mb-1 block text-xs font-medium text-slate-300">
                     {isFa
                       ? 'سوالات پیشنهادی شروع گفتگو (انگلیسی - هر خط یک سوال)'
                       : 'Quick Starter Prompts (EN, one per line)'}
                   </label>
                   <textarea
+                    id="admin-ai-aiQuickPromptsEn"
                     rows={4}
                     dir="ltr"
                     maxLength={SITE_SETTINGS_LIMITS.aiQuickPromptsEn.max}
@@ -2095,11 +2274,7 @@ export const AdminAiAssistantControls: React.FC<AdminAiAssistantControlsProps> =
         </span>
       </div>
 
-      <AiAdminDashboard
-        isOpen={dashboardOpen}
-        isRtl={isFa}
-        onClose={() => setDashboardOpen(false)}
-      />
+
     </div>
   );
 };

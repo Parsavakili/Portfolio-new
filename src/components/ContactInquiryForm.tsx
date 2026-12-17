@@ -399,7 +399,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
         </span>
         <div
           ref={inquiryGroupRef}
-          role="radiogroup"
+          role="group"
           aria-label={isFa ? 'نوع درخواست' : 'Inquiry Type'}
           className={
             is3D
@@ -428,8 +428,7 @@ export const ContactInquiryForm: React.FC<ContactInquiryFormProps> = ({
               <button
                 key={type}
                 type="button"
-                role="radio"
-                aria-checked={active}
+                aria-pressed={active}
                 data-liquid-active={active ? 'true' : undefined}
                 onClick={() => updateField('inquiryType', type)}
                 className={

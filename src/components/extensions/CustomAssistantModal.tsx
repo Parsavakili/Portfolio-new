@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import { Bot, X } from 'lucide-react';
 import {
   extensionStore,
@@ -26,6 +27,7 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
   const [nameFa, setNameFa] = useState('');
   const [systemPrompt, setSystemPrompt] = useState('');
   const [selectedModel, setSelectedModel] = useState('nemotron-ultra-550b');
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -52,8 +54,12 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      data-testid="extension-tools-modal"
+      aria-label={isRtl ? 'دستیارهای تخصصی سفارشی' : 'Custom Personal Assistants'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md"
     >
@@ -68,6 +74,7 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن دستیارهای سفارشی' : 'Close custom assistants'}
             className="rounded-lg p-1 text-slate-400 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -121,10 +128,11 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
           ) : (
             <form onSubmit={handleCreate} className="space-y-3 text-xs">
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="custom-assistant-name-en" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   Name (English)
                 </label>
                 <input
+                  id="custom-assistant-name-en"
                   type="text"
                   required
                   value={nameEn}
@@ -134,10 +142,11 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="custom-assistant-name-fa" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   نام فارسی
                 </label>
                 <input
+                  id="custom-assistant-name-fa"
                   type="text"
                   value={nameFa}
                   onChange={(e) => setNameFa(e.target.value)}
@@ -146,10 +155,11 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="custom-assistant-system-prompt" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   {isRtl ? 'دستورالعمل سیستمی و تخصص دستیار' : 'Custom System Instruction'}
                 </label>
                 <textarea
+                  id="custom-assistant-system-prompt"
                   rows={4}
                   required
                   value={systemPrompt}
@@ -160,10 +170,11 @@ export const CustomAssistantModal: React.FC<CustomAssistantModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="custom-assistant-default-model" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   {isRtl ? 'مدل هوش مصنوعی پیش‌فرض' : 'Default AI Model'}
                 </label>
                 <select
+                  id="custom-assistant-default-model"
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
                   className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none"

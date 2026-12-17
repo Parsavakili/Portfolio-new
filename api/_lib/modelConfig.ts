@@ -70,6 +70,39 @@ export const ORCAROUTER_MODEL_IDS = [
 
 export type OrcaRouterModelId = (typeof ORCAROUTER_MODEL_IDS)[number];
 
+export interface DirectModelBinding {
+  internalModelId: string;
+  provider: 'orcarouter' | 'gemini' | 'nvidia';
+  endpoint: string;
+  upstreamModelId: string;
+  apiKeyEnvVar: string;
+  apiKeySlot: string;
+}
+
+/** Server-only routing metadata; API secrets never leave this process. */
+export const DIRECT_MODEL_BINDINGS: readonly DirectModelBinding[] = [
+  { internalModelId: 'orcarouter/free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'orcarouter/free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  { internalModelId: 'deepseek/deepseek-v4.1-flash-1214-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  { internalModelId: 'z-ai/glm-5.3-flash-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
+  { internalModelId: 'gemini-3.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  { internalModelId: 'gemini-2.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  { internalModelId: 'nvidia/nemotron-3-ultra-550b-a55b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'nvidia/nemotron-3.5-bolt-e4b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-bolt-e4b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'moonshotai/kimi-k3.1-pro', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'moonshotai/kimi-k3.1-pro', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'minimaxai/minimax-m3.1-flash', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'minimaxai/minimax-m3.1-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'z-ai/glm-5.3-flash', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'perplexity-ai/pplx-decider-v1.3', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/decisions', upstreamModelId: 'perplexity-ai/pplx-decider-v1.3', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'nvidia/nemotron-3.5-decision-8b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/systemone', upstreamModelId: 'nvidia/nemotron-3.5-decision-8b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'kumo-tabular', provider: 'nvidia', endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/predictions', upstreamModelId: 'kumo-tabular', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+  { internalModelId: 'kumo-relational', provider: 'nvidia', endpoint: 'https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-relational/predictions', upstreamModelId: 'kumo-relational', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
+] as const;
+
+export function getDirectModelBinding(internalModelId: string): DirectModelBinding | null {
+  return DIRECT_MODEL_BINDINGS.find((binding) => binding.internalModelId === internalModelId) ?? null;
+}
+
 export function isOrcaRouterModel(model?: string | null): model is OrcaRouterModelId {
   return Boolean(
     model && (ORCAROUTER_MODEL_IDS as readonly string[]).includes(model.trim())
@@ -532,18 +565,19 @@ type ModelCacheLane = 'stage1' | 'stage1_audio' | 'stage2';
 const WORKING_MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 const workingModelCache = new Map<string, { model: string; expiresAt: number }>();
 
-function hashKeyForModelCache(apiKey: string, lane: ModelCacheLane): string {
-  const digest = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
-  return `${lane}:${digest}`;
+function hashKeyForModelCache(apiKey: string, lane: ModelCacheLane, scope = 'gemini:default'): string {
+  const digest = crypto.createHash('sha256').update(`${scope}:${apiKey}`).digest('hex').slice(0, 16);
+  return `${lane}:${scope}:${digest}`;
 }
 
 export function getCachedWorkingModel(
   apiKey: string,
   lane: ModelCacheLane,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  scope = 'gemini:default'
 ): string | null {
   if (!apiKey) return null;
-  const key = hashKeyForModelCache(apiKey, lane);
+  const key = hashKeyForModelCache(apiKey, lane, scope);
   const entry = workingModelCache.get(key);
   if (!entry) return null;
   if (entry.expiresAt <= nowMs) {
@@ -557,14 +591,15 @@ export function recordWorkingModel(
   apiKey: string,
   lane: ModelCacheLane,
   model: string,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  scope = 'gemini:default'
 ): void {
   const trimmed = (model || '').trim();
   if (!apiKey || !trimmed) return;
   if (workingModelCache.size > 64) {
     workingModelCache.clear();
   }
-  workingModelCache.set(hashKeyForModelCache(apiKey, lane), {
+  workingModelCache.set(hashKeyForModelCache(apiKey, lane, scope), {
     model: trimmed,
     expiresAt: nowMs + WORKING_MODEL_CACHE_TTL_MS,
   });
@@ -573,10 +608,11 @@ export function recordWorkingModel(
 export function evictWorkingModel(
   apiKey: string,
   lane: ModelCacheLane,
-  failedModel?: string
+  failedModel?: string,
+  scope = 'gemini:default'
 ): void {
   if (!apiKey) return;
-  const key = hashKeyForModelCache(apiKey, lane);
+  const key = hashKeyForModelCache(apiKey, lane, scope);
   const existing = workingModelCache.get(key);
   if (!existing) return;
   if (!failedModel || existing.model === failedModel.trim()) {

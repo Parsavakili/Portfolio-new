@@ -107,6 +107,27 @@ test('sanitizeMessagesForStorage strips refinedPrompt, base64 previewUrl, and tr
   assert.equal(cleaned.some((m) => m.id === 'e1'), false);
 });
 
+test('session sanitization retains resumable orchestration job identifiers and status', () => {
+  const [saved] = sanitizeMessagesForStorage([
+    { id: 'u', role: 'user', text: 'Continue the paper draft' },
+    {
+      id: 'a',
+      role: 'assistant',
+      text: 'Draft checkpoint',
+      orchestrationData: {
+        mode: 'academic-writer',
+        jobId: 'paper_checkpoint_1',
+        canResume: true,
+        stoppedByUser: true,
+        academicSections: [],
+      },
+    },
+  ]).slice(1);
+  assert.equal(saved.orchestrationData?.jobId, 'paper_checkpoint_1');
+  assert.equal(saved.orchestrationData?.canResume, true);
+  assert.equal(saved.orchestrationData?.stoppedByUser, true);
+});
+
 test('generateSessionTitle trims to 40 chars and normalizes whitespace', () => {
   assert.equal(generateSessionTitle('   '), 'گفتگوی جدید');
   assert.equal(generateSessionTitle('کد    آردوینو\nبرای   سنسور'), 'کد آردوینو برای سنسور');

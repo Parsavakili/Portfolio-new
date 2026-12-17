@@ -6,6 +6,7 @@ import { isMiniCcsProject } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 const LazyMiniCcs3DViewer = lazy(() =>
   import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
@@ -28,6 +29,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const isMiniCcs = isMiniCcsProject(project);
   const isFa = language === 'fa';
+  const dialogRef = useAccessibleDialog(Boolean(project), onClose);
 
   useEffect(() => {
     setActiveImageIndex(0);
@@ -35,17 +37,6 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   }, [project]);
 
   useBodyScrollLock(Boolean(project));
-
-  useEffect(() => {
-    if (!project) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [project, onClose]);
 
   if (!project) return null;
 
@@ -81,6 +72,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="project-modal-title"

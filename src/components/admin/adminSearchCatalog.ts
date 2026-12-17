@@ -7,6 +7,7 @@ export type AdminTabId =
   | 'sections'
   | 'seo'
   | 'ai_assistant'
+  | 'ai_studio'
   | 'security'
   | 'backup'
   | 'cms_projects'

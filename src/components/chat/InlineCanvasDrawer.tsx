@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   Check,
   Copy,
@@ -27,6 +28,7 @@ export const InlineCanvasDrawer: React.FC<InlineCanvasDrawerProps> = ({
   const [content, setContent] = useState(initialContent);
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
   const [saved, setSaved] = useState(false);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -42,8 +44,11 @@ export const InlineCanvasDrawer: React.FC<InlineCanvasDrawerProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={title}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[75] flex items-center justify-end bg-black/60 backdrop-blur-sm"
     >
@@ -98,6 +103,7 @@ export const InlineCanvasDrawer: React.FC<InlineCanvasDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label={isRtl ? 'بستن ویرایشگر' : 'Close editor'}
               className="rounded-lg p-1 text-slate-400 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -109,6 +115,7 @@ export const InlineCanvasDrawer: React.FC<InlineCanvasDrawerProps> = ({
         <div className="flex-1 overflow-hidden p-4">
           {activeTab === 'edit' ? (
             <textarea
+              aria-label={isRtl ? 'ویرایش محتوا' : 'Edit content'}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="h-full w-full resize-none rounded-xl border border-white/10 bg-slate-950 p-4 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-400/50 focus:outline-none"

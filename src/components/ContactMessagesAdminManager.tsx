@@ -230,7 +230,7 @@ export const ContactMessagesAdminManager: React.FC<
       {/* Filter Bar + Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          role="tablist"
+          role="group"
           aria-label={isFa ? 'فیلتر وضعیت پیام‌ها' : 'Message Status Filter'}
           className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-900/90 p-1"
         >
@@ -240,8 +240,7 @@ export const ContactMessagesAdminManager: React.FC<
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setStatusFilter(tab.id)}
                 className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   active

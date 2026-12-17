@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   Check,
   Compass,
@@ -49,6 +50,7 @@ export const SkillStoreModal: React.FC<SkillStoreModalProps> = ({
   const [copiedCliId, setCopiedCliId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -94,8 +96,11 @@ export const SkillStoreModal: React.FC<SkillStoreModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isRtl ? 'فروشگاه مهارت‌های افزونه' : 'External Skill Store'}
       data-testid="skill-store-modal"
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md animate-in fade-in duration-150"
@@ -136,6 +141,7 @@ export const SkillStoreModal: React.FC<SkillStoreModalProps> = ({
             <Search className="absolute start-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
             <input
               type="text"
+              aria-label={isRtl ? 'جستجو در مهارت‌ها' : 'Search skills'}
               placeholder={isRtl ? 'جستجو در مهارت‌ها...' : 'Search skills, tags, authors...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
