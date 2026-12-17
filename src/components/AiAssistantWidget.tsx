@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
+  Brain,
   Bug,
   Check,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   Trash2,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   MAX_VOICE_DURATION_SEC,
@@ -51,6 +53,10 @@ import { useSpaceStore } from '../store/useSpaceStore';
 import { useCustomerStore } from '../store/useCustomerStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { createAiNetworkDiagnostic, type AiNetworkDiagnostic } from '../utils/networkErrors';
+import {
+  buildAiEndpointUrl,
+  fetchAiWithVercelFallback,
+} from '../utils/aiBackendRouting';
 import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import {
   ChatAttachmentMeta,
@@ -78,12 +84,11 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {
   CHAT_MODEL_CATALOG,
+  DEFAULT_FAST_CHAT_MODEL_ID,
   GEMINI_MODELS,
-  SMART_ORCHESTRATOR_MODEL_ID,
   isAcademicWriterModel,
   isAnyOrchestrationMode,
   isAutonomousAgentModel,
-  isNvidiaModel,
 } from '../services/modelConfig';
 import { getOrchestrationModeUiMeta } from '../services/orchestrationModes';
 import { buildOrchestrationResumeTargets } from '../services/runtime/orchestrationResume';
@@ -100,6 +105,10 @@ import { CodeBlock } from './CodeBlock';
 import { ArtifactInlineCard, ArtifactWorkbenchPane } from './ArtifactPreviewPanel';
 import { DebugInspectorPanel } from './DebugInspectorPanel';
 import { VoiceMessageBubble } from './VoiceMessageBubble';
+import {
+  MAGMA_EMBER_ACCENT,
+  resolveMagmaAssistantName,
+} from './chat/MagmaMascot';
 import type {
   AcademicPaperConfig,
   OrchestrationLiveState,
@@ -473,17 +482,9 @@ const INTENT_LABELS_EN: Record<string, string> = {
   general: 'General Q&A',
 };
 
-function normalizeHexColor(raw: string | undefined, fallback = '#06B6D4'): string {
+function normalizeHexColor(raw: string | undefined, fallback = '#FF5A36'): string {
   const val = typeof raw === 'string' ? raw.trim() : '';
   return /^#[0-9a-fA-F]{6}$/.test(val) ? val.toUpperCase() : fallback;
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const safe = normalizeHexColor(hex);
-  const r = parseInt(safe.slice(1, 3), 16);
-  const g = parseInt(safe.slice(3, 5), 16);
-  const b = parseInt(safe.slice(5, 7), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function isLightAccent(hex: string): boolean {
@@ -514,9 +515,10 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
   const blogPosts = useBlogStore((s) => s.posts);
   const selectedPostSlug = useBlogStore((s) => s.selectedPostSlug);
 
-  const assistantName = isRtl
-    ? siteSettings.aiAssistantNameFa
-    : siteSettings.aiAssistantNameEn;
+  const assistantName = resolveMagmaAssistantName(
+    isRtl ? siteSettings.aiAssistantNameFa : siteSettings.aiAssistantNameEn,
+    isRtl
+  );
   const welcomeMessage = isRtl
     ? siteSettings.aiWelcomeMessageFa
     : siteSettings.aiWelcomeMessageEn;
@@ -670,9 +672,9 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const modelMenuRef = useRef<HTMLDivElement>(null);
   const [selectedModel, setSelectedModel] = useState<string>(() => {
-    if (typeof window === 'undefined') return SMART_ORCHESTRATOR_MODEL_ID;
+    if (typeof window === 'undefined') return DEFAULT_FAST_CHAT_MODEL_ID;
     try {
-      const saved = window.localStorage.getItem('pv_ai_selected_model');
+      const saved = window.localStorage.getItem('pv_ai_selected_model_v2');
       if (
         saved &&
         (saved === 'auto' || CHAT_MODEL_CATALOG.some((m) => m.id === saved))
@@ -682,12 +684,12 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
     } catch {
       // Ignore storage read errors
     }
-    return SMART_ORCHESTRATOR_MODEL_ID;
+    return DEFAULT_FAST_CHAT_MODEL_ID;
   });
   const handleSelectChatModel = useCallback((modelId: string) => {
     setSelectedModel(modelId);
     try {
-      window.localStorage.setItem('pv_ai_selected_model', modelId);
+      window.localStorage.setItem('pv_ai_selected_model_v2', modelId);
     } catch {
       // Ignore storage write errors
     }
@@ -912,6 +914,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
       const controller = spiderCrawlEngine.start({
         ...opts,
         useBackendProxy: true,
+        proxyEndpoint: buildAiEndpointUrl('/api/scraper/crawl'),
         actor: spiderActor,
         authBearerToken: authToken || undefined,
         onProgress: (nextProgress) => {
@@ -946,7 +949,6 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTimeSec, setRecordingTimeSec] = useState(0);
   const [audioLevels, setAudioLevels] = useState<number[]>(() => Array(12).fill(0.18));
-  const [hasLiveAnalyser, setHasLiveAnalyser] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -969,7 +971,6 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
       }
       audioContextRef.current = null;
     }
-    setHasLiveAnalyser(false);
     setAudioLevels(Array(12).fill(0.18));
   }, []);
 
@@ -1033,7 +1034,6 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) {
-        setHasLiveAnalyser(false);
         return;
       }
       const ctx = new AudioCtx();
@@ -1043,7 +1043,6 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
       analyser.smoothingTimeConstant = 0.72;
       source.connect(analyser);
       audioContextRef.current = ctx;
-      setHasLiveAnalyser(true);
 
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
       let lastUpdate = 0;
@@ -1064,7 +1063,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
       };
       analyserRafRef.current = window.requestAnimationFrame(tick);
     } catch {
-      setHasLiveAnalyser(false);
+      // Fallback to static bars if Web Audio API is unavailable
     }
   }, []);
 
@@ -1297,7 +1296,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
       'X-Guest-Fingerprint': getOrComputeDeviceFingerprint(),
     };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    fetch('/api/ai/guest-quota', { headers, cache: 'no-store' })
+    fetchAiWithVercelFallback('/api/ai/guest-quota', { headers, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
@@ -1936,6 +1935,8 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
     );
 
     const resolvedChatModel = selectedModel === 'auto' ? siteSettings.aiModel : selectedModel;
+    const isFastDirectRequest =
+      selectedModel === DEFAULT_FAST_CHAT_MODEL_ID && !isAnyOrchestrationMode(resolvedChatModel);
     const isAcademicMode = isAcademicWriterModel(resolvedChatModel);
     const isAgentMode = isAutonomousAgentModel(resolvedChatModel);
 
@@ -2061,7 +2062,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
 
     if (activeSpecializedMode) {
       setClientProxySettings({
-        proxyEndpoint: '/api/llm/chat',
+        proxyEndpoint: buildAiEndpointUrl('/api/llm/chat'),
         authBearerToken: originAuth.authToken || undefined,
       });
 
@@ -2245,7 +2246,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
         requestHeaders['X-Guest-Fingerprint'] = getOrComputeDeviceFingerprint();
       }
 
-      const res = await fetch('/api/ai/chat', {
+      const res = await fetchAiWithVercelFallback('/api/ai/chat', {
         method: 'POST',
         headers: requestHeaders,
         signal: requestAbortController.signal,
@@ -2255,6 +2256,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
           history: historySnapshot,
           language,
           ...(selectedModel !== 'auto' ? { model: selectedModel } : {}),
+          ...(isFastDirectRequest ? { fastDirect: true } : {}),
           pageContext: buildPageContext(),
           webScrape: useWebScrape,
           artifactMode: useArtifactMode,
@@ -2597,7 +2599,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
           } else {
             fallbackHeaders['X-Guest-Fingerprint'] = getOrComputeDeviceFingerprint();
           }
-          const fallbackRes = await fetch('/api/ai/chat', {
+          const fallbackRes = await fetchAiWithVercelFallback('/api/ai/chat', {
             method: 'POST',
             headers: fallbackHeaders,
             signal: requestAbortController.signal,
@@ -2606,6 +2608,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               history: historySnapshot,
               language,
               ...(selectedModel !== 'auto' ? { model: selectedModel } : {}),
+              ...(isFastDirectRequest ? { fastDirect: true } : {}),
               pageContext: buildPageContext(),
               webScrape: useWebScrape,
               artifactMode: useArtifactMode,
@@ -3236,17 +3239,19 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
   };
 
   const activeOrchMeta = getOrchestrationModeUiMeta(activeModelMeta.id);
-  const activeModelDisplayShortLabel = activeOrchMeta
+  const isFastDirectActive = selectedModel === DEFAULT_FAST_CHAT_MODEL_ID;
+  const activeModelDisplayShortLabel = isFastDirectActive
     ? isRtl
-      ? activeOrchMeta.shortLabelFa
-      : activeOrchMeta.shortLabelEn
-    : activeModelMeta.shortLabel;
+      ? `حالت سریع · ${activeModelMeta.shortLabel}`
+      : `Fast Direct · ${activeModelMeta.shortLabel}`
+    : activeOrchMeta
+      ? isRtl
+        ? activeOrchMeta.shortLabelFa
+        : activeOrchMeta.shortLabelEn
+      : activeModelMeta.shortLabel;
 
-  // Liquid Glass mode & surface styling
-  const isLiquidGlass = siteSettings.enableLiquidGlassMode;
-  const surfaceClass = isLiquidGlass
-    ? 'backdrop-blur-2xl bg-[#030914]/92 md:bg-[#030914]/82 border border-white/28 shadow-[0_30px_90px_rgba(2,6,23,0.95),inset_0_1px_0_rgba(255,255,255,0.35)]'
-    : 'border bg-[#050c1a] shadow-[0_24px_60px_rgba(2,6,23,0.92)]';
+  // Sculptural Low-Power OLED Obsidian shell (zero continuous blur/GPU overhead)
+  const surfaceClass = 'magma-shell';
 
   const intentLabels = isRtl ? INTENT_LABELS_FA : INTENT_LABELS_EN;
 
@@ -3260,14 +3265,16 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
           dir={isRtl ? 'rtl' : 'ltr'}
           aria-label={isRtl ? `باز کردن ${assistantName}` : `Open ${assistantName}`}
           title={assistantName}
-          style={{
-            borderColor: hexToRgba(accentHex, 0.55),
-            boxShadow: `0 8px 28px ${hexToRgba(accentHex, 0.28)}`,
-          }}
-          className={`fixed z-30 ${launcherVisibilityClass} h-12 w-12 items-center justify-center gap-2 rounded-full border bg-[#050d1c]/95 p-0 text-xs font-semibold text-white backdrop-blur-md transition-transform hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 lg:h-11 lg:w-auto lg:px-4 ${launcherPosClass}`}
+          className={`magma-launcher-3d fixed z-30 ${launcherVisibilityClass} h-[34px] w-[34px] !min-h-0 items-center justify-center gap-2 rounded-full p-0 text-xs font-bold text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070A] lg:h-10 lg:w-auto lg:px-3 ${launcherPosClass}`}
         >
-          <Sparkles className="h-4.5 w-4.5 shrink-0 lg:h-4 lg:w-4" style={{ color: accentHex }} />
-          <span className="hidden max-w-[160px] truncate lg:inline">{assistantName}</span>
+          <Brain className="h-4 w-4 shrink-0 text-[#FF5A36]" aria-hidden="true" />
+          <span
+            className={`hidden max-w-[160px] truncate lg:inline ${
+              isRtl ? 'magma-display-fa text-[13px]' : 'magma-tech-en text-[13px]'
+            }`}
+          >
+            {assistantName}
+          </span>
         </button>
       )}
 
@@ -3283,17 +3290,14 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
           style={
             isMaximized
               ? undefined
-              : {
-                  borderColor: hexToRgba(accentHex, 0.45),
-                  ...(dialogSize && isDesktopViewport
-                    ? {
-                        width: `${dialogSize.width}px`,
-                        height: `${dialogSize.height}px`,
-                        maxWidth: 'calc(100vw - 2rem)',
-                        maxHeight: 'calc(100dvh - 2rem)',
-                      }
-                    : {}),
-                }
+              : dialogSize && isDesktopViewport
+                ? {
+                    width: `${dialogSize.width}px`,
+                    height: `${dialogSize.height}px`,
+                    maxWidth: 'calc(100vw - 2rem)',
+                    maxHeight: 'calc(100dvh - 2rem)',
+                  }
+                : undefined
           }
           onDragOver={(e) => {
             if (e.dataTransfer?.types?.includes('Files')) {
@@ -3313,45 +3317,56 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               void handleAddFiles(e.dataTransfer.files);
             }
           }}
-          className={`fixed flex flex-col overflow-hidden text-slate-100 transition-opacity duration-150 ${
+          className={`fixed flex flex-col overflow-hidden bg-[#07070A] text-[#EAEAEE] transition-opacity duration-150 ${
             isMaximized
-              ? 'inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#12161F]'
+              ? 'inset-0 z-[70] h-[100dvh] w-screen rounded-none'
               : activeArtifact
-                ? `inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#050c1a] md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(640px,calc(100dvh-6.5rem))]' : 'md:h-[min(680px,calc(100dvh-4.5rem))]'} md:w-[min(960px,calc(100vw-2rem))] md:rounded-2xl ${surfaceClass} ${dialogPosClass}`
-                : `inset-0 z-[70] h-[100dvh] w-screen rounded-none bg-[#050c1a] md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(560px,calc(100dvh-7.5rem))]' : 'md:h-[min(580px,calc(100dvh-5rem))]'} md:w-[min(430px,calc(100vw-2rem))] md:rounded-2xl ${surfaceClass} ${dialogPosClass}`
+                ? `inset-0 z-[70] h-[100dvh] w-screen rounded-none md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(640px,calc(100dvh-6.5rem))]' : 'md:h-[min(680px,calc(100dvh-4.5rem))]'} md:w-[min(960px,calc(100vw-2rem))] md:rounded-[22px] ${surfaceClass} ${dialogPosClass}`
+                : `inset-0 z-[70] h-[100dvh] w-screen rounded-none md:inset-auto md:z-40 ${viewMode === '3D' ? 'md:h-[min(580px,calc(100dvh-7rem))]' : 'md:h-[min(610px,calc(100dvh-4.5rem))]'} md:w-[min(440px,calc(100vw-2rem))] md:rounded-[22px] ${surfaceClass} ${dialogPosClass}`
           }`}
         >
           {isDraggingFile && (
-            <div className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-cyan-400 bg-[#050d1c]/90 text-cyan-200">
-              <Upload className="h-8 w-8 text-cyan-400" />
-              <p className="text-sm font-semibold">
+            <div className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[#FF5A36]/75 bg-[#07070A]/95 text-[#F4F4F7]">
+              <Upload className="h-8 w-8 text-[#FF5A36]" />
+              <p className="magma-display-fa text-sm font-bold">
                 {isRtl
                   ? 'عکس یا فایل متنی را اینجا رها کنید'
                   : 'Drop an image or text file here'}
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="magma-mono text-[11px] text-[#8E8E9E]">
                 PNG, JPG, WEBP, GIF, TXT, MD, JSON, CODE
               </p>
             </div>
           )}
-          {/* Header */}
-          <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/12 bg-slate-900/85 px-3.5 pt-[max(0.65rem,env(safe-area-inset-top))] pb-2.5 md:px-4 md:py-3">
+          {/* Compact Floating 3D Header */}
+          <div className="magma-header-bar relative flex shrink-0 items-center justify-between gap-2 px-3.5 pt-[max(0.7rem,env(safe-area-inset-top))] pb-2.5 md:px-4 md:py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border"
-                style={{
-                  borderColor: hexToRgba(accentHex, 0.4),
-                  backgroundColor: hexToRgba(accentHex, 0.16),
-                  color: accentHex,
-                }}
-              >
-                <Bot className="h-4.5 w-4.5" />
+              <div className="magma-key-indented group flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-[#121218] transition-transform duration-150 hover:scale-[1.04]">
+                <Brain className="h-4 w-4 text-[#FF5A36]" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">
-                  {assistantName}
-                </p>
-                <div ref={modelMenuRef} className="relative mt-0.5">
+                <div className="flex items-center gap-2">
+                  <p
+                    className={`truncate font-bold text-[#F6F6F9] ${
+                      isRtl ? 'magma-display-fa text-[14.5px] leading-tight' : 'magma-tech-en text-[14px] leading-tight'
+                    }`}
+                  >
+                    {assistantName}
+                  </p>
+                  <span
+                    data-testid="magma-eco-status"
+                    className="magma-eco-badge inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-medium"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+                    <span className="whitespace-nowrap sm:hidden">
+                      {isRtl ? 'کم‌مصرف' : 'Eco'}
+                    </span>
+                    <span className="hidden whitespace-nowrap sm:inline">
+                      {isRtl ? 'کم‌مصرف • Eco-Mode' : 'Eco-Mode'}
+                    </span>
+                  </span>
+                </div>
+                <div ref={modelMenuRef} className="relative mt-1">
                   <button
                     type="button"
                     data-testid="ai-header-model-btn"
@@ -3359,30 +3374,29 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     onClick={() => setModelMenuOpen((prev) => !prev)}
                     aria-expanded={modelMenuOpen}
                     aria-label={isRtl ? 'انتخاب مدل هوش مصنوعی' : 'Select AI model'}
-                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-white/10 bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 transition-colors hover:border-cyan-400/50 hover:text-cyan-200 disabled:opacity-50"
+                    className="magma-pill-3d inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium disabled:opacity-50"
                   >
-                    {activeOrchMeta ? (
+                    {isFastDirectActive ? (
+                      <Zap className="h-3 w-3 shrink-0 text-[#FF5A36]" />
+                    ) : activeOrchMeta ? (
                       <OrchestrationModeIcon
                         iconKey={activeOrchMeta.iconKey}
-                        className={`h-2.5 w-2.5 shrink-0 ${activeOrchMeta.iconColorClass}`}
+                        className="h-3 w-3 shrink-0 text-[#FF5A36]"
                       />
                     ) : (
-                      <Cpu
-                        className={`h-2.5 w-2.5 shrink-0 ${
-                          isNvidiaModel(activeModelMeta.id)
-                            ? 'text-emerald-400'
-                            : 'text-cyan-400'
-                        }`}
-                      />
+                      <Cpu className="h-3 w-3 shrink-0 text-[#FF5A36]" />
                     )}
-                    <span dir={isRtl && Boolean(activeOrchMeta) ? 'rtl' : 'ltr'} className="truncate">
+                    <span
+                      dir={isRtl && (isFastDirectActive || Boolean(activeOrchMeta)) ? 'rtl' : 'ltr'}
+                      className={`truncate ${isFastDirectActive || activeOrchMeta ? '' : 'magma-tech-en font-semibold'}`}
+                    >
                       {selectedModel === 'auto'
                         ? `Auto · ${activeModelDisplayShortLabel}`
                         : activeModelDisplayShortLabel}
                     </span>
                     <ChevronDown
-                      className={`h-2.5 w-2.5 shrink-0 text-slate-400 transition-transform ${
-                        modelMenuOpen ? 'rotate-180 text-cyan-300' : ''
+                      className={`h-3 w-3 shrink-0 text-[#9C9CAA] transition-transform duration-150 ${
+                        modelMenuOpen ? 'rotate-180 text-[#FF5A36]' : ''
                       }`}
                     />
                   </button>
@@ -3391,19 +3405,71 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     <div
                       dir={isRtl ? 'rtl' : 'ltr'}
                       data-testid="ai-header-model-menu"
-                      style={{ maxHeight: 'min(55vh, 420px)', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}
-                      className={`fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_4.5rem)] z-50 mx-auto w-auto max-w-md max-h-[70vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#3E4451] bg-[#161B22] p-2 pb-4 shadow-2xl md:absolute md:inset-x-auto md:top-full md:mt-1.5 md:max-h-[70dvh] md:w-[22rem] md:max-w-none md:mx-0 ${
+                      style={{
+                        maxHeight: isMaximized ? 'min(66dvh, 520px)' : 'min(58dvh, 420px)',
+                        overflowY: 'auto',
+                        WebkitOverflowScrolling: 'touch',
+                      }}
+                      className={`magma-popover fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_4.6rem)] z-50 mx-auto w-auto max-w-md overflow-y-auto overscroll-contain rounded-2xl p-2.5 pb-4 md:absolute md:inset-x-auto md:top-full md:mt-2 md:w-[23rem] md:max-w-none md:mx-0 ${
                         isRtl ? 'md:left-auto md:right-0' : 'md:right-auto md:left-0'
                       }`}
                     >
-                      <div className="border-b border-white/8 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
-                        {isRtl ? 'حالت‌های ارکستراسیون چندمدله' : 'Multi-Agent Orchestration Modes'}
+                      <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/[0.06] px-2 pb-2">
+                        <span className="magma-display-fa text-[11px] font-bold text-[#EAEAEE]">
+                          {isRtl ? 'انتخاب مدل و حالت هوش مصنوعی' : 'Model & Orchestration'}
+                        </span>
+                        <span className="magma-eco-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-medium">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+                          <span>{isRtl ? 'کم‌مصرف • Eco' : 'Eco Battery'}</span>
+                        </span>
                       </div>
-                      <div className="border-b border-white/8 bg-slate-950/50 p-2">
-                        <p className="mb-1.5 px-1 text-[10px] font-medium text-slate-400">
+
+                      <div className="mb-2 rounded-xl border border-white/[0.06] bg-[#08080B] p-2">
+                        <p className="mb-1.5 px-1 text-[10px] font-medium text-[#8E8E9E]">
                           {isRtl ? 'سبک گفتگو' : 'Chat style'}
                         </p>
                         <ExtensionToolsBar isRtl={isRtl} variant="modes" preferences={extensionPreferences} onPreferencesChange={syncExtensionPreferences} />
+                      </div>
+
+                      {/* Fast Direct Default Mode */}
+                      <div className="mb-2">
+                        <button
+                          type="button"
+                          aria-pressed={isFastDirectActive}
+                          data-testid="ai-model-option-fast-direct"
+                          onClick={() => handleSelectChatModel(DEFAULT_FAST_CHAT_MODEL_ID)}
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start transition-colors ${
+                            isFastDirectActive
+                              ? 'magma-surface-raised border-[#FF5A36]/60 bg-[#171316] text-[#F5F5F8]'
+                              : 'magma-surface-raised text-[#EAEAEE]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Zap className="h-3.5 w-3.5 shrink-0 text-[#FF5A36]" />
+                              <span className="truncate text-xs font-bold text-[#F4F4F7]">
+                                {isRtl ? 'حالت سریع (پاسخ مستقیم)' : 'Fast Direct Mode'}
+                              </span>
+                              <span className="magma-eco-badge shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-semibold">
+                                {isRtl ? 'پیش‌فرض' : 'Default'}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10px] text-[#9C9CAA]">
+                              {isRtl
+                                ? 'پاسخ‌دهی فوری و مستقیم بدون تاخیر ارکستراسیون چندمرحله‌ای'
+                                : 'Instant direct answers with zero multi-stage orchestrator overhead'}
+                            </p>
+                          </div>
+                          {isFastDirectActive && (
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A36]/15 text-[#FF5A36]">
+                              <Check className="h-3 w-3 stroke-[2.5]" />
+                            </span>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="px-2 py-1 text-[10px] font-semibold text-[#8E8E9E]">
+                        {isRtl ? 'حالت‌های ارکستراسیون چندمدله' : 'Multi-Agent Orchestration Modes'}
                       </div>
                       <FeaturedOrchestrationModeGrid
                         selectedModel={selectedModel}
@@ -3415,10 +3481,11 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           openGuestAuthModal();
                         }}
                       />
-                      <div className="mt-1 border-y border-white/8 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
+
+                      <div className="mt-2 border-t border-white/[0.06] px-2 pt-2.5 pb-1.5 text-[10px] font-semibold text-[#8E8E9E]">
                         {isRtl ? 'مدل‌های تکی مستقیم' : 'Direct Individual Models'}
                       </div>
-                      <div className="space-y-1 p-1">
+                      <div className="space-y-1.5 p-0.5">
                         {CHAT_MODEL_CATALOG.filter((m) => !isAnyOrchestrationMode(m.id)).map((m) => {
                           const active = selectedModel === m.id;
                           return (
@@ -3428,41 +3495,35 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                               aria-pressed={active}
                               data-testid={`ai-model-option-${m.id}`}
                               onClick={() => handleSelectChatModel(m.id)}
-                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start ${
                                 active
-                                  ? m.provider === 'nvidia'
-                                    ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-100'
-                                    : 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                                  ? 'magma-surface-raised border-[#FF5A36]/55 bg-[#171316] text-[#F5F5F8]'
+                                  : 'magma-surface-raised text-[#EAEAEE]'
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span dir="ltr" className="truncate text-xs font-semibold">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span dir="ltr" className="magma-tech-en truncate text-xs font-semibold text-[#F4F4F7]">
                                     {m.label}
                                   </span>
                                   <span
-                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-semibold ${
                                       m.provider === 'nvidia'
-                                        ? 'bg-emerald-500/20 text-emerald-300'
-                                        : 'bg-cyan-500/20 text-cyan-300'
+                                        ? 'magma-eco-badge'
+                                        : 'border border-white/[0.08] bg-white/[0.04] text-[#B8B8C6]'
                                     }`}
                                   >
                                     {isRtl ? m.badgeFa : m.badgeEn}
                                   </span>
                                 </div>
-                                <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                                <p className="mt-0.5 truncate text-[10px] text-[#9C9CAA]">
                                   {isRtl ? m.descFa : m.descEn}
                                 </p>
                               </div>
                               {active && (
-                                <Check
-                                  className={`h-3.5 w-3.5 shrink-0 ${
-                                    m.provider === 'nvidia'
-                                      ? 'text-emerald-400'
-                                      : 'text-cyan-400'
-                                  }`}
-                                />
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A36]/15 text-[#FF5A36]">
+                                  <Check className="h-3 w-3 stroke-[2.5]" />
+                                </span>
                               )}
                             </button>
                           );
@@ -3471,22 +3532,24 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           type="button"
                           aria-pressed={selectedModel === 'auto'}
                           onClick={() => handleSelectChatModel('auto')}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start ${
                             selectedModel === 'auto'
-                              ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
-                              : 'border border-transparent text-slate-200 hover:bg-white/5'
+                              ? 'magma-surface-raised border-[#FF5A36]/55 bg-[#171316] text-[#F5F5F8]'
+                              : 'magma-surface-raised text-[#EAEAEE]'
                           }`}
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold">
+                            <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                               {isRtl ? 'پیش‌فرض تنظیمات سایت (Auto)' : 'Auto (Site Default)'}
                             </p>
-                            <p className="truncate text-[10px] text-slate-400">
+                            <p className="magma-mono truncate text-[10px] text-[#8E8E9E]">
                               {siteSettings.aiModel}
                             </p>
                           </div>
                           {selectedModel === 'auto' && (
-                            <Check className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A36]/15 text-[#FF5A36]">
+                              <Check className="h-3 w-3 stroke-[2.5]" />
+                            </span>
                           )}
                         </button>
                       </div>
@@ -3496,16 +3559,17 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            {/* Indented circular 3D utility keys */}
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setHistoryDrawerOpen(!historyDrawerOpen)}
                 aria-label={isRtl ? 'تاریخچه گفتگوها' : 'Chat history'}
                 title={isRtl ? 'تاریخچه گفتگوها' : 'Chat history'}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                className={`magma-key-indented inline-flex h-8 w-8 items-center justify-center rounded-full ${
                   historyDrawerOpen
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'border-[#FF5A36]/55 text-[#FF5A36]'
+                    : ''
                 }`}
               >
                 <History className="h-3.5 w-3.5" />
@@ -3525,7 +3589,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                   }}
                   aria-label={isRtl ? 'تغییر اندازه پنجره چت؛ با فلش‌ها تغییر دهید و برای بازنشانی کلیک کنید' : 'Resize chat window; use arrow keys to adjust or click to reset'}
                   title={isRtl ? 'برای تغییر اندازه بکشید · کلیدهای جهت‌دار یا کلیک برای بازنشانی' : 'Drag to resize · use arrow keys or click to reset'}
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${dialogAnchoredLeft ? 'cursor-nesw-resize' : 'cursor-nwse-resize'}`}
+                  className={`magma-key-indented inline-flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] ${dialogAnchoredLeft ? 'cursor-nesw-resize' : 'cursor-nwse-resize'}`}
                 >
                   <Grip className="h-3.5 w-3.5" />
                 </button>
@@ -3551,7 +3615,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       ? 'بزرگ‌نمایی صفحه چت'
                       : 'Maximize chat'
                 }
-                className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white md:inline-flex"
+                className="magma-key-indented hidden h-8 w-8 items-center justify-center rounded-full md:inline-flex"
               >
                 {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               </button>
@@ -3561,7 +3625,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                   onClick={handleClearChat}
                   aria-label={isRtl ? 'پاک کردن گفتگو' : 'Clear conversation'}
                   title={isRtl ? 'پاک کردن گفتگو' : 'Clear conversation'}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                  className="magma-key-indented inline-flex h-8 w-8 items-center justify-center rounded-full"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -3571,7 +3635,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 onClick={handleCloseChat}
                 data-testid="ai-assistant-close"
                 aria-label={isRtl ? 'بستن چت‌بات' : 'Close assistant'}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="magma-key-indented inline-flex h-8 w-8 items-center justify-center rounded-full"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3580,11 +3644,11 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
 
           {/* Main Body with History Sidebar / Drawer & Chat Stream */}
           <div dir="rtl" className="relative flex flex-1 overflow-hidden">
-            {/* Backdrop overlay for smooth slide-over drawer in normal mode or mobile */}
+            {/* Backdrop overlay for smooth slide-over drawer in normal mode or mobile (no GPU blur) */}
             <div
               aria-hidden={!historyDrawerOpen}
               onClick={() => setHistoryDrawerOpen(false)}
-              className={`absolute inset-0 z-[55] bg-black/55 backdrop-blur-xs transition-opacity duration-300 ${
+              className={`absolute inset-0 z-[55] bg-black/70 transition-opacity duration-200 ${
                 isMaximized ? 'md:hidden' : ''
               } ${
                 historyDrawerOpen
@@ -3599,38 +3663,38 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               data-testid="ai-history-drawer"
               aria-label={isRtl ? 'تاریخچه گفتگوها' : 'Chat history'}
               aria-hidden={!historyDrawerOpen}
-              className={`flex shrink-0 flex-col bg-[#161B22] ${
+              className={`flex shrink-0 flex-col bg-[#0B0B0F] ${
                 isRtl ? 'text-right' : 'text-left'
-              } transition-all duration-300 ease-out ${
+              } transition-all duration-200 ease-out ${
                 isMaximized
                   ? historyDrawerOpen
-                    ? 'absolute inset-y-0 right-0 z-[60] w-72 translate-x-0 border-l border-[#3E4451] opacity-100 shadow-2xl md:relative md:inset-auto md:z-20 md:w-72 md:translate-x-0 md:shadow-none'
+                    ? 'absolute inset-y-0 right-0 z-[60] w-72 translate-x-0 border-l border-white/[0.08] opacity-100 shadow-2xl md:relative md:inset-auto md:z-20 md:w-72 md:translate-x-0 md:shadow-none'
                     : 'pointer-events-none absolute inset-y-0 right-0 z-[60] w-72 translate-x-full border-l border-transparent opacity-0 md:relative md:inset-auto md:w-0 md:translate-x-0 md:overflow-hidden md:border-l-0'
                   : historyDrawerOpen
-                    ? 'absolute inset-y-0 right-0 z-[60] w-72 translate-x-0 border-l border-[#3E4451] opacity-100 shadow-2xl'
-                    : 'pointer-events-none absolute inset-y-0 right-0 z-[60] w-72 translate-x-full border-l border-[#3E4451] opacity-0'
+                    ? 'absolute inset-y-0 right-0 z-[60] w-72 translate-x-0 border-l border-white/[0.08] opacity-100 shadow-2xl'
+                    : 'pointer-events-none absolute inset-y-0 right-0 z-[60] w-72 translate-x-full border-l border-white/[0.08] opacity-0'
               }`}
             >
-              <div className="flex w-72 shrink-0 items-center justify-between border-b border-[#3E4451] bg-[#1F242C] px-4 py-3">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <Clock className="h-4 w-4 text-cyan-400" />
+              <div className="magma-header-bar flex w-72 shrink-0 items-center justify-between px-4 py-3">
+                <span className="magma-display-fa flex items-center gap-2 text-xs font-bold text-[#F4F4F7]">
+                  <Clock className="h-4 w-4 text-[#FF5A36]" />
                   {isRtl ? 'تاریخچه گفتگوها' : 'Chat History'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setHistoryDrawerOpen(false)}
                   aria-label={isRtl ? 'بستن تاریخچه' : 'Close history'}
-                  className="rounded-md p-1 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                  className="magma-key-indented inline-flex h-7 w-7 items-center justify-center rounded-full"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <div className="w-72 shrink-0 border-b border-[#3E4451] p-3">
+              <div className="w-72 shrink-0 border-b border-white/[0.06] p-3">
                 <button
                   type="button"
                   onClick={handleNewChat}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-500"
+                  className="magma-send-3d inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
                 >
                   <Plus className="h-4 w-4" />
                   {isRtl ? 'گفتگوی جدید' : 'New Chat'}
@@ -3643,26 +3707,26 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               >
                 {isAuthenticated ? (
                   sessions.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
+                    <p className="py-6 text-center text-xs text-[#8E8E9E]">
                       {isRtl ? 'هیچ گفتگویی ذخیره نشده است.' : 'No saved conversations yet.'}
                     </p>
                   ) : (
                     sessions.map((s) => (
-                      <div key={s.id} className="group flex items-stretch gap-1.5 rounded-lg">
+                      <div key={s.id} className="group flex items-stretch gap-1.5 rounded-xl">
                         <button
                           type="button"
                           aria-pressed={s.id === activeSessionId}
                           onClick={() => handleSelectSession(s.id)}
-                          className={`min-w-0 flex-1 rounded-lg px-3 py-2.5 text-start transition-colors ${
+                          className={`min-w-0 flex-1 rounded-xl px-3 py-2.5 text-start ${
                             s.id === activeSessionId
-                              ? 'border border-cyan-500/40 bg-cyan-500/20 font-medium text-white'
-                              : 'border border-transparent text-slate-300 hover:bg-white/5'
+                              ? 'magma-surface-raised border-[#FF5A36]/50 font-medium text-[#F4F4F7]'
+                              : 'border border-transparent text-[#B8B8C6] hover:bg-white/[0.04]'
                           }`}
                         >
-                          <span className="block truncate text-xs font-medium text-slate-100">
+                          <span className="block truncate text-xs font-medium text-[#EAEAEE]">
                             {s.title === 'گفتگوی جدید' && !isRtl ? 'New Chat' : s.title}
                           </span>
-                          <span className="mt-0.5 block text-[10px] text-slate-400">
+                          <span className="mt-0.5 block text-[10px] text-[#8E8E9E]">
                             {isRtl
                               ? formatRelativeTimeFa(s.updatedAt)
                               : formatRelativeTimeEn(s.updatedAt)}
@@ -3673,7 +3737,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           onClick={(e) => handleDeleteSession(s.id, e)}
                           aria-label={isRtl ? `حذف گفتگوی ${s.title}` : `Delete conversation ${s.title}`}
                           title={isRtl ? 'حذف گفتگو' : 'Delete conversation'}
-                          className="self-center rounded p-1 text-slate-400 opacity-75 transition-opacity hover:bg-rose-500/15 hover:text-rose-400 sm:opacity-0 sm:group-hover:opacity-100"
+                          className="self-center rounded-lg p-1 text-[#8E8E9E] opacity-75 transition-opacity hover:bg-rose-500/15 hover:text-rose-400 sm:opacity-0 sm:group-hover:opacity-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -3681,9 +3745,9 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     ))
                   )
                 ) : (
-                  <div className="space-y-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-center">
-                    <Lock className="mx-auto h-8 w-8 text-amber-400 opacity-85" />
-                    <p className="text-xs leading-relaxed text-slate-300">
+                  <div className="magma-surface-sunken space-y-3 rounded-2xl p-4 text-center">
+                    <Lock className="mx-auto h-7 w-7 text-[#FF5A36] opacity-90" />
+                    <p className="text-xs leading-relaxed text-[#B8B8C6]">
                       {isRtl
                         ? 'تاریخچه و حافظه چندگانه گفتگو مخصوص کاربران عضو است.'
                         : 'Saved chat history and unlimited sessions are available for signed-in users.'}
@@ -3691,7 +3755,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     <button
                       type="button"
                       onClick={openGuestAuthModal}
-                      className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400"
+                      className="magma-send-3d rounded-xl px-4 py-2 text-xs font-bold"
                     >
                       {isRtl ? 'ورود / ثبت‌نام' : 'Sign In / Register'}
                     </button>
@@ -3700,9 +3764,9 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               </div>
 
               {isAuthenticated && sessions.length > 0 && (
-                <div className="w-72 border-t border-[#3E4451] bg-[#1F242C] p-3">
+                <div className="w-72 border-t border-white/[0.06] bg-[#09090D] p-3">
                   {confirmClearAll ? (
-                    <div className="space-y-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2.5 text-center">
+                    <div className="space-y-2 rounded-xl border border-rose-500/35 bg-rose-500/10 p-2.5 text-center">
                       <p className="text-[11px] font-medium text-rose-200">
                         {isRtl
                           ? 'همه گفتگوهای ذخیره‌شده پاک شوند؟'
@@ -3712,14 +3776,14 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         <button
                           type="button"
                           onClick={handleClearAllHistory}
-                          className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-rose-500"
+                          className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-rose-500"
                         >
                           {isRtl ? 'تأیید و پاک‌سازی' : 'Confirm Clear'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmClearAll(false)}
-                          className="rounded-md bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 transition-colors hover:bg-white/20"
+                          className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-[#EAEAEE] transition-colors hover:bg-white/20"
                         >
                           {isRtl ? 'انصراف' : 'Cancel'}
                         </button>
@@ -3741,7 +3805,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
             {/* Chat Column */}
             <div
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:min-w-[320px]"
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#07070A] md:min-w-[320px]"
             >
               <div
                 className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
@@ -3757,10 +3821,10 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                   <div
                     dir={isRtl ? 'rtl' : 'ltr'}
                     data-testid="ai-guest-banner"
-                    className={`mx-2.5 mt-1 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 px-2 py-1 text-[10px] sm:mx-3 sm:px-2.5 sm:py-1.5 ${
+                    className={`magma-surface-sunken mx-3 mt-2 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[10.5px] ${
                       guestLimitReached
-                        ? 'bg-rose-400/5 text-rose-200'
-                        : 'bg-white/[0.03] text-slate-300'
+                        ? 'border-rose-500/35 text-rose-200'
+                        : 'text-[#A6A6B4]'
                     }`}
                   >
                     <span className="min-w-0 leading-snug sm:leading-relaxed">
@@ -3786,8 +3850,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     <button
                       type="button"
                       onClick={openGuestAuthModal}
-                      style={{ backgroundColor: accentHex, color: accentTextOnSolid }}
-                      className="shrink-0 rounded-md px-2.5 py-1 font-semibold transition-opacity hover:opacity-85"
+                      className="magma-pill-3d shrink-0 rounded-full border-[#FF5A36]/45 px-3 py-1 text-[10.5px] font-semibold text-[#F6F6F9]"
                     >
                       <span className="sm:hidden">{isRtl ? 'ورود' : 'Sign In'}</span>
                       <span className="hidden sm:inline">
@@ -3797,7 +3860,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                   </div>
                 )}
 
-              {/* Messages */}
+              {/* Spacious OLED Chat Thread */}
               <div
                 ref={messagesScrollRef}
                 data-allow-scroll="true"
@@ -3815,7 +3878,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                   }
                   lastScrollTopRef.current = currentTop;
                 }}
-                className="min-h-[120px] min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain p-4 text-xs"
+                className="min-h-[120px] min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#07070A] px-4 py-4 text-xs"
               >
                 {messages.map((m, idx) => {
                   const textToCheck = m.transcribedText || m.text || '';
@@ -3939,18 +4002,15 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                             style={{
                               direction: isMsgRTL ? 'rtl' : 'ltr',
                               textAlign: isMsgRTL ? 'right' : 'left',
-                              ...(m.role === 'user'
-                                ? { backgroundColor: accentHex, color: accentTextOnSolid }
-                                : {}),
                             }}
-                            className={`group min-w-0 max-w-[88%] overflow-hidden [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 font-sans ${
+                            className={`group min-w-0 max-w-[90%] overflow-hidden [overflow-wrap:anywhere] rounded-[20px] px-4 py-3.5 ${
                               isMsgRTL ? 'text-right' : 'text-left'
                             } ${
                               m.role === 'user'
-                                ? 'font-medium'
+                                ? 'magma-user-bubble font-medium'
                                 : m.isError
-                                  ? 'border border-rose-500/40 bg-rose-500/12 text-rose-100'
-                                  : 'border border-white/12 bg-white/[0.06] text-slate-100'
+                                  ? 'border border-rose-500/40 bg-rose-950/35 text-rose-100'
+                                  : 'magma-surface-sunken text-[#EAEAEE]'
                             }`}
                           >
                             {m.role === 'assistant' &&
@@ -4038,7 +4098,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                   direction: isMsgRTL ? 'rtl' : 'ltr',
                                   textAlign: isMsgRTL ? 'right' : 'left',
                                 }}
-                                className={`min-w-0 max-w-full ${isMsgRTL ? 'text-right' : 'text-left'} leading-relaxed text-sm text-slate-200 font-sans [overflow-wrap:anywhere]`}
+                                className={`magma-body-fa min-w-0 max-w-full ${isMsgRTL ? 'text-right' : 'text-left'} text-[14px] leading-[1.75] text-[#EAEAEE] [overflow-wrap:anywhere]`}
                               >
                                 {m.orchestrationData?.mode === 'symphony-orchestrator' && (
                                   <SymphonyOrchestrationView
@@ -4176,7 +4236,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                               lastArtifactSeg?.kind === 'markdown' && (
                                                 <span
                                                   aria-hidden="true"
-                                                  className="ms-1 inline-block h-3.5 w-1.5 animate-pulse rounded-xs bg-cyan-400 align-middle"
+                                                  className="ms-1 inline-block h-3.5 w-1.5 rounded-xs bg-[#FF5A36] align-middle"
                                                 />
                                               )}
                                           </React.Fragment>
@@ -4191,18 +4251,15 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                     style={{
                                       color:
                                         loadingStep === 'searching' || loadingStep === 'scraping'
-                                          ? '#34D399'
-                                          : loadingStep === 'orchestrating' ||
-                                              loadingStep === 'synthesizing'
-                                            ? '#C084FC'
-                                            : accentHex,
+                                          ? '#A7F3D0'
+                                          : MAGMA_EMBER_ACCENT,
                                     }}
                                   >
                                     {loadingStep === 'searching' || loadingStep === 'scraping' ? (
-                                      <Globe className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+                                      <Globe className="h-3.5 w-3.5 shrink-0" />
                                     ) : loadingStep === 'orchestrating' ||
                                       loadingStep === 'synthesizing' ? (
-                                      <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+                                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
                                     ) : (
                                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                                     )}
@@ -4286,16 +4343,16 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                     return (
                                       <div
                                         data-testid={`proposals-card-${m.id}`}
-                                        className="mt-3 rounded-xl border border-indigo-400/35 bg-indigo-950/40 p-3 text-xs text-indigo-100 shadow-lg shadow-indigo-950/20 backdrop-blur-sm space-y-2.5"
+                                        className="magma-surface-raised mt-3 rounded-xl p-3 text-xs text-[#EAEAEE] space-y-2.5"
                                       >
-                                        <div className="flex items-center justify-between border-b border-indigo-400/20 pb-1.5 font-semibold text-indigo-300">
+                                        <div className="flex items-center justify-between border-b border-white/[0.08] pb-1.5 font-semibold text-[#F4F4F7]">
                                           <span className="flex items-center gap-1.5">
-                                            <span className="inline-block h-2 w-2 rounded-full bg-indigo-400 animate-pulse" />
+                                            <span className="inline-block h-2 w-2 rounded-full bg-[#FF5A36]" />
                                             {isRtl
                                               ? 'پیشنهادهای ثبت در زمینه پروژه (Living Context)'
                                               : 'Proposed Living Project Context'}
                                           </span>
-                                          <span className="text-[10px] text-indigo-400/70 font-mono">
+                                          <span className="magma-mono text-[10px] text-[#8E8E9E]">
                                             {proposals.glossaryProposals.length + proposals.adrProposals.length}{' '}
                                             {isRtl ? 'مورد' : 'items'}
                                           </span>
@@ -4676,20 +4733,18 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 {loading && !messages.some((m) => m.isStreaming) && (
                   <div className="flex justify-start">
                     <div
-                      className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5"
+                      className="magma-surface-sunken inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-medium"
                       style={{
                         color:
                           loadingStep === 'searching' || loadingStep === 'scraping'
-                            ? '#34D399'
-                            : loadingStep === 'orchestrating' || loadingStep === 'synthesizing'
-                              ? '#C084FC'
-                              : accentHex,
+                            ? '#A7F3D0'
+                            : MAGMA_EMBER_ACCENT,
                       }}
                     >
                       {loadingStep === 'searching' || loadingStep === 'scraping' ? (
-                        <Globe className="h-3.5 w-3.5 animate-pulse" />
+                        <Globe className="h-3.5 w-3.5" />
                       ) : loadingStep === 'orchestrating' || loadingStep === 'synthesizing' ? (
-                        <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                        <Sparkles className="h-3.5 w-3.5" />
                       ) : (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       )}
@@ -4737,7 +4792,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 <div ref={endRef} />
               </div>
 
-              {/* Starter Quick Questions (horizontal swipe carousel on mobile so messages keep generous height) */}
+              {/* Tactile Quiet Suggestion Chips (horizontally scrolling above the Floating 3D Input Dock) */}
               {siteSettings.aiShowStarterPrompts &&
                 !guestLimitReached &&
                 messages.length === 1 &&
@@ -4746,15 +4801,20 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 !loading && (
                   <div
                     data-allow-scroll="true"
-                    style={{ maskImage: isRtl ? 'linear-gradient(to left, #000 0%, #000 88%, transparent 100%)' : 'linear-gradient(to right, #000 0%, #000 88%, transparent 100%)' }}
-                    className="flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-white/10 bg-white/[0.02] px-3 py-2 sm:max-h-36 sm:flex-wrap sm:overflow-x-hidden sm:overflow-y-auto sm:pb-2.5"
+                    data-testid="magma-starter-chips"
+                    style={{
+                      maskImage: isRtl
+                        ? 'linear-gradient(to left, #000 0%, #000 90%, transparent 100%)'
+                        : 'linear-gradient(to right, #000 0%, #000 90%, transparent 100%)',
+                    }}
+                    className="flex shrink-0 flex-nowrap gap-2 overflow-x-auto scrollbar-none [touch-action:pan-x] bg-[#07070A] px-3.5 pt-1 pb-2"
                   >
                     {starterPrompts.map((q) => (
                       <button
                         key={q}
                         type="button"
                         onClick={() => void sendMessage(q)}
-                        className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-start text-[11px] leading-snug font-medium text-slate-200 transition-colors hover:border-cyan-400/30 hover:bg-white/[0.06] sm:shrink sm:whitespace-normal sm:py-1"
+                        className="magma-chip-3d shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-start text-[11.5px] leading-snug font-medium"
                       >
                         {q}
                       </button>
@@ -4844,65 +4904,65 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               )}
 
               {(webScrapeEnabled || artifactModeEnabled || documentFormat || activeCuoptSkills.length > 0 || inspectRefinedPrompt || activeSkill || autoDisciplinesEnabled || extensionPreferences.tutorModeEnabled || extensionPreferences.practiceModeEnabled || extensionPreferences.citationVerifierEnabled || extensionPreferences.activeAssistantId || (projectContextData.enabled && projectContextData.glossary.length + projectContextData.adrs.length > 0)) && (
-                <div dir={isRtl ? 'rtl' : 'ltr'} style={{ maskImage: isRtl ? 'linear-gradient(to left, #000 0%, #000 88%, transparent 100%)' : 'linear-gradient(to right, #000 0%, #000 88%, transparent 100%)' }} className="mx-3 mb-1 flex flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none [&>button]:shrink-0" data-testid="ai-active-tools">
+                <div dir={isRtl ? 'rtl' : 'ltr'} style={{ maskImage: isRtl ? 'linear-gradient(to left, #000 0%, #000 90%, transparent 100%)' : 'linear-gradient(to right, #000 0%, #000 90%, transparent 100%)' }} className="mx-3.5 mb-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none [&>button]:shrink-0" data-testid="ai-active-tools">
                   {webScrapeEnabled && (
-                    <button type="button" onClick={() => setWebScrapeEnabled(false)} aria-label={isRtl ? 'خاموش کردن جستجوی وب' : 'Turn off web search'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Globe className="h-3 w-3 text-cyan-300" /><span>Web</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => setWebScrapeEnabled(false)} aria-label={isRtl ? 'خاموش کردن جستجوی وب' : 'Turn off web search'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Globe className="h-3 w-3 text-[#FF5A36]" /><span>Web</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {artifactModeEnabled && (
-                    <button type="button" onClick={() => setArtifactModeEnabled(false)} aria-label={isRtl ? 'خاموش کردن آرتیفکت' : 'Turn off artifacts'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Layers className="h-3 w-3 text-cyan-300" /><span>Artifacts</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => setArtifactModeEnabled(false)} aria-label={isRtl ? 'خاموش کردن آرتیفکت' : 'Turn off artifacts'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Layers className="h-3 w-3 text-[#FF5A36]" /><span>Artifacts</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {documentFormat && (
-                    <button type="button" onClick={() => setDocumentFormat(null)} aria-label={isRtl ? 'خاموش کردن تولید فایل' : 'Turn off document generation'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <FileText className="h-3 w-3 text-cyan-300" /><span>{documentFormat.toUpperCase()}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => setDocumentFormat(null)} aria-label={isRtl ? 'خاموش کردن تولید فایل' : 'Turn off document generation'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <FileText className="h-3 w-3 text-[#FF5A36]" /><span className="magma-mono">{documentFormat.toUpperCase()}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {activeCuoptSkills.length > 0 && (
-                    <button type="button" onClick={() => setActiveCuoptSkills([])} aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Cpu className="h-3 w-3 text-cyan-300" /><span>cuOpt {activeCuoptSkills.length}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => setActiveCuoptSkills([])} aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Cpu className="h-3 w-3 text-[#22C55E]" /><span className="magma-mono">cuOpt {activeCuoptSkills.length}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {inspectRefinedPrompt && (
-                    <button type="button" onClick={() => setInspectRefinedPrompt(false)} aria-label={isRtl ? 'خاموش کردن دیباگ' : 'Turn off prompt inspector'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Settings className="h-3 w-3 text-cyan-300" /><span>Debug</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => setInspectRefinedPrompt(false)} aria-label={isRtl ? 'خاموش کردن دیباگ' : 'Turn off prompt inspector'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Settings className="h-3 w-3 text-[#FF5A36]" /><span>Debug</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {activeSkill && (
-                    <button type="button" onClick={() => setActiveSkill(null)} aria-label={isRtl ? 'خروج از مهارت فعال' : 'Exit active skill'} className="inline-flex max-w-[150px] items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Sparkles className="h-3 w-3 shrink-0 text-cyan-300" /><span className="truncate">{'command' in activeSkill && activeSkill.command ? activeSkill.command : (isRtl ? 'مهارت فعال' : 'Active skill')}</span><X className="h-2.5 w-2.5 shrink-0" />
+                    <button type="button" onClick={() => setActiveSkill(null)} aria-label={isRtl ? 'خروج از مهارت فعال' : 'Exit active skill'} className="magma-pill-3d inline-flex max-w-[150px] items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Sparkles className="h-3 w-3 shrink-0 text-[#FF5A36]" /><span className="truncate">{'command' in activeSkill && activeSkill.command ? activeSkill.command : (isRtl ? 'مهارت فعال' : 'Active skill')}</span><X className="h-2.5 w-2.5 shrink-0 text-[#8E8E9E]" />
                     </button>
                   )}
                   {autoDisciplinesEnabled && (
-                    <button type="button" onClick={toggleAutoDisciplines} aria-label={isRtl ? 'خاموش کردن انضباط خودکار' : 'Turn off auto disciplines'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Cpu className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'انضباط خودکار' : 'Auto-discipline'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={toggleAutoDisciplines} aria-label={isRtl ? 'خاموش کردن انضباط خودکار' : 'Turn off auto disciplines'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Cpu className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'انضباط خودکار' : 'Auto-discipline'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {projectContextData.enabled && projectContextData.glossary.length + projectContextData.adrs.length > 0 && (
-                    <button type="button" onClick={() => { projectContextStore.toggleEnabled(currentSessionId, false); refreshProjectContext(); }} aria-label={isRtl ? 'خاموش کردن زمینه پروژه' : 'Turn off project context'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <FileText className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'زمینه' : 'Context'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => { projectContextStore.toggleEnabled(currentSessionId, false); refreshProjectContext(); }} aria-label={isRtl ? 'خاموش کردن زمینه پروژه' : 'Turn off project context'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <FileText className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'زمینه' : 'Context'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {extensionPreferences.activeAssistantId && (
-                    <button type="button" onClick={() => updateExtensionPreferences({ activeAssistantId: null })} aria-label={isRtl ? 'حذف دستیار انتخاب‌شده' : 'Clear selected assistant'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Bot className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'دستیار سفارشی' : 'Custom assistant'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => updateExtensionPreferences({ activeAssistantId: null })} aria-label={isRtl ? 'حذف دستیار انتخاب‌شده' : 'Clear selected assistant'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Bot className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'دستیار سفارشی' : 'Custom assistant'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {extensionPreferences.tutorModeEnabled && (
-                    <button type="button" onClick={() => updateExtensionPreferences({ tutorModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تدریس' : 'Turn off tutor mode'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <GraduationCap className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'تدریس' : 'Tutor'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => updateExtensionPreferences({ tutorModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تدریس' : 'Turn off tutor mode'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <GraduationCap className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'تدریس' : 'Tutor'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {extensionPreferences.practiceModeEnabled && (
-                    <button type="button" onClick={() => updateExtensionPreferences({ practiceModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تمرین' : 'Turn off practice mode'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <BookOpen className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'تمرین' : 'Practice'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => updateExtensionPreferences({ practiceModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تمرین' : 'Turn off practice mode'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <BookOpen className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'تمرین' : 'Practice'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                   {extensionPreferences.citationVerifierEnabled && (
-                    <button type="button" onClick={() => updateExtensionPreferences({ citationVerifierEnabled: false })} aria-label={isRtl ? 'خاموش کردن بررسی ارجاعات' : 'Turn off citation checks'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
-                      <Link className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'ارجاع' : 'Citations'}</span><X className="h-2.5 w-2.5" />
+                    <button type="button" onClick={() => updateExtensionPreferences({ citationVerifierEnabled: false })} aria-label={isRtl ? 'خاموش کردن بررسی ارجاعات' : 'Turn off citation checks'} className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]">
+                      <Link className="h-3 w-3 text-[#FF5A36]" /><span>{isRtl ? 'ارجاع' : 'Citations'}</span><X className="h-2.5 w-2.5 text-[#8E8E9E]" />
                     </button>
                   )}
                 </div>
@@ -4956,19 +5016,19 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 <div
                   dir={isRtl ? 'rtl' : 'ltr'}
                   data-testid="ai-guest-limit-gate"
-                  className="flex shrink-0 flex-col gap-2.5 border-t border-white/12 bg-[#161B22] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="magma-surface-sunken mx-3 mb-3 flex shrink-0 flex-col gap-2.5 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-start gap-2.5 text-xs text-slate-200">
-                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/15 text-amber-300">
+                  <div className="flex items-start gap-2.5 text-xs text-[#EAEAEE]">
+                    <span className="magma-key-indented mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#FF5A36]">
                       <Lock className="h-4 w-4" />
                     </span>
                     <div className="space-y-0.5">
-                      <p className="font-semibold text-white">
+                      <p className="font-semibold text-[#F6F6F9]">
                         {isRtl
                           ? 'سقف ۱ سوال رایگان مهمان تکمیل شد'
                           : 'Free guest limit reached (1 question)'}
                       </p>
-                      <p className="text-[11px] leading-relaxed text-slate-300">
+                      <p className="text-[11px] leading-relaxed text-[#A6A6B4]">
                         {isRtl
                           ? 'کاربران عضو به‌صورت کاملاً آزاد و نامحدود می‌توانند با هوش مصنوعی گفتگو کنند و تاریخچه چت داشته باشند.'
                           : 'Sign in or create a free account for unlimited AI chat and saved conversation history.'}
@@ -4979,11 +5039,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     type="button"
                     data-testid="ai-guest-limit-login-btn"
                     onClick={openGuestAuthModal}
-                    style={{
-                      backgroundColor: accentHex,
-                      color: accentTextOnSolid,
-                    }}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg transition-opacity hover:opacity-90"
+                    className="magma-send-3d inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold"
                   >
                     <Lock className="h-3.5 w-3.5" />
                     <span>{isRtl ? 'ورود / ثبت‌نام رایگان' : 'Sign In / Register Free'}</span>
@@ -4993,19 +5049,18 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 <div
                   dir={isRtl ? 'rtl' : 'ltr'}
                   data-testid="ai-voice-recorder-bar"
-                  className="flex shrink-0 items-center justify-between gap-2.5 border-t border-white/12 bg-[#161B22] px-3 py-2.5"
+                  className="magma-input-dock mx-3 mb-3 flex shrink-0 items-center justify-between gap-2.5 rounded-[20px] px-3.5 py-2.5"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span className="relative flex h-2.5 w-2.5 shrink-0">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#FF5A36]" />
                     </span>
                     <div className="flex shrink-0 flex-col">
                       <span
-                        className={`font-mono text-xs font-semibold tabular-nums ${
+                        className={`magma-mono text-xs font-semibold tabular-nums ${
                           recordingTimeSec >= VOICE_WARNING_THRESHOLD_SEC
                             ? 'text-amber-300'
-                            : 'text-slate-100'
+                            : 'text-[#F4F4F7]'
                         }`}
                       >
                         {formatVoiceDuration(recordingTimeSec, true)} / 01:00
@@ -5019,7 +5074,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       )}
                     </div>
 
-                    {/* Live Web Audio API AnalyserNode Bars (with smooth fallback animation) */}
+                    {/* Live Web Audio API AnalyserNode Bars */}
                     <div
                       aria-hidden="true"
                       className="flex h-7 flex-1 items-center justify-center gap-1 overflow-hidden px-1"
@@ -5029,13 +5084,12 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           key={i}
                           style={{
                             height: `${Math.round(Math.max(18, Math.min(100, level * 100)))}%`,
-                            animationDelay: `${i * 75}ms`,
                           }}
                           className={`w-1 rounded-full transition-[height] duration-75 ${
                             recordingTimeSec >= VOICE_WARNING_THRESHOLD_SEC
                               ? 'bg-amber-400/85'
-                              : 'bg-[#61AFEF]'
-                          } ${!hasLiveAnalyser ? 'animate-pulse' : ''}`}
+                              : 'bg-[#FF5A36]'
+                          }`}
                         />
                       ))}
                     </div>
@@ -5047,7 +5101,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       data-testid="ai-voice-cancel-btn"
                       onClick={cancelRecording}
                       aria-label={isRtl ? 'لغو ضبط صدا' : 'Cancel recording'}
-                      className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/15 bg-[#282C34] px-2.5 text-[11px] font-medium text-slate-200 transition-colors hover:border-rose-400/50 hover:bg-rose-500/15 hover:text-rose-200"
+                      className="magma-key-indented inline-flex h-9 items-center gap-1 rounded-full px-3 text-[11px] font-medium"
                     >
                       <X className="h-3.5 w-3.5" />
                       <span>{isRtl ? 'لغو' : 'Cancel'}</span>
@@ -5057,11 +5111,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       data-testid="ai-voice-send-btn"
                       onClick={() => stopRecording(true)}
                       aria-label={isRtl ? 'ارسال پیام صوتی' : 'Send voice message'}
-                      style={{
-                        backgroundColor: accentHex,
-                        color: accentTextOnSolid,
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[11px] font-bold shadow-md transition-opacity hover:opacity-90"
+                      className="magma-send-3d inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <span>{isRtl ? 'ارسال صدا' : 'Send Voice'}</span>
@@ -5095,15 +5145,17 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         ? isRtl
                           ? 'نمودار، فلوچارت، شماتیک مدار یا وب‌ویو تعاملی که می‌خوای بکشه رو بنویس...'
                           : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
-                        : composerPlaceholder;
+                        : isRtl
+                          ? 'پیامتان را بنویسید...'
+                          : composerPlaceholder || 'Write a message...';
                 return (
-                  <div className="relative flex flex-col shrink-0 border-t border-white/12 bg-slate-900/90">
+                  <div className="relative flex shrink-0 flex-col bg-[#07070A] px-3 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         void sendMessage();
                       }}
-                      className="flex shrink-0 flex-col gap-2 rounded-2xl border border-white/10 bg-[#0d1117] p-2.5 transition-colors focus-within:border-white/25"
+                      className="magma-input-dock flex shrink-0 flex-col gap-2 rounded-[22px] px-3 py-2.5"
                     >
                     <input
                       ref={fileInputRef}
@@ -5176,13 +5228,13 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           isDesktopViewport
                             ? activePlaceholder
                             : isRtl
-                              ? 'پیامتان را بنویسید…'
-                              : 'Write a message…'
+                              ? 'پیامتان را بنویسید...'
+                              : 'Write a message...'
                         }
                         aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Message for the AI assistant'}
                         aria-describedby="ai-composer-shortcuts"
                         maxLength={maxPromptLength}
-                        className={`max-h-[120px] min-h-[36px] w-full resize-none overflow-y-auto border-0 !border-0 bg-transparent px-1 py-1 font-sans text-[15px] leading-5 text-white placeholder:text-slate-400 outline-none !outline-none ring-0 !ring-0 shadow-none !shadow-none focus:border-0 focus:!border-0 focus:outline-none focus:!outline-none focus:ring-0 focus:!ring-0 focus:shadow-none sm:text-sm ${
+                        className={`magma-body-fa max-h-[120px] min-h-[36px] w-full resize-none overflow-y-auto border-0 !border-0 bg-transparent px-1.5 py-1 text-[15px] leading-6 text-[#F4F4F7] placeholder:text-[#787888] outline-none !outline-none ring-0 !ring-0 shadow-none !shadow-none focus:border-0 focus:!border-0 focus:outline-none focus:!outline-none focus:ring-0 focus:!ring-0 focus:shadow-none sm:text-[14px] ${
                           input.length === 0 && isRtl ? 'text-right' : 'text-start'
                         }`}
                       />
@@ -5194,7 +5246,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     </div>
                     <div className="flex w-full flex-row items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-row items-center gap-1.5">
-                    {/* Unified Chat Features Dropdown with Arrow */}
+                    {/* Low-Profile 3D Active Control Drawer Trigger */}
                     <div ref={toolsMenuRef} className="shrink-0">
                       <button
                         type="button"
@@ -5204,48 +5256,73 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         aria-expanded={toolsMenuOpen}
                         aria-label={isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools and settings'}
                         title={isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools and settings'}
-                        className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45 ${toolsMenuOpen ? 'bg-white/10 text-white' : ''}`}
+                        className={`magma-key-indented relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45 ${
+                          toolsMenuOpen ? 'border-[#FF5A36]/55 text-[#FF5A36]' : ''
+                        }`}
                       >
                         <Sliders className="h-4 w-4" />
                         {(webScrapeEnabled || artifactModeEnabled || inspectRefinedPrompt || Boolean(documentFormat) || activeCuoptSkills.length > 0 || pendingAttachments.length > 0) && (
-                          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-cyan-300" />
+                          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#FF5A36]" />
                         )}
                       </button>
 
-                      {/* Dropdown Popup */}
+                      {/* Low-Profile 3D Control Panel / Bottom Drawer (zero backdrop-blur) */}
                       {toolsMenuOpen && (
                         <div
                           dir={isRtl ? 'rtl' : 'ltr'}
                           data-testid="ai-chat-tools-dropdown"
-                          className="absolute bottom-full mb-2 left-3 right-3 z-50 max-h-[65vh] overflow-y-auto overscroll-contain mx-auto flex w-auto max-w-md flex-col rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl"
+                          className={`magma-popover absolute bottom-full mb-2.5 left-3 right-3 z-50 mx-auto flex w-auto max-w-md flex-col overflow-hidden rounded-2xl p-2 ${
+                            isMaximized ? 'max-h-[min(480px,62dvh)]' : 'max-h-[min(365px,54dvh)]'
+                          }`}
                         >
-                          <div className="shrink-0 border-b border-white/8 px-3 py-2 text-[11px] font-semibold text-slate-300">
-                            {isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools & settings'}
+                          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2.5 pt-1 pb-2">
+                            <span className="magma-display-fa text-[11.5px] font-bold text-[#F4F4F7]">
+                              {isRtl ? 'پنل کنترل و ابزارها' : 'Control Panel & Tools'}
+                            </span>
+                            <span
+                              data-testid="magma-drawer-eco-badge"
+                              className="magma-eco-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-medium"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+                              <span>
+                                {isRtl ? 'کم‌مصرف • Eco Battery Optimized' : 'Eco Battery Optimized'}
+                              </span>
+                            </span>
                           </div>
-                          <div role="tablist" aria-label={isRtl ? 'دسته‌بندی ابزارها' : 'Tool categories'} className="grid shrink-0 grid-cols-3 gap-1 border-b border-white/8 p-1">
+                          {/* Tactile 3D Indented Segmented Tab Selector */}
+                          <div
+                            role="tablist"
+                            aria-label={isRtl ? 'دسته‌بندی ابزارها' : 'Tool categories'}
+                            className="magma-segment-well mt-2 grid shrink-0 grid-cols-3 gap-1 rounded-xl p-1"
+                          >
                             {(['tools', 'skills', 'settings'] as const).map((tab) => {
                               const label = tab === 'tools'
                                 ? (isRtl ? 'ابزارها' : 'Tools')
                                 : tab === 'skills'
                                   ? (isRtl ? 'مهارت‌ها' : 'Skills')
                                   : (isRtl ? 'تنظیمات' : 'Settings');
+                              const isSelected = toolsPopoverTab === tab;
                               return (
                                 <button
                                   key={tab}
                                   type="button"
                                   id={`ai-tools-tab-${tab}`}
                                   role="tab"
-                                  aria-selected={toolsPopoverTab === tab}
+                                  aria-selected={isSelected}
                                   aria-controls="ai-chat-tools-content"
                                   onClick={() => setToolsPopoverTab(tab)}
-                                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${toolsPopoverTab === tab ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}
+                                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-all duration-150 ${
+                                    isSelected
+                                      ? 'magma-pill-3d border-[#FF5A36]/45 text-[#FFFFFF]'
+                                      : 'text-[#8E8E9E] hover:text-[#EAEAEE]'
+                                  }`}
                                 >
                                   {label}
                                 </button>
                               );
                             })}
                           </div>
-                          <div id="ai-chat-tools-content" role="tabpanel" aria-labelledby={`ai-tools-tab-${toolsPopoverTab}`} data-testid="ai-chat-tools-content" className="px-1 py-2">
+                          <div id="ai-chat-tools-content" role="tabpanel" aria-labelledby={`ai-tools-tab-${toolsPopoverTab}`} data-testid="ai-chat-tools-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 pt-2.5 pb-1">
                             {toolsPopoverTab === 'tools' && (
                               <div className="space-y-2">
                                 <ExtensionToolsBar isRtl={isRtl} variant="settings" layout="quick-grid" preferences={extensionPreferences} onPreferencesChange={syncExtensionPreferences} />
@@ -5266,7 +5343,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                   showSkillHint={false}
                                   layout="quick-grid"
                                 />
-                                <div className="space-y-1 border-t border-white/8 pt-2">
+                                <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
                             {/* 1. Web Scraping & Live Search Toggle */}
                             <button
                               type="button"
@@ -5275,38 +5352,36 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                               onClick={() => {
                                 setWebScrapeEnabled((prev) => !prev);
                               }}
-                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start ${
                                 webScrapeEnabled
-                                  ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                                  ? 'magma-surface-raised border-[#FF5A36]/50 text-[#F4F4F7]'
+                                  : 'magma-surface-sunken text-[#D4D4DE] hover:border-white/15'
                               }`}
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <span
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                    webScrapeEnabled
-                                      ? 'bg-emerald-500/25 text-emerald-300'
-                                      : 'bg-white/5 text-slate-400'
+                                  className={`magma-key-indented flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    webScrapeEnabled ? 'text-[#FF5A36]' : 'text-[#8E8E9E]'
                                   }`}
                                 >
                                   <Globe className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                                     {isRtl ? 'وب‌اسکرپینگ و جستجوی زنده' : 'Web Scraping & Live Search'}
                                   </p>
-                                  <p className="truncate text-[10px] text-slate-400">
+                                  <p className="truncate text-[10px] text-[#8E8E9E]">
                                     {isRtl ? 'جستجوی اینترنت و استخراج لینک' : 'Search live web & extract links'}
                                   </p>
                                 </div>
                               </div>
                               <span
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                  webScrapeEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-white/10 p-0.5 transition-colors duration-150 ${
+                                  webScrapeEnabled ? 'bg-[#FF5A36]' : 'bg-[#181820]'
                                 }`}
                               >
                                 <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                  className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition duration-150 ${
                                     webScrapeEnabled
                                       ? isRtl
                                         ? '-translate-x-4'
@@ -5324,38 +5399,36 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                               onClick={() => {
                                 setArtifactModeEnabled((prev) => !prev);
                               }}
-                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start ${
                                 artifactModeEnabled
-                                  ? 'border border-cyan-500/35 bg-cyan-500/15 text-cyan-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                                  ? 'magma-surface-raised border-[#FF5A36]/50 text-[#F4F4F7]'
+                                  : 'magma-surface-sunken text-[#D4D4DE] hover:border-white/15'
                               }`}
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <span
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                    artifactModeEnabled
-                                      ? 'bg-cyan-500/25 text-cyan-300'
-                                      : 'bg-white/5 text-slate-400'
+                                  className={`magma-key-indented flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    artifactModeEnabled ? 'text-[#FF5A36]' : 'text-[#8E8E9E]'
                                   }`}
                                 >
                                   <Layers className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                                     {isRtl ? 'آرتیفکت و وب‌ویو تعاملی' : 'Artifacts & Interactive WebViews'}
                                   </p>
-                                  <p className="truncate text-[10px] text-slate-400">
+                                  <p className="truncate text-[10px] text-[#8E8E9E]">
                                     {isRtl ? 'رسم نمودار، فلوچارت و شماتیک' : 'Generate charts, schematics & WebViews'}
                                   </p>
                                 </div>
                               </div>
                               <span
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                  artifactModeEnabled ? 'bg-cyan-500' : 'bg-slate-700'
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-white/10 p-0.5 transition-colors duration-150 ${
+                                  artifactModeEnabled ? 'bg-[#FF5A36]' : 'bg-[#181820]'
                                 }`}
                               >
                                 <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                  className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition duration-150 ${
                                     artifactModeEnabled
                                       ? isRtl
                                         ? '-translate-x-4'
@@ -5368,45 +5441,39 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                             {/* 0b. Agentic File Generator (PDF / Word / PowerPoint) */}
                             <div
                               data-testid="ai-tools-doc-generator"
-                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
+                              className="magma-surface-sunken rounded-xl p-2.5"
                             >
-                              <div className="mb-1.5 flex items-center justify-between px-1">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                                  <FileText className="h-3.5 w-3.5 text-amber-400" />
+                              <div className="mb-2 flex items-center justify-between px-0.5">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#EAEAEE]">
+                                  <FileText className="h-3.5 w-3.5 text-[#FF5A36]" />
                                   {isRtl ? 'تولید فایل ایجنتیک (PDF / Word / PPT)' : 'Agentic Document Generator'}
                                 </span>
                                 {documentFormat && (
                                   <span
                                     dir="ltr"
-                                    className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-200"
+                                    className="magma-mono rounded-md bg-[#FF5A36]/18 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#FF8C72]"
                                   >
                                     {documentFormat}
                                   </span>
                                 )}
                               </div>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="grid grid-cols-3 gap-1.5">
                                 {(
                                   [
                                     {
                                       id: 'pdf' as const,
                                       labelFa: 'فایل PDF',
                                       labelEn: 'PDF',
-                                      activeClass:
-                                        'border-rose-500/60 bg-rose-500/22 text-rose-100',
                                     },
                                     {
                                       id: 'docx' as const,
                                       labelFa: 'فایل Word',
                                       labelEn: 'Word',
-                                      activeClass:
-                                        'border-sky-500/60 bg-sky-500/22 text-sky-100',
                                     },
                                     {
                                       id: 'pptx' as const,
                                       labelFa: 'پاورپوینت',
                                       labelEn: 'PPTX',
-                                      activeClass:
-                                        'border-amber-500/60 bg-amber-500/22 text-amber-100',
                                     },
                                   ] as const
                                 ).map((opt) => {
@@ -5422,10 +5489,10 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                           prev === opt.id ? null : opt.id
                                         )
                                       }
-                                      className={`rounded-lg border px-2 py-1.5 text-center text-[10px] font-semibold transition-colors ${
+                                      className={`rounded-lg px-2 py-1.5 text-center text-[10.5px] font-semibold ${
                                         active
-                                          ? opt.activeClass
-                                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                                          ? 'magma-pill-3d border-[#FF5A36]/55 text-[#FFFFFF]'
+                                          : 'magma-key-indented text-[#B8B8C6]'
                                       }`}
                                     >
                                       {isRtl ? opt.labelFa : opt.labelEn}
@@ -5454,24 +5521,26 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                   showAutoDisciplines={false}
                                   showSkillStore
                                 />
-                                <div className="space-y-1 border-t border-white/8 pt-2">
+                                <div className="space-y-1 border-t border-white/[0.06] pt-2">
                             {/* 0c. NVIDIA cuOpt Agentic Skills */}
                             <div
                               data-testid="ai-tools-cuopt-skills"
-                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
+                              className="magma-surface-sunken rounded-xl p-2.5"
                             >
-                              <div className="mb-1.5 flex items-center justify-between px-1">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                                  <Cpu className="h-3.5 w-3.5 text-emerald-400" />
-                                  {isRtl ? 'مهارت‌های NVIDIA cuOpt' : 'NVIDIA cuOpt Skills'}
+                              <div className="mb-2 flex items-center justify-between px-0.5">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#EAEAEE]">
+                                  <Cpu className="h-3.5 w-3.5 text-[#22C55E]" />
+                                  <span className="magma-tech-en">
+                                    {isRtl ? 'مهارت‌های NVIDIA cuOpt' : 'NVIDIA cuOpt Skills'}
+                                  </span>
                                 </span>
                                 {activeCuoptSkills.length > 0 && (
-                                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200">
+                                  <span className="magma-eco-badge magma-mono rounded-md px-1.5 py-0.5 text-[9px] font-semibold">
                                     {activeCuoptSkills.length}/4
                                   </span>
                                 )}
                               </div>
-                              <div className="space-y-1">
+                              <div className="space-y-1.5">
                                 {NVIDIA_CUOPT_SKILL_CATALOG.map((skill) => {
                                   const active = activeCuoptSkills.includes(skill.id);
                                   return (
@@ -5481,26 +5550,26 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                       data-testid={`ai-cuopt-skill-${skill.id}`}
                                       disabled={loading}
                                       onClick={() => toggleCuoptSkill(skill.id)}
-                                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-start transition-colors ${
+                                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start ${
                                         active
-                                          ? 'border-emerald-500/55 bg-emerald-500/18 text-emerald-100'
-                                          : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
+                                          ? 'magma-surface-raised border-[#FF5A36]/55 text-[#F4F4F7]'
+                                          : 'magma-surface-raised text-[#D4D4DE]'
                                       }`}
                                     >
                                       <div className="min-w-0">
-                                        <p className="truncate text-[10px] font-semibold">
+                                        <p className="truncate text-[10.5px] font-semibold text-[#F4F4F7]">
                                           {isRtl ? skill.titleFa : skill.titleEn}
                                         </p>
-                                        <p className="truncate text-[9px] text-slate-400">
+                                        <p className="truncate text-[9.5px] text-[#8E8E9E]">
                                           {isRtl ? skill.descFa : skill.descEn}
                                         </p>
                                       </div>
                                       <span
                                         dir="ltr"
-                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono ${
+                                        className={`magma-mono shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-semibold ${
                                           active
-                                            ? 'bg-emerald-500/30 text-emerald-100'
-                                            : 'bg-white/10 text-slate-400'
+                                            ? 'bg-[#FF5A36]/20 text-[#FF8C72]'
+                                            : 'border border-white/[0.08] bg-white/[0.04] text-[#9C9CAA]'
                                         }`}
                                       >
                                         {active ? 'ON' : skill.shortLabel}
@@ -5514,7 +5583,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                               </div>
                             )}
                             {toolsPopoverTab === 'settings' && (
-                              <div className="space-y-1">
+                              <div className="space-y-1.5">
                             {/* 5. Account & Quotas */}
                             <button
                               type="button"
@@ -5522,17 +5591,17 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                 setAccountModalOpen(true);
                                 setToolsMenuOpen(false);
                               }}
-                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                              className="magma-surface-raised flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start text-[#EAEAEE]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-cyan-400">
+                                <span className="magma-key-indented flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#FF5A36]">
                                   <Lock className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                                     {isRtl ? 'حساب کاربری، سهمیه‌ها و ارتقا' : 'Account & Quotas'}
                                   </p>
-                                  <p className="truncate text-[10px] text-slate-400">
+                                  <p className="truncate text-[10px] text-[#8E8E9E]">
                                     {isRtl ? 'مدیریت اعتبار، مصرف توکن و پلن' : 'Manage usage caps & upgrade'}
                                   </p>
                                 </div>
@@ -5545,17 +5614,17 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                 setPrivacyModalOpen(true);
                                 setToolsMenuOpen(false);
                               }}
-                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                              className="magma-surface-raised flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start text-[#EAEAEE]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-purple-400">
+                                <span className="magma-key-indented flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#C8C8D4]">
                                   <History className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                                     {isRtl ? 'حریم خصوصی و حافظه هوش مصنوعی' : 'Privacy & AI Memory'}
                                   </p>
-                                  <p className="truncate text-[10px] text-slate-400">
+                                  <p className="truncate text-[10px] text-[#8E8E9E]">
                                     {isRtl ? 'عدم آموزش مدل، حذف حافظه و خروجی داده' : 'Zero model training & memory inspector'}
                                   </p>
                                 </div>
@@ -5568,17 +5637,17 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                                 setHelpModalOpen(true);
                                 setToolsMenuOpen(false);
                               }}
-                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5"
+                              className="magma-surface-raised flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start text-[#EAEAEE]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-blue-400">
+                                <span className="magma-key-indented flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#C8C8D4]">
                                   <FileText className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F7]">
                                     {isRtl ? 'راهنما، آموزش و پشتیبانی فنی' : 'Help Center & FAQ'}
                                   </p>
-                                  <p className="truncate text-[10px] text-slate-400">
+                                  <p className="truncate text-[10px] text-[#8E8E9E]">
                                     {isRtl ? 'پرسش‌های متداول و تیکت مهندسی' : 'Documentation & human support'}
                                   </p>
                                 </div>
@@ -5598,7 +5667,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       onClick={() => fileInputRef.current?.click()}
                       aria-label={isRtl ? 'پیوست عکس یا فایل' : 'Attach image or file'}
                       title={isRtl ? 'پیوست عکس یا فایل' : 'Attach image or file'}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+                      className="magma-key-indented inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
                     >
                       <Paperclip className="h-4 w-4" />
                     </button>
@@ -5617,9 +5686,9 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         title={
                           isRtl ? 'خزنده وب بدون توکن (Spider Crawl)' : 'Zero-Token Spider Crawl'
                         }
-                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white ${
+                        className={`magma-key-indented inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                           spiderPopoverOpen || spiderProgress?.status === 'running'
-                            ? 'bg-white/10 text-cyan-200'
+                            ? 'border-[#FF5A36]/55 text-[#FF5A36]'
                             : ''
                         }`}
                       >
@@ -5634,7 +5703,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                       />
                     </div>
                       </div>
-                      <div className="flex shrink-0 flex-row items-center gap-1.5">
+                      <div className="flex shrink-0 flex-row items-center gap-2">
                     <button
                       type="button"
                       data-testid="ai-voice-mic-btn"
@@ -5650,7 +5719,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                           ? 'ارسال پیام صوتی (فارسی و انگلیسی)'
                           : 'Send voice message (Persian & English)'
                       }
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                      className="magma-key-indented inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Mic className="h-4 w-4" />
                     </button>
@@ -5661,7 +5730,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         onClick={handleStopActiveOrchestration}
                         aria-label={isRtl ? 'توقف تولید پاسخ' : 'Stop generating response'}
                         title={isRtl ? 'توقف تولید پاسخ' : 'Stop response'}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 "
+                        className="magma-key-indented inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[#FF5A36]/45 text-[#FF5A36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]"
                       >
                         <Square className="h-3.5 w-3.5 fill-current" />
                       </button>
@@ -5671,11 +5740,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         data-testid="ai-assistant-send"
                         disabled={!canSend}
                         aria-label={isRtl ? 'ارسال پیام' : 'Send message'}
-                        style={{
-                          backgroundColor: accentHex,
-                          color: accentTextOnSolid,
-                        }}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 "
+                        className="magma-send-3d inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070A]"
                       >
                         <Send className="h-4 w-4" />
                       </button>
@@ -5693,8 +5758,8 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
               <div
                 className={
                   isMaximized
-                    ? 'absolute inset-0 z-30 flex flex-col bg-[#0D1117] md:relative md:inset-auto md:z-auto md:w-[50%] md:min-w-[380px] md:max-w-[740px] md:shrink-0 md:border-r md:border-[#3E4451]'
-                    : 'absolute inset-0 z-30 flex flex-col bg-[#0D1117] md:relative md:inset-auto md:z-auto md:w-[53%] md:min-w-[360px] md:shrink-0 md:border-r md:border-[#3E4451]'
+                    ? 'absolute inset-0 z-30 flex flex-col bg-[#0A0A0E] md:relative md:inset-auto md:z-auto md:w-[50%] md:min-w-[380px] md:max-w-[740px] md:shrink-0 md:border-r md:border-white/[0.08]'
+                    : 'absolute inset-0 z-30 flex flex-col bg-[#0A0A0E] md:relative md:inset-auto md:z-auto md:w-[53%] md:min-w-[360px] md:shrink-0 md:border-r md:border-white/[0.08]'
                 }
               >
                 <ArtifactWorkbenchPane
@@ -5721,18 +5786,18 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
           aria-modal="true"
           aria-label={isRtl ? 'ورود یا ثبت‌نام حساب کاربری' : 'Sign in or create an account'}
           dir={isRtl ? 'rtl' : 'ltr'}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
           onClick={() => setAuthModalOpen(false)}
         >
           <div
             data-allow-scroll="true"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#3E4451] bg-[#0B1220] p-4 text-slate-100 shadow-2xl"
+            className="magma-popover max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl p-4 text-[#EAEAEE]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
               <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-cyan-400" />
-                <span className="text-xs font-bold text-white">
+                <Lock className="h-4 w-4 text-[#FF5A36]" />
+                <span className="magma-display-fa text-xs font-bold text-[#F6F6F9]">
                   {isRtl
                     ? 'ورود یا ثبت‌نام برای گفتگوی نامحدود و حافظه چت'
                     : 'Sign in or register for unlimited AI chat & history'}
@@ -5742,15 +5807,15 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                 type="button"
                 onClick={() => setAuthModalOpen(false)}
                 aria-label={isRtl ? 'بستن پنجره ورود' : 'Close sign-in modal'}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                className="magma-key-indented inline-flex h-7 w-7 items-center justify-center rounded-full"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
             <Suspense
               fallback={
-                <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-300">
-                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#A6A6B4]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#FF5A36]" />
                   <span>{isRtl ? 'در حال بارگذاری فرم ورود...' : 'Loading sign-in form...'}</span>
                 </div>
               }

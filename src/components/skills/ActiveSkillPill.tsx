@@ -65,14 +65,14 @@ export const ActiveSkillPill: React.FC<ActiveSkillPillProps> = ({
         {showActiveSkill && activeSkill ? (
           <div
             data-testid="active-skill-pill"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-500/20 to-blue-500/15 px-2.5 py-1 text-cyan-100 shadow-[0_0_12px_rgba(6,182,212,0.18)]"
+            className="magma-surface-raised inline-flex items-center gap-1.5 rounded-xl border-[#FF5A36]/45 px-2.5 py-1.5 text-[#F4F4F7]"
           >
-            <Sparkles className="h-3 w-3 text-cyan-300 animate-pulse" />
-            <span className="font-semibold text-white">
+            <Sparkles className="h-3 w-3 text-[#FF5A36]" />
+            <span className="font-semibold text-[#F4F4F7]">
               {getSkillLabel(activeSkill)}
             </span>
             {'command' in activeSkill && activeSkill.command && (
-              <span className="font-mono text-[9px] text-cyan-300/80">
+              <span className="magma-mono text-[9px] text-[#A6A6B4]">
                 {activeSkill.command}
               </span>
             )}
@@ -81,14 +81,14 @@ export const ActiveSkillPill: React.FC<ActiveSkillPillProps> = ({
               data-testid="exit-skill-btn"
               onClick={onExitSkill}
               aria-label={isRtl ? 'خروج از مهارت' : 'Exit Skill'}
-              className="ms-1 rounded-md p-0.5 text-cyan-300 hover:bg-white/10 hover:text-white transition-colors"
+              className="ms-1 rounded-md p-0.5 text-[#9C9CAA] hover:bg-white/10 hover:text-white transition-colors"
             >
               <X className="h-3 w-3" />
             </button>
           </div>
         ) : showSkillHint && !activeSkill ? (
-          <div className="hidden items-center gap-1 text-[10px] text-slate-400 sm:inline-flex">
-            <Compass className="h-3 w-3 text-slate-400" />
+          <div className="hidden items-center gap-1 text-[10px] text-[#8E8E9E] sm:inline-flex">
+            <Compass className="h-3 w-3 text-[#8E8E9E]" />
             <span>
               {isRtl
                 ? 'برای فراخوانی مهارت‌ها، / تایپ کنید'
@@ -100,70 +100,62 @@ export const ActiveSkillPill: React.FC<ActiveSkillPillProps> = ({
 
       <div className={layout === 'quick-grid' ? 'contents' : 'flex items-center gap-1.5'}>
         {showContext && (
-        <>
-        {/* Project Context Drawer Button */}
-        <button
-          type="button"
-          data-testid="open-project-context-btn"
-          onClick={onOpenProjectContext}
-          title={isRtl ? 'مشاهده و مدیریت مستندات پروژه (واژه‌نامه و ADR)' : 'Project Living Context (Glossary & ADRs)'}
-          className={`inline-flex items-center gap-1 border font-semibold transition-all ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5 text-[10px]'} ${
-            projectContextEnabled && totalContextItems > 0
-              ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20'
-              : 'border-white/10 bg-black/25 text-slate-400 hover:border-white/20 hover:text-slate-200'
-          }`}
-        >
-          <BookMarked className="h-3 w-3 text-cyan-300" />
-          <span>{isRtl ? 'مستندات پروژه' : 'Context'}</span>
-          {totalContextItems > 0 && (
-            <span className="rounded-full bg-indigo-500/30 px-1 font-mono text-[9px] text-indigo-100">
-              {totalContextItems}
-            </span>
-          )}
-        </button>
-
-        </>
+          <button
+            type="button"
+            data-testid="open-project-context-btn"
+            onClick={onOpenProjectContext}
+            title={isRtl ? 'مشاهده و مدیریت مستندات پروژه (واژه‌نامه و ADR)' : 'Project Living Context (Glossary & ADRs)'}
+            className={`inline-flex items-center gap-1.5 font-semibold ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2.5 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5 text-[10px]'} ${
+              projectContextEnabled && totalContextItems > 0
+                ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+                : 'magma-surface-raised text-[#B8B8C6]'
+            }`}
+          >
+            <BookMarked className={`h-3.5 w-3.5 ${projectContextEnabled && totalContextItems > 0 ? 'text-[#FF5A36]' : 'text-[#8E8E9E]'}`} />
+            <span>{isRtl ? 'مستندات پروژه' : 'Context'}</span>
+            {totalContextItems > 0 && (
+              <span className="magma-mono rounded-md bg-white/10 px-1.5 py-0.5 text-[9px] text-[#EAEAEE]">
+                {totalContextItems}
+              </span>
+            )}
+          </button>
         )}
         {showAutoDisciplines && (
-        <button
-          type="button"
-          data-testid="toggle-auto-disciplines-btn"
-          onClick={onToggleAutoDisciplines}
-          title={
-            isRtl
-              ? 'انضباط خودکار مهندسی (TDD و ریشه‌یابی باگ هنگام کدنویسی)'
-              : 'Auto Engineering Disciplines (TDD & Bug Diagnosis when coding)'
-          }
-          className={`inline-flex items-center gap-1 border font-semibold transition-all ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5 text-[10px]'} ${
-            autoDisciplinesEnabled
-              ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20'
-              : 'border-white/10 bg-black/25 text-slate-400 hover:border-white/20'
-          }`}
-        >
-          <Cpu className="h-3 w-3 text-cyan-300" />
-          <span>{isRtl ? 'انضباط کدنویسی' : 'Auto-Disciplines'}</span>
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              autoDisciplinesEnabled ? 'bg-emerald-400' : 'bg-slate-500'
+          <button
+            type="button"
+            data-testid="toggle-auto-disciplines-btn"
+            onClick={onToggleAutoDisciplines}
+            title={
+              isRtl
+                ? 'انضباط خودکار مهندسی (TDD و ریشه‌یابی باگ هنگام کدنویسی)'
+                : 'Auto Engineering Disciplines (TDD & Bug Diagnosis when coding)'
+            }
+            className={`inline-flex items-center gap-1.5 font-semibold ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2.5 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5 text-[10px]'} ${
+              autoDisciplinesEnabled
+                ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+                : 'magma-surface-raised text-[#B8B8C6]'
             }`}
-          />
-        </button>
-
+          >
+            <Cpu className={`h-3.5 w-3.5 ${autoDisciplinesEnabled ? 'text-[#FF5A36]' : 'text-[#8E8E9E]'}`} />
+            <span>{isRtl ? 'انضباط کدنویسی' : 'Auto-Disciplines'}</span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                autoDisciplinesEnabled ? 'bg-[#22C55E]' : 'bg-[#5A5A68]'
+              }`}
+            />
+          </button>
         )}
         {showSkillStore && (
-        <>
-        {/* Skill Store Modal Button */}
-        <button
-          type="button"
-          data-testid="open-skill-store-btn"
-          onClick={onOpenSkillStore}
-          title={isRtl ? 'فروشگاه مهارت‌های خارجی' : 'External Skill Store'}
-          className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 hover:border-cyan-300 hover:bg-cyan-500/20 transition-all"
-        >
-          <Store className="h-3 w-3 text-cyan-300" />
-          <span>{isRtl ? 'استور مهارت' : 'Skills'}</span>
-        </button>
-        </>
+          <button
+            type="button"
+            data-testid="open-skill-store-btn"
+            onClick={onOpenSkillStore}
+            title={isRtl ? 'فروشگاه مهارت‌های خارجی' : 'External Skill Store'}
+            className="magma-pill-3d inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold text-[#F4F4F7]"
+          >
+            <Store className="h-3.5 w-3.5 text-[#FF5A36]" />
+            <span>{isRtl ? 'استور مهارت' : 'Skills'}</span>
+          </button>
         )}
       </div>
     </div>

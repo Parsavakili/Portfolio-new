@@ -101,38 +101,40 @@ export function FeaturedOrchestrationModeGrid({
               }
               onSelect(mode.id);
             }}
-            className={`group flex w-full items-start justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-start transition-all ${
+            className={`group flex w-full items-start justify-between gap-2.5 rounded-xl px-3 py-2.5 text-start ${
               active
-                ? `${mode.borderActiveClass} ${mode.glowClass}`
+                ? 'magma-surface-raised border-[#FF5A36]/55 bg-[#171316] text-[#F5F5F8]'
                 : locked
-                  ? 'border-white/10 bg-slate-950/75 text-slate-400 hover:border-amber-400/35 hover:bg-amber-500/5'
-                  : 'border-white/12 bg-slate-900/75 text-slate-200 hover:border-white/25 hover:bg-white/[0.06]'
+                  ? 'magma-surface-sunken text-[#8A8A98] hover:border-amber-400/30'
+                  : 'magma-surface-raised text-[#EAEAEE]'
             }`}
           >
-            <div className="flex min-w-0 flex-1 items-start gap-2">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <span
-                className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black/30 ${
-                  locked ? 'text-slate-500' : mode.iconColorClass
+                className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg magma-key-indented ${
+                  active
+                    ? 'border-[#FF5A36]/40 text-[#FF5A36]'
+                    : locked
+                      ? 'text-[#686876]'
+                      : 'text-[#C8C8D4]'
                 }`}
               >
                 <OrchestrationModeIcon iconKey={mode.iconKey} className="h-3.5 w-3.5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11.5px] font-bold leading-snug">
+                  <span className="text-[11.5px] font-bold leading-snug text-[#F4F4F7]">
                     {isRtl ? mode.titleFa : mode.titleEn}
                   </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${mode.badgeClass}`}
-                  >
+                  <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-medium text-[#B8B8C6]">
                     {isRtl ? mode.badgeFa : mode.badgeEn}
                   </span>
                   <span
                     data-testid={`mode-tier-eligibility-${mode.id}`}
-                    className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                    className={`magma-mono inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-semibold ${
                       locked
-                        ? 'border border-amber-400/35 bg-amber-500/15 text-amber-300'
-                        : 'border border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                        ? 'border border-amber-400/30 bg-amber-500/10 text-amber-300'
+                        : 'magma-eco-badge'
                     }`}
                   >
                     {locked && <Lock className="h-2.5 w-2.5" />}
@@ -147,13 +149,15 @@ export function FeaturedOrchestrationModeGrid({
                     </span>
                   </span>
                 </div>
-                <p className="mt-0.5 text-[10px] leading-snug text-slate-300/85">
+                <p className="mt-0.5 text-[10px] leading-relaxed text-[#9C9CAA]">
                   {isRtl ? mode.descFa : mode.descEn}
                 </p>
               </div>
             </div>
             {active && !locked && (
-              <Check className={`mt-1 h-3.5 w-3.5 shrink-0 ${mode.iconColorClass}`} />
+              <span className="mt-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A36]/15 text-[#FF5A36]">
+                <Check className="h-3 w-3 stroke-[2.5]" />
+              </span>
             )}
           </button>
         );

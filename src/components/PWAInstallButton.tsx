@@ -7,6 +7,9 @@ import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 interface PWAInstallButtonProps {
   compact?: boolean;
   className?: string;
+  iconClassName?: string;
+  shortLabel?: boolean;
+  tabIndex?: number;
   style?: React.CSSProperties;
 }
 
@@ -19,6 +22,9 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   compact = false,
   className = '',
+  iconClassName,
+  shortLabel = false,
+  tabIndex,
   style,
 }) => {
   const { canPrompt, isIos, isInstalled, promptInstall } = usePWAInstall();
@@ -54,10 +60,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     setFallbackGuideOpen(true);
   };
 
+  const resolvedIconClass = iconClassName || 'h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300';
+
   return (
     <>
       <button
         type="button"
+        tabIndex={tabIndex}
         onClick={() => void handleClick()}
         data-testid="pwa-install-btn"
         aria-label={isFa ? 'نصب وب‌اپلیکیشن روی گوشی' : 'Install Web App'}
@@ -66,18 +75,22 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         className={
           className ||
           (compact
-            ? 'lg-item inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full sm:h-8 sm:w-8'
-            : 'lg-item inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/12 px-3.5 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-200')
+            ? 'lg-item inline-flex !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center rounded-full lg:!h-8 lg:w-8'
+            : 'lg-item inline-flex !h-[28px] !min-h-0 items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/12 px-2.5 py-1 text-[11px] font-medium text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-200')
         }
       >
         {compact ? (
-          <Smartphone className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" />
+          <Smartphone className={resolvedIconClass} />
         ) : (
-          <Download className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" />
+          <Download className={resolvedIconClass} />
         )}
         {!compact && (
-          <span>
-            {isFa ? 'نصب روی گوشی (وب‌اپلیکیشن)' : 'Install App'}
+          <span className="truncate">
+            {isFa
+              ? shortLabel
+                ? 'نصب اپلیکیشن'
+                : 'نصب روی گوشی (وب‌اپلیکیشن)'
+              : 'Install App'}
           </span>
         )}
       </button>

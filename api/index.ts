@@ -10,6 +10,7 @@ import express, {
   type Express,
   type NextFunction,
   type Request,
+  type RequestHandler,
   type Response,
 } from 'express';
 import {
@@ -4839,6 +4840,8 @@ const {
   } as const;
 
   type TaskGeminiModelId = (typeof GEMINI_MODELS)[keyof typeof GEMINI_MODELS];
+
+  const DEFAULT_FAST_CHAT_MODEL_ID = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
 
   const SMART_ORCHESTRATOR_MODEL_ID = 'smart-orchestrator' as const;
   const SYMPHONY_ORCHESTRATOR_MODEL_ID = 'symphony-orchestrator' as const;
@@ -16595,8 +16598,10 @@ const {
         documentFormat?: unknown;
         academicConfig?: unknown;
         stream?: unknown;
+        fastDirect?: unknown;
       };
 
+      const fastDirectRequested = body.fastDirect === true;
       const requestedModelRaw = typeof body.model === 'string' ? body.model.trim() : '';
       const requestedModelOverride =
         requestedModelRaw &&
@@ -16604,7 +16609,11 @@ const {
         ALLOWED_GEMINI_MODELS.has(requestedModelRaw as AiModelId)
           ? (requestedModelRaw as AiModelId)
           : undefined;
-      const activeModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
+      const resolvedBaseModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
+      const activeModel: AiModelId =
+        fastDirectRequested && isAnyOrchestrationMode(resolvedBaseModel)
+          ? GEMINI_MODELS.MAIN_ANSWER_ENGINE
+          : resolvedBaseModel;
       const usingSmartOrchestrator = isSmartOrchestratorModel(activeModel);
       const usingSymphony = isSymphonyOrchestratorModel(activeModel);
       const usingAutonomousAgent = isAutonomousAgentModel(activeModel);
@@ -16871,7 +16880,8 @@ const {
           latencyMs: 0,
         };
 
-        if (stage1Decision.shouldRunStage1 && Boolean(apiKey)) {
+        const bypassStage1ForFastDirect = fastDirectRequested && !audioInput;
+        if (stage1Decision.shouldRunStage1 && Boolean(apiKey) && !bypassStage1ForFastDirect) {
           sendSse('stage', { phase: 'refining' });
           refinedResult = await refineUserPrompt(
             apiKey,
@@ -18526,7 +18536,7 @@ const {
         dailyOutputTokens: 2_000_000,
       },
       allowedModels: ['*'],
-      defaultModel: 'smart-orchestrator',
+      defaultModel: 'gemini-3.5-flash',
       maxContextTurns: 100,
       crawler: {
         allowed: true,
@@ -18574,7 +18584,7 @@ const {
         dailyOutputTokens: null,
       },
       allowedModels: ['*'],
-      defaultModel: 'smart-orchestrator',
+      defaultModel: 'gemini-3.5-flash',
       maxContextTurns: 200,
       crawler: {
         allowed: true,
@@ -27338,10 +27348,29 @@ function buildNotificationStatusPayload(
 // EXPRESS API APPLICATION FACTORY
 // ============================================================================
 
-export function createApiApp(): Express {
+export interface CreateApiAppOptions {
+  /** When true, skips Shop/Blog/CMS/Auth/Contact/Guestbook routes and mounts AI & Scraper routes only. */
+  aiOnly?: boolean;
+  /** Optional CORS middleware mounted before body parsing & Firestore sync. */
+  corsMiddleware?: RequestHandler;
+  /** Optional fast health endpoint mounted before Firestore sync. */
+  healthHandler?: RequestHandler;
+}
+
+export function createApiApp(options: CreateApiAppOptions = {}): Express {
+  const aiOnly = options.aiOnly === true;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  if (options.corsMiddleware) {
+    app.use(options.corsMiddleware);
+  }
+
+  if (options.healthHandler) {
+    app.get('/api/health', options.healthHandler);
+  }
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     const isSecure =
       req.secure ||
@@ -27373,9 +27402,10 @@ export function createApiApp(): Express {
     next();
   });
 
-  const shopLiveHub = createShopLiveHub();
+  const shopLiveHub = aiOnly ? null : createShopLiveHub();
 
   const broadcastCurrentProducts = (): void => {
+    if (!shopLiveHub) return;
     const rows = getStore().listShopProducts(true);
     const products: ShopProductRecord[] = [];
     for (const row of rows) {
@@ -27471,6 +27501,10 @@ export function createApiApp(): Express {
     next();
   });
 
+  // ---------------------------------------------------------------------------
+  // FULL PORTFOLIO / SHOP / BLOG / AUTH ROUTES (skipped when aiOnly === true)
+  // ---------------------------------------------------------------------------
+  if (!aiOnly) {
   // ---------------------------------------------------------------------------
   // DIAGNOSTICS (Strictly Admin-Authenticated)
   // ---------------------------------------------------------------------------
@@ -32760,6 +32794,7 @@ export function createApiApp(): Express {
       res.json({ deleted: true, id });
     }
   );
+  } // end if (!aiOnly)
 
   const getAiContextSnapshot = () => {
     const store = getStore();
@@ -32876,6 +32911,12 @@ export function createApiApp(): Express {
     })
   );
 
+  app.post('/api/chat', (req: Request, res: Response) =>
+    handleGeminiAiChat(req, res, getAiContextSnapshot, {
+      isAuthenticated: isAuthenticatedAiRequest,
+    })
+  );
+
   app.get('/api/admin/ai-diagnostics/models', requireAdmin, (_req: Request, res: Response) => {
     res.json({ ok: true, models: listAiDiagnosticModels() });
   });
@@ -32949,6 +32990,10 @@ export function createApiApp(): Express {
     void handleLlmGatewayChat(req, res, resolveGatewayActor);
   });
 
+  app.post('/api/chat/completions', (req: Request, res: Response) => {
+    void handleLlmGatewayChat(req, res, resolveGatewayActor);
+  });
+
   app.get('/api/tiers/policy', (req: Request, res: Response) =>
     handleTierPolicyGet(req, res, resolveGatewayActor)
   );
@@ -33007,17 +33052,23 @@ export function createApiApp(): Express {
 
 let bootError: Error | null = null;
 let vercelApp: Express | null = null;
-try {
-  vercelApp = createApiApp();
-} catch (error) {
-  bootError = error instanceof Error ? error : new Error(String(error));
-  console.error('[api] FATAL: the API failed to initialise:', bootError.message);
-  console.error(bootError.stack?.split('\n').slice(0, 12).join('\n'));
+
+function getVercelApp(): Express | null {
+  if (vercelApp || bootError) return vercelApp;
+  try {
+    vercelApp = createApiApp();
+  } catch (error) {
+    bootError = error instanceof Error ? error : new Error(String(error));
+    console.error('[api] FATAL: the API failed to initialise:', bootError.message);
+    console.error(bootError.stack?.split('\n').slice(0, 12).join('\n'));
+  }
+  return vercelApp;
 }
 
 export default function handler(req: Request, res: Response): void {
-  if (vercelApp) {
-    vercelApp(req, res);
+  const activeApp = getVercelApp();
+  if (activeApp) {
+    activeApp(req, res);
     return;
   }
   if (!res.headersSent) {

@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Box,
+  Brain,
   ChevronDown,
   Download,
   Languages as LanguagesIcon,
   Menu,
   Moon,
   ShoppingBag,
-  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -188,14 +188,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           <LiquidGlassSurface
             as="div"
             variant="adaptive"
-            bezel={11}
-            scale={22}
-            className="inline-flex h-10 min-w-0 max-w-[165px] shrink items-center rounded-full p-1 sm:max-w-[220px] lg:shrink-0"
+            bezel={9}
+            scale={18}
+            className="inline-flex h-[28px] !min-h-0 min-w-0 max-w-[148px] shrink items-center rounded-full p-[2px] sm:max-w-[200px] lg:h-10 lg:p-1 lg:shrink-0"
           >
             <a
               href="#about"
               onClick={() => setActiveHref('#about')}
-              className="lg-item typo-display inline-flex h-8 min-w-0 items-center truncate whitespace-nowrap px-2.5 text-[13px] font-bold tracking-tight sm:px-3 sm:text-[14px]"
+              className="lg-item typo-display inline-flex !h-[24px] !min-h-0 min-w-0 items-center truncate whitespace-nowrap px-2 text-[11px] font-bold tracking-tight sm:px-2.5 lg:!h-8 lg:px-3 lg:text-[14px]"
             >
               <span className="truncate">{profile.name}</span>
             </a>
@@ -322,9 +322,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           <LiquidGlassSurface
             as="div"
             variant="adaptive"
-            bezel={11}
-            scale={24}
-            className={`typo-hud h-10 shrink-0 items-center gap-0.5 rounded-full p-1 ${
+            bezel={9}
+            scale={20}
+            className={`typo-hud h-[28px] !min-h-0 shrink-0 items-center gap-0.5 rounded-full p-[2px] lg:h-10 lg:p-1 ${
               hasDesktopUtility ? 'inline-flex' : 'inline-flex lg:hidden'
             }`}
           >
@@ -334,9 +334,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={toggleLanguage}
                 aria-label={t.switchLangAria}
                 title={t.switchLangTitle}
-                className="lg-item inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-semibold"
+                className="lg-item inline-flex !h-[24px] !min-h-0 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[10.5px] font-semibold lg:!h-8 lg:text-[11px]"
               >
-                <LanguagesIcon className="h-3.5 w-3.5 shrink-0" />
+                <LanguagesIcon className="h-3 w-3 shrink-0 lg:h-3.5 lg:w-3.5" />
                 <span>{t.switchLangShort}</span>
               </button>
             )}
@@ -348,7 +348,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={onLaunchSpace3D}
                   aria-label={t.navbar.view3D}
                   title={t.navbar.view3D}
-                  className="lg-item hidden h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap sm:inline-flex 2xl:w-auto 2xl:gap-1 2xl:px-2.5 2xl:text-[11px] 2xl:font-semibold"
+                  className="lg-item hidden !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center whitespace-nowrap sm:inline-flex lg:!h-8 lg:w-8 2xl:w-auto 2xl:gap-1 2xl:px-2.5 2xl:text-[11px] 2xl:font-semibold"
                 >
                   <Box className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                   <span className="hidden 2xl:inline">{t.navbar.view3D}</span>
@@ -360,7 +360,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   aria-label={effects3D ? t.navbar.disable3D : t.navbar.enable3D}
                   aria-pressed={effects3D}
                   title={effects3D ? t.navbar.scene3DOn : t.navbar.scene3DOff}
-                  className={`lg-item hidden h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap sm:inline-flex ${
+                  className={`lg-item hidden !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center whitespace-nowrap sm:inline-flex lg:!h-8 lg:w-8 ${
                     effects3D ? 'lg-item--active' : ''
                   }`}
                 >
@@ -378,12 +378,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={
                   theme === 'dark' ? t.navbar.switchToLight : t.navbar.switchToDark
                 }
-                className="lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center"
+                className="lg-item inline-flex !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center lg:!h-8 lg:w-8"
               >
                 {theme === 'dark' ? (
-                  <Sun className="h-3.5 w-3.5" />
+                  <Sun className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
                 ) : (
-                  <Moon className="h-3.5 w-3.5" />
+                  <Moon className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
                 )}
               </button>
             )}
@@ -395,12 +395,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => setAiChatOpen(true)}
                 data-testid="nav-open-ai"
-                aria-label={isRtl ? 'دستیار هوش مصنوعی' : 'AI Assistant'}
-                title={isRtl ? 'دستیار هوش مصنوعی' : 'AI Assistant'}
-                className="lg-item relative hidden h-8 w-8 shrink-0 items-center justify-center gap-1 rounded-full text-cyan-700 transition-colors hover:bg-cyan-500/12 sm:inline-flex xl:w-auto xl:px-2.5 xl:text-[11px] xl:font-semibold dark:text-cyan-300"
+                aria-label={isRtl ? 'ماگما AI' : 'Magma AI'}
+                title={isRtl ? 'ماگما AI' : 'Magma AI'}
+                className="lg-item relative hidden !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center gap-1.5 rounded-full text-emerald-700 transition-colors hover:bg-emerald-500/12 sm:inline-flex lg:!h-8 lg:w-8 xl:w-auto xl:px-2.5 xl:text-[11px] xl:font-semibold dark:text-emerald-200"
               >
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" />
-                <span className="hidden xl:inline">{isRtl ? 'هوش مصنوعی' : 'AI'}</span>
+                <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">{isRtl ? 'ماگما AI' : 'Magma AI'}</span>
               </button>
             )}
 
@@ -410,12 +410,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={openStoreView}
                 aria-label={t.shop.title}
                 title={t.shop.title}
-                className="lg-item relative inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full bg-emerald-500/15 px-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 sm:px-2.5 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
+                className="lg-item relative inline-flex !h-[24px] !min-h-0 shrink-0 items-center justify-center gap-1 rounded-full bg-emerald-500/15 px-1.5 text-[10.5px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 sm:px-2 dark:bg-emerald-500/20 dark:text-emerald-300 lg:hidden"
               >
-                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <ShoppingBag className="h-3 w-3 shrink-0" />
                 <span className="hidden sm:inline">{t.navbar.shopShort}</span>
                 {cartCount > 0 && (
-                  <span className="inline-flex min-w-[15px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-emerald-400 dark:text-[#0A0E17]">
+                  <span className="inline-flex min-w-[14px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 tabular-nums text-white dark:bg-emerald-400 dark:text-[#0A0E17]">
                     {cartCount}
                   </span>
                 )}
@@ -429,14 +429,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label={t.navbar.toggleMenu}
               aria-controls="portfolio-mobile-navigation"
               aria-expanded={mobileOpen}
-              className={`lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center lg:hidden ${
+              className={`lg-item inline-flex !h-[24px] w-[24px] !min-h-0 shrink-0 items-center justify-center lg:hidden ${
                 mobileOpen ? 'lg-item--active' : ''
               }`}
             >
               {mobileOpen ? (
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               ) : (
-                <Menu className="h-4 w-4" />
+                <Menu className="h-3.5 w-3.5" />
               )}
             </button>
           </LiquidGlassSurface>
@@ -466,130 +466,144 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile & Tablet Dropdown Sheet (Compact Organized 2-Column Layout) */}
-      {mobileOpen && (
-        <LiquidGlassSurface
-          as="div"
-          id="portfolio-mobile-navigation"
-          variant="adaptive"
-          bezel={16}
-          scale={24}
-          data-allow-scroll="true"
-          className="typo-hud mx-auto mt-2 max-h-[75dvh] max-w-2xl overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-2xl p-3 lg:hidden"
-        >
-          {/* Quick Portal Actions Grid */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {siteSettings.showShop && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  openStoreView();
-                }}
-                className="lg-item flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
-              >
-                <ShoppingBag className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t.navbar.shopShort}</span>
-                {cartCount > 0 && (
-                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white tabular-nums dark:bg-emerald-400 dark:text-[#02040a]">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
-            )}
-
+      {/* Ultra-Compact Docked Single-Column OLED Mobile Side Panel */}
+      <aside
+        id="portfolio-mobile-navigation"
+        aria-label={t.navbar.mobileAria}
+        aria-hidden={!mobileOpen}
+        data-allow-scroll="true"
+        className={`magma-side-drawer typo-hud absolute end-2.5 top-[calc(100%+6px)] z-50 flex w-[176px] min-w-[164px] max-w-[196px] flex-col space-y-2 overflow-y-auto overscroll-contain [touch-action:pan-y_pinch-zoom] rounded-2xl p-2 max-h-[calc(100dvh-3.75rem)] transition-[transform,opacity,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:end-4 lg:hidden ${
+          mobileOpen
+            ? 'visible translate-x-0 opacity-100 pointer-events-auto'
+            : `invisible pointer-events-none opacity-0 ${
+                isRtl ? '-translate-x-4' : 'translate-x-4'
+              }`
+        }`}
+      >
+        {/* 1. Top Quick-Action Buttons (28px, single vertical column) */}
+        <div className="flex flex-col gap-1">
+          {siteSettings.showShop && (
             <button
               type="button"
+              tabIndex={mobileOpen ? undefined : -1}
               onClick={() => {
                 setMobileOpen(false);
-                openBlogView();
+                openStoreView();
               }}
-              data-testid="mobile-nav-open-blog"
-              className="lg-item flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs font-bold text-cyan-800 dark:text-cyan-300"
+              className="magma-drawer-btn flex !h-[28px] w-full !min-h-0 items-center justify-between gap-1.5 !rounded-lg !py-1 !px-2.5 text-[11px] font-medium text-emerald-300 active:scale-[0.97]"
             >
-              <BookOpen className="h-4 w-4 shrink-0" />
-              <span className="truncate">{isRtl ? 'وبلاگ' : 'Blog'}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t.navbar.shopShort}</span>
+              </span>
+              {cartCount > 0 && (
+                <span className="inline-flex min-w-[14px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-[#02040a] tabular-nums">
+                  {cartCount}
+                </span>
+              )}
             </button>
+          )}
 
-            {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  setAiChatOpen(true);
-                }}
-                data-testid="mobile-nav-open-ai"
-                className="lg-item flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-800 dark:text-indigo-200"
-              >
-                <Sparkles className="h-4 w-4 shrink-0" />
-                <span className="truncate">{isRtl ? 'دستیار هوشمند' : 'AI Assistant'}</span>
-              </button>
-            )}
-
-            {siteSettings.showNavViewSwitch && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  if (onLaunchSpace3D) {
-                    onLaunchSpace3D();
-                  } else {
-                    onToggle3D();
-                  }
-                }}
-                className="lg-item flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300/60 bg-slate-500/8 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-white/12 dark:text-slate-200"
-              >
-                <Box className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                <span className="truncate">{t.navbar.view3D}</span>
-              </button>
-            )}
-          </div>
-
-          {/* Section Links in Clean 2-Column Grid */}
-          <nav
-            aria-label={t.navbar.mobileAria}
-            className="mt-2.5 grid grid-cols-2 gap-1 border-t border-slate-300/40 pt-2.5 dark:border-white/10"
+          <button
+            type="button"
+            tabIndex={mobileOpen ? undefined : -1}
+            onClick={() => {
+              setMobileOpen(false);
+              openBlogView();
+            }}
+            data-testid="mobile-nav-open-blog"
+            className="magma-drawer-btn flex !h-[28px] w-full !min-h-0 items-center gap-1.5 !rounded-lg !py-1 !px-2.5 text-[11px] font-medium text-cyan-300 active:scale-[0.97]"
           >
-            {mobileSectionLinks.map((link) => {
-              const isActive = activeHref === link.href;
-              return (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  aria-current={isActive ? 'location' : undefined}
-                  onClick={() => {
-                    setActiveHref(link.href);
-                    setMobileOpen(false);
-                  }}
-                  className={`lg-item flex min-h-[42px] items-center rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'lg-item--active font-semibold'
-                      : ''
-                  }`}
-                >
-                  <span className="truncate">{link.label}</span>
-                </a>
-              );
-            })}
-          </nav>
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{isRtl ? 'وبلاگ' : 'Blog'}</span>
+          </button>
 
-          {/* Bottom Row: CV Download + PWA Install */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-slate-300/40 pt-2.5 dark:border-white/10">
-            {showCv && (
+          {siteSettings.aiEnabled && siteSettings.aiShowInNavbar && (
+            <button
+              type="button"
+              tabIndex={mobileOpen ? undefined : -1}
+              onClick={() => {
+                setMobileOpen(false);
+                setAiChatOpen(true);
+              }}
+              data-testid="mobile-nav-open-ai"
+              className="magma-drawer-btn flex !h-[28px] w-full !min-h-0 items-center gap-1.5 !rounded-lg !py-1 !px-2.5 text-[11px] font-medium text-emerald-200 active:scale-[0.97]"
+            >
+              <Brain className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+              <span className="truncate">{isRtl ? 'ماگما AI' : 'Magma AI'}</span>
+            </button>
+          )}
+
+          {siteSettings.showNavViewSwitch && (
+            <button
+              type="button"
+              tabIndex={mobileOpen ? undefined : -1}
+              onClick={() => {
+                setMobileOpen(false);
+                if (onLaunchSpace3D) {
+                  onLaunchSpace3D();
+                } else {
+                  onToggle3D();
+                }
+              }}
+              className="magma-drawer-btn flex !h-[28px] w-full !min-h-0 items-center gap-1.5 !rounded-lg !py-1 !px-2.5 text-[11px] font-medium text-slate-200 active:scale-[0.97]"
+            >
+              <Box className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+              <span className="truncate">{t.navbar.view3D}</span>
+            </button>
+          )}
+        </div>
+
+        {/* 2. Middle Section Links (24px, single vertical column) */}
+        <nav
+          id="mobile-nav-sections-list"
+          aria-label={t.navbar.mobileAria}
+          className="flex flex-col gap-0.5 border-t border-white/[0.07] pt-1.5"
+        >
+          {mobileSectionLinks.map((link) => {
+            const isActive = activeHref === link.href;
+            return (
               <a
-                href={profile.cvUrl}
-                download={profile.cvFilename}
-                onClick={() => setMobileOpen(false)}
-                className="lg-item lg-item--active inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold"
+                key={link.href}
+                href={link.href}
+                tabIndex={mobileOpen ? undefined : -1}
+                aria-current={isActive ? 'location' : undefined}
+                onClick={() => {
+                  setActiveHref(link.href);
+                  setMobileOpen(false);
+                }}
+                className={`magma-drawer-link flex !h-[24px] w-full !min-h-0 items-center !rounded-md !py-0.5 !px-2.5 text-[11px] font-medium active:scale-[0.97] ${
+                  isActive ? 'magma-drawer-link--active font-semibold' : ''
+                }`}
               >
-                <Download className="h-4 w-4 shrink-0" />
-                <span>{t.navbar.downloadCv}</span>
+                <span className="truncate">{link.label}</span>
               </a>
-            )}
-            <PWAInstallButton className="lg-item inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3.5 text-xs font-semibold text-cyan-700 dark:text-cyan-200" />
-          </div>
-        </LiquidGlassSurface>
-      )}
+            );
+          })}
+        </nav>
+
+        {/* 3. Bottom CTA Buttons (28px, single vertical column) */}
+        <div className="flex flex-col gap-1 border-t border-white/[0.07] pt-1.5">
+          {showCv && (
+            <a
+              href={profile.cvUrl}
+              download={profile.cvFilename}
+              tabIndex={mobileOpen ? undefined : -1}
+              onClick={() => setMobileOpen(false)}
+              className="magma-drawer-link--active flex !h-[28px] w-full !min-h-0 items-center justify-center gap-1.5 whitespace-nowrap !rounded-lg border border-white/15 !py-1 !px-2.5 text-[11px] font-medium text-white active:scale-[0.97]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t.navbar.downloadCv}</span>
+            </a>
+          )}
+          <PWAInstallButton
+            shortLabel
+            tabIndex={mobileOpen ? undefined : -1}
+            iconClassName="h-3.5 w-3.5 shrink-0 text-cyan-300"
+            className="magma-drawer-btn flex !h-[28px] w-full !min-h-0 items-center justify-center gap-1.5 whitespace-nowrap !rounded-lg !py-1 !px-2.5 text-[11px] font-medium text-cyan-200 active:scale-[0.97]"
+          />
+        </div>
+      </aside>
     </div>
   );
 };

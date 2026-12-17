@@ -19,6 +19,7 @@ import {
   ZeroTimeoutHttpError,
   type SseHeartbeatPayload,
 } from '../runtime/zeroTimeoutTransport';
+import { createVercelFallbackFetch } from '../../utils/aiBackendRouting';
 import {
   runDeterministicPreProcessor,
   cacheDeterministicResponse,
@@ -518,15 +519,20 @@ export class UnifiedLlmClient {
         headers['X-OrcaRouter-Key'] = inMemoryProxySettings.byokOrcaRouterKey;
       }
 
+      const proxyUrl = getClientProxyEndpoint();
+      const transportFetch = createVercelFallbackFetch('/api/llm/chat', {
+        fetchImpl: this.fetchImpl,
+      });
+
       const result = await withPatientRetry(
         () =>
           zeroTimeoutStreamFetch({
-            url: getClientProxyEndpoint(),
+            url: proxyUrl,
             method: 'POST',
             headers,
             signal: request.signal,
             timeout: null,
-            fetchImpl: this.fetchImpl,
+            fetchImpl: transportFetch,
             body: {
               model: targetModel.id,
               provider: targetModel.provider,

@@ -241,7 +241,7 @@ const gatewayTierPolicies: Record<GatewayTier, GatewayTierConfig> = {
       dailyOutputTokens: 2_000_000,
     },
     allowedModels: ['*'],
-    defaultModel: 'smart-orchestrator',
+    defaultModel: 'gemini-3.5-flash',
     maxContextTurns: 100,
     crawler: {
       allowed: true,
@@ -289,7 +289,7 @@ const gatewayTierPolicies: Record<GatewayTier, GatewayTierConfig> = {
       dailyOutputTokens: null,
     },
     allowedModels: ['*'],
-    defaultModel: 'smart-orchestrator',
+    defaultModel: 'gemini-3.5-flash',
     maxContextTurns: 200,
     crawler: {
       allowed: true,

@@ -79,7 +79,7 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className={`${layout === 'quick-grid' ? 'grid grid-cols-2 gap-2 text-[11px]' : 'flex flex-wrap items-center justify-between gap-1.5 text-[11px]'} ${variant === 'all' ? 'px-3 py-1 bg-slate-950/60 border-b border-white/5' : ''}`}
+      className={`${layout === 'quick-grid' ? 'grid grid-cols-2 gap-2 text-[11px]' : 'flex flex-wrap items-center justify-between gap-1.5 text-[11px]'} ${variant === 'all' ? 'px-3 py-1.5 bg-[#0A0A0E] border-b border-white/[0.06]' : ''}`}
     >
       {/* Left: Assistant Selector & Educational Toggles */}
       <div className={layout === 'quick-grid' ? 'contents' : 'flex flex-wrap items-center gap-1.5'}>
@@ -89,13 +89,13 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
         <button
           type="button"
           onClick={() => setAssistantModalOpen(true)}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 border transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10.5px] font-medium ${
             activeAssistant
-              ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200 font-semibold'
-              : 'border-white/10 bg-white/5 text-slate-300 hover:text-white'
+              ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+              : 'magma-key-indented text-[#B8B8C6]'
           }`}
         >
-          <Bot className="h-3 w-3 text-cyan-400" />
+          <Bot className={`h-3 w-3 ${activeAssistant ? 'text-[#FF5A36]' : 'text-[#9C9CAA]'}`} />
           <span>{activeAssistant ? (isRtl ? activeAssistant.nameFa : activeAssistant.name) : (isRtl ? 'دستیار سفارشی' : 'Assistant')}</span>
         </button>
 
@@ -104,13 +104,13 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
           type="button"
           onClick={handleToggleTutor}
           title={isRtl ? 'حالت تدریس سقراطی مرحله‌به‌مرحله' : 'Socratic step-by-step guidance'}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 border transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-medium ${
             prefs.tutorModeEnabled
-              ? 'border-cyan-400/45 bg-cyan-500/12 text-cyan-200 font-semibold'
-              : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+              : 'magma-key-indented text-[#9C9CAA]'
           }`}
         >
-          <GraduationCap className="h-3 w-3" />
+          <GraduationCap className={`h-3 w-3 ${prefs.tutorModeEnabled ? 'text-[#FF5A36]' : ''}`} />
           <span>{isRtl ? 'تدریس سقراطی' : 'Tutor'}</span>
         </button>
 
@@ -119,13 +119,13 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
           type="button"
           onClick={handleTogglePractice}
           title={isRtl ? 'حالت تمرین با بازخورد اصلاحی' : 'Corrective feedback & quiz evaluation'}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 border transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-medium ${
             prefs.practiceModeEnabled
-              ? 'border-cyan-400/45 bg-cyan-500/12 text-cyan-200 font-semibold'
-              : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+              : 'magma-key-indented text-[#9C9CAA]'
           }`}
         >
-          <BookOpen className="h-3 w-3" />
+          <BookOpen className={`h-3 w-3 ${prefs.practiceModeEnabled ? 'text-[#FF5A36]' : ''}`} />
           <span>{isRtl ? 'تمرین' : 'Practice'}</span>
         </button>
 
@@ -139,13 +139,13 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
           type="button"
           onClick={handleToggleCitation}
           title={isRtl ? 'اعتبارسنجی ارجاعات و نقل‌قول‌ها' : 'One-click source citation verifier'}
-          className={`inline-flex items-center gap-1 border transition-colors ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5'} ${
+          className={`inline-flex items-center gap-1.5 font-medium ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl px-2.5 py-2 text-[11px]' : 'rounded-lg px-2 py-0.5'} ${
             prefs.citationVerifierEnabled
-              ? 'border-cyan-400/45 bg-cyan-500/12 text-cyan-200 font-semibold'
-              : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              ? 'magma-pill-3d border-[#FF5A36]/50 text-[#F4F4F7]'
+              : 'magma-surface-raised text-[#B8B8C6]'
           }`}
         >
-          <CheckCircle className="h-3 w-3" />
+          <CheckCircle className={`h-3.5 w-3.5 ${prefs.citationVerifierEnabled ? 'text-[#FF5A36]' : 'text-[#8E8E9E]'}`} />
           <span>{isRtl ? 'صحت‌سنجی منبع' : 'Citations'}</span>
         </button>
           </>
@@ -157,9 +157,9 @@ export const ExtensionToolsBar: React.FC<ExtensionToolsBarProps> = ({
       <button
         type="button"
         onClick={() => setConnectorsModalOpen(true)}
-        className={`inline-flex items-center gap-1 transition-colors ${layout === 'quick-grid' ? 'min-h-10 w-full justify-center rounded-xl border border-white/10 bg-white/5 px-2 py-2 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white' : 'rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/5 hover:text-white'}`}
+        className={`inline-flex items-center gap-1.5 font-medium ${layout === 'quick-grid' ? 'magma-surface-raised min-h-10 w-full justify-center rounded-xl px-2.5 py-2 text-[11px] text-[#C8C8D4]' : 'rounded px-1.5 py-0.5 text-[10px] text-[#9C9CAA] hover:text-white'}`}
       >
-        <Link className="h-3 w-3" />
+        <Link className="h-3.5 w-3.5 text-[#8E8E9E]" />
         <span>{isRtl ? 'اتصال به درایو/اسلک' : 'Connectors'}</span>
       </button>
       )}

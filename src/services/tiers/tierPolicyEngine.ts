@@ -291,7 +291,7 @@ export const DEFAULT_TIER_POLICIES: TierPolicyBundle = {
       monthlyOutputTokens: 35_000_000,
     },
     allowedModels: ['*'],
-    defaultModel: 'smart-orchestrator',
+    defaultModel: 'gemini-3.5-flash',
     maxContextTurns: 100,
     crawler: {
       allowed: true,
@@ -356,7 +356,7 @@ export const DEFAULT_TIER_POLICIES: TierPolicyBundle = {
       monthlyOutputTokens: null,
     },
     allowedModels: ['*'],
-    defaultModel: 'smart-orchestrator',
+    defaultModel: 'gemini-3.5-flash',
     maxContextTurns: 200,
     crawler: {
       allowed: true,

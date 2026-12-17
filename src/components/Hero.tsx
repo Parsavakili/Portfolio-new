@@ -132,13 +132,14 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   <LiquidGlassSurface
                     as="div"
                     variant="adaptive"
-                    bezel={10}
-                    scale={20}
-                    className="typo-ui inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-3.5 py-1.5 text-xs font-medium text-slate-700 sm:rounded-full dark:text-slate-200"
+                    bezel={8}
+                    scale={16}
+                    data-testid="hero-location-pill"
+                    className="typo-ui inline-flex h-[26px] max-w-full items-center gap-2 whitespace-nowrap rounded-full px-2.5 text-[10.5px] font-medium text-slate-700 dark:text-slate-200"
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                      {profile.location}
+                    <span className="inline-flex items-center gap-1 truncate">
+                      <MapPin className="h-3 w-3 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                      <span className="truncate">{profile.location}</span>
                     </span>
                     {siteSettings.showWebsite && profile.website && (
                       <>
@@ -146,17 +147,17 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                           aria-hidden="true"
                           className="text-slate-400 dark:text-slate-500"
                         >
-                          ·
+                          |
                         </span>
                         <a
                           href={profile.website}
                           target="_blank"
                           rel="noopener noreferrer"
                           dir="ltr"
-                          className="typo-spec inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors hover:text-cyan-600 dark:hover:text-cyan-400"
+                          className="typo-spec inline-flex items-center gap-1 text-[10.5px] font-medium transition-colors hover:text-cyan-600 dark:hover:text-cyan-400"
                         >
-                          <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-[#10B981]" />
-                          {profile.websiteDisplay}
+                          <Globe className="h-3 w-3 shrink-0 text-emerald-600 dark:text-[#10B981]" />
+                          <span>{profile.websiteDisplay}</span>
                         </a>
                       </>
                     )}
@@ -167,17 +168,17 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                   <LiquidGlassSurface
                     as="div"
                     variant="adaptive"
-                    bezel={10}
-                    scale={18}
+                    bezel={8}
+                    scale={16}
                     data-testid="hero-availability-badge"
-                    className="typo-ui inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                    className="typo-ui inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-semibold text-slate-800 dark:text-slate-100"
                   >
                     <span
                       aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 rounded-full ${
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                         siteSettings.availabilityStatus === 'busy'
-                          ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.75)]'
-                          : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]'
+                          ? 'bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.75)]'
+                          : 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.75)]'
                       }`}
                     />
                     <span>{availabilityLabel}</span>

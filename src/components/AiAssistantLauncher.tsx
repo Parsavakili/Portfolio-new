@@ -1,18 +1,10 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Brain } from 'lucide-react';
 import { usePortfolioI18n } from '../i18n/translations';
 import { useSpaceStore } from '../store/useSpaceStore';
+import { resolveMagmaAssistantName } from './chat/MagmaMascot';
 
-function toRgba(hex: string, alpha: number): string {
-  const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : '06B6D4';
-  const value = Number.parseInt(normalized, 16);
-  const red = (value >> 16) & 255;
-  const green = (value >> 8) & 255;
-  const blue = value & 255;
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-}
-
-/** Small always-available trigger; the heavier chat workspace loads only on demand. */
+/** Sculptural OLED low-power launcher; the heavier chat workspace loads only on demand. */
 export const AiAssistantLauncher: React.FC = () => {
   const { isRtl, siteSettings } = usePortfolioI18n();
   const viewMode = useSpaceStore((state) => state.viewMode);
@@ -25,12 +17,10 @@ export const AiAssistantLauncher: React.FC = () => {
     return null;
   }
 
-  const assistantName = isRtl
-    ? siteSettings.aiAssistantNameFa
-    : siteSettings.aiAssistantNameEn;
-  const accent = /^#[0-9a-f]{6}$/i.test(siteSettings.aiAccentColor)
-    ? siteSettings.aiAccentColor
-    : '#06B6D4';
+  const assistantName = resolveMagmaAssistantName(
+    isRtl ? siteSettings.aiAssistantNameFa : siteSettings.aiAssistantNameEn,
+    isRtl
+  );
   const position = siteSettings.aiWidgetPosition || 'auto';
   const positionClass =
     position === 'left'
@@ -65,14 +55,16 @@ export const AiAssistantLauncher: React.FC = () => {
       dir={isRtl ? 'rtl' : 'ltr'}
       aria-label={isRtl ? `باز کردن ${assistantName}` : `Open ${assistantName}`}
       title={assistantName}
-      style={{
-        borderColor: toRgba(accent, 0.55),
-        boxShadow: `0 8px 28px ${toRgba(accent, 0.28)}`,
-      }}
-      className={`fixed z-30 ${visibilityClass} h-12 w-12 items-center justify-center gap-2 rounded-full border bg-[#050d1c]/95 p-0 text-xs font-semibold text-white backdrop-blur-md transition-transform hover:scale-[1.04] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 lg:h-11 lg:w-auto lg:px-4 ${positionClass}`}
+      className={`magma-launcher-3d fixed z-30 ${visibilityClass} h-[34px] w-[34px] !min-h-0 items-center justify-center gap-2 rounded-full p-0 text-xs font-bold text-[#F4F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070A] lg:h-10 lg:w-auto lg:px-3 ${positionClass}`}
     >
-      <Sparkles className="h-4.5 w-4.5 shrink-0 lg:h-4 lg:w-4" style={{ color: accent }} />
-      <span className="hidden max-w-[160px] truncate lg:inline">{assistantName}</span>
+      <Brain className="h-4 w-4 shrink-0 text-[#FF5A36]" aria-hidden="true" />
+      <span
+        className={`hidden max-w-[160px] truncate lg:inline ${
+          isRtl ? 'magma-display-fa text-[13px]' : 'magma-tech-en text-[13px]'
+        }`}
+      >
+        {assistantName}
+      </span>
     </button>
   );
 };

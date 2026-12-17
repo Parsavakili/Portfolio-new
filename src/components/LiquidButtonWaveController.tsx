@@ -187,6 +187,9 @@ export const LiquidButtonWaveController: React.FC = () => {
       clientY?: number
     ) => {
       if (reducedMotionQuery.matches) return;
+      if (targetEl.closest('.magma-shell, .magma-launcher-3d, .magma-side-drawer, [data-magma-eco="true"]')) {
+        return;
+      }
       if (!useSiteSettingsStore.getState().settings.enableLiquidButtonWave) {
         return;
       }

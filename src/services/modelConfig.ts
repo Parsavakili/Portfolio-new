@@ -58,6 +58,8 @@ export function resolveMainFallbackChain(primaryModel?: string): string[] {
   return Array.from(new Set(candidates));
 }
 
+export const DEFAULT_FAST_CHAT_MODEL_ID = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
+
 export const SMART_ORCHESTRATOR_MODEL_ID = 'smart-orchestrator' as const;
 export const SYMPHONY_ORCHESTRATOR_MODEL_ID = 'symphony-orchestrator' as const;
 export const AUTONOMOUS_AGENT_MODEL_ID = 'autonomous-agent' as const;

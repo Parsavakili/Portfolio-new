@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CHAT_MODEL_CATALOG,
+  DEFAULT_FAST_CHAT_MODEL_ID as FRONTEND_DEFAULT_FAST_MODEL_ID,
   DIRECT_MODEL_BINDINGS as FRONTEND_DIRECT_MODEL_BINDINGS,
   MAIN_MODEL_CHAIN,
   NVIDIA_MODEL_IDS,
   SMART_ORCHESTRATOR_MODEL_ID,
+  isAnyOrchestrationMode,
   isNvidiaModel,
   isSmartOrchestratorModel,
 } from '../../src/services/modelConfig';
-import { DIRECT_MODEL_BINDINGS as BACKEND_DIRECT_MODEL_BINDINGS } from './modelConfig';
+import {
+  DEFAULT_FAST_CHAT_MODEL_ID as BACKEND_DEFAULT_FAST_MODEL_ID,
+  DIRECT_MODEL_BINDINGS as BACKEND_DIRECT_MODEL_BINDINGS,
+} from './modelConfig';
 import {
   buildNvidiaChatRequestPayload,
   buildNvidiaDecisionRequestPayload,
@@ -47,6 +52,11 @@ test('NVIDIA_MODEL_IDS, SMART_ORCHESTRATOR_MODEL_ID, and MAIN_MODEL_CHAIN are co
   }
   assert.equal(isNvidiaModel('gemini-3.5-flash'), false);
   assert.equal(isNvidiaModel('smart-orchestrator'), false);
+
+  assert.equal(FRONTEND_DEFAULT_FAST_MODEL_ID, 'gemini-3.5-flash');
+  assert.equal(BACKEND_DEFAULT_FAST_MODEL_ID, 'gemini-3.5-flash');
+  assert.equal(isAnyOrchestrationMode(FRONTEND_DEFAULT_FAST_MODEL_ID), false);
+  assert.equal(isSmartOrchestratorModel(FRONTEND_DEFAULT_FAST_MODEL_ID), false);
 
   const catalogIds = CHAT_MODEL_CATALOG.map((m) => m.id);
   assert.equal(catalogIds[0], 'smart-orchestrator');

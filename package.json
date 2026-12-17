@@ -10,6 +10,8 @@
     "dev": "VITE_DEV_SERVER=1 tsx server.ts",
     "start": "node server.ts",
     "build": "node scripts/build-api.mjs --check && NODE_OPTIONS='--max-old-space-size=2048' vite build",
+    "build:render": "node scripts/build-api.mjs",
+    "start:render": "NODE_OPTIONS=--max-old-space-size=384 npx tsx server.ts",
     "lint": "tsc --noEmit",
     "api:build": "node scripts/build-api.mjs",
     "test": "tsx --test 'src/**/*.test.ts' 'api/**/*.test.ts'"

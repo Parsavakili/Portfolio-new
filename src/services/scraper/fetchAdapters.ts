@@ -23,6 +23,10 @@ import {
   validateOutboundUrl,
   type UrlPolicyOptions,
 } from '../deterministic/deterministicPipeline';
+import {
+  buildAiEndpointUrl,
+  createVercelFallbackFetch,
+} from '../../utils/aiBackendRouting';
 
 export const SPIDER_USER_AGENT =
   'ParsaAISpider/2.0 (+https://parsa-vakili.dev/bot)';
@@ -553,13 +557,18 @@ export async function streamSpiderCrawlFromBackend(
     headers.Authorization = `Bearer ${request.authBearerToken}`;
   }
 
+  const crawlUrl = request.endpoint ?? buildAiEndpointUrl('/api/scraper/crawl');
+  const transportFetch = createVercelFallbackFetch('/api/scraper/crawl', {
+    fetchImpl: request.fetchImpl,
+  });
+
   await zeroTimeoutStreamFetch({
-    url: request.endpoint ?? '/api/scraper/crawl',
+    url: crawlUrl,
     method: 'POST',
     headers,
     signal: request.signal,
     timeout: null,
-    fetchImpl: request.fetchImpl,
+    fetchImpl: transportFetch,
     body: {
       seedUrl: request.seedUrl,
       strategy: request.strategy,

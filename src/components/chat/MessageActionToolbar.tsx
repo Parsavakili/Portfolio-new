@@ -77,33 +77,33 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
   };
 
   return (
-    <div className="mt-1 flex flex-wrap items-center justify-start gap-1.5 px-1 text-[10px] text-slate-400 opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100 sm:opacity-45 sm:group-hover/msg:opacity-100">
+    <div className="mt-1.5 flex flex-wrap items-center justify-start gap-1.5 px-1 text-[10px] text-[#8E8E9E] opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 sm:opacity-55 sm:group-hover/msg:opacity-100">
       {/* Left: Provenance and 0-Token Badges */}
       <div className="flex items-center gap-1.5 flex-wrap">
         {isDeterministic && (
           <span
             data-testid="deterministic-badge"
-            className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-mono text-emerald-300 font-semibold"
+            className="magma-eco-badge magma-mono inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
           >
-            <Zap className="h-3 w-3 text-emerald-400" />
+            <Zap className="h-3 w-3 text-[#22C55E]" />
             <span>⚡ Handled locally (0 tokens)</span>
           </span>
         )}
 
         {crawledPagesCount !== undefined && crawledPagesCount > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 border border-cyan-400/30 px-1.5 py-0.5 text-[10px] font-mono text-cyan-200">
+          <span className="magma-mono inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#121218] px-1.5 py-0.5 text-[10px] text-[#C8C8D4]">
             <span>Crawled {crawledPagesCount} pages • 84% tokens saved</span>
           </span>
         )}
 
         {tokensSaved > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 border border-purple-400/30 px-1.5 py-0.5 text-[10px] font-mono text-purple-200">
+          <span className="magma-mono inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#121218] px-1.5 py-0.5 text-[10px] text-[#B8B8C6]">
             <span>Saved ~{tokensSaved.toLocaleString()} tokens</span>
           </span>
         )}
 
         {versionCount > 1 && onVersionChange && (
-          <div className="inline-flex items-center gap-1 font-mono text-[10px] bg-slate-900 border border-white/10 rounded-md px-1.5 py-0.5">
+          <div className="magma-mono inline-flex items-center gap-1 text-[10px] bg-[#101016] border border-white/10 rounded-md px-1.5 py-0.5">
             <button
               type="button"
               disabled={currentVersionIndex <= 0}
@@ -135,9 +135,9 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
           onClick={handleCopyClick}
           aria-label={isRtl ? 'کپی متن پیام' : 'Copy message text'}
           title={isRtl ? 'کپی' : 'Copy'}
-          className="rounded-md p-1 hover:bg-white/10 hover:text-white transition-colors"
+          className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#F4F4F7] transition-colors"
         >
-          {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-[#22C55E]" /> : <Copy className="h-3 w-3" />}
         </button>
 
         {/* Edit Sent Message (User only) */}
@@ -146,7 +146,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             type="button"
             onClick={onEdit}
             title={isRtl ? 'ویرایش پیام' : 'Edit message'}
-            className="rounded-md p-1 hover:bg-white/10 hover:text-white transition-colors"
+            className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#F4F4F7] transition-colors"
           >
             <Edit2 className="h-3 w-3" />
           </button>
@@ -158,7 +158,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             type="button"
             onClick={onRegenerate}
             title={isRtl ? 'تولید مجدد پاسخ' : 'Regenerate response'}
-            className="rounded-md p-1 hover:bg-white/10 hover:text-white transition-colors"
+            className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#F4F4F7] transition-colors"
           >
             <RefreshCw className="h-3 w-3" />
           </button>
@@ -170,7 +170,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             type="button"
             onClick={onOpenCanvas}
             title={isRtl ? 'باز کردن در بوم ویرایش' : 'Open in Canvas'}
-            className="rounded-md p-1 hover:bg-white/10 hover:text-cyan-300 transition-colors"
+            className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#FF5A36] transition-colors"
           >
             <FileCode className="h-3 w-3" />
           </button>
@@ -182,7 +182,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             type="button"
             onClick={onBranch}
             title={isRtl ? 'شاخه جدید گفتگو' : 'Branch conversation'}
-            className="rounded-md p-1 hover:bg-white/10 hover:text-white transition-colors"
+            className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#F4F4F7] transition-colors"
           >
             <GitBranch className="h-3 w-3" />
           </button>
@@ -198,7 +198,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
                 setFeedbackOpen(true);
               }}
               title={isRtl ? 'پاسخ مفید بود' : 'Good response'}
-              className="rounded-md p-1 hover:bg-white/10 hover:text-emerald-400 transition-colors"
+              className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#22C55E] transition-colors"
             >
               <ThumbsUp className="h-3 w-3" />
             </button>
@@ -209,7 +209,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
                 setFeedbackOpen(true);
               }}
               title={isRtl ? 'پاسخ نیاز به بهبود دارد' : 'Bad response'}
-              className="rounded-md p-1 hover:bg-white/10 hover:text-rose-400 transition-colors"
+              className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#FF5A36] transition-colors"
             >
               <ThumbsDown className="h-3 w-3" />
             </button>
@@ -222,30 +222,30 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             type="button"
             onClick={() => setExportMenuOpen(!exportMenuOpen)}
             title={isRtl ? 'دانلود یا اشتراک' : 'Export message'}
-            className="rounded-md p-1 hover:bg-white/10 hover:text-white transition-colors"
+            className="rounded-md p-1 hover:bg-white/[0.08] hover:text-[#F4F4F7] transition-colors"
           >
             <Download className="h-3 w-3" />
           </button>
           {exportMenuOpen && (
-            <div className="absolute bottom-full end-0 mb-1 z-30 w-32 max-w-[calc(100vw-1.5rem)] rounded-xl border border-white/10 bg-slate-900 p-1 shadow-xl space-y-0.5 text-[10px]">
+            <div className="magma-popover absolute bottom-full end-0 mb-1.5 z-30 w-36 max-w-[calc(100vw-1.5rem)] rounded-xl p-1 space-y-0.5 text-[10px]">
               <button
                 type="button"
                 onClick={() => handleExportText('md')}
-                className="w-full text-start px-2 py-1 rounded hover:bg-white/10 text-white"
+                className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-white/[0.07] text-[#EAEAEE]"
               >
                 Markdown (.md)
               </button>
               <button
                 type="button"
                 onClick={() => handleExportText('txt')}
-                className="w-full text-start px-2 py-1 rounded hover:bg-white/10 text-white"
+                className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-white/[0.07] text-[#EAEAEE]"
               >
                 Plain Text (.txt)
               </button>
               <button
                 type="button"
                 onClick={() => handleExportText('json')}
-                className="w-full text-start px-2 py-1 rounded hover:bg-white/10 text-white"
+                className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-white/[0.07] text-[#EAEAEE]"
               >
                 JSON Object (.json)
               </button>

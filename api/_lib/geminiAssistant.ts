@@ -2502,8 +2502,10 @@ export async function handleGeminiAiChat(
       documentFormat?: unknown;
       academicConfig?: unknown;
       stream?: unknown;
+      fastDirect?: unknown;
     };
 
+    const fastDirectRequested = body.fastDirect === true;
     const requestedModelRaw = typeof body.model === 'string' ? body.model.trim() : '';
     const requestedModelOverride =
       requestedModelRaw &&
@@ -2511,7 +2513,11 @@ export async function handleGeminiAiChat(
       ALLOWED_GEMINI_MODELS.has(requestedModelRaw as AiModelId)
         ? (requestedModelRaw as AiModelId)
         : undefined;
-    const activeModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
+    const resolvedBaseModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
+    const activeModel: AiModelId =
+      fastDirectRequested && isAnyOrchestrationMode(resolvedBaseModel)
+        ? GEMINI_MODELS.MAIN_ANSWER_ENGINE
+        : resolvedBaseModel;
     const usingSmartOrchestrator = isSmartOrchestratorModel(activeModel);
     const usingSymphony = isSymphonyOrchestratorModel(activeModel);
     const usingAutonomousAgent = isAutonomousAgentModel(activeModel);
@@ -2778,7 +2784,8 @@ export async function handleGeminiAiChat(
         latencyMs: 0,
       };
 
-      if (stage1Decision.shouldRunStage1 && Boolean(apiKey)) {
+      const bypassStage1ForFastDirect = fastDirectRequested && !audioInput;
+      if (stage1Decision.shouldRunStage1 && Boolean(apiKey) && !bypassStage1ForFastDirect) {
         sendSse('stage', { phase: 'refining' });
         refinedResult = await refineUserPrompt(
           apiKey,
