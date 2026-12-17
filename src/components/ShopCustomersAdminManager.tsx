@@ -133,6 +133,7 @@ export const ShopCustomersAdminManager: React.FC<ShopCustomersAdminManagerProps>
           <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
+            aria-label={isFa ? 'جستجوی مشتریان فروشگاه' : 'Search shop customers'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
@@ -144,6 +145,7 @@ export const ShopCustomersAdminManager: React.FC<ShopCustomersAdminManagerProps>
           />
         </div>
         <select
+          aria-label={isFa ? 'فیلتر وضعیت حساب مشتری' : 'Filter customer account status'}
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')

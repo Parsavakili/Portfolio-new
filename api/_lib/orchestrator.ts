@@ -609,10 +609,16 @@ Select 2 or 3 complementary specialists.`;
   }
 
   const okSpecialists = debateLog.filter((d) => d.status !== 'error');
+  const failedSpecialists = debateLog.filter((d) => d.status === 'error');
+  if (failedSpecialists.length > 0) {
+    fallbackNotice = params.targetLanguage === 'fa'
+      ? `${failedSpecialists.length} متخصص با خطای پایانه روبه‌رو شد؛ تلفیق با خروجی‌های موجود ادامه می‌یابد.`
+      : `${failedSpecialists.length} specialist(s) failed; continuing synthesis with available outputs.`;
+  }
   setStageStatus(
     'specialists',
-    okSpecialists.length > 0 ? 'done' : 'fallback',
-    `${okSpecialists.length}/${plan.specialists.length} completed`
+    failedSpecialists.length > 0 || okSpecialists.length === 0 ? 'fallback' : 'done',
+    `${okSpecialists.length}/${plan.specialists.length} available`
   );
 
   // Stage 3 — Peer Review (Critic) at temperature 0.1, strict max 1 pass

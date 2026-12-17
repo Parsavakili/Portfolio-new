@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   Calendar,
   FolderSync,
@@ -27,6 +28,7 @@ export const OAuthConnectorsModal: React.FC<OAuthConnectorsModalProps> = ({
     extensionStore.getConnectors()
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -60,8 +62,12 @@ export const OAuthConnectorsModal: React.FC<OAuthConnectorsModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      data-testid="extension-tools-modal"
+      aria-label={isRtl ? 'درگاه‌های اتصال به سرویس‌های ابری' : 'Cloud App Connectors'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md"
     >
@@ -76,6 +82,7 @@ export const OAuthConnectorsModal: React.FC<OAuthConnectorsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن اتصال‌ها' : 'Close connectors'}
             className="rounded-lg p-1 text-slate-400 hover:text-white"
           >
             <X className="h-4 w-4" />

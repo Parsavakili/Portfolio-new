@@ -61,8 +61,10 @@ const HELPERS = [
   'nvidiaCuoptSkills.ts',
   'smartOrchestrator.ts',
   'orchestrator.ts',
+  'patientAbort.ts',
   'geminiAssistant.ts',
   'llmGateway.ts',
+  'aiDiagnostics.ts',
   'spiderGateway.ts',
 ];
 
@@ -128,6 +130,13 @@ const NEEDED = [
   'handleTierPolicyUpdate',
   'handleTierQuotaGet',
   'handleSpiderCrawlProxy',
+  'appendAiRequestLog',
+  'attachAiRequestRecorder',
+  'getAiRequestLog',
+  'listAiDiagnosticModels',
+  'pingAiModel',
+  'runOrchestrationDiagnosticsSmoke',
+  'sanitizeAiDiagnosticError',
 ];
 
 /**

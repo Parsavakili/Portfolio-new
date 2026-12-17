@@ -2,11 +2,7 @@ import type {
   AiThinkingLevelSetting,
   GeminiContentMessage,
 } from './aiPromptOptimizer';
-import {
-  STAGE2_CHUNK_IDLE_TIMEOUT_MS,
-  STAGE2_FIRST_CHUNK_TIMEOUT_MS,
-  type NvidiaModelId,
-} from './modelConfig';
+import { type NvidiaModelId } from './modelConfig';
 import { extractSafeJsonObject } from './promptEngine';
 
 export const NVIDIA_API_BASE_URL = 'https://integrate.api.nvidia.com/v1';
@@ -21,7 +17,36 @@ export interface NvidiaApiKeySlot {
 }
 
 const NVIDIA_KEY_COOLDOWN_MS = 90_000;
-const nvidiaKeyCooldownUntil = new Map<NvidiaApiKeySlotLabel, number>();
+const nvidiaKeyCooldownUntil = new Map<string, number>();
+
+export interface NvidiaModelUsage {
+  internalModelId: NvidiaModelId;
+  provider: 'nvidia';
+  apiKeySlot: `nvidia:${NvidiaApiKeySlotLabel}`;
+  requests: number;
+  inputTokensEstimated: number;
+  outputTokensEstimated: number;
+  updatedAt: number;
+}
+
+const nvidiaModelUsage = new Map<string, NvidiaModelUsage>();
+
+export function getNvidiaModelUsageSnapshot(): NvidiaModelUsage[] {
+  return [...nvidiaModelUsage.values()].map((entry) => ({ ...entry }));
+}
+
+export function resetNvidiaModelUsageForTests(): void {
+  nvidiaModelUsage.clear();
+}
+
+function estimateNvidiaTokens(text: string): number {
+  const persianChars = (text.match(/[\\u0600-\\u06FF]/g) || []).length;
+  return Math.max(1, Math.ceil(persianChars / 2 + (text.length - persianChars) / 4));
+}
+
+function nvidiaCooldownKey(label: NvidiaApiKeySlotLabel, modelId = '*'): string {
+  return `${modelId}:${label}`;
+}
 
 export function resolveChatbothelperApiKey(
   env: Record<string, string | undefined> = process.env
@@ -64,9 +89,10 @@ export function resolveNvidiaApiKeyPool(
 
 export function markNvidiaKeyRateLimited(
   label: NvidiaApiKeySlotLabel,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  modelId = '*'
 ): void {
-  nvidiaKeyCooldownUntil.set(label, nowMs + NVIDIA_KEY_COOLDOWN_MS);
+  nvidiaKeyCooldownUntil.set(nvidiaCooldownKey(label, modelId), nowMs + NVIDIA_KEY_COOLDOWN_MS);
 }
 
 export function resetNvidiaKeyCooldownsForTests(): void {
@@ -75,13 +101,17 @@ export function resetNvidiaKeyCooldownsForTests(): void {
 
 export function orderNvidiaKeyPoolByHealth(
   pool: NvidiaApiKeySlot[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  modelId = '*'
 ): NvidiaApiKeySlot[] {
   if (pool.length <= 1) return [...pool];
   const healthy: NvidiaApiKeySlot[] = [];
   const cooling: NvidiaApiKeySlot[] = [];
   for (const slot of pool) {
-    const until = nvidiaKeyCooldownUntil.get(slot.label) ?? 0;
+    const until = Math.max(
+      nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label, modelId)) ?? 0,
+      nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label)) ?? 0
+    );
     if (until > nowMs) {
       cooling.push(slot);
     } else {
@@ -367,6 +397,30 @@ export function buildNvidiaChatRequestPayload(params: {
   }
 }
 
+export function repairDecisionJson(raw: string): Record<string, unknown> | null {
+  const direct = extractSafeJsonObject(raw);
+  if (direct) return direct;
+  const unfenced = (raw || '').trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'");
+  const start = unfenced.indexOf('{');
+  const end = unfenced.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  const candidate = unfenced.slice(start, end + 1)
+    .replace(/,\s*([}\]])/g, '$1')
+    .replace(/([{,]\s*)([A-Za-z_][\w-]*)(\s*:)/g, '$1"$2"$3');
+  try {
+    const parsed = JSON.parse(candidate) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function buildNvidiaDecisionRequestPayload(params: {
   model: NvidiaDecisionModelId;
   rawPrompt: string;
@@ -377,7 +431,7 @@ export function buildNvidiaDecisionRequestPayload(params: {
   questions: Record<string, NvidiaDecisionQuestion>;
 } {
   const trimmed = (params.rawPrompt || '').trim();
-  const parsedJson = extractSafeJsonObject(trimmed);
+  const parsedJson = repairDecisionJson(trimmed);
 
   if (
     parsedJson &&
@@ -426,32 +480,182 @@ export function buildNvidiaDecisionRequestPayload(params: {
   };
 }
 
+export interface ParsedAttachedTable {
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+}
+
+function parseScalar(value: string): string | number | boolean | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^(true|false)$/i.test(trimmed)) return trimmed.toLowerCase() === 'true';
+  if (/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+    const number = Number(trimmed);
+    if (Number.isFinite(number)) return number;
+  }
+  return trimmed;
+}
+
+function splitCsvRow(line: string, delimiter: string): string[] {
+  const out: string[] = [];
+  let value = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' && line[i + 1] === '"' && quoted) {
+      value += '"';
+      i++;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (char === delimiter && !quoted) {
+      out.push(value.trim());
+      value = '';
+    } else {
+      value += char;
+    }
+  }
+  out.push(value.trim());
+  return out;
+}
+
+function parseMarkdownTable(text: string): ParsedAttachedTable | null {
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  for (let start = 0; start < lines.length; start++) {
+    if (!lines[start].startsWith('|')) continue;
+    const candidate: string[] = [];
+    for (let i = start; i < lines.length && lines[i].startsWith('|'); i++) candidate.push(lines[i]);
+    if (candidate.length < 3) continue;
+    const cells = candidate.map((line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim()));
+    const columns = cells[0];
+    if (cells[1].every((cell) => /^:?-{3,}:?$/.test(cell.replace(/\s/g, '')))) {
+      return { columns, rows: cells.slice(2).filter((row) => row.length === columns.length).map((row) => row.map(parseScalar)) };
+    }
+  }
+  return null;
+}
+
+export function parseAttachedTableData(rawText: string): ParsedAttachedTable | null {
+  const source = (rawText || '').trim();
+  if (!source) return null;
+  const jsonCandidates = [source, ...Array.from(source.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi), (match) => match[1])];
+  for (const candidate of jsonCandidates) {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+      const rowsValue = Array.isArray(parsed) ? parsed : record?.rows ?? record?.data ?? record?.records;
+      if (Array.isArray(rowsValue) && rowsValue.length >= 2) {
+        const first = rowsValue[0];
+        if (Array.isArray(first)) {
+          const columns = Array.isArray(record?.columns) ? record!.columns.map(String) : first.map((_, idx) => `column_${idx + 1}`);
+          const dataRows = record?.columns ? rowsValue : rowsValue.slice(1);
+          const detectedColumns = record?.columns ? columns : first.map(String);
+          const rows = (record?.columns ? rowsValue : rowsValue.slice(1)).filter(Array.isArray).map((row) => (row as unknown[]).map((cell) => parseScalar(String(cell ?? ''))));
+          if (rows.length) return { columns: detectedColumns, rows };
+        }
+        if (first && typeof first === 'object' && !Array.isArray(first)) {
+          const columns = Array.from(new Set(rowsValue.flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : [])));
+          const rows = rowsValue.map((row) => columns.map((column) => parseScalar(String((row as Record<string, unknown>)[column] ?? ''))));
+          if (columns.length && rows.length >= 2) return { columns, rows };
+        }
+      }
+      if (record && Array.isArray(record.columns) && Array.isArray(record.rows)) {
+        const columns = record.columns.map(String);
+        const rows = record.rows.filter(Array.isArray).map((row) => (row as unknown[]).map((cell) => parseScalar(String(cell ?? ''))));
+        if (columns.length && rows.length >= 2) return { columns, rows };
+      }
+    } catch {
+      // Continue with markdown and delimited-text parsing.
+    }
+  }
+  const markdown = parseMarkdownTable(source);
+  if (markdown?.columns.length && markdown.rows.length >= 2) return markdown;
+
+  const lines = source.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('```'));
+  for (const delimiter of [',', '\t', ';']) {
+    for (let start = 0; start < lines.length; start++) {
+      if (!lines[start].includes(delimiter)) continue;
+      const header = splitCsvRow(lines[start], delimiter);
+      const rows: Array<Array<string | number | boolean | null>> = [];
+      for (let i = start + 1; i < lines.length; i++) {
+        if (!lines[i].includes(delimiter)) break;
+        const row = splitCsvRow(lines[i], delimiter);
+        if (row.length !== header.length) break;
+        rows.push(row.map(parseScalar));
+      }
+      if (header.length > 1 && rows.length >= 2) return { columns: header, rows };
+    }
+  }
+  return null;
+}
+
+function inferredColumnType(values: Array<string | number | boolean | null>): 'number' | 'boolean' | 'string' {
+  const present = values.filter((value) => value !== null);
+  if (present.length && present.every((value) => typeof value === 'number')) return 'number';
+  if (present.length && present.every((value) => typeof value === 'boolean')) return 'boolean';
+  return 'string';
+}
+
 export function buildNvidiaStructuredDataPayload(params: {
   model: NvidiaStructuredDataModelId;
   rawPrompt: string;
 }): Record<string, unknown> | null {
   const parsed = extractSafeJsonObject(params.rawPrompt);
-  if (
-    parsed &&
-    parsed.task &&
-    typeof parsed.task === 'object' &&
-    parsed.schema &&
-    typeof parsed.schema === 'object' &&
-    parsed.context &&
-    typeof parsed.context === 'object' &&
-    parsed.predict &&
-    typeof parsed.predict === 'object'
-  ) {
+  if (parsed && parsed.task && typeof parsed.task === 'object' && parsed.schema && typeof parsed.schema === 'object' && parsed.context && typeof parsed.context === 'object' && parsed.predict && typeof parsed.predict === 'object') {
     return {
       ...parsed,
       model: params.model,
-      output:
-        parsed.output && typeof parsed.output === 'object'
-          ? parsed.output
-          : { fields: ['prediction', 'probabilities'] },
+      output: parsed.output && typeof parsed.output === 'object' ? parsed.output : { fields: ['prediction', 'probabilities'] },
     };
   }
-  return null;
+
+  const table = parseAttachedTableData(params.rawPrompt);
+  if (!table || table.columns.length < 2 || table.rows.length < 2) return null;
+  const targetIndex = table.columns.length - 1;
+  const targetColumn = table.columns[targetIndex];
+  const targetValues = table.rows.map((row) => row[targetIndex]);
+  const targetType = inferredColumnType(targetValues);
+  const classes = Array.from(new Set(targetValues.filter((value) => value !== null).map(String))).slice(0, 100);
+  const columns = table.columns.map((name, columnIndex) => ({
+    name,
+    dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
+  }));
+  const featureColumns = table.columns.slice(0, targetIndex);
+  const featureRows = table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex));
+  const queryRow = table.rows[table.rows.length - 1].slice(0, targetIndex);
+  const tableName = 'attached_data';
+  const tabularTask = {
+    kind: targetType === 'number' ? 'regression' : 'classification',
+    target: {
+      column_name: targetColumn,
+      dtype: targetType,
+      ...(targetType === 'number' ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
+    },
+  };
+  const instanceTable = { name: tableName, columns, primary_key: table.columns[0] };
+  const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+  if (params.model === 'kumo-relational') {
+    return {
+      model: params.model,
+      task: {
+        kind: tabularTask.kind,
+        target: targetColumn,
+        entity_table_names: [tableName],
+        anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
+      },
+      schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
+      context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
+      predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+      output: { fields: ['prediction', 'probabilities'] },
+    };
+  }
+  return {
+    model: params.model,
+    task: tabularTask,
+    schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
+    context: { instance_table: rowsPayload(featureRows), related_tables: {} },
+    predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+    output: { fields: ['prediction', 'probabilities'] },
+  };
 }
 
 export function formatNvidiaStructuredDataMarkdown(
@@ -618,41 +822,6 @@ export function parseNvidiaSseLine(line: string): {
   }
 }
 
-async function compileNaturalLanguageToKumoPayload(params: {
-  apiKey: string;
-  model: NvidiaStructuredDataModelId;
-  rawPrompt: string;
-}): Promise<Record<string, unknown> | null> {
-  const compilerSystem =
-    params.model === 'kumo-relational'
-      ? `Convert the user's relational/tabular prediction problem into a STRICT valid JSON object for NVIDIA kumo-relational API.
-Required top-level keys: "model": "kumo-relational", "task" (with kind, target, entity_table_names, anchor_time_column), "schema" (instance_table, related_tables, relationships), "context" (instance_table, related_tables), "predict" (instance_table, related_tables), "output": {"fields": ["prediction", "probabilities"]}.
-Output ONLY raw valid JSON with no markdown or explanation. If the user's prompt does NOT contain concrete training/context rows and a row to predict, output {"insufficient_data": true}.`
-      : `Convert the user's tabular prediction problem into a STRICT valid JSON object for NVIDIA kumo-tabular API.
-Required top-level keys: "model": "kumo-tabular", "task" (kind, target with column_name, dtype, classes, positive_class), "schema" (instance_table with columns and primary_key, related_tables: {}, relationships: []), "context" (instance_table with format:"arrays", columns, rows, related_tables: {}), "predict" (instance_table with format:"arrays", columns, rows, related_tables: {}), "output": {"fields": ["prediction", "probabilities"]}.
-Output ONLY raw valid JSON with no markdown or explanation. If the user's prompt does NOT contain concrete context examples and a query row to predict, output {"insufficient_data": true}.`;
-
-  try {
-    const compiled = await executeNvidiaNimRequest({
-      apiKey: params.apiKey,
-      model: 'z-ai/glm-5.3-flash',
-      rawPrompt: params.rawPrompt,
-      systemInstruction: compilerSystem,
-      contents: [{ role: 'user', parts: [{ text: params.rawPrompt }] }],
-      stream: false,
-      timeoutMs: 14_000,
-    });
-    const obj = extractSafeJsonObject(compiled.text);
-    if (!obj || obj.insufficient_data === true) return null;
-    return buildNvidiaStructuredDataPayload({
-      model: params.model,
-      rawPrompt: JSON.stringify(obj),
-    });
-  } catch {
-    return null;
-  }
-}
-
 export interface NvidiaNimExecutionResult {
   text: string;
   reasoningContent?: string;
@@ -675,6 +844,7 @@ async function executeNvidiaNimRequestSingleKey(params: {
   thinkingLevel?: AiThinkingLevelSetting;
   targetLanguage?: 'fa' | 'en';
   contextTextForDecision?: string;
+  /** Compatibility only; no wall-clock deadline is applied to provider streams. */
   timeoutMs?: number;
   maxTokensOverride?: number;
   temperatureOverride?: number;
@@ -713,13 +883,6 @@ async function executeNvidiaNimRequestSingleKey(params: {
       rawPrompt: params.rawPrompt,
     });
     if (!structuredPayload) {
-      structuredPayload = await compileNaturalLanguageToKumoPayload({
-        apiKey: params.apiKey,
-        model: params.model,
-        rawPrompt: params.rawPrompt,
-      });
-    }
-    if (!structuredPayload) {
       const guide =
         params.targetLanguage === 'en'
           ? `**${params.model}** requires structured tabular/relational data (context rows + predict row + schema). Paste your JSON payload with \`task\`, \`schema\`, \`context\`, and \`predict\`, or provide a clear table of examples and the target row to predict.`
@@ -751,21 +914,6 @@ async function executeNvidiaNimRequestSingleKey(params: {
       temperatureOverride: params.temperatureOverride,
     });
   }
-
-  const firstChunkBudget = params.timeoutMs ?? STAGE2_FIRST_CHUNK_TIMEOUT_MS;
-  const idleChunkBudget = params.timeoutMs
-    ? Math.min(params.timeoutMs, STAGE2_CHUNK_IDLE_TIMEOUT_MS)
-    : STAGE2_CHUNK_IDLE_TIMEOUT_MS;
-
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-  const resetWatchdog = (ms: number) => {
-    if (timeoutHandle) clearTimeout(timeoutHandle);
-    timeoutHandle = setTimeout(() => {
-      controller.abort();
-    }, ms);
-  };
-
-  resetWatchdog(firstChunkBudget);
 
   try {
     const response = await fetch(endpoint, {
@@ -829,7 +977,6 @@ async function executeNvidiaNimRequestSingleKey(params: {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        resetWatchdog(idleChunkBudget);
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? '';
@@ -941,11 +1088,11 @@ async function executeNvidiaNimRequestSingleKey(params: {
       throw abortErr;
     }
     if (err instanceof Error && err.name === 'AbortError') {
-      const timeoutErr = new Error(
-        `DEADLINE_EXCEEDED (${params.model}): NVIDIA NIM request timed out`
+      const connectionErr = new Error(
+        `CONNECTION_CLOSED (${params.model}): NVIDIA NIM connection closed`
       ) as Error & { emittedAnyDelta?: boolean };
-      timeoutErr.emittedAnyDelta = emittedAnyDelta;
-      throw timeoutErr;
+      connectionErr.emittedAnyDelta = emittedAnyDelta;
+      throw connectionErr;
     }
     if (err instanceof Error) {
       (err as Error & { emittedAnyDelta?: boolean }).emittedAnyDelta =
@@ -953,7 +1100,6 @@ async function executeNvidiaNimRequestSingleKey(params: {
     }
     throw err;
   } finally {
-    if (timeoutHandle) clearTimeout(timeoutHandle);
     if (params.abortSignal) {
       params.abortSignal.removeEventListener('abort', onExternalAbort);
     }
@@ -986,61 +1132,104 @@ export async function executeNvidiaNimRequest(params: {
       ? params.fallbackKeyPool
       : resolveNvidiaApiKeyPool(process.env, params.apiKey);
 
-  const orderedPool = orderNvidiaKeyPoolByHealth(basePool);
+  const startedAt = Date.now();
+  const orderedPool = orderNvidiaKeyPoolByHealth(basePool, Date.now(), params.model);
   if (orderedPool.length === 0) {
     throw new Error('NVIDIA_KEY_MISSING: No NVIDIA or Chatbothelper API key configured.');
   }
 
   let lastErr: unknown = null;
   let failoverTriggered = false;
+  let lastSlotLabel: NvidiaApiKeySlotLabel = orderedPool[0].label;
 
   for (let i = 0; i < orderedPool.length; i++) {
     if (params.abortSignal?.aborted) {
       throw new Error('ABORTED_BY_USER: Request aborted by user');
     }
     const slot = orderedPool[i];
+    lastSlotLabel = slot.label;
     const isFailoverAttempt = i > 0 || (slot.label === 'chatbothelper' && basePool.length > 1);
 
-    try {
-      const res = await executeNvidiaNimRequestSingleKey({
-        ...params,
-        apiKey: slot.key,
-        keyLabel: slot.label,
-      });
-      const attempted = [...res.attemptedModels];
-      if (slot.label === 'chatbothelper') {
-        attempted.push('chatbothelper-api');
-      }
-      return {
-        text: res.text,
-        ...(res.reasoningContent ? { reasoningContent: res.reasoningContent } : {}),
-        latencyMs: res.latencyMs,
-        modelUsed: res.modelUsed,
-        attemptedModels: attempted,
-        keyProviderUsed: slot.label,
-        failoverTriggered: failoverTriggered || isFailoverAttempt,
-        ...(res.finishReason ? { finishReason: res.finishReason } : {}),
-      };
-    } catch (err: unknown) {
-      lastErr = err;
-      if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) {
+    let keyAttempt = 0;
+    while (true) {
+      try {
+        const res = await executeNvidiaNimRequestSingleKey({
+          ...params,
+          apiKey: slot.key,
+          keyLabel: slot.label,
+        });
+        const attempted = [...res.attemptedModels];
+        if (slot.label === 'chatbothelper') attempted.push('chatbothelper-api');
+        const apiKeySlot = `nvidia:${slot.label}` as const;
+        const usageKey = `${params.model}:${apiKeySlot}`;
+        const usage = nvidiaModelUsage.get(usageKey) ?? {
+          internalModelId: params.model,
+          provider: 'nvidia' as const,
+          apiKeySlot,
+          requests: 0,
+          inputTokensEstimated: 0,
+          outputTokensEstimated: 0,
+          updatedAt: 0,
+        };
+        usage.requests += 1;
+        usage.inputTokensEstimated += estimateNvidiaTokens(params.rawPrompt);
+        usage.outputTokensEstimated += estimateNvidiaTokens(res.text);
+        usage.updatedAt = Date.now();
+        nvidiaModelUsage.set(usageKey, usage);
+        return {
+          text: res.text,
+          ...(res.reasoningContent ? { reasoningContent: res.reasoningContent } : {}),
+          latencyMs: res.latencyMs,
+          modelUsed: res.modelUsed,
+          attemptedModels: attempted,
+          keyProviderUsed: slot.label,
+          failoverTriggered: failoverTriggered || isFailoverAttempt,
+          ...(res.finishReason ? { finishReason: res.finishReason } : {}),
+        };
+      } catch (err: unknown) {
+        lastErr = err;
+        if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) throw err;
+        const emitted = Boolean((err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta);
+        const status = (err as { status?: number } | null)?.status ??
+          Number(String(err).match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
+        const message = err instanceof Error ? err.message : String(err ?? '');
+        const quotaExhausted = /quota|resource_exhausted|credit exhausted/i.test(message);
+        const rateLimited = status === 429;
+        const hardServerFailure = status >= 500 && status <= 599;
+        const hardTerminal = rateLimited || hardServerFailure || quotaExhausted;
+        if (rateLimited || quotaExhausted) {
+          markNvidiaKeyRateLimited(slot.label, Date.now(), params.model);
+        }
+        // Patient retry for 429s; no retry or failover is triggered by lack of tokens.
+        if (rateLimited && !emitted && keyAttempt < 2) {
+          keyAttempt += 1;
+          await new Promise((resolve) => setTimeout(resolve, 300 * keyAttempt));
+          if (params.abortSignal?.aborted) throw new Error('ABORTED_BY_USER: Request aborted by user');
+          continue;
+        }
+        const hasNextSlot = i + 1 < orderedPool.length;
+        if (hasNextSlot && !emitted && hardTerminal) {
+          failoverTriggered = true;
+          break;
+        }
         throw err;
       }
-      const emitted = Boolean(
-        (err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta
-      );
-      const isQuotaOrLimit = isNvidiaRateLimitOrQuotaError(err);
-      if (isQuotaOrLimit) {
-        markNvidiaKeyRateLimited(slot.label);
-      }
-      const hasNextSlot = i + 1 < orderedPool.length;
-      if (hasNextSlot && !emitted && (isQuotaOrLimit || /DEADLINE_EXCEEDED/i.test(String(err)))) {
-        failoverTriggered = true;
-        continue;
-      }
-      throw err;
     }
   }
 
+  const errorMessage = lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'NVIDIA NIM execution failed');
+  const status = Number(errorMessage.match(/\\bHTTP[_ ](\\d{3})\\b/i)?.[1] ?? 0);
+  console.error('[nvidia-nim] provider failure', JSON.stringify({
+    internalModelId: params.model,
+    provider: 'nvidia',
+    apiKeySlot: `nvidia:${lastSlotLabel}`,
+    endpoint: getNvidiaEndpointForModel(params.model),
+    stage: 'provider-request',
+    failingLayer: 'upstream',
+    httpStatus: status || null,
+    elapsedSeconds: Math.max(0, (Date.now() - startedAt) / 1000),
+    upstreamError: sanitizeNvidiaErrorReason(errorMessage),
+    fallbackUsed: failoverTriggered,
+  }));
   throw lastErr ?? new Error('NVIDIA NIM execution failed');
 }

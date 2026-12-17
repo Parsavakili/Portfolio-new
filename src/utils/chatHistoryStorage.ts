@@ -160,6 +160,11 @@ function sanitizeOrchestrationDataForStorage(
   if (!raw || typeof raw !== 'object') return undefined;
   return {
     mode: raw.mode,
+    ...(raw.jobId ? { jobId: String(raw.jobId).slice(0, 120) } : {}),
+    ...(typeof raw.startedAt === 'number' ? { startedAt: raw.startedAt } : {}),
+    ...(raw.canResume ? { canResume: true } : {}),
+    ...(raw.stoppedByUser ? { stoppedByUser: true } : {}),
+    ...(raw.resumedFromCheckpoint ? { resumedFromCheckpoint: true } : {}),
     ...(raw.phaseLabelEn ? { phaseLabelEn: String(raw.phaseLabelEn).slice(0, 120) } : {}),
     ...(raw.phaseLabelFa ? { phaseLabelFa: String(raw.phaseLabelFa).slice(0, 120) } : {}),
     ...(raw.fallbackNotice ? { fallbackNotice: String(raw.fallbackNotice).slice(0, 220) } : {}),

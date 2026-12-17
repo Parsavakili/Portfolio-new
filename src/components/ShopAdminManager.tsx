@@ -635,6 +635,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </summary>
           <select
             id="shop-project-prefill"
+            aria-label={isFa ? 'پرکردن سریع محصول از پروژه نمونه‌کار' : 'Quick-fill product from portfolio project'}
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) applyProjectTemplate(e.target.value);
@@ -833,6 +834,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           {/* Optional Paste URL */}
           <div className="flex gap-2">
             <input
+              aria-label={isFa ? 'نشانی تصویر محصول' : 'Product image URL'}
               type="text"
               dir="ltr"
               value={manualUrlInput}
@@ -915,6 +917,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'نام محصول (انگلیسی) *' : 'Product Title (EN) *'}
             </label>
             <input
+              aria-label={isFa ? 'نام محصول به انگلیسی' : 'Product title in English'}
               type="text"
               dir="ltr"
               required
@@ -929,6 +932,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'نام محصول (فارسی) *' : 'Product Title (FA) *'}
             </label>
             <input
+              aria-label={isFa ? 'نام محصول به فارسی' : 'Product title in Persian'}
               type="text"
               dir="rtl"
               required
@@ -965,6 +969,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               </button>
             </div>
             <input
+              aria-label={isFa ? 'شناسه محصول' : 'Product ID'}
               type="text"
               dir="ltr"
               required
@@ -976,6 +981,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           <div>
             <label className="mb-1 block text-xs text-slate-300">SKU</label>
             <input
+              aria-label={isFa ? 'شناسه انبارداری محصول (SKU)' : 'Product SKU'}
               type="text"
               dir="ltr"
               required
@@ -989,6 +995,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'دسته‌بندی' : 'Category'}
             </label>
             <select
+              aria-label={isFa ? 'دسته‌بندی محصول' : 'Product category'}
               value={editing.category}
               onChange={(e) =>
                 setEditing({
@@ -1021,6 +1028,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'خلاصه کوتاه کارت (انگلیسی)' : 'Short Card Spec (EN)'}
             </label>
             <input
+              aria-label={isFa ? 'خلاصه کارت محصول به انگلیسی' : 'Product card summary in English'}
               type="text"
               dir="ltr"
               value={editing.subtitleEn}
@@ -1035,6 +1043,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'خلاصه کوتاه کارت (فارسی)' : 'Short Card Spec (FA)'}
             </label>
             <input
+              aria-label={isFa ? 'خلاصه کارت محصول به فارسی' : 'Product card summary in Persian'}
               type="text"
               dir="rtl"
               value={editing.subtitleFa}
@@ -1065,6 +1074,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'قیمت فروش (تومان) *' : 'Price (Toman) *'}
               </label>
               <input
+                aria-label={isFa ? 'قیمت به تومان' : 'Price in Toman'}
                 type="number"
                 min={0}
                 dir="ltr"
@@ -1084,6 +1094,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'قیمت قبل از تخفیف (تومان - اختیاری)' : 'Compare-at Toman (optional)'}
               </label>
               <input
+                aria-label={isFa ? 'قیمت قبل از تخفیف به تومان' : 'Compare-at price in Toman'}
                 type="number"
                 min={0}
                 dir="ltr"
@@ -1104,6 +1115,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'موجودی انبار *' : 'Stock Count *'}
               </label>
               <input
+                aria-label={isFa ? 'تعداد موجودی انبار' : 'Inventory stock count'}
                 type="number"
                 min={0}
                 dir="ltr"
@@ -1126,6 +1138,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'قیمت فروش (دلار) *' : 'Price (USD) *'}
               </label>
               <input
+                aria-label={isFa ? 'قیمت به دلار' : 'Price in USD'}
                 type="number"
                 min={0}
                 step="0.5"
@@ -1146,6 +1159,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'قیمت قبل از تخفیف (دلار - اختیاری)' : 'Compare-at USD (optional)'}
               </label>
               <input
+                aria-label={isFa ? 'قیمت قبل از تخفیف به دلار' : 'Compare-at price in USD'}
                 type="number"
                 min={0}
                 step="0.5"
@@ -1167,6 +1181,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 {isFa ? 'ترتیب نمایش' : 'Sort Order'}
               </label>
               <input
+                aria-label={isFa ? 'ترتیب نمایش محصول' : 'Product display order'}
                 type="number"
                 min={0}
                 dir="ltr"
@@ -1207,6 +1222,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
+              aria-label={isFa ? 'نشان محصول به انگلیسی' : 'Product badge in English'}
               type="text"
               dir="ltr"
               maxLength={40}
@@ -1216,6 +1232,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               className={INPUT_CLASS}
             />
             <input
+              aria-label={isFa ? 'نشان محصول به فارسی' : 'Product badge in Persian'}
               type="text"
               dir="rtl"
               maxLength={40}
@@ -1254,6 +1271,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
+              aria-label={isFa ? 'زمان ارسال به انگلیسی' : 'Dispatch time in English'}
               type="text"
               dir="ltr"
               placeholder="Dispatch EN"
@@ -1262,6 +1280,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               className={INPUT_CLASS}
             />
             <input
+              aria-label={isFa ? 'زمان ارسال به فارسی' : 'Dispatch time in Persian'}
               type="text"
               dir="rtl"
               placeholder="زمان ارسال (فارسی)"
@@ -1291,6 +1310,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
+              aria-label={isFa ? 'گارانتی به انگلیسی' : 'Warranty in English'}
               type="text"
               dir="ltr"
               placeholder="Warranty EN"
@@ -1299,6 +1319,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               className={INPUT_CLASS}
             />
             <input
+              aria-label={isFa ? 'گارانتی به فارسی' : 'Warranty in Persian'}
               type="text"
               dir="rtl"
               placeholder="ضمانت و پشتیبانی (فارسی)"
@@ -1316,6 +1337,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'توضیحات کامل (انگلیسی)' : 'Full Description (EN)'}
             </label>
             <textarea
+              aria-label={isFa ? 'توضیحات کامل محصول به انگلیسی' : 'Full product description in English'}
               rows={3}
               dir="ltr"
               value={editing.descriptionEn}
@@ -1330,6 +1352,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'توضیحات کامل (فارسی)' : 'Full Description (FA)'}
             </label>
             <textarea
+              aria-label={isFa ? 'توضیحات کامل محصول به فارسی' : 'Full product description in Persian'}
               rows={3}
               dir="rtl"
               value={editing.descriptionFa}
@@ -1348,6 +1371,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'ویژگی‌های فنی (هر خط یک مورد - EN)' : 'Tech Specs (1 per line - EN)'}
             </label>
             <textarea
+              aria-label={isFa ? 'ویژگی‌های فنی به انگلیسی' : 'Technical specifications in English'}
               rows={3}
               dir="ltr"
               value={specsEnText}
@@ -1360,6 +1384,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               {isFa ? 'ویژگی‌های فنی (هر خط یک مورد - FA)' : 'Tech Specs (1 per line - FA)'}
             </label>
             <textarea
+              aria-label={isFa ? 'ویژگی‌های فنی به فارسی' : 'Technical specifications in Persian'}
               rows={3}
               dir="rtl"
               value={specsFaText}
@@ -1374,6 +1399,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             {isFa ? 'برچسب‌های جستجو (جدا شده با کاما)' : 'Search Tags (comma-separated)'}
           </label>
           <input
+            aria-label={isFa ? 'برچسب‌های جستجوی محصول' : 'Product search tags'}
             type="text"
             dir="ltr"
             value={tagsText}
@@ -1400,6 +1426,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           {editing.variants.map((v, idx) => (
             <div key={v.id} className="grid gap-2 border-t border-slate-800 pt-2 sm:grid-cols-5">
               <input
+                aria-label={isFa ? 'برچسب گونه محصول به انگلیسی' : 'Product variant label in English'}
                 type="text"
                 dir="ltr"
                 placeholder="Label EN"
@@ -1408,6 +1435,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 className={INPUT_CLASS}
               />
               <input
+                aria-label={isFa ? 'برچسب گونه محصول به فارسی' : 'Product variant label in Persian'}
                 type="text"
                 dir="rtl"
                 placeholder="عنوان فارسی"
@@ -1416,6 +1444,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 className={INPUT_CLASS}
               />
               <input
+                aria-label={isFa ? 'تغییر قیمت گونه محصول به تومان' : 'Variant price change in Toman'}
                 type="number"
                 dir="ltr"
                 placeholder="+/- Toman"
@@ -1428,6 +1457,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 className={INPUT_CLASS}
               />
               <input
+                aria-label={isFa ? 'تغییر قیمت گونه محصول به دلار' : 'Variant price change in USD'}
                 type="number"
                 dir="ltr"
                 placeholder="+/- USD"
@@ -1628,6 +1658,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               <div className="relative sm:col-span-6">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
+                  aria-label={isFa ? 'جستجوی محصولات' : 'Search products'}
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1636,6 +1667,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 />
               </div>
               <select
+                aria-label={isFa ? 'فیلتر دسته‌بندی محصولات' : 'Filter products by category'}
                 value={categoryFilter}
                 onChange={(e) =>
                   setCategoryFilter(e.target.value as 'all' | ProductCategoryId)
@@ -1657,6 +1689,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 ))}
               </select>
               <select
+                aria-label={isFa ? 'فیلتر وضعیت محصولات' : 'Filter products by status'}
                 value={statusFilter}
                 onChange={(e) =>
                   setStatusFilter(
@@ -1993,6 +2026,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="grid flex-1 gap-2 sm:grid-cols-2">
               <select
+                aria-label={isFa ? 'فیلتر وضعیت دیدگاه‌ها' : 'Filter reviews by status'}
                 value={reviewStatusFilter}
                 onChange={(e) =>
                   setReviewStatusFilter(e.target.value as 'all' | ShopReviewStatus)
@@ -2006,6 +2040,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
               </select>
 
               <select
+                aria-label={isFa ? 'فیلتر دیدگاه‌ها بر اساس محصول' : 'Filter reviews by product'}
                 value={reviewProductFilter}
                 onChange={(e) => setReviewProductFilter(e.target.value)}
                 className="lg-select py-2 text-base sm:text-xs"
@@ -2041,6 +2076,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
             >
               <div className="grid gap-2.5 sm:grid-cols-3">
                 <select
+                  aria-label={isFa ? 'محصول برای دیدگاه جدید' : 'Product for new review'}
                   value={newRevProductId || products[0]?.id || ''}
                   onChange={(e) => setNewRevProductId(e.target.value)}
                   className="lg-select py-2 text-base sm:text-xs"
@@ -2052,6 +2088,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                   ))}
                 </select>
                 <input
+                  aria-label={isFa ? 'نام مشتری نویسنده دیدگاه' : 'Review author customer name'}
                   type="text"
                   required
                   value={newRevAuthor}
@@ -2060,6 +2097,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                   className={INPUT_CLASS}
                 />
                 <select
+                  aria-label={isFa ? 'امتیاز دیدگاه جدید' : 'New review rating'}
                   value={newRevRating}
                   onChange={(e) => setNewRevRating(Number(e.target.value))}
                   className="lg-select py-2 text-base sm:text-xs"
@@ -2072,6 +2110,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 </select>
               </div>
               <input
+                aria-label={isFa ? 'عنوان دیدگاه مشتری' : 'Customer review headline'}
                 type="text"
                 value={newRevTitle}
                 onChange={(e) => setNewRevTitle(e.target.value)}
@@ -2079,6 +2118,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
                 className={INPUT_CLASS}
               />
               <textarea
+                aria-label={isFa ? 'متن دیدگاه مشتری' : 'Customer review text'}
                 rows={2}
                 required
                 value={newRevComment}
@@ -2219,6 +2259,7 @@ export const ShopAdminManager: React.FC<ShopAdminManagerProps> = ({ isFa }) => {
 
                     <div className="flex gap-2 border-t border-slate-800/80 pt-2">
                       <input
+                        aria-label={isFa ? 'پاسخ مدیر به دیدگاه' : 'Admin reply to review'}
                         type="text"
                         value={replyValue}
                         onChange={(e) =>

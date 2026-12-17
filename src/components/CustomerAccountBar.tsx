@@ -622,10 +622,11 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                   className="grid max-w-2xl gap-3 sm:grid-cols-2"
                 >
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <label htmlFor="customer-login-email-field" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                       {isFa ? 'ایمیل *' : 'Email *'}
                     </label>
                     <input
+                      id="customer-login-email-field"
                       type="email"
                       dir="ltr"
                       required
@@ -638,10 +639,11 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <label htmlFor="customer-login-password-field" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                       {isFa ? 'رمز عبور *' : 'Password *'}
                     </label>
                     <input
+                      id="customer-login-password-field"
                       type="password"
                       dir="ltr"
                       required
@@ -703,6 +705,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                           minLength={2}
                           maxLength={100}
                           data-testid="customer-reg-name"
+                          aria-label={isFa ? 'نام و نام خانوادگی' : 'Full name'}
                           value={regName}
                           onChange={(e) => setRegName(e.target.value)}
                           placeholder={isFa ? 'مثلاً علی رضایی' : 'e.g. Ali Rezaei'}
@@ -718,6 +721,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                           dir="ltr"
                           maxLength={40}
                           data-testid="customer-reg-phone"
+                          aria-label={isFa ? 'شماره تماس' : 'Phone number'}
                           value={regPhone}
                           onChange={(e) => setRegPhone(e.target.value)}
                           placeholder="09123456789"
@@ -752,6 +756,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                         dir="ltr"
                         required
                         data-testid="customer-reg-email"
+                        aria-label={isFa ? 'ایمیل برای ثبت‌نام و دریافت کد تأیید' : 'Email for registration and verification code'}
                         value={regEmail}
                         onChange={(e) => {
                           const next = e.target.value;
@@ -795,7 +800,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                     </div>
 
                     {otpLocalNotice && !isRegEmailVerified && (
-                      <p className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-800 dark:text-cyan-200">
+                      <p role="status" aria-live="polite" className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-[11px] text-cyan-800 dark:text-cyan-200">
                         {otpLocalNotice}
                       </p>
                     )}
@@ -808,6 +813,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                           dir="ltr"
                           maxLength={6}
                           data-testid="customer-otp-input"
+                          aria-label={isFa ? 'کد تأیید ایمیل ۶ رقمی' : '6-digit email verification code'}
                           value={otpCodeInput}
                           onChange={(e) => {
                             setOtpCodeInput(
@@ -833,6 +839,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
 
                     {otpLocalError && (
                       <p
+                        role="alert"
                         data-testid="customer-otp-error"
                         className="flex items-center gap-1.5 text-[11px] text-rose-600 dark:text-rose-300"
                       >
@@ -860,6 +867,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       maxLength={128}
                       autoComplete="new-password"
                       data-testid="customer-reg-password"
+                      aria-label={authTab === 'register' ? (isFa ? 'رمز عبور جدید' : 'New password') : (isFa ? 'رمز عبور جدید برای بازنشانی' : 'New password for reset')}
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="Example1234"
@@ -1202,6 +1210,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                                 <input
                                   type="text"
                                   dir="ltr"
+                                  aria-label={isFa ? 'کد پیگیری تراکنش' : 'Transaction reference number'}
                                   value={proofRefInput}
                                   onChange={(e) => setProofRefInput(e.target.value)}
                                   placeholder={
@@ -1265,6 +1274,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                                 <div className="flex gap-2">
                                   <input
                                     type="text"
+                                    aria-label={isFa ? `پیام پشتیبانی سفارش ${order.orderCode}` : `Support message for order ${order.orderCode}`}
                                     value={chatMsgInput}
                                     onChange={(e) => setChatMsgInput(e.target.value)}
                                     placeholder={
@@ -1377,6 +1387,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                         type="text"
                         required
                         minLength={2}
+                        aria-label={isFa ? 'نام و نام خانوادگی' : 'Full name'}
                         value={profName}
                         onChange={(e) => setProfName(e.target.value)}
                         className={INPUT_CLASS}
@@ -1390,6 +1401,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                         type="email"
                         dir="ltr"
                         disabled
+                        aria-label={isFa ? 'ایمیل تأییدشده' : 'Verified email'}
                         value={customer.email}
                         className={`${INPUT_CLASS} cursor-not-allowed opacity-70`}
                       />
@@ -1401,6 +1413,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       <input
                         type="tel"
                         dir="ltr"
+                        aria-label={isFa ? 'شماره تماس' : 'Phone number'}
                         value={profPhone}
                         onChange={(e) => setProfPhone(e.target.value)}
                         placeholder="09123456789"
@@ -1413,6 +1426,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       </label>
                       <input
                         type="text"
+                        aria-label={isFa ? 'شهر' : 'City'}
                         value={profCity}
                         onChange={(e) => setProfCity(e.target.value)}
                         placeholder={isFa ? 'تهران' : 'Tehran'}
@@ -1427,6 +1441,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                         type="text"
                         dir="ltr"
                         inputMode="numeric"
+                        aria-label={isFa ? 'کد پستی' : 'Postal code'}
                         value={profPostal}
                         onChange={(e) => setProfPostal(e.target.value)}
                         placeholder="1456789012"
@@ -1440,6 +1455,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                     </label>
                     <textarea
                       rows={2}
+                      aria-label={isFa ? 'نشانی کامل ارسال' : 'Full shipping address'}
                       value={profAddress}
                       onChange={(e) => setProfAddress(e.target.value)}
                       className={INPUT_CLASS}
@@ -1567,6 +1583,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       type="password"
                       dir="ltr"
                       required
+                      aria-label={isFa ? 'رمز عبور فعلی' : 'Current password'}
                       value={curPass}
                       onChange={(e) => setCurPass(e.target.value)}
                       className={INPUT_CLASS}
@@ -1583,6 +1600,7 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       dir="ltr"
                       required
                       minLength={8}
+                      aria-label={isFa ? 'رمز عبور جدید' : 'New password'}
                       value={newPass}
                       onChange={(e) => setNewPass(e.target.value)}
                       className={INPUT_CLASS}
@@ -1597,13 +1615,14 @@ export const CustomerAccountBar: React.FC<CustomerAccountBarProps> = ({
                       dir="ltr"
                       required
                       minLength={8}
+                      aria-label={isFa ? 'تکرار رمز عبور جدید' : 'Confirm new password'}
                       value={confirmPass}
                       onChange={(e) => setConfirmPass(e.target.value)}
                       className={INPUT_CLASS}
                     />
                   </div>
                   {passLocalErr && (
-                    <p className="text-xs text-rose-600 dark:text-rose-300">
+                    <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
                       {passLocalErr}
                     </p>
                   )}

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CHAT_MODEL_CATALOG,
+  DIRECT_MODEL_BINDINGS as FRONTEND_DIRECT_MODEL_BINDINGS,
   MAIN_MODEL_CHAIN,
   NVIDIA_MODEL_IDS,
   SMART_ORCHESTRATOR_MODEL_ID,
   isNvidiaModel,
   isSmartOrchestratorModel,
 } from '../../src/services/modelConfig';
+import { DIRECT_MODEL_BINDINGS as BACKEND_DIRECT_MODEL_BINDINGS } from './modelConfig';
 import {
   buildNvidiaChatRequestPayload,
   buildNvidiaDecisionRequestPayload,
@@ -19,6 +21,8 @@ import {
   mapThinkingLevelToReasoningEffort,
   nvidiaModelSupportsVision,
   parseNvidiaSseLine,
+  parseAttachedTableData,
+  repairDecisionJson,
   sanitizeNvidiaErrorReason,
 } from './nvidiaNemotron';
 import {
@@ -49,6 +53,26 @@ test('NVIDIA_MODEL_IDS, SMART_ORCHESTRATOR_MODEL_ID, and MAIN_MODEL_CHAIN are co
   for (const id of NVIDIA_MODEL_IDS) {
     assert.ok(catalogIds.includes(id), `Expected catalog to include ${id}`);
   }
+});
+
+test('all 16 direct model bindings are synchronized and isolate the two GLM entries', () => {
+  assert.equal(Object.keys(FRONTEND_DIRECT_MODEL_BINDINGS).length, 16);
+  assert.equal(BACKEND_DIRECT_MODEL_BINDINGS.length, 16);
+  for (const binding of BACKEND_DIRECT_MODEL_BINDINGS) {
+    const front = FRONTEND_DIRECT_MODEL_BINDINGS[binding.internalModelId];
+    assert.ok(front, `frontend binding missing ${binding.internalModelId}`);
+    assert.equal(front.endpoint, binding.endpoint);
+    assert.equal(front.upstreamModelId, binding.upstreamModelId);
+    assert.equal(front.apiKeyEnvVar, binding.apiKeyEnvVar);
+    assert.equal(front.apiKeySlot, binding.apiKeySlot);
+  }
+  const orcaGlm = BACKEND_DIRECT_MODEL_BINDINGS.find((entry) => entry.internalModelId === 'z-ai/glm-5.3-flash-free');
+  const nimGlm = BACKEND_DIRECT_MODEL_BINDINGS.find((entry) => entry.internalModelId === 'z-ai/glm-5.3-flash');
+  assert.ok(orcaGlm && nimGlm);
+  assert.notEqual(orcaGlm.apiKeySlot, nimGlm.apiKeySlot);
+  assert.notEqual(orcaGlm.endpoint, nimGlm.endpoint);
+  assert.equal(orcaGlm.apiKeyEnvVar, 'ORCAROUTER_API_KEY');
+  assert.match(nimGlm.apiKeyEnvVar, /NVIDIA_API_KEY/);
 });
 
 test('getNvidiaEndpointForModel maps all 11 NVIDIA NIM models to exact endpoints', () => {
@@ -236,6 +260,32 @@ test('buildNvidiaDecisionRequestPayload preserves explicit {state, questions} JS
   assert.equal(nl.questions.safe_to_run.type, 'noul');
 });
 
+test('decision JSON repair handles fenced output, smart quotes, and trailing commas safely', () => {
+  const repaired = repairDecisionJson('```json\n{ state: “approve?”, questions: { safe_to_run: { type: "noul", }, }, }\n```');
+  assert.equal(repaired?.state, 'approve?');
+  assert.equal(repairDecisionJson('not JSON at all'), null);
+});
+
+test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () => {
+  const csvPayload = buildNvidiaStructuredDataPayload({
+    model: 'kumo-tabular',
+    rawPrompt: 'Predict churn using this attached CSV:\nage,visits,churn\n25,10,no\n40,2,yes',
+  });
+  assert.equal(csvPayload?.model, 'kumo-tabular');
+  assert.deepEqual((csvPayload?.predict as { instance_table: { rows: unknown[][] } }).instance_table.rows, [[40, 2]]);
+  const jsonTable = parseAttachedTableData('[{"age":20,"score":1.2},{"age":30,"score":2.4}]');
+  assert.deepEqual(jsonTable?.columns, ['age', 'score']);
+  const markdown = parseAttachedTableData('| age | churn |\n| --- | --- |\n| 25 | no |\n| 40 | yes |');
+  assert.equal(markdown?.rows.length, 2);
+  const relational = buildNvidiaStructuredDataPayload({
+    model: 'kumo-relational',
+    rawPrompt: 'timestamp,device_id,failure\n2026-01-01,a,0\n2026-01-02,a,1',
+  });
+  assert.ok(relational);
+  assert.equal((relational?.task as { anchor_time_column: string }).anchor_time_column, 'timestamp');
+  assert.equal(buildNvidiaStructuredDataPayload({ model: 'kumo-tabular', rawPrompt: 'please predict customer churn' }), null);
+});
+
 test('buildNvidiaStructuredDataPayload & formatNvidiaStructuredDataMarkdown support Kumo Tabular and Relational', () => {
   const tabJson = JSON.stringify({
     model: 'kumo-tabular',
@@ -378,6 +428,30 @@ test('parseNvidiaSseLine, decision formatting, and secret redaction remain intac
     supportsVision: false,
   });
   assert.equal(messages.length, 0);
+  for (const model of [
+    'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    'moonshotai/kimi-k3.1-pro',
+    'minimaxai/minimax-m3.1-flash',
+  ]) {
+    assert.equal(nvidiaModelSupportsVision(model), true);
+    const visionMessages = convertGeminiContentsToOpenAiMessages({
+      systemInstruction: '',
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: 'Describe this image' },
+          { inlineData: { mimeType: 'image/jpeg', data: 'ZmFrZQ==' } },
+        ],
+      }],
+      supportsVision: nvidiaModelSupportsVision(model),
+    });
+    const content = visionMessages[0]?.content;
+    assert.ok(Array.isArray(content));
+    assert.deepEqual(content[1], {
+      type: 'image_url',
+      image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==' },
+    });
+  }
 
   const redacted = sanitizeNvidiaErrorReason(
     'Authorization: Bearer nvapi-ExampleSecretToken123456 failed'

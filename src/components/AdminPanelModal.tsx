@@ -59,6 +59,7 @@ import {
   isValidUsername,
 } from '../utils/passwordPolicy';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import { applySiteAppearanceToRoot } from '../utils/siteAppearance';
 import { AdminAuthGate } from './AdminAuthGate';
 import { CmsCollectionManager } from './CmsCollectionManager';
@@ -92,6 +93,7 @@ import {
 } from './admin/AdminProjectsStoreControls';
 import { AdminSeoMaintenanceControls } from './admin/AdminSeoMaintenanceControls';
 import { AdminAiAssistantControls } from './admin/AdminAiAssistantControls';
+import { AiAdminDashboard } from './admin/modules/AiAdminDashboard';
 
 type AdminTab = AdminTabId;
 
@@ -716,14 +718,12 @@ export const AdminPanelModal: React.FC = () => {
   };
 
   // Restore saved 3D uniforms & accent preview if user closes modal without saving
-  const handleCloseRef = useRef<() => void>(() => undefined);
   const requestCloseRef = useRef<() => void>(() => undefined);
   const handleClose = () => {
     setConfirmCloseOpen(false);
     restoreSavedPreview();
     closeAdminModal();
   };
-  handleCloseRef.current = handleClose;
 
   const requestClose = () => {
     if (!hasUnsavedRef.current) {
@@ -734,21 +734,18 @@ export const AdminPanelModal: React.FC = () => {
   };
   requestCloseRef.current = requestClose;
   confirmCloseOpenRef.current = confirmCloseOpen;
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (confirmCloseOpenRef.current) {
-          setConfirmCloseOpen(false);
-          return;
-        }
-        requestCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const signInDialogRef = useAccessibleDialog(!isAdmin, handleClose);
+  const adminDialogRef = useAccessibleDialog(isAdmin, () => {
+    if (confirmCloseOpenRef.current) {
+      setConfirmCloseOpen(false);
+      return;
+    }
+    requestCloseRef.current();
+  });
+  const confirmCloseDialogRef = useAccessibleDialog(
+    confirmCloseOpen,
+    () => setConfirmCloseOpen(false)
+  );
 
   const isSettingsTab =
     tab === 'profile' ||
@@ -1184,6 +1181,19 @@ export const AdminPanelModal: React.FC = () => {
     },
   ];
 
+  const aiStudioTabs: Array<{
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
+    {
+      id: 'ai_studio',
+      label: isFa ? 'استودیو هوش مصنوعی پارسا' : "Parsa's AI Studio",
+      icon: <Sparkles className="h-3.5 w-3.5 shrink-0" />,
+    },
+  ];
+
   const tabGroups = [
     {
       id: 'settings' as const,
@@ -1203,10 +1213,16 @@ export const AdminPanelModal: React.FC = () => {
       accent: 'amber' as const,
       items: storeTabs,
     },
+    {
+      id: 'ai_studio' as const,
+      title: isFa ? 'استودیو هوش مصنوعی' : 'AI STUDIO',
+      accent: 'cyan' as const,
+      items: aiStudioTabs,
+    },
   ];
 
   const activeTabMeta =
-    [...settingsTabs, ...cmsTabs, ...storeTabs].find((item) => item.id === tab) ??
+    [...settingsTabs, ...cmsTabs, ...storeTabs, ...aiStudioTabs].find((item) => item.id === tab) ??
     settingsTabs[0];
   const activeGroupMeta =
     tabGroups.find((g) => g.items.some((i) => i.id === tab)) ?? tabGroups[0];
@@ -1326,6 +1342,8 @@ export const AdminPanelModal: React.FC = () => {
   if (!isAdmin) {
     return (
       <div
+        ref={signInDialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isFa ? 'ورود' : 'Sign In'}
@@ -1377,6 +1395,8 @@ export const AdminPanelModal: React.FC = () => {
 
   return (
     <div
+      ref={adminDialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'پنل مدیریت' : 'Admin Console'}
@@ -1756,6 +1776,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'نام (انگلیسی)' : 'Full Name (EN)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'نام به انگلیسی' : 'Full name in English'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.nameEn.max}
@@ -1769,6 +1790,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'نام (فارسی)' : 'Full Name (FA)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'نام به فارسی' : 'Full name in Persian'}
                           type="text"
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.nameFa.max}
@@ -1782,6 +1804,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'نشان کوتاه لوگو (مثلاً PV)' : 'Brand Mark (e.g. PV)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'نشان کوتاه برند' : 'Short brand mark'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.shortMark.max}
@@ -1800,6 +1823,7 @@ export const AdminPanelModal: React.FC = () => {
                       </label>
                       <div className="flex items-center gap-2.5">
                         <input
+                          aria-label={isFa ? 'نشانی تصویر پروفایل' : 'Profile portrait image URL'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.profileImageUrl.max}
@@ -1825,6 +1849,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'عنوان تخصصی (انگلیسی)' : 'Headline (EN)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'عنوان تخصصی به انگلیسی' : 'Professional headline in English'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.headlineEn.max}
@@ -1840,6 +1865,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'عنوان تخصصی (فارسی)' : 'Headline (FA)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'عنوان تخصصی به فارسی' : 'Professional headline in Persian'}
                           type="text"
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.headlineFa.max}
@@ -1863,6 +1889,7 @@ export const AdminPanelModal: React.FC = () => {
                           </span>
                         </div>
                         <textarea
+                          aria-label={isFa ? 'زندگی‌نامه یا خلاصه به انگلیسی' : 'Biography or summary in English'}
                           rows={4}
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.summaryEn.max}
@@ -1883,6 +1910,7 @@ export const AdminPanelModal: React.FC = () => {
                           </span>
                         </div>
                         <textarea
+                          aria-label={isFa ? 'زندگی‌نامه یا خلاصه به فارسی' : 'Biography or summary in Persian'}
                           rows={4}
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.summaryFa.max}
@@ -1901,6 +1929,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'موقعیت مکانی (انگلیسی)' : 'Location (EN)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'موقعیت مکانی به انگلیسی' : 'Location in English'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.locationEn.max}
@@ -1916,6 +1945,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'موقعیت مکانی (فارسی)' : 'Location (FA)'}
                         </label>
                         <input
+                          aria-label={isFa ? 'موقعیت مکانی به فارسی' : 'Location in Persian'}
                           type="text"
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.locationFa.max}
@@ -1980,6 +2010,7 @@ export const AdminPanelModal: React.FC = () => {
                       </div>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <input
+                          aria-label={isFa ? 'متن نوار اعلان به انگلیسی' : 'Announcement banner text in English'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.announcementEn.max}
@@ -1991,6 +2022,7 @@ export const AdminPanelModal: React.FC = () => {
                           className={INPUT_CLASS}
                         />
                         <input
+                          aria-label={isFa ? 'متن نوار اعلان به فارسی' : 'Announcement banner text in Persian'}
                           type="text"
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.announcementFa.max}
@@ -2011,6 +2043,7 @@ export const AdminPanelModal: React.FC = () => {
                       </p>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <input
+                          aria-label={isFa ? 'متن حق نشر پابرگ به انگلیسی' : 'Footer copyright text in English'}
                           type="text"
                           dir="ltr"
                           maxLength={SITE_SETTINGS_LIMITS.footerCopyrightEn.max}
@@ -2021,6 +2054,7 @@ export const AdminPanelModal: React.FC = () => {
                           className={INPUT_CLASS}
                         />
                         <input
+                          aria-label={isFa ? 'متن حق نشر پابرگ به فارسی' : 'Footer copyright text in Persian'}
                           type="text"
                           dir="rtl"
                           maxLength={SITE_SETTINGS_LIMITS.footerCopyrightFa.max}
@@ -2059,6 +2093,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'ایمیل مستقیم' : 'Email Address'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی ایمیل' : 'Email address'}
                         type="email"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.email.max}
@@ -2072,6 +2107,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'لینک فایل رزومه (PDF)' : 'Resume PDF URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی فایل رزومه' : 'Resume file URL'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.cvUrl.max}
@@ -2085,6 +2121,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'شماره تماس (فرمت tel:)' : 'Phone (tel: URI)'}
                       </label>
                       <input
+                        aria-label={isFa ? 'شماره تماس' : 'Phone number'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.phone.max}
@@ -2098,6 +2135,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'نمایش شماره تماس' : 'Phone Display'}
                       </label>
                       <input
+                        aria-label={isFa ? 'متن نمایشی شماره تماس' : 'Phone display text'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.phoneDisplay.max}
@@ -2113,6 +2151,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'لینک تلگرام' : 'Telegram URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی تلگرام' : 'Telegram URL'}
                         type="url"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.telegram.max}
@@ -2128,6 +2167,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'آیدی نمایشی تلگرام' : 'Telegram Handle'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نام نمایشی تلگرام' : 'Telegram handle'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.telegramDisplay.max}
@@ -2143,6 +2183,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'لینک اینستاگرام' : 'Instagram URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی اینستاگرام' : 'Instagram URL'}
                         type="url"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.instagram.max}
@@ -2158,6 +2199,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'آیدی نمایشی اینستاگرام' : 'Instagram Handle'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نام نمایشی اینستاگرام' : 'Instagram handle'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.instagramDisplay.max}
@@ -2173,6 +2215,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'لینک لینکدین' : 'LinkedIn URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی لینکدین' : 'LinkedIn URL'}
                         type="url"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.linkedin.max}
@@ -2188,6 +2231,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'وب‌سایت شخصی' : 'Website URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی وب‌سایت شخصی' : 'Personal website URL'}
                         type="url"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.website.max}
@@ -2201,6 +2245,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'لینک گیت‌هاب' : 'GitHub URL'}
                       </label>
                       <input
+                        aria-label={isFa ? 'نشانی گیت‌هاب' : 'GitHub URL'}
                         type="url"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.github.max}
@@ -2214,6 +2259,7 @@ export const AdminPanelModal: React.FC = () => {
                         {isFa ? 'متن نمایشی گیت‌هاب' : 'GitHub Display'}
                       </label>
                       <input
+                        aria-label={isFa ? 'متن نمایشی گیت‌هاب' : 'GitHub display text'}
                         type="text"
                         dir="ltr"
                         maxLength={SITE_SETTINGS_LIMITS.githubDisplay.max}
@@ -2243,6 +2289,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'زبان پیش‌فرض بازدیدکنندگان' : 'Default Language'}
                         </label>
                         <select
+                          aria-label={isFa ? 'زبان پیش‌فرض بازدیدکنندگان' : 'Default visitor language'}
                           value={draft.defaultLanguage}
                           onChange={(e) =>
                             updateField(
@@ -2262,6 +2309,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'نمای پیش‌فرض ورود' : 'Default View Mode'}
                         </label>
                         <select
+                          aria-label={isFa ? 'نمای پیش‌فرض سایت' : 'Default site view'}
                           value={draft.defaultViewMode}
                           onChange={(e) =>
                             updateField(
@@ -2285,6 +2333,7 @@ export const AdminPanelModal: React.FC = () => {
                           {isFa ? 'تم پیش‌فرض نمای ساده' : 'Default 2D Theme'}
                         </label>
                         <select
+                          aria-label={isFa ? 'پوسته پیش‌فرض نمای دوبعدی' : 'Default 2D theme'}
                           value={draft.defaultTheme}
                           onChange={(e) =>
                             updateField(
@@ -2519,6 +2568,7 @@ export const AdminPanelModal: React.FC = () => {
                         <div className="relative mt-2">
                           <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                           <input
+                            aria-label={isFa ? 'جستجو برای پنهان‌کردن پروژه' : 'Search projects to hide'}
                             type="search"
                             value={projectHideSearch}
                             onChange={(e) => setProjectHideSearch(e.target.value)}
@@ -2619,6 +2669,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'عنوان (انگلیسی)' : 'Title (English)'}
                           </label>
                           <input
+                            aria-label={isFa ? 'عنوان سئوی انگلیسی' : 'SEO title in English'}
                             type="text"
                             className={INPUT_CLASS}
                             maxLength={SITE_SETTINGS_LIMITS.metaTitleEn.max}
@@ -2631,6 +2682,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'عنوان (فارسی)' : 'Title (Persian)'}
                           </label>
                           <input
+                            aria-label={isFa ? 'عنوان سئوی فارسی' : 'SEO title in Persian'}
                             type="text"
                             dir="rtl"
                             className={INPUT_CLASS}
@@ -2649,6 +2701,7 @@ export const AdminPanelModal: React.FC = () => {
                             </span>
                           </div>
                           <textarea
+                            aria-label={isFa ? 'توضیحات متای انگلیسی' : 'Meta description in English'}
                             rows={3}
                             dir="ltr"
                             className={INPUT_CLASS}
@@ -2669,6 +2722,7 @@ export const AdminPanelModal: React.FC = () => {
                             </span>
                           </div>
                           <textarea
+                            aria-label={isFa ? 'توضیحات متای فارسی' : 'Meta description in Persian'}
                             rows={3}
                             dir="rtl"
                             className={INPUT_CLASS}
@@ -2697,6 +2751,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'آدرس فایل رزومه' : 'CV file URL'}
                           </label>
                           <input
+                            aria-label={isFa ? 'آدرس فایل رزومه برای دانلود' : 'Resume download file URL'}
                             type="text"
                             dir="ltr"
                             placeholder="/Parsa_Vakili_Resume.pdf"
@@ -2711,6 +2766,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'نام فایل هنگام دانلود' : 'Download filename'}
                           </label>
                           <input
+                            aria-label={isFa ? 'نام فایل برای دانلود رزومه' : 'Resume download filename'}
                             type="text"
                             dir="ltr"
                             className={INPUT_CLASS}
@@ -2739,6 +2795,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'متن (انگلیسی)' : 'Instructions (English)'}
                           </label>
                           <textarea
+                            aria-label={isFa ? 'دستورالعمل پرداخت به انگلیسی' : 'Payment instructions in English'}
                             rows={3}
                             className={INPUT_CLASS}
                             maxLength={800}
@@ -2753,6 +2810,7 @@ export const AdminPanelModal: React.FC = () => {
                             {isFa ? 'متن (فارسی)' : 'Instructions (Persian)'}
                           </label>
                           <textarea
+                            aria-label={isFa ? 'دستورالعمل پرداخت به فارسی' : 'Payment instructions in Persian'}
                             rows={3}
                             dir="rtl"
                             className={INPUT_CLASS}
@@ -2784,6 +2842,8 @@ export const AdminPanelModal: React.FC = () => {
                     isFa={isFa}
                   />
                 )}
+
+                {tab === 'ai_studio' && <AiAdminDashboard isRtl={isFa} />}
 
                 {/* ============ TAB 5: ACCOUNT SECURITY & CREDENTIALS ============ */}
                 {tab === 'security' && (
@@ -2858,6 +2918,7 @@ export const AdminPanelModal: React.FC = () => {
                               </label>
                               <div className="relative">
                                 <input
+                                  aria-label={isFa ? 'رمز عبور فعلی برای تأیید هویت' : 'Current password for identity verification'}
                                   type={secShowPasswords ? 'text' : 'password'}
                                   dir="ltr"
                                   required
@@ -2894,6 +2955,7 @@ export const AdminPanelModal: React.FC = () => {
                                 : 'Manual Login Username (3–32 chars)'}
                             </label>
                             <input
+                              aria-label={isFa ? 'نام کاربری ورود دستی' : 'Manual login username'}
                               type="text"
                               dir="ltr"
                               required
@@ -2919,6 +2981,7 @@ export const AdminPanelModal: React.FC = () => {
                                     : 'New Strong Password (optional)'}
                               </label>
                               <input
+                                aria-label={isFa ? 'رمز عبور جدید' : 'New password'}
                                 type={secShowPasswords ? 'text' : 'password'}
                                 dir="ltr"
                                 required={needsSetup}
@@ -2939,6 +3002,7 @@ export const AdminPanelModal: React.FC = () => {
                                   : 'Confirm New Password'}
                               </label>
                               <input
+                                aria-label={isFa ? 'تکرار رمز عبور جدید' : 'Confirm new password'}
                                 type={secShowPasswords ? 'text' : 'password'}
                                 dir="ltr"
                                 required={Boolean(secNewPassword) || needsSetup}
@@ -3451,6 +3515,8 @@ export const AdminPanelModal: React.FC = () => {
         {/* In-App Unsaved Changes Close Confirmation Overlay */}
         {confirmCloseOpen && (
           <div
+            ref={confirmCloseDialogRef}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
             aria-label={isFa ? 'تغییرات ذخیره‌نشده' : 'Unsaved Changes'}

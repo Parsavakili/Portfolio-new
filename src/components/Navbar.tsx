@@ -70,6 +70,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [activeHref, setActiveHref] = useState<string>('#about');
   const navRef = useRef<HTMLElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const headerWrapRef = useRef<HTMLDivElement | null>(null);
 
   const visibleLinks = useMemo(
@@ -143,7 +145,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (!moreOpen && !mobileOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (moreOpen) moreMenuButtonRef.current?.focus();
         setMoreOpen(false);
+        if (mobileOpen) mobileMenuButtonRef.current?.focus();
         setMobileOpen(false);
       }
     };
@@ -248,6 +252,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <a
                   key={link.href}
                   href={link.href}
+                  aria-current={activeHref === link.href ? 'location' : undefined}
                   data-liquid-active={activeHref === link.href ? 'true' : undefined}
                   onClick={() => setActiveHref(link.href)}
                   className={`lg-item relative inline-flex h-8 shrink-0 items-center whitespace-nowrap px-2.5 text-xs font-medium xl:px-3 ${
@@ -261,10 +266,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {secondaryDesktopLinks.length > 0 && (
               <button
+                ref={moreMenuButtonRef}
                 type="button"
                 onClick={() => setMoreOpen((prev) => !prev)}
                 aria-expanded={moreOpen}
-                aria-haspopup="menu"
+                aria-controls="desktop-more-sections"
                 data-liquid-active={isSecondaryActive ? 'true' : undefined}
                 className={`lg-item relative inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-medium ${
                   isSecondaryActive ? 'lg-item--slid-active font-semibold' : ''
@@ -281,8 +287,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           </LiquidGlassSurface>
 
           {secondaryDesktopLinks.length > 0 && moreOpen && (
-            <div
-              role="menu"
+            <nav
+              id="desktop-more-sections"
+              aria-label={isRtl ? 'بخش‌های بیشتر سایت' : 'Additional site sections'}
               className="absolute end-0 top-[calc(100%+8px)] z-50 min-w-[168px] rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/12 dark:bg-[#0D1322]/95"
             >
               {secondaryDesktopLinks.map((link) => {
@@ -291,7 +298,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <a
                     key={link.href}
                     href={link.href}
-                    role="menuitem"
+                    aria-current={isActive ? 'location' : undefined}
                     onClick={() => {
                       setActiveHref(link.href);
                       setMoreOpen(false);
@@ -306,7 +313,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </a>
                 );
               })}
-            </div>
+            </nav>
           )}
         </div>
 
@@ -416,9 +423,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             <button
+              ref={mobileMenuButtonRef}
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-label={t.navbar.toggleMenu}
+              aria-controls="portfolio-mobile-navigation"
               aria-expanded={mobileOpen}
               className={`lg-item inline-flex h-8 w-8 shrink-0 items-center justify-center lg:hidden ${
                 mobileOpen ? 'lg-item--active' : ''
@@ -461,6 +470,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileOpen && (
         <LiquidGlassSurface
           as="div"
+          id="portfolio-mobile-navigation"
           variant="adaptive"
           bezel={16}
           scale={24}
@@ -546,6 +556,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <a
                   key={link.href}
                   href={link.href}
+                  aria-current={isActive ? 'location' : undefined}
                   onClick={() => {
                     setActiveHref(link.href);
                     setMobileOpen(false);

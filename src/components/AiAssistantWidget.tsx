@@ -4,20 +4,23 @@ import {
   Bug,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock,
   Copy,
   Cpu,
   Download,
   FileText,
   Globe,
+  GraduationCap,
   History,
   Image as ImageIcon,
+  BookOpen,
+  Link,
   Layers,
   Loader2,
   Lock,
   Maximize2,
   Minimize2,
+  Grip,
   Mic,
   Paperclip,
   Pencil,
@@ -27,6 +30,7 @@ import {
   Settings,
   Sliders,
   Sparkles,
+  Square,
   Trash2,
   Upload,
   X,
@@ -46,6 +50,8 @@ import { useBlogStore } from '../store/useBlogStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { useCustomerStore } from '../store/useCustomerStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
+import { createAiNetworkDiagnostic, type AiNetworkDiagnostic } from '../utils/networkErrors';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import {
   ChatAttachmentMeta,
   ChatSession,
@@ -74,15 +80,13 @@ import {
   CHAT_MODEL_CATALOG,
   GEMINI_MODELS,
   SMART_ORCHESTRATOR_MODEL_ID,
-  STAGE1_TIMEOUT_MS,
-  STAGE2_CHUNK_IDLE_TIMEOUT_MS,
-  STAGE2_FIRST_CHUNK_TIMEOUT_MS,
   isAcademicWriterModel,
   isAnyOrchestrationMode,
   isAutonomousAgentModel,
   isNvidiaModel,
 } from '../services/modelConfig';
 import { getOrchestrationModeUiMeta } from '../services/orchestrationModes';
+import { buildOrchestrationResumeTargets } from '../services/runtime/orchestrationResume';
 import {
   AcademicConfigBar,
   AcademicPaperActionBar,
@@ -138,6 +142,7 @@ import {
   type SpecializedModeId,
 } from '../services/orchestrator';
 import { setClientProxySettings } from '../services/llm';
+import { extensionStore, type ExtensionPreferences } from '../services/extensions/extensionStore';
 import {
   buildSystemPrompt,
   parseSlashSkill,
@@ -164,7 +169,6 @@ import {
   HelpCenterModal,
 } from './user';
 import { ExtensionToolsBar } from './extensions';
-import { AiAdminDashboard } from './admin/modules/AiAdminDashboard';
 import { offlineSyncEngine } from '../services/offlineSync';
 import {
   NVIDIA_CUOPT_SKILL_CATALOG,
@@ -207,6 +211,7 @@ interface ChatMessage {
   transcribedText?: string;
   voiceDurationSec?: number;
   orchestrationData?: OrchestrationLiveState;
+  diagnostic?: AiNetworkDiagnostic;
 }
 
 export function normalizePersianMarkdown(text: string): string {
@@ -490,7 +495,9 @@ function isLightAccent(hex: string): boolean {
   return luminance >= 0.55;
 }
 
-export const AiAssistantWidget: React.FC = () => {
+export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
+  hideLauncher = false,
+}) => {
   const { language, isRtl, siteSettings, data } = usePortfolioI18n();
   const viewMode = useSpaceStore((s) => s.viewMode);
   const activeSector = useSpaceStore((s) => s.activeSector);
@@ -549,6 +556,10 @@ export const AiAssistantWidget: React.FC = () => {
   const [activeArtifact, setActiveArtifact] = useState<ChatArtifact | null>(null);
   const [artifactTab, setArtifactTab] = useState<'preview' | 'code'>('preview');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [toolsPopoverTab, setToolsPopoverTab] = useState<'tools' | 'skills' | 'settings'>('tools');
+  const [extensionPreferences, setExtensionPreferences] = useState<ExtensionPreferences>(() =>
+    extensionStore.getPreferences()
+  );
   const activeRequestAbortRef = useRef<AbortController | null>(null);
   const userAbortedAgentRef = useRef<boolean>(false);
 
@@ -573,9 +584,16 @@ export const AiAssistantWidget: React.FC = () => {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
-  const [aiAdminOpen, setAiAdminOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
   const [canvasContent, setCanvasContent] = useState('');
+
+  const syncExtensionPreferences = useCallback((preferences: ExtensionPreferences) => {
+    setExtensionPreferences(preferences);
+  }, []);
+
+  const updateExtensionPreferences = useCallback((patch: Partial<ExtensionPreferences>) => {
+    setExtensionPreferences(extensionStore.updatePreferences(patch));
+  }, []);
 
   const toggleAutoDisciplines = useCallback(() => {
     setAutoDisciplinesEnabled((prev) => {
@@ -589,7 +607,7 @@ export const AiAssistantWidget: React.FC = () => {
     });
   }, []);
 
-  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setInput(val);
     offlineSyncEngine.saveDraft(activeSessionId || 'default', val);
@@ -602,23 +620,10 @@ export const AiAssistantWidget: React.FC = () => {
     }
   }, [activeSessionId]);
 
-  const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!slashMenuOpen) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSlashSelectedIndex((prev) => prev + 1);
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSlashSelectedIndex((prev) => Math.max(0, prev - 1));
-      return;
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      setSlashMenuOpen(false);
-      return;
-    }
+  const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!slashMenuOpen || e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    setSlashMenuOpen(false);
   }, [slashMenuOpen]);
 
   const handleSelectSlashMenuItem = useCallback((item: SlashMenuItem) => {
@@ -849,6 +854,11 @@ export const AiAssistantWidget: React.FC = () => {
       : '';
 
   const [isMaximized, setIsMaximized] = useState(false);
+  const [dialogSize, setDialogSize] = useState<{ width: number; height: number } | null>(null);
+  const resizeWasDraggedRef = useRef(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 768
+  );
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -1251,7 +1261,7 @@ export const AiAssistantWidget: React.FC = () => {
   const shouldAutoScrollRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const isProgrammaticScrollRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachmentPayloadsRef = useRef<Map<string, PendingChatAttachment[]>>(new Map());
@@ -1404,6 +1414,10 @@ export const AiAssistantWidget: React.FC = () => {
         );
         setSessions(normalized);
         setActiveSessionId(normalized[0].id);
+        Object.assign(
+          orchestrationJobPromptsRef.current,
+          buildOrchestrationResumeTargets(normalized[0].messages)
+        );
         setMessages(normalized[0].messages);
       } else {
         const fresh = createNewSession(welcomeMessage);
@@ -1436,6 +1450,7 @@ export const AiAssistantWidget: React.FC = () => {
     if (!aiChatOpen) {
       cancelRecording();
       setIsMaximized(false);
+      setDialogSize(null);
       setHistoryDrawerOpen(false);
       setAuthModalOpen(false);
       setConfirmClearAll(false);
@@ -1461,6 +1476,13 @@ export const AiAssistantWidget: React.FC = () => {
       }
     }
   }, [aiChatOpen, isAuthenticated, welcomeMessage, cancelRecording]);
+
+  useEffect(() => {
+    const updateViewportMode = () => setIsDesktopViewport(window.innerWidth >= 768);
+    updateViewportMode();
+    window.addEventListener('resize', updateViewportMode);
+    return () => window.removeEventListener('resize', updateViewportMode);
+  }, []);
 
   // Lock body scroll while chat is open in fullscreen (always full-screen on < md mobile, or maximized on desktop)
   useEffect(() => {
@@ -1507,6 +1529,31 @@ export const AiAssistantWidget: React.FC = () => {
       ]);
     }
   }, [cancelRecording, isAuthenticated, setAiChatOpen, welcomeMessage]);
+
+  const handleChatDialogEscape = useCallback(() => {
+    if (slashMenuOpen) {
+      setSlashMenuOpen(false);
+      return;
+    }
+    if (toolsMenuOpen || modelMenuOpen) {
+      setToolsMenuOpen(false);
+      setModelMenuOpen(false);
+      return;
+    }
+    if (historyDrawerOpen) {
+      setHistoryDrawerOpen(false);
+      return;
+    }
+    handleCloseChat();
+  }, [handleCloseChat, historyDrawerOpen, modelMenuOpen, slashMenuOpen, toolsMenuOpen]);
+  const chatDialogRef = useAccessibleDialog(
+    Boolean(aiChatOpen && isMaximized),
+    handleChatDialogEscape
+  );
+  const authDialogRef = useAccessibleDialog(
+    Boolean(authModalOpen && !isAuthenticated),
+    () => setAuthModalOpen(false)
+  );
 
   const openGuestAuthModal = () => {
     setCustomerAuthTab('login');
@@ -1605,6 +1652,10 @@ export const AiAssistantWidget: React.FC = () => {
     const target = sessions.find((s) => s.id === sessionId);
     if (target) {
       setActiveSessionId(target.id);
+      Object.assign(
+        orchestrationJobPromptsRef.current,
+        buildOrchestrationResumeTargets(target.messages)
+      );
       setMessages(target.messages);
       setConfirmClearAll(false);
       setActiveArtifact(null);
@@ -1669,6 +1720,16 @@ export const AiAssistantWidget: React.FC = () => {
 
   const editingMessageIdRef = useRef<string | null>(editingMessageId);
   editingMessageIdRef.current = editingMessageId;
+
+  useEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    const isMobile = window.innerWidth < 768;
+    const maxHeight = isMobile ? 96 : 128;
+    const contentHeight = !input.trim() && isMobile ? 40 : field.scrollHeight;
+    field.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+  }, [input, aiChatOpen]);
 
   useEffect(() => {
     if (!aiChatOpen) return;
@@ -1885,6 +1946,7 @@ export const AiAssistantWidget: React.FC = () => {
     let streamedRefinedPrompt: string | undefined;
     let streamedDebugMeta: PromptEngineDebugMeta | undefined;
     let streamedWebMedia: ChatWebMedia | undefined;
+    let persistedOrchestrationSignature = '';
     let streamedOrchestrationData: OrchestrationLiveState | undefined = isAgentMode
       ? {
           mode: 'autonomous-agent',
@@ -2038,6 +2100,35 @@ export const AiAssistantWidget: React.FC = () => {
               isStreaming: !nextState.stoppedByUser,
               orchestrationData: nextState,
             });
+            const checkpointSignature = JSON.stringify({
+              jobId: nextState.jobId,
+              mode: nextState.mode,
+              symphonyTimeline: nextState.symphonyTimeline?.map(({ id, status, detail }) => ({ id, status, detail })),
+              symphonyDebateLog: nextState.symphonyDebateLog?.map(({ role, model, status, content }) => ({ role, model, status, content })),
+              symphonySpecialists: nextState.symphonySpecialists?.map(({ id, status, model }) => ({ id, status, model })),
+              agentSteps: nextState.agentSteps?.map(({ id, status, attempts, summary }) => ({ id, status, attempts, summary })),
+              academicSections: nextState.academicSections?.map(({ id, status, model }) => ({ id, status, model })),
+            });
+            if (
+              checkpointSignature !== persistedOrchestrationSignature &&
+              originAuth.isAuthenticated &&
+              originAuth.userId
+            ) {
+              persistedOrchestrationSignature = checkpointSignature;
+              const checkpointMessage: ChatMessage = {
+                id: streamingMsgId,
+                role: 'assistant',
+                text: accumulatedText,
+                isStreaming: !nextState.stoppedByUser,
+                orchestrationData: nextState,
+              };
+              persistSessionMessages(
+                targetSessionId,
+                [...messagesWithUser.filter((message) => message.id !== streamingMsgId), checkpointMessage],
+                false,
+                originAuth.userId
+              );
+            }
           },
           onDelta: (chunk) => {
             accumulatedText += chunk;
@@ -2140,24 +2231,9 @@ export const AiAssistantWidget: React.FC = () => {
       return;
     }
 
-    let timedOut = false;
+    // Streaming is patient by design: elapsed time never cancels a live request.
+    // The controller is only aborted by the user's Stop action or connection teardown.
     let hasReceivedFirstDelta = false;
-    let watchdogTimerId: number | null = null;
-    const clearWatchdog = () => {
-      if (watchdogTimerId !== null) {
-        window.clearTimeout(watchdogTimerId);
-        watchdogTimerId = null;
-      }
-    };
-    const scheduleWatchdog = (ms: number) => {
-      clearWatchdog();
-      watchdogTimerId = window.setTimeout(() => {
-        timedOut = true;
-        requestAbortController.abort();
-      }, ms);
-    };
-    scheduleWatchdog(STAGE1_TIMEOUT_MS + STAGE2_FIRST_CHUNK_TIMEOUT_MS);
-
     try {
       const requestHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -2259,6 +2335,7 @@ export const AiAssistantWidget: React.FC = () => {
           model?: string;
           detail?: string;
           debugMeta?: PromptEngineDebugMeta;
+          diagnostic?: AiNetworkDiagnostic;
         } | null = null;
 
         const handleSseEvent = (eventName: string, rawData: string) => {
@@ -2283,9 +2360,6 @@ export const AiAssistantWidget: React.FC = () => {
               if (phase === 'refining' || phase === 'answering') {
                 setOrchestratingSpecialists([]);
               }
-              if (!hasReceivedFirstDelta) {
-                scheduleWatchdog(STAGE2_FIRST_CHUNK_TIMEOUT_MS);
-              }
             }
             if (Array.isArray(payload.specialists)) {
               setOrchestratingSpecialists(
@@ -2300,9 +2374,6 @@ export const AiAssistantWidget: React.FC = () => {
               );
             }
           } else if (eventName === 'refined') {
-            if (!hasReceivedFirstDelta) {
-              scheduleWatchdog(STAGE2_FIRST_CHUNK_TIMEOUT_MS);
-            }
             if (typeof payload.intent === 'string') streamedIntent = payload.intent;
             if (typeof payload.refinedPrompt === 'string') {
               streamedRefinedPrompt = payload.refinedPrompt;
@@ -2321,17 +2392,11 @@ export const AiAssistantWidget: React.FC = () => {
               });
             }
           } else if (eventName === 'orchestration') {
-            scheduleWatchdog(
-              hasReceivedFirstDelta ? STAGE2_CHUNK_IDLE_TIMEOUT_MS : STAGE2_FIRST_CHUNK_TIMEOUT_MS
-            );
             streamedOrchestrationData = payload as unknown as OrchestrationLiveState;
             upsertStreamingAssistantMessage({
               orchestrationData: streamedOrchestrationData,
             });
           } else if (eventName === 'media') {
-            scheduleWatchdog(
-              hasReceivedFirstDelta ? STAGE2_CHUNK_IDLE_TIMEOUT_MS : STAGE2_FIRST_CHUNK_TIMEOUT_MS
-            );
             streamedWebMedia = payload as unknown as ChatWebMedia;
             upsertStreamingAssistantMessage({
               webMedia: streamedWebMedia,
@@ -2340,7 +2405,6 @@ export const AiAssistantWidget: React.FC = () => {
             const deltaText = typeof payload.text === 'string' ? payload.text : '';
             if (deltaText) {
               hasReceivedFirstDelta = true;
-              scheduleWatchdog(STAGE2_CHUNK_IDLE_TIMEOUT_MS);
               setLoadingStep('answering');
               accumulatedText += deltaText;
               upsertStreamingAssistantMessage({
@@ -2349,7 +2413,6 @@ export const AiAssistantWidget: React.FC = () => {
               });
             }
           } else if (eventName === 'done') {
-            clearWatchdog();
             receivedDone = true;
             if (typeof payload.transcribedText === 'string') {
               applyTranscribedVoiceText(payload.transcribedText);
@@ -2405,7 +2468,6 @@ export const AiAssistantWidget: React.FC = () => {
               persistSessionMessages(targetSessionId, messagesWithReply, true, originAuth.userId);
             }
           } else if (eventName === 'error') {
-            clearWatchdog();
             receivedError = {
               error: typeof payload.error === 'string' ? payload.error : undefined,
               code: typeof payload.code === 'string' ? payload.code : undefined,
@@ -2417,6 +2479,20 @@ export const AiAssistantWidget: React.FC = () => {
                 payload.debugMeta && typeof payload.debugMeta === 'object'
                   ? (payload.debugMeta as PromptEngineDebugMeta)
                   : undefined,
+              diagnostic: createAiNetworkDiagnostic({
+                ...(payload.diagnostic && typeof payload.diagnostic === 'object'
+                  ? (payload.diagnostic as Partial<AiNetworkDiagnostic>)
+                  : {}),
+                internalModelId: typeof payload.diagnostic === 'object' && payload.diagnostic && 'internalModelId' in payload.diagnostic
+                  ? String((payload.diagnostic as { internalModelId?: unknown }).internalModelId ?? resolvedChatModel)
+                  : resolvedChatModel,
+                provider: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.provider,
+                apiKeySlot: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.apiKeySlot,
+                endpoint: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.endpoint,
+                stage: 'chat',
+                failingLayer: 'upstream',
+                error: payload.detail || payload.error,
+              }),
             };
           }
         };
@@ -2451,6 +2527,7 @@ export const AiAssistantWidget: React.FC = () => {
           model?: string;
           detail?: string;
           debugMeta?: PromptEngineDebugMeta;
+          diagnostic?: AiNetworkDiagnostic;
         } | null;
 
         if (streamError) {
@@ -2481,6 +2558,7 @@ export const AiAssistantWidget: React.FC = () => {
                   ? { refinedPrompt: streamError.detail || streamedRefinedPrompt }
                   : {}),
                 ...(errorDebugMeta ? { debugMeta: errorDebugMeta } : {}),
+                ...(streamError.diagnostic ? { diagnostic: streamError.diagnostic } : {}),
                 ...(streamedWebMedia ? { webMedia: streamedWebMedia } : {}),
               },
             ]);
@@ -2551,6 +2629,7 @@ export const AiAssistantWidget: React.FC = () => {
             intent?: string;
             refinedPrompt?: string;
             debugMeta?: PromptEngineDebugMeta;
+            diagnostic?: AiNetworkDiagnostic;
             orchestrationData?: OrchestrationLiveState;
             transcribedText?: string;
             webScrapeUsed?: boolean;
@@ -2639,6 +2718,7 @@ export const AiAssistantWidget: React.FC = () => {
           intent?: string;
           refinedPrompt?: string;
           debugMeta?: PromptEngineDebugMeta;
+          diagnostic?: AiNetworkDiagnostic;
           transcribedText?: string;
           webScrapeUsed?: boolean;
           webMedia?: ChatWebMedia;
@@ -2704,6 +2784,16 @@ export const AiAssistantWidget: React.FC = () => {
                 isError: true,
                 ...(dataJson?.detail ? { refinedPrompt: dataJson.detail } : {}),
                 ...(jsonErrorDebugMeta ? { debugMeta: jsonErrorDebugMeta } : {}),
+                diagnostic: dataJson?.diagnostic ?? createAiNetworkDiagnostic({
+                  internalModelId: dataJson?.model || resolvedChatModel,
+                  provider: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.provider,
+                  apiKeySlot: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.apiKeySlot,
+                  endpoint: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.endpoint,
+                  stage: 'chat',
+                  failingLayer: 'http',
+                  httpStatus: res.status,
+                  error: dataJson?.detail || dataJson?.error,
+                }),
               },
             ]);
           }
@@ -2776,25 +2866,25 @@ export const AiAssistantWidget: React.FC = () => {
               {
                 id: `err-${Date.now()}`,
                 role: 'assistant',
-                text: timedOut
-                  ? hasReceivedFirstDelta
-                    ? isRtl
-                      ? 'دریافت ادامه پاسخ بیش از ۲۰ ثانیه متوقف شد. لطفاً دوباره تلاش کنید.'
-                      : 'Response stream stalled for over 20 seconds. Please try again.'
-                    : isRtl
-                      ? 'زمان انتظار برای دریافت اولین پاسخ از مدل به پایان رسید. لطفاً دوباره تلاش کنید.'
-                      : 'Timed out waiting for the initial response. Please try again.'
-                  : isRtl
-                    ? 'خطا در برقراری ارتباط با سرور. اتصال اینترنت را بررسی کنید.'
-                    : 'Network error communicating with the server.',
+                text: isRtl
+                  ? `ارتباط استریم با سرور قطع شد${hasReceivedFirstDelta ? ' پس از دریافت بخشی از پاسخ' : ''}. درخواست فقط با توقف دستی لغو می‌شود؛ اتصال را بررسی و دوباره تلاش کنید.`
+                  : `The response connection was interrupted${hasReceivedFirstDelta ? ' after partial output' : ''}. Requests are cancelled only by manual stop; check the connection and retry.`,
                 isError: true,
+                diagnostic: createAiNetworkDiagnostic({
+                  internalModelId: resolvedChatModel,
+                  provider: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.provider,
+                  apiKeySlot: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.apiKeySlot,
+                  endpoint: CHAT_MODEL_CATALOG.find((model) => model.id === resolvedChatModel)?.endpoint,
+                  stage: 'stream',
+                  failingLayer: 'connection',
+                  error: 'Client response stream disconnected before completion',
+                }),
               },
             ];
           });
         }
       }
     } finally {
-      clearWatchdog();
       activeRequestAbortRef.current = null;
       setLoading(false);
       setLoadingStep('answering');
@@ -3078,6 +3168,73 @@ export const AiAssistantWidget: React.FC = () => {
           ? 'md:bottom-16 md:left-5'
           : 'md:bottom-5 md:end-5';
 
+  const dialogAnchoredLeft =
+    posChoice === 'left' || (posChoice === 'auto' && (viewMode === '3D' || isRtl));
+
+  const clampDialogSize = (width: number, height: number) => {
+    const maxWidth = Math.max(320, Math.min(960, window.innerWidth - 32));
+    const maxHeight = Math.max(320, window.innerHeight - 32);
+    return {
+      width: Math.round(Math.min(maxWidth, Math.max(320, width))),
+      height: Math.round(Math.min(maxHeight, Math.max(Math.min(360, maxHeight), height))),
+    };
+  };
+
+  const handleChatResizePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (isMaximized || !isDesktopViewport || event.button !== 0) return;
+    const bounds = chatDialogRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+
+    event.preventDefault();
+    event.currentTarget.focus();
+    resizeWasDraggedRef.current = false;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    const startWidth = bounds.width;
+    const startHeight = bounds.height;
+    let moved = false;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+      if (Math.abs(deltaX) > 3 || Math.abs(deltaY) > 3) moved = true;
+      if (!moved) return;
+      resizeWasDraggedRef.current = true;
+      const widthDelta = dialogAnchoredLeft ? deltaX : -deltaX;
+      setDialogSize(clampDialogSize(startWidth + widthDelta, startHeight - deltaY));
+    };
+    const finishResize = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishResize);
+      window.removeEventListener('pointercancel', finishResize);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', finishResize);
+    window.addEventListener('pointercancel', finishResize);
+  };
+
+  const handleChatResizeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (isMaximized || !isDesktopViewport) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const bounds = chatDialogRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const currentWidth = dialogSize?.width ?? bounds.width;
+    const currentHeight = dialogSize?.height ?? bounds.height;
+    const step = event.shiftKey ? 64 : 24;
+    let width = currentWidth;
+    let height = currentHeight;
+    if (event.key === 'ArrowUp') height += step;
+    if (event.key === 'ArrowDown') height -= step;
+    if (event.key === 'ArrowRight') width += dialogAnchoredLeft ? step : -step;
+    if (event.key === 'ArrowLeft') width += dialogAnchoredLeft ? -step : step;
+    setDialogSize(clampDialogSize(width, height));
+  };
+
   const activeOrchMeta = getOrchestrationModeUiMeta(activeModelMeta.id);
   const activeModelDisplayShortLabel = activeOrchMeta
     ? isRtl
@@ -3095,7 +3252,7 @@ export const AiAssistantWidget: React.FC = () => {
 
   return (
     <>
-      {!aiChatOpen && siteSettings.aiShowFloatingLauncher && (
+      {!hideLauncher && !aiChatOpen && siteSettings.aiShowFloatingLauncher && (
         <button
           type="button"
           onClick={() => setAiChatOpen(true)}
@@ -3116,12 +3273,28 @@ export const AiAssistantWidget: React.FC = () => {
 
       {aiChatOpen && (
         <div
+          ref={chatDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal={isMaximized ? 'true' : 'false'}
           aria-label={assistantName}
           data-testid="ai-assistant-dialog"
           dir={isRtl ? 'rtl' : 'ltr'}
-          style={isMaximized ? undefined : { borderColor: hexToRgba(accentHex, 0.45) }}
+          style={
+            isMaximized
+              ? undefined
+              : {
+                  borderColor: hexToRgba(accentHex, 0.45),
+                  ...(dialogSize && isDesktopViewport
+                    ? {
+                        width: `${dialogSize.width}px`,
+                        height: `${dialogSize.height}px`,
+                        maxWidth: 'calc(100vw - 2rem)',
+                        maxHeight: 'calc(100dvh - 2rem)',
+                      }
+                    : {}),
+                }
+          }
           onDragOver={(e) => {
             if (e.dataTransfer?.types?.includes('Files')) {
               e.preventDefault();
@@ -3218,12 +3391,19 @@ export const AiAssistantWidget: React.FC = () => {
                     <div
                       dir={isRtl ? 'rtl' : 'ltr'}
                       data-testid="ai-header-model-menu"
-                      className={`absolute top-full mt-1.5 z-[75] w-[min(21rem,calc(100vw-1.5rem))] sm:w-[22rem] max-h-[65dvh] sm:max-h-[70dvh] overflow-y-auto rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl ${
-                        isRtl ? 'right-0' : 'left-0'
+                      style={{ maxHeight: 'min(55vh, 420px)', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}
+                      className={`fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_4.5rem)] z-50 mx-auto w-auto max-w-md max-h-[70vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#3E4451] bg-[#161B22] p-2 pb-4 shadow-2xl md:absolute md:inset-x-auto md:top-full md:mt-1.5 md:max-h-[70dvh] md:w-[22rem] md:max-w-none md:mx-0 ${
+                        isRtl ? 'md:left-auto md:right-0' : 'md:right-auto md:left-0'
                       }`}
                     >
                       <div className="border-b border-white/8 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
                         {isRtl ? 'حالت‌های ارکستراسیون چندمدله' : 'Multi-Agent Orchestration Modes'}
+                      </div>
+                      <div className="border-b border-white/8 bg-slate-950/50 p-2">
+                        <p className="mb-1.5 px-1 text-[10px] font-medium text-slate-400">
+                          {isRtl ? 'سبک گفتگو' : 'Chat style'}
+                        </p>
+                        <ExtensionToolsBar isRtl={isRtl} variant="modes" preferences={extensionPreferences} onPreferencesChange={syncExtensionPreferences} />
                       </div>
                       <FeaturedOrchestrationModeGrid
                         selectedModel={selectedModel}
@@ -3245,6 +3425,7 @@ export const AiAssistantWidget: React.FC = () => {
                             <button
                               key={m.id}
                               type="button"
+                              aria-pressed={active}
                               data-testid={`ai-model-option-${m.id}`}
                               onClick={() => handleSelectChatModel(m.id)}
                               className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
@@ -3288,6 +3469,7 @@ export const AiAssistantWidget: React.FC = () => {
                         })}
                         <button
                           type="button"
+                          aria-pressed={selectedModel === 'auto'}
                           onClick={() => handleSelectChatModel('auto')}
                           className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start transition-colors ${
                             selectedModel === 'auto'
@@ -3328,6 +3510,26 @@ export const AiAssistantWidget: React.FC = () => {
               >
                 <History className="h-3.5 w-3.5" />
               </button>
+              {!isMaximized && isDesktopViewport && (
+                <button
+                  type="button"
+                  data-testid="ai-assistant-resize"
+                  onPointerDown={handleChatResizePointerDown}
+                  onKeyDown={handleChatResizeKeyDown}
+                  onClick={() => {
+                    if (resizeWasDraggedRef.current) {
+                      resizeWasDraggedRef.current = false;
+                      return;
+                    }
+                    setDialogSize(null);
+                  }}
+                  aria-label={isRtl ? 'تغییر اندازه پنجره چت؛ با فلش‌ها تغییر دهید و برای بازنشانی کلیک کنید' : 'Resize chat window; use arrow keys to adjust or click to reset'}
+                  title={isRtl ? 'برای تغییر اندازه بکشید · کلیدهای جهت‌دار یا کلیک برای بازنشانی' : 'Drag to resize · use arrow keys or click to reset'}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${dialogAnchoredLeft ? 'cursor-nesw-resize' : 'cursor-nwse-resize'}`}
+                >
+                  <Grip className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsMaximized(!isMaximized)}
@@ -3446,31 +3648,32 @@ export const AiAssistantWidget: React.FC = () => {
                     </p>
                   ) : (
                     sessions.map((s) => (
-                      <div
-                        key={s.id}
-                        onClick={() => handleSelectSession(s.id)}
-                        className={`group flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2.5 transition-colors ${
-                          s.id === activeSessionId
-                            ? 'border border-cyan-500/40 bg-cyan-500/20 font-medium text-white'
-                            : 'border border-transparent text-slate-300 hover:bg-white/5'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-medium text-slate-100">
+                      <div key={s.id} className="group flex items-stretch gap-1.5 rounded-lg">
+                        <button
+                          type="button"
+                          aria-pressed={s.id === activeSessionId}
+                          onClick={() => handleSelectSession(s.id)}
+                          className={`min-w-0 flex-1 rounded-lg px-3 py-2.5 text-start transition-colors ${
+                            s.id === activeSessionId
+                              ? 'border border-cyan-500/40 bg-cyan-500/20 font-medium text-white'
+                              : 'border border-transparent text-slate-300 hover:bg-white/5'
+                          }`}
+                        >
+                          <span className="block truncate text-xs font-medium text-slate-100">
                             {s.title === 'گفتگوی جدید' && !isRtl ? 'New Chat' : s.title}
-                          </p>
-                          <p className="mt-0.5 text-[10px] text-slate-400">
+                          </span>
+                          <span className="mt-0.5 block text-[10px] text-slate-400">
                             {isRtl
                               ? formatRelativeTimeFa(s.updatedAt)
                               : formatRelativeTimeEn(s.updatedAt)}
-                          </p>
-                        </div>
+                          </span>
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => handleDeleteSession(s.id, e)}
-                          aria-label={isRtl ? 'حذف گفتگو' : 'Delete conversation'}
+                          aria-label={isRtl ? `حذف گفتگوی ${s.title}` : `Delete conversation ${s.title}`}
                           title={isRtl ? 'حذف گفتگو' : 'Delete conversation'}
-                          className="rounded p-1 text-slate-400 opacity-75 transition-opacity hover:bg-rose-500/15 hover:text-rose-400 sm:opacity-0 sm:group-hover:opacity-100"
+                          className="self-center rounded p-1 text-slate-400 opacity-75 transition-opacity hover:bg-rose-500/15 hover:text-rose-400 sm:opacity-0 sm:group-hover:opacity-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -3554,10 +3757,10 @@ export const AiAssistantWidget: React.FC = () => {
                   <div
                     dir={isRtl ? 'rtl' : 'ltr'}
                     data-testid="ai-guest-banner"
-                    className={`mx-2.5 mt-1.5 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[10.5px] sm:mx-3 sm:mt-2 sm:px-3 sm:py-2 sm:text-[11px] ${
+                    className={`mx-2.5 mt-1 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 px-2 py-1 text-[10px] sm:mx-3 sm:px-2.5 sm:py-1.5 ${
                       guestLimitReached
-                        ? 'border-rose-500/35 bg-rose-500/12 text-rose-100'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                        ? 'bg-rose-400/5 text-rose-200'
+                        : 'bg-white/[0.03] text-slate-300'
                     }`}
                   >
                     <span className="min-w-0 leading-snug sm:leading-relaxed">
@@ -3583,11 +3786,8 @@ export const AiAssistantWidget: React.FC = () => {
                     <button
                       type="button"
                       onClick={openGuestAuthModal}
-                      className={`shrink-0 rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                        guestLimitReached
-                          ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
-                          : 'bg-amber-500/25 text-amber-300 hover:bg-amber-500/35'
-                      }`}
+                      style={{ backgroundColor: accentHex, color: accentTextOnSolid }}
+                      className="shrink-0 rounded-md px-2.5 py-1 font-semibold transition-opacity hover:opacity-85"
                     >
                       <span className="sm:hidden">{isRtl ? 'ورود' : 'Sign In'}</span>
                       <span className="hidden sm:inline">
@@ -4247,6 +4447,20 @@ export const AiAssistantWidget: React.FC = () => {
                                 </button>
                               </div>
                             )}
+                            {m.role === 'assistant' && m.isError && m.diagnostic && (
+                              <details className="mt-2 rounded-md border border-rose-500/25 bg-black/20 p-2 text-[10px] text-rose-100" dir="ltr">
+                                <summary className="cursor-pointer font-semibold">AI request diagnostics</summary>
+                                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 font-mono">
+                                  <dt>model</dt><dd className="break-all">{m.diagnostic.internalModelId}</dd>
+                                  <dt>provider / slot</dt><dd className="break-all">{m.diagnostic.provider} / {m.diagnostic.apiKeySlot}</dd>
+                                  <dt>endpoint</dt><dd className="break-all">{m.diagnostic.endpoint}</dd>
+                                  <dt>stage / layer</dt><dd>{m.diagnostic.stage} / {m.diagnostic.failingLayer}</dd>
+                                  <dt>HTTP / elapsed</dt><dd>{m.diagnostic.httpStatus ?? '—'} / {m.diagnostic.elapsedSeconds.toFixed(2)}s</dd>
+                                  <dt>fallback</dt><dd>{m.diagnostic.fallbackUsed ? 'used' : 'not used'}</dd>
+                                  <dt>upstream</dt><dd className="break-words">{m.diagnostic.upstreamError}</dd>
+                                </dl>
+                              </details>
+                            )}
 
                             {m.role === 'assistant' && m.id !== 'welcome' && !m.isError && !m.isStreaming && m.text.trim().length > 0 && (() => {
                               const tables = extractMarkdownTables(m.text);
@@ -4385,7 +4599,8 @@ export const AiAssistantWidget: React.FC = () => {
                                 </div>
                               );
                             })()}
-                            {!m.isStreaming && !m.isError && m.text.trim().length > 0 && (
+                          </div>
+                          {m.id !== 'welcome' && !m.isStreaming && !m.isError && m.text.trim().length > 0 && (
                               <MessageActionToolbar
                                 messageId={m.id}
                                 text={m.text}
@@ -4401,7 +4616,6 @@ export const AiAssistantWidget: React.FC = () => {
                                 } : undefined}
                               />
                             )}
-                          </div>
 
                           {m.role === 'user' && (
                             <div
@@ -4526,11 +4740,13 @@ export const AiAssistantWidget: React.FC = () => {
               {/* Starter Quick Questions (horizontal swipe carousel on mobile so messages keep generous height) */}
               {siteSettings.aiShowStarterPrompts &&
                 !guestLimitReached &&
-                messages.length <= 2 &&
+                messages.length === 1 &&
+                !input.trim() &&
                 starterPrompts.length > 0 &&
                 !loading && (
                   <div
                     data-allow-scroll="true"
+                    style={{ maskImage: isRtl ? 'linear-gradient(to left, #000 0%, #000 88%, transparent 100%)' : 'linear-gradient(to right, #000 0%, #000 88%, transparent 100%)' }}
                     className="flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-white/10 bg-white/[0.02] px-3 py-2 sm:max-h-36 sm:flex-wrap sm:overflow-x-hidden sm:overflow-y-auto sm:pb-2.5"
                   >
                     {starterPrompts.map((q) => (
@@ -4538,11 +4754,7 @@ export const AiAssistantWidget: React.FC = () => {
                         key={q}
                         type="button"
                         onClick={() => void sendMessage(q)}
-                        style={{
-                          borderColor: hexToRgba(accentHex, 0.3),
-                          backgroundColor: hexToRgba(accentHex, 0.1),
-                        }}
-                        className="shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-start text-[11px] leading-snug font-medium text-slate-100 transition-opacity hover:opacity-90 sm:shrink sm:whitespace-normal sm:py-1"
+                        className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-start text-[11px] leading-snug font-medium text-slate-200 transition-colors hover:border-cyan-400/30 hover:bg-white/[0.06] sm:shrink sm:whitespace-normal sm:py-1"
                       >
                         {q}
                       </button>
@@ -4631,110 +4843,68 @@ export const AiAssistantWidget: React.FC = () => {
                 </div>
               )}
 
-              {/* Active Web Scraping Mode Status Strip */}
-              {webScrapeEnabled && (
-                <div
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 py-1.5 text-[11px] text-emerald-200"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                    <span className="truncate">
-                      {isRtl
-                        ? 'وب‌اسکرپینگ و جستجوی زنده اینترنت فعال است (پشتیبانی از لینک، عکس و ویدیو)'
-                        : 'Live Web Scraping & Internet Search active (extracts links, images & videos)'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setWebScrapeEnabled(false)}
-                    aria-label={isRtl ? 'خاموش کردن وب‌اسکرپینگ' : 'Disable web scraping'}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 hover:text-white"
-                  >
-                    {isRtl ? 'خاموش' : 'Off'}
-                  </button>
-                </div>
-              )}
-
-              {/* Active Artifact / WebView / Diagram Mode Status Strip */}
-              {artifactModeEnabled && (
-                <div
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  data-testid="ai-artifact-mode-banner"
-                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-cyan-500/35 bg-cyan-500/12 px-3 py-1.5 text-[11px] text-cyan-200"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                    <span className="truncate">
-                      {isRtl
-                        ? 'حالت آرتیفکت فعال است (ساخت وب‌ویو تعاملی، نمودار و دیاگرام در پنل کناری)'
-                        : 'Artifact mode active (interactive WebViews, charts & diagrams in split pane)'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setArtifactModeEnabled(false)}
-                    aria-label={isRtl ? 'خاموش کردن حالت آرتیفکت' : 'Disable artifact mode'}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-cyan-300 transition-colors hover:bg-cyan-500/20 hover:text-white"
-                  >
-                    {isRtl ? 'خاموش' : 'Off'}
-                  </button>
-                </div>
-              )}
-
-              {documentFormat && !guestLimitReached && (
-                <div
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  data-testid="ai-document-mode-banner"
-                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-[11px] text-amber-200"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                    <span className="truncate">
-                      {isRtl
-                        ? `حالت تولید فایل ${
-                            documentFormat === 'pdf'
-                              ? 'PDF'
-                              : documentFormat === 'docx'
-                                ? 'Word (DOCX)'
-                                : 'PowerPoint (PPTX)'
-                          } فعال است`
-                        : `Agentic ${documentFormat.toUpperCase()} document generator active`}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDocumentFormat(null)}
-                    aria-label={isRtl ? 'خاموش کردن تولید فایل' : 'Disable document generator'}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20 hover:text-white"
-                  >
-                    {isRtl ? 'خاموش' : 'Off'}
-                  </button>
-                </div>
-              )}
-
-              {activeCuoptSkills.length > 0 && !guestLimitReached && (
-                <div
-                  dir={isRtl ? 'rtl' : 'ltr'}
-                  data-testid="ai-cuopt-skills-banner"
-                  className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 py-1.5 text-[11px] text-emerald-200"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                    <span className="truncate">
-                      {isRtl
-                        ? `مهارت‌های NVIDIA cuOpt فعال (${activeCuoptSkills.length}): ${activeCuoptSkills.join('، ')}`
-                        : `NVIDIA cuOpt skills active (${activeCuoptSkills.length}): ${activeCuoptSkills.join(', ')}`}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveCuoptSkills([])}
-                    aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 hover:text-white"
-                  >
-                    {isRtl ? 'پاک کردن' : 'Clear'}
-                  </button>
+              {(webScrapeEnabled || artifactModeEnabled || documentFormat || activeCuoptSkills.length > 0 || inspectRefinedPrompt || activeSkill || autoDisciplinesEnabled || extensionPreferences.tutorModeEnabled || extensionPreferences.practiceModeEnabled || extensionPreferences.citationVerifierEnabled || extensionPreferences.activeAssistantId || (projectContextData.enabled && projectContextData.glossary.length + projectContextData.adrs.length > 0)) && (
+                <div dir={isRtl ? 'rtl' : 'ltr'} style={{ maskImage: isRtl ? 'linear-gradient(to left, #000 0%, #000 88%, transparent 100%)' : 'linear-gradient(to right, #000 0%, #000 88%, transparent 100%)' }} className="mx-3 mb-1 flex flex-nowrap items-center gap-1 overflow-x-auto scrollbar-none [&>button]:shrink-0" data-testid="ai-active-tools">
+                  {webScrapeEnabled && (
+                    <button type="button" onClick={() => setWebScrapeEnabled(false)} aria-label={isRtl ? 'خاموش کردن جستجوی وب' : 'Turn off web search'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Globe className="h-3 w-3 text-cyan-300" /><span>Web</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {artifactModeEnabled && (
+                    <button type="button" onClick={() => setArtifactModeEnabled(false)} aria-label={isRtl ? 'خاموش کردن آرتیفکت' : 'Turn off artifacts'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Layers className="h-3 w-3 text-cyan-300" /><span>Artifacts</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {documentFormat && (
+                    <button type="button" onClick={() => setDocumentFormat(null)} aria-label={isRtl ? 'خاموش کردن تولید فایل' : 'Turn off document generation'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <FileText className="h-3 w-3 text-cyan-300" /><span>{documentFormat.toUpperCase()}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {activeCuoptSkills.length > 0 && (
+                    <button type="button" onClick={() => setActiveCuoptSkills([])} aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Cpu className="h-3 w-3 text-cyan-300" /><span>cuOpt {activeCuoptSkills.length}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {inspectRefinedPrompt && (
+                    <button type="button" onClick={() => setInspectRefinedPrompt(false)} aria-label={isRtl ? 'خاموش کردن دیباگ' : 'Turn off prompt inspector'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Settings className="h-3 w-3 text-cyan-300" /><span>Debug</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {activeSkill && (
+                    <button type="button" onClick={() => setActiveSkill(null)} aria-label={isRtl ? 'خروج از مهارت فعال' : 'Exit active skill'} className="inline-flex max-w-[150px] items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Sparkles className="h-3 w-3 shrink-0 text-cyan-300" /><span className="truncate">{'command' in activeSkill && activeSkill.command ? activeSkill.command : (isRtl ? 'مهارت فعال' : 'Active skill')}</span><X className="h-2.5 w-2.5 shrink-0" />
+                    </button>
+                  )}
+                  {autoDisciplinesEnabled && (
+                    <button type="button" onClick={toggleAutoDisciplines} aria-label={isRtl ? 'خاموش کردن انضباط خودکار' : 'Turn off auto disciplines'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Cpu className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'انضباط خودکار' : 'Auto-discipline'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {projectContextData.enabled && projectContextData.glossary.length + projectContextData.adrs.length > 0 && (
+                    <button type="button" onClick={() => { projectContextStore.toggleEnabled(currentSessionId, false); refreshProjectContext(); }} aria-label={isRtl ? 'خاموش کردن زمینه پروژه' : 'Turn off project context'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <FileText className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'زمینه' : 'Context'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {extensionPreferences.activeAssistantId && (
+                    <button type="button" onClick={() => updateExtensionPreferences({ activeAssistantId: null })} aria-label={isRtl ? 'حذف دستیار انتخاب‌شده' : 'Clear selected assistant'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Bot className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'دستیار سفارشی' : 'Custom assistant'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {extensionPreferences.tutorModeEnabled && (
+                    <button type="button" onClick={() => updateExtensionPreferences({ tutorModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تدریس' : 'Turn off tutor mode'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <GraduationCap className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'تدریس' : 'Tutor'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {extensionPreferences.practiceModeEnabled && (
+                    <button type="button" onClick={() => updateExtensionPreferences({ practiceModeEnabled: false })} aria-label={isRtl ? 'خاموش کردن حالت تمرین' : 'Turn off practice mode'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <BookOpen className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'تمرین' : 'Practice'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {extensionPreferences.citationVerifierEnabled && (
+                    <button type="button" onClick={() => updateExtensionPreferences({ citationVerifierEnabled: false })} aria-label={isRtl ? 'خاموش کردن بررسی ارجاعات' : 'Turn off citation checks'} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10">
+                      <Link className="h-3 w-3 text-cyan-300" /><span>{isRtl ? 'ارجاع' : 'Citations'}</span><X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -4927,28 +5097,13 @@ export const AiAssistantWidget: React.FC = () => {
                           : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
                         : composerPlaceholder;
                 return (
-                  <div className="flex flex-col shrink-0 border-t border-white/12 bg-slate-900/90">
-                    <ExtensionToolsBar isRtl={isRtl} />
-                    <ActiveSkillPill
-                      activeSkill={activeSkill}
-                      autoDisciplinesEnabled={autoDisciplinesEnabled}
-                      projectContextCount={{
-                        glossary: projectContextData.glossary.length,
-                        adrs: projectContextData.adrs.length,
-                      }}
-                      projectContextEnabled={projectContextData.enabled}
-                      isRtl={isRtl}
-                      onExitSkill={() => setActiveSkill(null)}
-                      onToggleAutoDisciplines={toggleAutoDisciplines}
-                      onOpenProjectContext={() => setProjectContextDrawerOpen(true)}
-                      onOpenSkillStore={() => setSkillStoreModalOpen(true)}
-                    />
+                  <div className="relative flex flex-col shrink-0 border-t border-white/12 bg-slate-900/90">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         void sendMessage();
                       }}
-                      className="flex shrink-0 items-center gap-1.5 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-2 md:p-3"
+                      className="flex shrink-0 flex-col gap-2 rounded-2xl border border-white/10 bg-[#0d1117] p-2.5 transition-colors focus-within:border-white/25"
                     >
                     <input
                       ref={fileInputRef}
@@ -4963,69 +5118,97 @@ export const AiAssistantWidget: React.FC = () => {
                         e.target.value = '';
                       }}
                     />
+                    <div className="relative w-full min-w-0">
+                      {slashMenuOpen && (
+                        <SlashCommandMenu
+                          filter={slashFilter}
+                          selectedIndex={slashSelectedIndex}
+                          isRtl={isRtl}
+                          onSelect={handleSelectSlashMenuItem}
+                          onMoveSelection={(direction, itemCount) => {
+                            setSlashSelectedIndex((prev) =>
+                              direction === 'down'
+                                ? (prev + 1) % itemCount
+                                : (prev - 1 + itemCount) % itemCount
+                            );
+                          }}
+                          onClose={() => setSlashMenuOpen(false)}
+                        />
+                      )}
+                      <textarea
+                        ref={inputRef}
+                        rows={1}
+                        data-testid="ai-assistant-input"
+                        dir={input.length === 0 ? (isRtl ? 'rtl' : 'ltr') : 'auto'}
+                        value={input}
+                        onChange={handleInputChange}
+                        onKeyDown={(e) => {
+                          handleInputKeyDown(e);
+                          const isImeConfirmation =
+                            e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+                          if (
+                            e.key === 'Enter' &&
+                            !e.shiftKey &&
+                            !isImeConfirmation &&
+                            !e.defaultPrevented
+                          ) {
+                            e.preventDefault();
+                            void sendMessage();
+                          }
+                        }}
+                        onBlur={(e) => {
+                          const nextTarget = e.relatedTarget;
+                          if (
+                            !(nextTarget instanceof HTMLElement) ||
+                            !nextTarget.closest('[data-testid="slash-command-menu"]')
+                          ) {
+                            setSlashMenuOpen(false);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const pastedFiles = Array.from(e.clipboardData?.files ?? []);
+                          if (pastedFiles.length > 0) {
+                            e.preventDefault();
+                            void handleAddFiles(pastedFiles);
+                          }
+                        }}
+                        placeholder={
+                          isDesktopViewport
+                            ? activePlaceholder
+                            : isRtl
+                              ? 'پیامتان را بنویسید…'
+                              : 'Write a message…'
+                        }
+                        aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Message for the AI assistant'}
+                        aria-describedby="ai-composer-shortcuts"
+                        maxLength={maxPromptLength}
+                        className={`max-h-[120px] min-h-[36px] w-full resize-none overflow-y-auto border-0 !border-0 bg-transparent px-1 py-1 font-sans text-[15px] leading-5 text-white placeholder:text-slate-400 outline-none !outline-none ring-0 !ring-0 shadow-none !shadow-none focus:border-0 focus:!border-0 focus:outline-none focus:!outline-none focus:ring-0 focus:!ring-0 focus:shadow-none sm:text-sm ${
+                          input.length === 0 && isRtl ? 'text-right' : 'text-start'
+                        }`}
+                      />
+                      <span id="ai-composer-shortcuts" className="sr-only">
+                        {isRtl
+                          ? 'برای ارسال Enter و برای رفتن به خط بعد Shift و Enter را بزنید. هنگام نمایش فهرست دستورها، با کلیدهای جهت‌دار جابه‌جا شوید و با Enter انتخاب کنید.'
+                          : 'Press Enter to send, or Shift plus Enter for a new line. When the command menu is open, use the arrow keys to navigate and Enter to select.'}
+                      </span>
+                    </div>
+                    <div className="flex w-full flex-row items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-row items-center gap-1.5">
                     {/* Unified Chat Features Dropdown with Arrow */}
-                    <div ref={toolsMenuRef} className="relative shrink-0">
+                    <div ref={toolsMenuRef} className="shrink-0">
                       <button
                         type="button"
                         data-testid="ai-chat-tools-menu-toggle"
                         disabled={loading}
                         onClick={() => setToolsMenuOpen((prev) => !prev)}
                         aria-expanded={toolsMenuOpen}
-                        aria-label={isRtl ? 'ابزارها و قابلیت‌های هوش مصنوعی' : 'AI tools & features'}
-                        title={
-                          isRtl
-                            ? 'ابزارها و قابلیت‌های هوش مصنوعی (وب‌اسکرپینگ، آرتیفکت، پیوست)'
-                            : 'AI tools & features (Web Scraping, Artifacts, Prompt Inspector, Attachments)'
-                        }
-                        className={`relative inline-flex h-10 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-                          toolsMenuOpen ||
-                          webScrapeEnabled ||
-                          artifactModeEnabled ||
-                          inspectRefinedPrompt ||
-                          Boolean(documentFormat) ||
-                          activeCuoptSkills.length > 0 ||
-                          pendingAttachments.length > 0
-                            ? 'border-cyan-400/70 bg-cyan-500/18 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.22)]'
-                            : 'border-white/15 bg-slate-950/90 text-slate-300 hover:border-cyan-400/50 hover:text-cyan-300'
-                        }`}
+                        aria-label={isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools and settings'}
+                        title={isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools and settings'}
+                        className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45 ${toolsMenuOpen ? 'bg-white/10 text-white' : ''}`}
                       >
-                        {webScrapeEnabled && artifactModeEnabled ? (
-                          <span className="flex items-center -space-x-1 rtl:space-x-reverse">
-                            <Globe className="h-3.5 w-3.5 text-emerald-400" />
-                            <Layers className="h-3.5 w-3.5 text-cyan-400" />
-                          </span>
-                        ) : documentFormat ? (
-                          <FileText className="h-4 w-4 text-amber-400" />
-                        ) : activeCuoptSkills.length > 0 ? (
-                          <Cpu className="h-4 w-4 text-emerald-400" />
-                        ) : webScrapeEnabled ? (
-                          <Globe className="h-4 w-4 text-emerald-400" />
-                        ) : artifactModeEnabled ? (
-                          <Layers className="h-4 w-4 text-cyan-400" />
-                        ) : inspectRefinedPrompt ? (
-                          <Settings className="h-4 w-4 text-cyan-400" />
-                        ) : pendingAttachments.length > 0 ? (
-                          <Paperclip className="h-4 w-4 text-cyan-400" />
-                        ) : (
-                          <Sparkles className="h-4 w-4 text-cyan-400" />
-                        )}
-
-                        <ChevronUp
-                          className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
-                            toolsMenuOpen ? 'rotate-180 text-cyan-300' : ''
-                          }`}
-                        />
-
-                        {(webScrapeEnabled ||
-                          artifactModeEnabled ||
-                          inspectRefinedPrompt ||
-                          Boolean(documentFormat) ||
-                          activeCuoptSkills.length > 0 ||
-                          pendingAttachments.length > 0) && (
-                          <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-                            <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-500" />
-                          </span>
+                        <Sliders className="h-4 w-4" />
+                        {(webScrapeEnabled || artifactModeEnabled || inspectRefinedPrompt || Boolean(documentFormat) || activeCuoptSkills.length > 0 || pendingAttachments.length > 0) && (
+                          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-cyan-300" />
                         )}
                       </button>
 
@@ -5034,96 +5217,154 @@ export const AiAssistantWidget: React.FC = () => {
                         <div
                           dir={isRtl ? 'rtl' : 'ltr'}
                           data-testid="ai-chat-tools-dropdown"
-                          className={`absolute bottom-full mb-2 z-50 w-[min(19.5rem,calc(100vw-1.5rem))] sm:w-80 max-h-[62dvh] sm:max-h-[72dvh] overflow-y-auto rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl ${
-                            isRtl ? 'right-0' : 'left-0'
-                          }`}
+                          className="absolute bottom-full mb-2 left-3 right-3 z-50 max-h-[65vh] overflow-y-auto overscroll-contain mx-auto flex w-auto max-w-md flex-col rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl"
                         >
-                          <div className="flex items-center justify-between border-b border-white/8 px-3 py-2 text-[11px] font-semibold text-slate-400">
-                            <span>{isRtl ? 'ویژگی‌ها و قابلیت‌های چت‌بات' : 'Chat Tools & Capabilities'}</span>
-                            {(webScrapeEnabled ||
-                              artifactModeEnabled ||
-                              inspectRefinedPrompt ||
-                              Boolean(documentFormat) ||
-                              activeCuoptSkills.length > 0) && (
-                              <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-300">
-                                {isRtl ? 'فعال' : 'Active'}
-                              </span>
-                            )}
+                          <div className="shrink-0 border-b border-white/8 px-3 py-2 text-[11px] font-semibold text-slate-300">
+                            {isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools & settings'}
                           </div>
-
-                          <div className="space-y-1 p-1">
-                            {/* 0. Model Selector inside Tools Dropdown */}
-                            <div
-                              data-testid="ai-tools-model-selector"
-                              className="rounded-xl border border-white/8 bg-slate-950/60 p-2"
-                            >
-                              <div className="mb-1.5 flex items-center justify-between px-1">
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                                  <Cpu className="h-3.5 w-3.5 text-cyan-400" />
-                                  {isRtl ? 'انتخاب مدل هوش مصنوعی' : 'AI Model'}
-                                </span>
-                                <span
-                                  dir={isRtl && Boolean(activeOrchMeta) ? 'rtl' : 'ltr'}
-                                  className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                                    activeOrchMeta
-                                      ? activeOrchMeta.badgeClass
-                                      : isNvidiaModel(activeModelMeta.id)
-                                        ? 'bg-emerald-500/20 text-emerald-300'
-                                        : 'bg-cyan-500/20 text-cyan-300'
-                                  }`}
-                                >
-                                  {selectedModel === 'auto' ? 'Auto' : activeModelDisplayShortLabel}
-                                </span>
-                              </div>
-                              <div className="mb-2">
-                                <FeaturedOrchestrationModeGrid
-                                  selectedModel={selectedModel}
-                                  isRtl={isRtl}
-                                  compact
-                                  actorTier={spiderActor.tier}
-                                  onSelect={handleSelectChatModel}
-                                  onLockedSelect={() => {
-                                    setToolsMenuOpen(false);
-                                    openGuestAuthModal();
-                                  }}
-                                />
-                              </div>
-                              <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto pr-0.5">
-                                {CHAT_MODEL_CATALOG.filter(
-                                  (m) => !isAnyOrchestrationMode(m.id)
-                                ).map((m) => {
-                                  const active = selectedModel === m.id;
-                                  return (
-                                    <button
-                                      key={m.id}
-                                      type="button"
-                                      onClick={() => handleSelectChatModel(m.id)}
-                                      className={`truncate rounded-lg border px-2 py-1 text-start text-[10px] font-medium transition-colors ${
-                                        active
-                                          ? m.provider === 'nvidia'
-                                            ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
-                                            : 'border-cyan-500/50 bg-cyan-500/20 text-cyan-100'
-                                          : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
-                                      }`}
-                                    >
-                                      {m.shortLabel}
-                                    </button>
-                                  );
-                                })}
+                          <div role="tablist" aria-label={isRtl ? 'دسته‌بندی ابزارها' : 'Tool categories'} className="grid shrink-0 grid-cols-3 gap-1 border-b border-white/8 p-1">
+                            {(['tools', 'skills', 'settings'] as const).map((tab) => {
+                              const label = tab === 'tools'
+                                ? (isRtl ? 'ابزارها' : 'Tools')
+                                : tab === 'skills'
+                                  ? (isRtl ? 'مهارت‌ها' : 'Skills')
+                                  : (isRtl ? 'تنظیمات' : 'Settings');
+                              return (
                                 <button
+                                  key={tab}
                                   type="button"
-                                  onClick={() => handleSelectChatModel('auto')}
-                                  className={`truncate rounded-lg border px-2 py-1 text-start text-[10px] font-medium transition-colors ${
-                                    selectedModel === 'auto'
-                                      ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-100'
-                                      : 'border-white/8 bg-white/5 text-slate-300 hover:bg-white/10'
+                                  id={`ai-tools-tab-${tab}`}
+                                  role="tab"
+                                  aria-selected={toolsPopoverTab === tab}
+                                  aria-controls="ai-chat-tools-content"
+                                  onClick={() => setToolsPopoverTab(tab)}
+                                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${toolsPopoverTab === tab ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div id="ai-chat-tools-content" role="tabpanel" aria-labelledby={`ai-tools-tab-${toolsPopoverTab}`} data-testid="ai-chat-tools-content" className="px-1 py-2">
+                            {toolsPopoverTab === 'tools' && (
+                              <div className="space-y-2">
+                                <ExtensionToolsBar isRtl={isRtl} variant="settings" layout="quick-grid" preferences={extensionPreferences} onPreferencesChange={syncExtensionPreferences} />
+                                <ActiveSkillPill
+                                  activeSkill={activeSkill}
+                                  autoDisciplinesEnabled={autoDisciplinesEnabled}
+                                  projectContextCount={{ glossary: projectContextData.glossary.length, adrs: projectContextData.adrs.length }}
+                                  projectContextEnabled={projectContextData.enabled}
+                                  isRtl={isRtl}
+                                  onExitSkill={() => setActiveSkill(null)}
+                                  onToggleAutoDisciplines={toggleAutoDisciplines}
+                                  onOpenProjectContext={() => { setToolsMenuOpen(false); setProjectContextDrawerOpen(true); }}
+                                  onOpenSkillStore={() => { setToolsMenuOpen(false); setSkillStoreModalOpen(true); }}
+                                  showActiveSkill={false}
+                                  showContext
+                                  showAutoDisciplines
+                                  showSkillStore={false}
+                                  showSkillHint={false}
+                                  layout="quick-grid"
+                                />
+                                <div className="space-y-1 border-t border-white/8 pt-2">
+                            {/* 1. Web Scraping & Live Search Toggle */}
+                            <button
+                              type="button"
+                              data-testid="ai-web-scrape-toggle"
+                              disabled={loading}
+                              onClick={() => {
+                                setWebScrapeEnabled((prev) => !prev);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
+                                webScrapeEnabled
+                                  ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-100'
+                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    webScrapeEnabled
+                                      ? 'bg-emerald-500/25 text-emerald-300'
+                                      : 'bg-white/5 text-slate-400'
                                   }`}
                                 >
-                                  {isRtl ? 'پیش‌فرض سایت (Auto)' : 'Auto (Site Default)'}
-                                </button>
+                                  <Globe className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold">
+                                    {isRtl ? 'وب‌اسکرپینگ و جستجوی زنده' : 'Web Scraping & Live Search'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-slate-400">
+                                    {isRtl ? 'جستجوی اینترنت و استخراج لینک' : 'Search live web & extract links'}
+                                  </p>
+                                </div>
                               </div>
-                            </div>
-
+                              <span
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                                  webScrapeEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+                                }`}
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                    webScrapeEnabled
+                                      ? isRtl
+                                        ? '-translate-x-4'
+                                        : 'translate-x-4'
+                                      : 'translate-x-0'
+                                  }`}
+                                />
+                              </span>
+                            </button>
+                            {/* 2. Artifact & Interactive WebView Toggle */}
+                            <button
+                              type="button"
+                              data-testid="ai-artifact-mode-toggle"
+                              disabled={loading}
+                              onClick={() => {
+                                setArtifactModeEnabled((prev) => !prev);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
+                                artifactModeEnabled
+                                  ? 'border border-cyan-500/35 bg-cyan-500/15 text-cyan-100'
+                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    artifactModeEnabled
+                                      ? 'bg-cyan-500/25 text-cyan-300'
+                                      : 'bg-white/5 text-slate-400'
+                                  }`}
+                                >
+                                  <Layers className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold">
+                                    {isRtl ? 'آرتیفکت و وب‌ویو تعاملی' : 'Artifacts & Interactive WebViews'}
+                                  </p>
+                                  <p className="truncate text-[10px] text-slate-400">
+                                    {isRtl ? 'رسم نمودار، فلوچارت و شماتیک' : 'Generate charts, schematics & WebViews'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                                  artifactModeEnabled ? 'bg-cyan-500' : 'bg-slate-700'
+                                }`}
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                    artifactModeEnabled
+                                      ? isRtl
+                                        ? '-translate-x-4'
+                                        : 'translate-x-4'
+                                      : 'translate-x-0'
+                                  }`}
+                                />
+                              </span>
+                            </button>
                             {/* 0b. Agentic File Generator (PDF / Word / PowerPoint) */}
                             <div
                               data-testid="ai-tools-doc-generator"
@@ -5193,7 +5434,27 @@ export const AiAssistantWidget: React.FC = () => {
                                 })}
                               </div>
                             </div>
-
+                                </div>
+                              </div>
+                            )}
+                            {toolsPopoverTab === 'skills' && (
+                              <div className="space-y-2">
+                                <ActiveSkillPill
+                                  activeSkill={activeSkill}
+                                  autoDisciplinesEnabled={autoDisciplinesEnabled}
+                                  projectContextCount={{ glossary: projectContextData.glossary.length, adrs: projectContextData.adrs.length }}
+                                  projectContextEnabled={projectContextData.enabled}
+                                  isRtl={isRtl}
+                                  onExitSkill={() => setActiveSkill(null)}
+                                  onToggleAutoDisciplines={toggleAutoDisciplines}
+                                  onOpenProjectContext={() => { setToolsMenuOpen(false); setProjectContextDrawerOpen(true); }}
+                                  onOpenSkillStore={() => { setToolsMenuOpen(false); setSkillStoreModalOpen(true); }}
+                                  showActiveSkill
+                                  showContext={false}
+                                  showAutoDisciplines={false}
+                                  showSkillStore
+                                />
+                                <div className="space-y-1 border-t border-white/8 pt-2">
                             {/* 0c. NVIDIA cuOpt Agentic Skills */}
                             <div
                               data-testid="ai-tools-cuopt-skills"
@@ -5249,188 +5510,11 @@ export const AiAssistantWidget: React.FC = () => {
                                 })}
                               </div>
                             </div>
-
-                            {/* 1. Web Scraping & Live Search Toggle */}
-                            <button
-                              type="button"
-                              data-testid="ai-web-scrape-toggle"
-                              disabled={loading}
-                              onClick={() => {
-                                setWebScrapeEnabled((prev) => !prev);
-                              }}
-                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
-                                webScrapeEnabled
-                                  ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                    webScrapeEnabled
-                                      ? 'bg-emerald-500/25 text-emerald-300'
-                                      : 'bg-white/5 text-slate-400'
-                                  }`}
-                                >
-                                  <Globe className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
-                                    {isRtl ? 'وب‌اسکرپینگ و جستجوی زنده' : 'Web Scraping & Live Search'}
-                                  </p>
-                                  <p className="truncate text-[10px] text-slate-400">
-                                    {isRtl ? 'جستجوی اینترنت و استخراج لینک' : 'Search live web & extract links'}
-                                  </p>
                                 </div>
                               </div>
-                              <span
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                  webScrapeEnabled ? 'bg-emerald-500' : 'bg-slate-700'
-                                }`}
-                              >
-                                <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                                    webScrapeEnabled
-                                      ? isRtl
-                                        ? '-translate-x-4'
-                                        : 'translate-x-4'
-                                      : 'translate-x-0'
-                                  }`}
-                                />
-                              </span>
-                            </button>
-
-                            {/* 2. Artifact & Interactive WebView Toggle */}
-                            <button
-                              type="button"
-                              data-testid="ai-artifact-mode-toggle"
-                              disabled={loading}
-                              onClick={() => {
-                                setArtifactModeEnabled((prev) => !prev);
-                              }}
-                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
-                                artifactModeEnabled
-                                  ? 'border border-cyan-500/35 bg-cyan-500/15 text-cyan-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                    artifactModeEnabled
-                                      ? 'bg-cyan-500/25 text-cyan-300'
-                                      : 'bg-white/5 text-slate-400'
-                                  }`}
-                                >
-                                  <Layers className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
-                                    {isRtl ? 'آرتیفکت و وب‌ویو تعاملی' : 'Artifacts & Interactive WebViews'}
-                                  </p>
-                                  <p className="truncate text-[10px] text-slate-400">
-                                    {isRtl ? 'رسم نمودار، فلوچارت و شماتیک' : 'Generate charts, schematics & WebViews'}
-                                  </p>
-                                </div>
-                              </div>
-                              <span
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                  artifactModeEnabled ? 'bg-cyan-500' : 'bg-slate-700'
-                                }`}
-                              >
-                                <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                                    artifactModeEnabled
-                                      ? isRtl
-                                        ? '-translate-x-4'
-                                        : 'translate-x-4'
-                                      : 'translate-x-0'
-                                  }`}
-                                />
-                              </span>
-                            </button>
-
-                            {/* 3. Prompt Engineering & Metadata Inspector Toggle */}
-                            <button
-                              type="button"
-                              data-testid="ai-debug-toggle"
-                              disabled={loading}
-                              onClick={() => {
-                                setInspectRefinedPrompt((prev) => !prev);
-                              }}
-                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-start transition-colors ${
-                                inspectRefinedPrompt
-                                  ? 'border border-cyan-500/35 bg-cyan-500/15 text-cyan-100'
-                                  : 'border border-transparent text-slate-200 hover:bg-white/5'
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                    inspectRefinedPrompt
-                                      ? 'bg-cyan-500/25 text-cyan-300'
-                                      : 'bg-white/5 text-slate-400'
-                                  }`}
-                                >
-                                  <Settings className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
-                                    {isRtl ? 'مهندسی پرامپت و متادیتا' : 'Prompt Engineering & Inspector'}
-                                  </p>
-                                  <p className="truncate text-[10px] text-slate-400">
-                                    {isRtl ? 'مشاهده ساختار پرامپت، متادیتا و دیباگ' : 'Inspect refined prompt, metadata & debug info'}
-                                  </p>
-                                </div>
-                              </div>
-                              <span
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                  inspectRefinedPrompt ? 'bg-cyan-500' : 'bg-slate-700'
-                                }`}
-                              >
-                                <span
-                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                                    inspectRefinedPrompt
-                                      ? isRtl
-                                        ? '-translate-x-4'
-                                        : 'translate-x-4'
-                                      : 'translate-x-0'
-                                  }`}
-                                />
-                              </span>
-                            </button>
-
-                            {/* 4. Attach File / Image */}
-                            <button
-                              type="button"
-                              data-testid="ai-attach-file-menu-btn"
-                              disabled={loading || pendingAttachments.length >= MAX_CHAT_ATTACHMENTS}
-                              onClick={() => {
-                                fileInputRef.current?.click();
-                                setToolsMenuOpen(false);
-                              }}
-                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-transparent px-3 py-2 text-start text-slate-200 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-slate-400">
-                                  <Paperclip className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold">
-                                    {isRtl ? 'پیوست عکس یا فایل متنی' : 'Attach Image or File'}
-                                  </p>
-                                  <p className="truncate text-[10px] text-slate-400">
-                                    {isRtl
-                                      ? `حداکثر ۳ فایل (${pendingAttachments.length}/3)`
-                                      : `Up to 3 files (${pendingAttachments.length}/3)`}
-                                  </p>
-                                </div>
-                              </div>
-                              <span className="rounded-md bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400">
-                                PNG / CODE
-                              </span>
-                            </button>
-
+                            )}
+                            {toolsPopoverTab === 'settings' && (
+                              <div className="space-y-1">
                             {/* 5. Account & Quotas */}
                             <button
                               type="button"
@@ -5454,7 +5538,6 @@ export const AiAssistantWidget: React.FC = () => {
                                 </div>
                               </div>
                             </button>
-
                             {/* 6. Privacy & Memory Opt-Out */}
                             <button
                               type="button"
@@ -5478,7 +5561,6 @@ export const AiAssistantWidget: React.FC = () => {
                                 </div>
                               </div>
                             </button>
-
                             {/* 7. Help Center */}
                             <button
                               type="button"
@@ -5503,37 +5585,24 @@ export const AiAssistantWidget: React.FC = () => {
                               </div>
                             </button>
 
-                            {/* 8. AI Studio Admin Dashboard */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAiAdminOpen(true);
-                                setToolsMenuOpen(false);
-                              }}
-                              className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 px-3 py-2 text-start text-cyan-200 transition-colors hover:bg-cyan-900/40"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-cyan-300">
-                                  <Sliders className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-bold text-white">
-                                    {isRtl ? 'پنل جامع ادمین (۸ ماژول)' : 'AI Studio Admin Dashboard'}
-                                  </p>
-                                  <p className="truncate text-[10px] text-cyan-300/80">
-                                    {isRtl ? 'مدل‌ها، استودیو پرامپت، RAG و ممیزی' : 'Models, prompt eval, RAG & audit'}
-                                  </p>
-                                </div>
                               </div>
-                              <span className="rounded bg-cyan-500/30 px-1.5 py-0.5 text-[9px] font-mono text-cyan-100">
-                                RBAC
-                              </span>
-                            </button>
+                            )}
                           </div>
                         </div>
                       )}
                     </div>
-                    <div ref={spiderPopoverRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      data-testid="ai-composer-attach"
+                      disabled={loading || pendingAttachments.length >= MAX_CHAT_ATTACHMENTS}
+                      onClick={() => fileInputRef.current?.click()}
+                      aria-label={isRtl ? 'پیوست عکس یا فایل' : 'Attach image or file'}
+                      title={isRtl ? 'پیوست عکس یا فایل' : 'Attach image or file'}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </button>
+                    <div ref={spiderPopoverRef} className="shrink-0">
                       <button
                         type="button"
                         data-testid="ai-spider-crawl-btn"
@@ -5548,10 +5617,10 @@ export const AiAssistantWidget: React.FC = () => {
                         title={
                           isRtl ? 'خزنده وب بدون توکن (Spider Crawl)' : 'Zero-Token Spider Crawl'
                         }
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white ${
                           spiderPopoverOpen || spiderProgress?.status === 'running'
-                            ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
-                            : 'border-white/15 bg-white/5 text-slate-300 hover:border-cyan-400/40 hover:bg-cyan-500/15 hover:text-cyan-200'
+                            ? 'bg-white/10 text-cyan-200'
+                            : ''
                         }`}
                       >
                         <Bug className="h-4 w-4" />
@@ -5564,39 +5633,8 @@ export const AiAssistantWidget: React.FC = () => {
                         onStartCrawl={startSpiderCrawl}
                       />
                     </div>
-                    <div className="relative flex min-w-0 flex-1 items-center">
-                      {slashMenuOpen && (
-                        <SlashCommandMenu
-                          filter={slashFilter}
-                          selectedIndex={slashSelectedIndex}
-                          isRtl={isRtl}
-                          onSelect={handleSelectSlashMenuItem}
-                          onClose={() => setSlashMenuOpen(false)}
-                        />
-                      )}
-                      <input
-                        ref={inputRef}
-                        type="text"
-                        data-testid="ai-assistant-input"
-                        dir={input.length === 0 ? (isRtl ? 'rtl' : 'ltr') : 'auto'}
-                        value={input}
-                        onChange={handleInputChange}
-                        onKeyDown={handleInputKeyDown}
-                        onPaste={(e) => {
-                          const pastedFiles = Array.from(e.clipboardData?.files ?? []);
-                          if (pastedFiles.length > 0) {
-                            e.preventDefault();
-                            void handleAddFiles(pastedFiles);
-                          }
-                        }}
-                        placeholder={activePlaceholder}
-                        aria-label={isRtl ? 'متن پیام برای دستیار هوشمند' : 'Ask the AI assistant'}
-                        maxLength={maxPromptLength}
-                        className={`lg-input w-full rounded-xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 font-sans text-sm text-white placeholder:text-slate-400 focus:outline-none sm:text-xs ${
-                          input.length === 0 && isRtl ? 'text-right' : 'text-start'
-                        }`}
-                      />
-                    </div>
+                      </div>
+                      <div className="flex shrink-0 flex-row items-center gap-1.5">
                     <button
                       type="button"
                       data-testid="ai-voice-mic-btn"
@@ -5612,23 +5650,38 @@ export const AiAssistantWidget: React.FC = () => {
                           ? 'ارسال پیام صوتی (فارسی و انگلیسی)'
                           : 'Send voice message (Persian & English)'
                       }
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#1E222A] text-[#9CDCFE] transition-colors hover:bg-[#282C34] hover:border-cyan-400/50 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Mic className="h-4 w-4" />
                     </button>
-                    <button
-                      type="submit"
-                      data-testid="ai-assistant-send"
-                      disabled={!canSend}
-                      aria-label={isRtl ? 'ارسال پیام' : 'Send message'}
-                      style={{
-                        backgroundColor: accentHex,
-                        color: accentTextOnSolid,
-                      }}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <Send className="h-4 w-4" />
-                    </button>
+                    {loading ? (
+                      <button
+                        type="button"
+                        data-testid="ai-stop-generation"
+                        onClick={handleStopActiveOrchestration}
+                        aria-label={isRtl ? 'توقف تولید پاسخ' : 'Stop generating response'}
+                        title={isRtl ? 'توقف تولید پاسخ' : 'Stop response'}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 "
+                      >
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        data-testid="ai-assistant-send"
+                        disabled={!canSend}
+                        aria-label={isRtl ? 'ارسال پیام' : 'Send message'}
+                        style={{
+                          backgroundColor: accentHex,
+                          color: accentTextOnSolid,
+                        }}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 "
+                      >
+                        <Send className="h-4 w-4" />
+                      </button>
+                    )}
+                      </div>
+                    </div>
                   </form>
                 </div>
               );
@@ -5662,6 +5715,8 @@ export const AiAssistantWidget: React.FC = () => {
       {/* Universal Guest Login / Register Modal (works across 3D, 2D, Blog, Store & Fullscreen) */}
       {authModalOpen && !isAuthenticated && (
         <div
+          ref={authDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={isRtl ? 'ورود یا ثبت‌نام حساب کاربری' : 'Sign in or create an account'}
@@ -5741,11 +5796,7 @@ export const AiAssistantWidget: React.FC = () => {
         isRtl={isRtl}
         onClose={() => setHelpModalOpen(false)}
       />
-      <AiAdminDashboard
-        isOpen={aiAdminOpen}
-        isRtl={isRtl}
-        onClose={() => setAiAdminOpen(false)}
-      />
+
       <InlineCanvasDrawer
         isOpen={canvasOpen}
         initialContent={canvasContent}

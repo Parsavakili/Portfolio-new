@@ -65,11 +65,36 @@ export default defineConfig(({ command }) => ({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/manifest\.webmanifest$/],
-        globIgnores: ['**/Parsa_Vakili_Resume.pdf'],
+        // Keep rarely-used, heavyweight experiences out of the install/update
+        // precache. They are cached the first time a visitor opens the feature.
+        globIgnores: [
+          '**/Parsa_Vakili_Resume.pdf',
+          '**/assets/AiAssistantWidget-*.js',
+          '**/assets/AdminPanelModal-*.js',
+          '**/assets/AiAdminDashboard-*.js',
+          '**/assets/elk-*.js',
+          '**/assets/cynefin-*.js',
+          '**/assets/mermaid.core-*.js',
+          '**/assets/three-vendor-*.js',
+          '**/assets/pptxgen.es-*.js',
+          '**/assets/jspdf.es.min-*.js',
+          '**/assets/html2canvas.esm-*.js',
+        ],
         runtimeCaching: [
           {
             urlPattern: /^\/api\//,
             handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /\/assets\/[A-Za-z0-9._-]+\.js$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'pv-lazy-feature-cache',
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
           },
           {
             urlPattern: /\.(?:png|jpg|jpeg|webp|svg|woff2)$/i,

@@ -50,10 +50,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
           ]}
         />
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-hero-announcementLinkUrl" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'لینک نوار اعلان (اختیاری)' : 'Announcement Link URL (Optional)'}
           </label>
           <input
+            id="admin-hero-announcementLinkUrl"
             type="url"
             dir="ltr"
             placeholder="https://..."
@@ -90,10 +91,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-availabilityLabelEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'متن نشان (انگلیسی)' : 'Custom Badge Label (English)'}
             </label>
             <input
+              id="admin-hero-availabilityLabelEn"
               type="text"
               dir="ltr"
               placeholder="Available for Projects"
@@ -104,10 +106,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-availabilityLabelFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'متن نشان (فارسی)' : 'Custom Badge Label (Persian)'}
             </label>
             <input
+              id="admin-hero-availabilityLabelFa"
               type="text"
               dir="rtl"
               placeholder="آماده همکاری در پروژه‌ها"
@@ -133,10 +136,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroTaglineEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'شعار کنار امضا (انگلیسی)' : 'Signature Motto (English)'}
             </label>
             <input
+              id="admin-hero-heroTaglineEn"
               type="text"
               dir="ltr"
               placeholder="Precision in design, reliability in hardware"
@@ -147,10 +151,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroTaglineFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'شعار کنار امضا (فارسی)' : 'Signature Motto (Persian)'}
             </label>
             <input
+              id="admin-hero-heroTaglineFa"
               type="text"
               dir="rtl"
               placeholder="دقت در طراحی، پایداری در اجرا"
@@ -164,10 +169,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroPrimaryCtaEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'دکمه اصلی اول (انگلیسی)' : 'Primary CTA Label (English)'}
             </label>
             <input
+              id="admin-hero-heroPrimaryCtaEn"
               type="text"
               dir="ltr"
               placeholder="View Projects"
@@ -178,10 +184,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroPrimaryCtaFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'دکمه اصلی اول (فارسی)' : 'Primary CTA Label (Persian)'}
             </label>
             <input
+              id="admin-hero-heroPrimaryCtaFa"
               type="text"
               dir="rtl"
               placeholder="مشاهده پروژه‌ها"
@@ -195,10 +202,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroSecondaryCtaEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'دکمه دوم (انگلیسی)' : 'Secondary CTA Label (English)'}
             </label>
             <input
+              id="admin-hero-heroSecondaryCtaEn"
               type="text"
               dir="ltr"
               placeholder="Contact Me"
@@ -209,10 +217,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-heroSecondaryCtaFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'دکمه دوم (فارسی)' : 'Secondary CTA Label (Persian)'}
             </label>
             <input
+              id="admin-hero-heroSecondaryCtaFa"
               type="text"
               dir="rtl"
               placeholder="تماس با من"
@@ -226,10 +235,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-portraitCaptionLeftEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'کپشن کارت عکس (انگلیسی)' : 'Portrait Caption (EN)'}
             </label>
             <input
+              id="admin-hero-portraitCaptionLeftEn"
               type="text"
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.portraitCaptionLeftEn.max}
@@ -239,10 +249,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-portraitCaptionLeftFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'کپشن کارت عکس (فارسی)' : 'Portrait Caption (FA)'}
             </label>
             <input
+              id="admin-hero-portraitCaptionLeftFa"
               type="text"
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.portraitCaptionLeftFa.max}
@@ -252,10 +263,11 @@ export const AdminHeroExtendedControls: React.FC<AdminHeroExtendedControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-hero-portraitCaptionRight" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'کد فنی گوشه عکس' : 'Portrait Badge (LTR)'}
             </label>
             <input
+              id="admin-hero-portraitCaptionRight"
               type="text"
               dir="ltr"
               placeholder="EE · M.Sc."

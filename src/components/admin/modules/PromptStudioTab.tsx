@@ -181,6 +181,7 @@ export const PromptStudioTab: React.FC<PromptStudioTabProps> = ({
           </div>
 
           <textarea
+            aria-label={isRtl ? 'پرامپت سیستمی سراسری' : 'Global system prompt'}
             disabled={!canEdit}
             value={globalPrompt}
             onChange={(e) => setGlobalPrompt(e.target.value)}
@@ -211,6 +212,7 @@ export const PromptStudioTab: React.FC<PromptStudioTabProps> = ({
               </button>
             </div>
             <textarea
+              aria-label={isRtl ? 'متن ورودی پلی‌گراند' : 'Playground prompt input'}
               value={playgroundPrompt}
               onChange={(e) => setPlaygroundPrompt(e.target.value)}
               rows={8}
@@ -345,6 +347,7 @@ export const PromptStudioTab: React.FC<PromptStudioTabProps> = ({
               </label>
               <input
                 type="text"
+                aria-label={isRtl ? 'موضوعات مسدود شده' : 'Blocked topics'}
                 disabled={!canEdit}
                 value={guardrails.blockedTopics.join(', ')}
                 onChange={(e) =>
@@ -363,6 +366,7 @@ export const PromptStudioTab: React.FC<PromptStudioTabProps> = ({
                   {isRtl ? 'متن پاسخ رد مؤدبانه به زبان فارسی' : 'Persian Ethical Refusal Response'}
                 </label>
                 <textarea
+                  aria-label={isRtl ? 'متن پاسخ رد مؤدبانه به زبان فارسی' : 'Persian ethical refusal response'}
                   disabled={!canEdit}
                   rows={3}
                   value={guardrails.harmfulRefusalPolicyFa}
@@ -377,6 +381,7 @@ export const PromptStudioTab: React.FC<PromptStudioTabProps> = ({
                   {isRtl ? 'متن پاسخ رد مؤدبانه به زبان انگلیسی' : 'English Ethical Refusal Response'}
                 </label>
                 <textarea
+                  aria-label={isRtl ? 'متن پاسخ رد مؤدبانه به زبان انگلیسی' : 'English ethical refusal response'}
                   disabled={!canEdit}
                   rows={3}
                   value={guardrails.harmfulRefusalPolicyEn}

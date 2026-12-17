@@ -361,7 +361,11 @@ export const BlogDiscussionSection: React.FC<BlogDiscussionSectionProps> = ({
             </div>
           )}
 
+          <label htmlFor="blog-comment-textarea" className="sr-only">
+            {isFa ? 'متن دیدگاه یا پاسخ' : 'Comment or reply text'}
+          </label>
           <textarea
+            id="blog-comment-textarea"
             rows={3}
             required
             maxLength={2000}

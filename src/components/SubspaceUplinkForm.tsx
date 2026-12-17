@@ -69,8 +69,8 @@ export const SubspaceUplinkForm: React.FC = () => {
       {/* Mode Switcher: Quick Message Form vs Direct Channels */}
       <div
         ref={tabsRef}
-        role="tablist"
-        aria-label={isFa ? 'بخش‌های تماس' : 'Contact Tabs'}
+        role="group"
+        aria-label={isFa ? 'بخش‌های تماس' : 'Contact sections'}
         className="lg-tile lg-has-slider grid grid-cols-2 gap-1 rounded-full p-1"
       >
         <LiquidSliderIndicator
@@ -80,8 +80,7 @@ export const SubspaceUplinkForm: React.FC = () => {
         />
         <button
           type="button"
-          role="tab"
-          aria-selected={mode === 'form'}
+          aria-pressed={mode === 'form'}
           data-liquid-active={mode === 'form' ? 'true' : undefined}
           onClick={() => setMode('form')}
           className={`lg-item px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
@@ -92,8 +91,7 @@ export const SubspaceUplinkForm: React.FC = () => {
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={mode === 'channels'}
+          aria-pressed={mode === 'channels'}
           data-liquid-active={mode === 'channels' ? 'true' : undefined}
           onClick={() => setMode('channels')}
           className={`lg-item px-2.5 py-1.5 font-mono text-[11px] font-semibold ${

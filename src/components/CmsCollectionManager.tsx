@@ -498,6 +498,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               {label(schema.badgeLabel!)}
             </label>
             <select
+              aria-label={label(schema.badgeLabel!)}
               value={
                 editing.badge ||
                 projectCategoryOptions[0]?.value ||
@@ -553,6 +554,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
             </label>
             <input
               type="text"
+              aria-label={label(schema.badgeLabel!)}
               dir="ltr"
               maxLength={CMS_ITEM_LIMITS.badgeMax}
               value={editing.badge}
@@ -572,7 +574,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.metaLabel)} (English)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.metaLabel!)}
+                (English)`}                type="text"
                 dir="ltr"
                 maxLength={CMS_ITEM_LIMITS.metaMax}
                 value={editing.metaEn}
@@ -587,7 +590,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.metaLabel)} (فارسی)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.metaLabel!)}
+                (فارسی)`}                type="text"
                 dir="rtl"
                 maxLength={CMS_ITEM_LIMITS.metaMax}
                 value={editing.metaFa}
@@ -607,7 +611,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               {label(schema.titleLabel)} (English)
             </label>
             <input
-              type="text"
+              aria-label={`${label(schema.titleLabel)}
+              (English)`}              type="text"
               dir="ltr"
               maxLength={CMS_ITEM_LIMITS.titleMax}
               value={editing.titleEn}
@@ -622,7 +627,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               {label(schema.titleLabel)} (فارسی)
             </label>
             <input
-              type="text"
+              aria-label={`${label(schema.titleLabel)}
+              (فارسی)`}              type="text"
               dir="rtl"
               maxLength={CMS_ITEM_LIMITS.titleMax}
               value={editing.titleFa}
@@ -642,7 +648,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.subtitleLabel)} (English)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.subtitleLabel!)}
+                (English)`}                type="text"
                 dir="ltr"
                 maxLength={CMS_ITEM_LIMITS.subtitleMax}
                 value={editing.subtitleEn}
@@ -657,7 +664,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.subtitleLabel)} (فارسی)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.subtitleLabel!)}
+                (فارسی)`}                type="text"
                 dir="rtl"
                 maxLength={CMS_ITEM_LIMITS.subtitleMax}
                 value={editing.subtitleFa}
@@ -678,7 +686,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.extraLabel)} (English)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.extraLabel!)}
+                (English)`}                type="text"
                 dir="ltr"
                 maxLength={CMS_ITEM_LIMITS.extraMax}
                 value={editing.extraEn}
@@ -693,7 +702,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.extraLabel)} (فارسی)
               </label>
               <input
-                type="text"
+                aria-label={`${label(schema.extraLabel!)}
+                (فارسی)`}                type="text"
                 dir="rtl"
                 maxLength={CMS_ITEM_LIMITS.extraMax}
                 value={editing.extraFa}
@@ -714,7 +724,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.bodyLabel)} (English)
               </label>
               <textarea
-                rows={4}
+                aria-label={`${label(schema.bodyLabel!)}
+                (English)`}                rows={4}
                 dir="ltr"
                 maxLength={CMS_ITEM_LIMITS.bodyMax}
                 value={editing.bodyEn}
@@ -729,7 +740,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.bodyLabel)} (فارسی)
               </label>
               <textarea
-                rows={4}
+                aria-label={`${label(schema.bodyLabel!)}
+                (فارسی)`}                rows={4}
                 dir="rtl"
                 maxLength={CMS_ITEM_LIMITS.bodyMax}
                 value={editing.bodyFa}
@@ -750,7 +762,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.bulletsLabel)} (English)
               </label>
               <textarea
-                rows={4}
+                aria-label={`${label(schema.bulletsLabel!)}
+                (English)`}                rows={4}
                 dir="ltr"
                 value={bulletsEnText}
                 onChange={(e) => setBulletsEnText(e.target.value)}
@@ -762,7 +775,8 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 {label(schema.bulletsLabel)} (فارسی)
               </label>
               <textarea
-                rows={4}
+                aria-label={`${label(schema.bulletsLabel!)}
+                (فارسی)`}                rows={4}
                 dir="rtl"
                 value={bulletsFaText}
                 onChange={(e) => setBulletsFaText(e.target.value)}
@@ -779,6 +793,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
               {label(schema.tagsLabel)}
             </label>
             <input
+              aria-label={label(schema.tagsLabel!)}
               type="text"
               dir="ltr"
               value={tagsText}
@@ -799,6 +814,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                 </label>
                 <div className="flex items-center gap-2">
                   <input
+                    aria-label={label(schema.imageLabel!)}
                     type="text"
                     dir="ltr"
                     maxLength={CMS_ITEM_LIMITS.urlMax}
@@ -826,6 +842,7 @@ export const CmsCollectionManager: React.FC<CmsCollectionManagerProps> = ({
                   {label(schema.linkLabel)}
                 </label>
                 <input
+                  aria-label={label(schema.linkLabel!)}
                   type="text"
                   dir="ltr"
                   maxLength={CMS_ITEM_LIMITS.urlMax}

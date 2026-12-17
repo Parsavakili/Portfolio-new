@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../../utils/useAccessibleDialog';
 import {
   ChevronDown,
   ChevronUp,
@@ -45,6 +46,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketSubmitted, setTicketSubmitted] = useState(false);
+  const dialogRef = useAccessibleDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -62,8 +64,11 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={isRtl ? 'مرکز راهنما، آموزش و پشتیبانی انسانی' : 'Help Center & Human Support'}
       dir={isRtl ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md"
     >
@@ -86,6 +91,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isRtl ? 'بستن مرکز راهنما' : 'Close help center'}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -110,6 +116,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      aria-expanded={isOpen}
                       className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-white text-start"
                     >
                       <span>{isRtl ? faq.qFa : faq.qEn}</span>
@@ -143,6 +150,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                   <input
                     type="text"
                     required
+                    aria-label={isRtl ? 'موضوع پیام پشتیبانی' : 'Support ticket subject'}
                     value={ticketSubject}
                     onChange={(e) => setTicketSubject(e.target.value)}
                     placeholder={isRtl ? 'موضوع پیام یا اشکال مشاهده شده...' : 'Issue subject or feature request...'}
@@ -153,6 +161,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                   <textarea
                     rows={3}
                     required
+                    aria-label={isRtl ? 'شرح درخواست پشتیبانی' : 'Support request details'}
                     value={ticketMessage}
                     onChange={(e) => setTicketMessage(e.target.value)}
                     placeholder={isRtl ? 'توضیحات تکمیلی...' : 'Detailed description...'}

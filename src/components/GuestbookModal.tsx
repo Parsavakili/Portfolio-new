@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, X } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import { GuestbookSection } from './GuestbookSection';
 
 interface BoundaryState {
@@ -57,18 +58,13 @@ export const GuestbookModal: React.FC<{
   isFa: boolean;
   onClose: () => void;
 }> = ({ isFa, onClose }) => {
+  const dialogRef = useAccessibleDialog(true, onClose);
   useBodyScrollLock(true);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const modal = (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'دفتر مهمان' : 'Guestbook'}

@@ -38,10 +38,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-contact-whatsappUrl" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'لینک واتساپ (WhatsApp)' : 'WhatsApp URL'}
           </label>
           <input
+            id="admin-contact-whatsappUrl"
             type="url"
             dir="ltr"
             placeholder="https://wa.me/989..."
@@ -52,10 +53,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-contact-youtubeUrl" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'لینک کانال یوتیوب (YouTube)' : 'YouTube URL'}
           </label>
           <input
+            id="admin-contact-youtubeUrl"
             type="url"
             dir="ltr"
             placeholder="https://youtube.com/@..."
@@ -66,10 +68,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-contact-xUrl" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'لینک X (توییتر)' : 'X (Twitter) URL'}
           </label>
           <input
+            id="admin-contact-xUrl"
             type="url"
             dir="ltr"
             placeholder="https://x.com/..."
@@ -188,10 +191,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-contactFormTitleEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان سفارشی فرم (انگلیسی)' : 'Custom Form Title (EN)'}
             </label>
             <input
+              id="admin-contact-contactFormTitleEn"
               type="text"
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.contactFormTitleEn.max}
@@ -202,10 +206,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-contactFormTitleFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان سفارشی فرم (فارسی)' : 'Custom Form Title (FA)'}
             </label>
             <input
+              id="admin-contact-contactFormTitleFa"
               type="text"
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.contactFormTitleFa.max}
@@ -219,10 +224,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-contactSuccessMsgEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'پیام تأیید پس از ارسال (انگلیسی)' : 'Custom Success Message (EN)'}
             </label>
             <textarea
+              id="admin-contact-contactSuccessMsgEn"
               rows={2}
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.contactSuccessMsgEn.max}
@@ -232,10 +238,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-contactSuccessMsgFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'پیام تأیید پس از ارسال (فارسی)' : 'Custom Success Message (FA)'}
             </label>
             <textarea
+              id="admin-contact-contactSuccessMsgFa"
               rows={2}
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.contactSuccessMsgFa.max}
@@ -261,10 +268,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-guestbookTitleEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان بخش (انگلیسی)' : 'Guestbook Heading (EN)'}
             </label>
             <input
+              id="admin-contact-guestbookTitleEn"
               type="text"
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.guestbookTitleEn.max}
@@ -275,10 +283,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-guestbookTitleFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان بخش (فارسی)' : 'Guestbook Heading (FA)'}
             </label>
             <input
+              id="admin-contact-guestbookTitleFa"
               type="text"
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.guestbookTitleFa.max}
@@ -291,10 +300,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-guestbookIntroEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'توضیح مقدمه (انگلیسی)' : 'Guestbook Intro (EN)'}
             </label>
             <textarea
+              id="admin-contact-guestbookIntroEn"
               rows={2}
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.guestbookIntroEn.max}
@@ -304,10 +314,11 @@ export const AdminContactFormsControls: React.FC<AdminContactFormsControlsProps>
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-contact-guestbookIntroFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'توضیح مقدمه (فارسی)' : 'Guestbook Intro (FA)'}
             </label>
             <textarea
+              id="admin-contact-guestbookIntroFa"
               rows={2}
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.guestbookIntroFa.max}

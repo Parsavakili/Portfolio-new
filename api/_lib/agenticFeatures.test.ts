@@ -22,7 +22,7 @@ import {
   detectDocumentGenerationIntent,
   isAgenticDocumentFormat,
 } from './promptEngine';
-import { planSmartOrchestration } from './smartOrchestrator';
+import { planSmartOrchestration, runSmartMultiModelOrchestrator } from './smartOrchestrator';
 import {
   buildSafeExportFilename,
   containsRtlScript,
@@ -33,6 +33,55 @@ import {
 // ---------------------------------------------------------------------------
 // 1. NVIDIA cuOpt Agentic Skills
 // ---------------------------------------------------------------------------
+test('Smart Multi-Model waits for slow specialists after HTTP 500 and synthesizes surviving outputs', async () => {
+  const originalFetch = globalThis.fetch;
+  let slowPeerFinished = false;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const payload = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+    if (payload.model === 'nvidia/nemotron-3-ultra-550b-a55b') {
+      return new Response(JSON.stringify({ error: 'synthetic specialist failure' }), { status: 500 });
+    }
+    if (payload.model === 'nvidia/nemotron-3.5-lightning-30b-a3b') {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      slowPeerFinished = true;
+    }
+    const content = payload.model === 'z-ai/glm-5.3-flash'
+      ? JSON.stringify({ engineered_prompt: 'Refined task', specialist_prompts: {} })
+      : `Completed output from ${payload.model}`;
+    return new Response(JSON.stringify({
+      choices: [{ finish_reason: 'stop', message: { content } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+
+  try {
+    const result = await runSmartMultiModelOrchestrator({
+      nvidiaApiKey: 'mock-nvidia-key',
+      nvidiaKeyPool: [{ label: 'primary', key: 'mock-nvidia-key' }],
+      geminiApiKey: 'mock-gemini-key',
+      rawPrompt: 'Explain quantum physics and verify recent benchmark comparisons',
+      systemInstruction: 'Base instructions',
+      contents: [{ role: 'user', parts: [{ text: 'Explain quantum physics and verify recent benchmark comparisons' }] }],
+      hasImages: false,
+      targetLanguage: 'en',
+      stream: false,
+      runGeminiAggregator: async () => ({
+        text: 'Synthesized from the surviving specialist results.',
+        latencyMs: 10,
+        groundingSources: [],
+        modelUsed: 'gemini-3.5-flash',
+        attemptedModels: ['gemini-3.5-flash'],
+      }),
+    });
+    assert.equal(slowPeerFinished, true);
+    assert.match(result.text, /surviving specialist/);
+    assert.ok(result.orchestrationSteps.some((step) => step.status === 'error' && /500/.test(step.summary || '')));
+    assert.ok(result.orchestrationSteps.some((step) => step.role === 'Specialist Fan-Out Recovery Notice'));
+    assert.ok(result.orchestrationSteps.some((step) => step.model === 'nvidia/nemotron-3.5-lightning-30b-a3b' && step.status === 'ok'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('registers all 4 NVIDIA cuOpt skills and validates selection', () => {
   assert.deepEqual(Array.from(NVIDIA_CUOPT_SKILL_IDS), [
     'cuopt',
@@ -127,6 +176,13 @@ test('orders key pool by cooldown health and detects rate-limit errors', () => {
     recovered.map((s) => s.label),
     ['primary', 'chatbothelper']
   );
+  // Cooldowns are scoped per model: one model's quota must not penalize the same slot for another.
+  resetNvidiaKeyCooldownsForTests();
+  markNvidiaKeyRateLimited('primary', now, 'model-a');
+  const isolated = orderNvidiaKeyPoolByHealth(pool, now + 5_000, 'model-b');
+  assert.deepEqual(isolated.map((slot) => slot.label), ['primary', 'chatbothelper']);
+  const scoped = orderNvidiaKeyPoolByHealth(pool, now + 5_000, 'model-a');
+  assert.deepEqual(scoped.map((slot) => slot.label), ['chatbothelper', 'primary']);
 
   assert.equal(isNvidiaRateLimitOrQuotaError(429), true);
   assert.equal(isNvidiaRateLimitOrQuotaError(new Error('HTTP_429 Too Many Requests')), true);
@@ -134,7 +190,7 @@ test('orders key pool by cooldown health and detects rate-limit errors', () => {
   resetNvidiaKeyCooldownsForTests();
 });
 
-test('automatically fails over from primary NVIDIA key to Chatbothelper on HTTP 429', async () => {
+test('patiently retries NVIDIA HTTP 429 then fails over to the alternate key slot', async () => {
   resetNvidiaKeyCooldownsForTests();
   const originalFetch = globalThis.fetch;
   const authHeadersSeen: string[] = [];
@@ -185,9 +241,9 @@ test('automatically fails over from primary NVIDIA key to Chatbothelper on HTTP 
     assert.equal(result.keyProviderUsed, 'chatbothelper');
     assert.equal(result.failoverTriggered, true);
     assert.ok(result.attemptedModels.includes('chatbothelper-api'));
-    assert.equal(authHeadersSeen.length, 2);
-    assert.match(authHeadersSeen[0], /nvapi-primary-exhausted/);
-    assert.match(authHeadersSeen[1], /nvapi-chatbothelper-live/);
+    assert.equal(authHeadersSeen.length, 4);
+    assert.ok(authHeadersSeen.slice(0, 3).every((value) => value.includes('nvapi-primary-exhausted')));
+    assert.match(authHeadersSeen[3], /nvapi-chatbothelper-live/);
   } finally {
     globalThis.fetch = originalFetch;
     resetNvidiaKeyCooldownsForTests();

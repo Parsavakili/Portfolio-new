@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Braces, ChevronDown, ChevronUp, Cpu, Globe, Layers, Search, Timer } from 'lucide-react';
+import { AlertTriangle, Braces, ChevronDown, ChevronUp, Copy, Cpu, Globe, Layers, Search, Timer } from 'lucide-react';
 import type { PromptEngineDebugMeta } from '../services/promptEngine';
 import { CodeBlock } from './CodeBlock';
 
@@ -34,6 +34,7 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
   onToggle,
   isRtl,
 }) => {
+  const [copiedDebugJson, setCopiedDebugJson] = React.useState(false);
   if (!debugMeta && !refinedPrompt) return null;
 
   const status = debugMeta?.status ?? (refinedPrompt ? 'compiled' : 'bypassed_local');
@@ -126,6 +127,34 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
 
       {isExpanded && (
         <div className="space-y-2 border-t border-[#3E4451]/80 bg-[#0D1117]/80 p-2.5">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              data-testid="ai-debug-copy-json"
+              onClick={async () => {
+                const payload = JSON.stringify({ intent: displayIntent, debugMeta, refinedPrompt }, (_key, value) => {
+                  if (typeof value !== 'string') return value;
+                  return value
+                    .replace(/Bearer\s+[^\s,;"']+/gi, 'Bearer [redacted]')
+                    .replace(/nvapi-[A-Za-z0-9_-]{8,}/gi, '[redacted-key]')
+                    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-key]')
+                    .replace(/sk-(?:or-v1-)?[A-Za-z0-9_-]{16,}/gi, '[redacted-key]')
+                    .replace(/(api[_-]?key|token|authorization)[=: ]+[^\s,;&"']+/gi, '$1=[redacted]');
+                }, 2);
+                try {
+                  await navigator.clipboard.writeText(payload);
+                  setCopiedDebugJson(true);
+                  window.setTimeout(() => setCopiedDebugJson(false), 1800);
+                } catch {
+                  setCopiedDebugJson(false);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/20"
+            >
+              <Copy className="h-3 w-3" />
+              {copiedDebugJson ? (isRtl ? 'کپی شد' : 'Copied') : (isRtl ? 'کپی JSON دیباگ' : 'Copy Debug JSON')}
+            </button>
+          </div>
           {hasErrorDiagnostics && (
             <div
               data-testid="ai-debug-error-detail"

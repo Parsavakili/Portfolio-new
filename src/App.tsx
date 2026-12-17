@@ -28,7 +28,8 @@ import { applySiteAppearanceToRoot } from './utils/siteAppearance';
 import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
 import { ScrollLiquidController } from './components/ScrollLiquidController';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { AiAssistantWidget } from './components/AiAssistantWidget';
+import { AiAssistantLauncher } from './components/AiAssistantLauncher';
+
 
 // Resilient lazy imports with automatic retries so transient network hiccups never crash the app
 const LazySpaceViewport = lazyWithRetry(() =>
@@ -87,6 +88,11 @@ const LazyCardPaymentPortalModal = lazyWithRetry(() =>
     default: m.CardPaymentPortalModal,
   }))
 );
+const LazyAiAssistantWidget = lazyWithRetry(() =>
+  import('./components/AiAssistantWidget').then((m) => ({
+    default: m.AiAssistantWidget,
+  }))
+);
 const LazyOfficialInvoiceModal = lazyWithRetry(() =>
   import('./components/OfficialInvoiceModal').then((m) => ({
     default: m.OfficialInvoiceModal,
@@ -141,6 +147,7 @@ export function App() {
   const bootComplete = useSpaceStore((s) => s.bootComplete);
   const setInspectionTarget = useSpaceStore((s) => s.setInspectionTarget);
   const setPanelOpen = useSpaceStore((s) => s.setPanelOpen);
+  const aiChatOpen = useSpaceStore((s) => s.aiChatOpen);
   const adminModalOpen = useSiteSettingsStore((s) => s.adminModalOpen);
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
   const openAdminModal = useSiteSettingsStore((s) => s.openAdminModal);
@@ -165,6 +172,7 @@ export function App() {
   const [minBeatDone, setMinBeatDone] = useState(false);
   const [failsafeDone, setFailsafeDone] = useState(false);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
+  const [aiWidgetLoaded, setAiWidgetLoaded] = useState(false);
 
   const markViewReady = useCallback(() => {
     setViewChunkReady(true);
@@ -251,6 +259,10 @@ export function App() {
       setSelectedBlogSlug(initialRouteRef.current.blogSlug);
     }
   }, [openProductModal, setSelectedBlogSlug]);
+
+  useEffect(() => {
+    if (aiChatOpen) setAiWidgetLoaded(true);
+  }, [aiChatOpen]);
 
   // Track full page readiness (window load + minimum beat + 4.5s hard failsafe)
   useEffect(() => {
@@ -829,7 +841,11 @@ export function App() {
           <ViewReadyBeacon onReady={markViewReady} />
         </main>
       ) : viewMode === '3D' ? (
-        <div className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100">
+        <>
+          <a href="#main-content" className="skip-to-content">
+            {isRtl ? 'پرش به نمای اصلی' : 'Skip to main 3D view'}
+          </a>
+          <main id="main-content" tabIndex={-1} className="relative h-dvh w-full overflow-hidden bg-[#02040a] text-slate-100 focus:outline-none">
           <SpaceViewportBoundary onFallbackTo2D={() => setViewMode('2D')}>
             <Suspense
               fallback={
@@ -850,7 +866,8 @@ export function App() {
               onOpenLightbox={openLightbox}
             />
           </Suspense>
-        </div>
+          </main>
+        </>
       ) : viewMode === 'STORE' ? (
         <Suspense
           fallback={
@@ -953,7 +970,25 @@ export function App() {
         </Suspense>
       )}
 
-      <AiAssistantWidget />
+      <AiAssistantLauncher />
+      {(aiChatOpen || aiWidgetLoaded) && (
+        <Suspense
+          fallback={
+            aiChatOpen ? (
+              <div
+                role="status"
+                aria-live="polite"
+                dir={isRtl ? 'rtl' : 'ltr'}
+                className="fixed bottom-5 end-5 z-[80] rounded-full border border-cyan-400/35 bg-slate-950/95 px-4 py-2.5 text-xs font-semibold text-cyan-100 shadow-xl shadow-cyan-950/30 backdrop-blur"
+              >
+                {isRtl ? 'در حال آماده‌سازی دستیار…' : 'Loading AI assistant…'}
+              </div>
+            ) : null
+          }
+        >
+          <LazyAiAssistantWidget hideLauncher />
+        </Suspense>
+      )}
     </>
   );
 }

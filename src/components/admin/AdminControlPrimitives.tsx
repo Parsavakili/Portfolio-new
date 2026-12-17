@@ -77,6 +77,7 @@ export const AdminToggleRow: React.FC<AdminToggleRowProps> = ({
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       data-testid={testId}
       onClick={() => onChange(!checked)}
       className="inline-flex min-h-[40px] shrink-0 items-center gap-2 sm:min-h-[32px]"
@@ -167,7 +168,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
               type="button"
               onClick={onReset}
               title={isFa ? 'بازگشت به پیش‌فرض' : 'Reset to default'}
-              aria-label={isFa ? 'بازگشت به پیش‌فرض' : 'Reset to default'}
+              aria-label={isFa ? `بازگشت ${label} به پیش‌فرض` : `Reset ${label} to default`}
               className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200"
             >
               <RotateCcw className="h-2.5 w-2.5" />
@@ -180,7 +181,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
         <button
           type="button"
           onClick={() => onStep(-step)}
-          aria-label={isFa ? 'کاهش' : 'Decrease'}
+          aria-label={isFa ? `کاهش ${label}` : `Decrease ${label}`}
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white sm:h-7 sm:w-7"
         >
           <Minus className="h-3 w-3" />
@@ -188,6 +189,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
 
         <input
           type="range"
+          aria-label={label}
           data-testid={testId}
           min={min}
           max={max}
@@ -202,7 +204,7 @@ export const AdminSliderRow: React.FC<AdminSliderRowProps> = ({
         <button
           type="button"
           onClick={() => onStep(step)}
-          aria-label={isFa ? 'افزایش' : 'Increase'}
+          aria-label={isFa ? `افزایش ${label}` : `Increase ${label}`}
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-white sm:h-7 sm:w-7"
         >
           <Plus className="h-3 w-3" />
@@ -256,6 +258,8 @@ export function AdminSegmentedChoice<T extends string | number>({
       <p className="mb-1.5 text-xs font-medium text-slate-300">{label}</p>
       <div
         ref={groupRef}
+        role="group"
+        aria-label={label}
         className={`lg-has-slider grid gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-1 ${gridClass}`}
       >
         <LiquidSliderIndicator
@@ -276,6 +280,7 @@ export function AdminSegmentedChoice<T extends string | number>({
                 testIdPrefix ? `${testIdPrefix}-${String(opt.value)}` : undefined
               }
               onClick={() => onChange(opt.value)}
+              aria-pressed={active}
               className={`rounded-xl px-3 py-2 text-start text-xs transition-colors ${
                 active
                   ? 'lg-item--slid-active font-semibold text-white'
@@ -328,6 +333,7 @@ export const AdminColorPickerRow: React.FC<AdminColorPickerRowProps> = ({
             key={swatch.hex}
             type="button"
             onClick={() => onSelectSwatch(swatch.hex)}
+            aria-pressed={active}
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
               active
                 ? 'border-white/75 bg-white/15 font-semibold text-white'
@@ -354,6 +360,7 @@ export const AdminColorPickerRow: React.FC<AdminColorPickerRowProps> = ({
           type="text"
           dir="ltr"
           maxLength={7}
+          aria-label={isFa ? `کد رنگ ${label}` : `${label} hex color`}
           value={value}
           onChange={(e) => onChangeCustom(e.target.value)}
           className="w-18 bg-transparent font-mono text-[11px] uppercase text-slate-200 focus:outline-none"

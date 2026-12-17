@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import {
   AlertCircle,
   Check,
@@ -188,6 +189,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
     tone: 'success' | 'error' | 'info';
   } | null>(null);
   const [receiptZoomUrl, setReceiptZoomUrl] = useState<string | null>(null);
+  const receiptDialogRef = useAccessibleDialog(Boolean(receiptZoomUrl), () => setReceiptZoomUrl(null));
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -430,6 +432,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
         <div className="relative sm:col-span-6">
           <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
+            aria-label={isFa ? 'جستجوی سفارش‌ها' : 'Search orders'}
             type="search"
             data-testid="admin-orders-search-input"
             value={searchQuery}
@@ -443,6 +446,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           />
         </div>
         <select
+          aria-label={isFa ? 'فیلتر وضعیت پرداخت' : 'Filter by payment status'}
           value={filterPayment}
           onChange={(e) =>
             setFilterPayment(e.target.value as 'all' | PaymentStatus)
@@ -459,6 +463,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
           ))}
         </select>
         <select
+          aria-label={isFa ? 'مرتب‌سازی سفارش‌ها' : 'Sort orders'}
           value={sortBy}
           onChange={(e) =>
             setSortBy(
@@ -919,6 +924,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
 
                   <div className="flex gap-2">
                     <input
+                      aria-label={isFa ? 'پاسخ مدیر به مشتری' : 'Admin reply to customer'}
                       type="text"
                       data-testid="admin-order-reply-input"
                       placeholder={
@@ -1035,6 +1041,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                   </div>
                   <div className="sm:col-span-3">
                     <input
+                      aria-label={isFa ? 'کد رهگیری مرسوله' : 'Shipment tracking code'}
                       type="text"
                       dir="ltr"
                       data-testid={`admin-order-tracking-${order.orderCode}`}
@@ -1055,6 +1062,7 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
                   </div>
                   <div className="sm:col-span-3">
                     <input
+                      aria-label={isFa ? 'یادداشت مدیر برای مشتری' : 'Admin note for customer'}
                       type="text"
                       placeholder={
                         isFa
@@ -1126,8 +1134,11 @@ export const OrdersAdminManager: React.FC<OrdersAdminManagerProps> = ({ isFa }) 
       {/* Receipt Image Inspection Lightbox */}
       {receiptZoomUrl && (
         <div
+          ref={receiptDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
+          aria-label={isFa ? 'پیش‌نمایش کامل رسید پرداخت' : 'Full payment receipt preview'}
           data-allow-scroll="true"
           onClick={() => setReceiptZoomUrl(null)}
           className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/85 p-4"

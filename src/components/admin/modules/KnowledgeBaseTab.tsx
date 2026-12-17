@@ -111,6 +111,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
+              aria-label={isRtl ? 'جستجو در پایگاه دانش' : 'Search the knowledge base'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
@@ -165,41 +166,42 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
             {docs.map((doc) => {
               const isSelected = doc.id === selectedDoc?.id;
               return (
-                <div
-                  key={doc.id}
-                  onClick={() => setSelectedDocId(doc.id)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
-                    isSelected
-                      ? 'border-cyan-400/70 bg-cyan-950/30 shadow-md'
-                      : 'border-white/10 bg-slate-900/40 hover:border-white/20'
-                  }`}
-                >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      {doc.sourceType === 'crawled_url' ? (
-                        <Globe className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                      ) : (
-                        <FileText className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <div key={doc.id} className="flex items-stretch gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedDocId(doc.id)}
+                    className={`min-w-0 flex-1 rounded-xl border p-3 text-start transition-all ${
+                      isSelected
+                        ? 'border-cyan-400/70 bg-cyan-950/30 shadow-md'
+                        : 'border-white/10 bg-slate-900/40 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {doc.sourceType === 'crawled_url' ? (
+                          <Globe className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                        )}
+                        <span className="text-xs font-semibold text-white truncate">{doc.title}</span>
+                      </div>
+                      {doc.sourceUrl && (
+                        <span className="block text-[10px] text-slate-400 font-mono truncate">{doc.sourceUrl}</span>
                       )}
-                      <div className="text-xs font-semibold text-white truncate">{doc.title}</div>
+                      <span className="flex items-center gap-3 text-[10px] text-slate-400 font-mono">
+                        <span>{doc.totalChunks} chunks</span>
+                        <span>~{doc.totalTokens} tokens</span>
+                      </span>
                     </div>
-                    {doc.sourceUrl && (
-                      <div className="text-[10px] text-slate-400 font-mono truncate">{doc.sourceUrl}</div>
-                    )}
-                    <div className="flex items-center gap-3 text-[10px] text-slate-400 font-mono">
-                      <span>{doc.totalChunks} chunks</span>
-                      <span>~{doc.totalTokens} tokens</span>
-                    </div>
-                  </div>
+                  </button>
 
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteDocument(doc.id);
-                      }}
-                      className="text-slate-500 hover:text-rose-400 p-1"
+                      onClick={() => handleDeleteDocument(doc.id)}
+                      aria-label={isRtl ? `حذف سند ${doc.title}` : `Delete document ${doc.title}`}
+                      className="self-start rounded-lg p-2 text-slate-500 hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -295,10 +297,11 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="knowledge-document-title" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   {isRtl ? 'عنوان سند' : 'Document Title'}
                 </label>
                 <input
+                  id="knowledge-document-title"
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
@@ -309,10 +312,11 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
 
               {newSourceType === 'crawled_url' && (
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                  <label htmlFor="knowledge-target-url" className="text-[11px] font-semibold text-slate-300 block mb-1">
                     Target URL
                   </label>
                   <input
+                    id="knowledge-target-url"
                     type="url"
                     value={newUrl}
                     onChange={(e) => setNewUrl(e.target.value)}
@@ -323,10 +327,11 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
               )}
 
               <div>
-                <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                <label htmlFor="knowledge-document-content" className="text-[11px] font-semibold text-slate-300 block mb-1">
                   {isRtl ? 'متن سند یا محتوای استخراج‌شده' : 'Document Text Content'}
                 </label>
                 <textarea
+                  id="knowledge-document-content"
                   rows={6}
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}

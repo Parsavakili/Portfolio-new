@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 import {
   ExternalLink,
   Film,
@@ -435,11 +436,14 @@ export const WebImageLightbox: React.FC<{
   isRtl: boolean;
   onClose: () => void;
 }> = ({ image, isRtl, onClose }) => {
+  const dialogRef = useAccessibleDialog(Boolean(image && isSafeWebImageUrl(image.url)), onClose);
   if (!image || !isSafeWebImageUrl(image.url)) return null;
   const safeSource = isSafeWebHref(image.sourceUrl) ? image.sourceUrl : undefined;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isRtl ? 'پیش‌نمایش تصویر' : 'Image preview'}

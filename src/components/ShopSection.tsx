@@ -640,8 +640,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               <LiquidGlassSurface
                 as="div"
                 surfaceRef={categoryTablistRef}
-                role="tablist"
-                aria-label="Product categories"
+                role="group"
+                aria-label={isFa ? 'دسته‌بندی محصولات' : 'Product categories'}
                 variant="adaptive"
                 bezel={12}
                 scale={24}
@@ -658,9 +658,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   return (
                     <button
                       key={cat}
-                      role="tab"
                       type="button"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       data-liquid-active={selected ? 'true' : undefined}
                       onClick={() => setCategory(cat)}
                       className={`lg-item min-h-[36px] shrink-0 whitespace-nowrap px-3.5 py-1.5 text-xs font-medium ${

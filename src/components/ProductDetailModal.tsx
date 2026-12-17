@@ -30,6 +30,7 @@ import { isMiniCcsProduct } from '../utils/miniccsDetection';
 import { PortfolioImage } from './PortfolioImage';
 import { ProductReviewsSection } from './ProductReviewsSection';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 const LazyMiniCcs3DViewer = lazy(() =>
   import('./MiniCcs3DViewer').then((m) => ({ default: m.MiniCcs3DViewer }))
@@ -60,6 +61,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const product = selectedProductId
     ? products.find((p) => p.id === selectedProductId) ?? null
     : null;
+  const dialogRef = useAccessibleDialog(Boolean(product), closeProductModal);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [mediaView, setMediaView] = useState<'3d' | 'gallery'>('gallery');
@@ -111,16 +113,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   useBodyScrollLock(Boolean(product));
 
-  useEffect(() => {
-    if (!product) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeProductModal();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [product, closeProductModal]);
 
   const relatedProducts = useMemo(() => {
     if (!product) return [];
@@ -225,6 +217,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="shop-product-modal-title"

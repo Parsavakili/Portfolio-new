@@ -77,7 +77,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 text-[11px] text-slate-400">
+    <div className="mt-1 flex flex-wrap items-center justify-start gap-1.5 px-1 text-[10px] text-slate-400 opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100 sm:opacity-45 sm:group-hover/msg:opacity-100">
       {/* Left: Provenance and 0-Token Badges */}
       <div className="flex items-center gap-1.5 flex-wrap">
         {isDeterministic && (
@@ -227,7 +227,7 @@ export const MessageActionToolbar: React.FC<MessageActionToolbarProps> = ({
             <Download className="h-3 w-3" />
           </button>
           {exportMenuOpen && (
-            <div className="absolute bottom-full right-0 mb-1 z-30 w-32 rounded-xl border border-white/10 bg-slate-900 p-1 shadow-xl space-y-0.5 text-[10px]">
+            <div className="absolute bottom-full end-0 mb-1 z-30 w-32 max-w-[calc(100vw-1.5rem)] rounded-xl border border-white/10 bg-slate-900 p-1 shadow-xl space-y-0.5 text-[10px]">
               <button
                 type="button"
                 onClick={() => handleExportText('md')}

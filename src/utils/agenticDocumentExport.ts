@@ -550,7 +550,7 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildPrintableHtmlDocument(blueprint: CompiledDocumentBlueprint): string {
+export function buildPrintableHtmlDocument(blueprint: CompiledDocumentBlueprint): string {
   const dir = blueprint.isRtl ? 'rtl' : 'ltr';
   const align = blueprint.isRtl ? 'right' : 'left';
   const fontFamily = blueprint.isRtl

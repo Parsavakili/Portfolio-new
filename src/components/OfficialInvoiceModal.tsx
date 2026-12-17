@@ -15,6 +15,7 @@ import { resolveLiveInvoiceOrder } from '../shop/shopLiveSync';
 import { useShopStore } from '../store/useShopStore';
 import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useBodyScrollLock } from '../utils/scrollLock';
+import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 
 function isFullShopOrder(order: unknown): order is ShopOrder {
   return Boolean(order && typeof order === 'object' && 'address' in order);
@@ -45,6 +46,10 @@ export const OfficialInvoiceModal: React.FC = () => {
     trackedOrder,
     drawerMode
   );
+  const dialogRef = useAccessibleDialog(
+    Boolean(invoiceModalOpen && order),
+    closeInvoiceModal,
+  );
 
   useBodyScrollLock(Boolean(invoiceModalOpen && order));
 
@@ -57,13 +62,8 @@ export const OfficialInvoiceModal: React.FC = () => {
     if (!invoiceModalOpen || !order) return;
     document.body.classList.add('invoice-print-open');
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeInvoiceModal();
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
       document.body.classList.remove('invoice-print-open');
-      window.removeEventListener('keydown', onKey);
     };
   }, [invoiceModalOpen, order, closeInvoiceModal]);
 
@@ -119,6 +119,8 @@ export const OfficialInvoiceModal: React.FC = () => {
   const modalContent = (
     <div
       id="official-invoice-portal"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isFa ? 'فاکتور خرید فروشگاه' : 'Purchase Invoice'}

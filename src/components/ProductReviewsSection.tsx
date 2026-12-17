@@ -236,6 +236,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                   onClick={() => setRating(star)}
                   data-testid={`review-star-${star}`}
                   aria-label={`${star} ${isFa ? 'ستاره' : 'stars'}`}
+                  aria-pressed={rating === star}
                   className="inline-flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 bg-white/70 transition-colors hover:border-amber-400 sm:min-h-[36px] sm:min-w-[36px] dark:border-slate-700 dark:bg-slate-900/70"
                 >
                   <Star
@@ -337,6 +338,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                 <input
                   type="text"
                   dir="ltr"
+                  aria-label={isFa ? 'کد سفارش برای نشان خریدار تأییدشده' : 'Order code for verified buyer badge'}
                   value={orderCode}
                   onChange={(e) => setOrderCode(e.target.value)}
                   placeholder={isFa ? 'کد سفارش (مثلاً PV-XXXXXX)' : 'Order Code (e.g. PV-XXXXXX)'}
@@ -345,6 +347,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                 <input
                   type="tel"
                   dir="ltr"
+                  aria-label={isFa ? 'شماره تماس سفارش برای تأیید خریدار' : 'Order phone number for buyer verification'}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder={isFa ? '۴ رقم آخر یا شماره تماس سفارش' : 'Phone or last 4 digits'}
@@ -355,7 +358,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           )}
 
           {errorMsg && (
-            <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+            <p role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
               {errorMsg}
             </p>
           )}

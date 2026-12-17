@@ -6,6 +6,12 @@ import {
   convertPaperMarkdownToLatex,
   getOrchestrationModeUiMeta,
 } from './orchestrationModes';
+import { formatCitationsDeterministically } from './modes/academicPaperMode';
+import {
+  buildPrintableHtmlDocument,
+  generateWordDocxBlob,
+  parseDocumentBlueprintFromMarkdown,
+} from '../utils/agenticDocumentExport';
 import {
   ACADEMIC_WRITER_MODEL_ID,
   AUTONOMOUS_AGENT_MODEL_ID,
@@ -97,4 +103,53 @@ test('convertPaperMarkdownToLatex outputs IEEEtran / article LaTeX and protects 
     language: 'en',
   });
   assert.ok(natureTex.includes('\\documentclass[11pt,a4paper]{article}'));
+});
+
+test('academic styles, Persian/LaTeX preservation, and PDF/Word preparation are deterministic and offline', async () => {
+  const source = {
+    key: 'sample2025',
+    index: 1,
+    title: 'Reliable Systems',
+    authors: 'A. Researcher',
+    year: '2025',
+    url: 'https://example.org/paper',
+    venue: 'Systems Journal',
+    snippet: 'A deterministic systems study.',
+  };
+  const styles = (['ieee', 'acm', 'nature', 'general'] as const).map((format) =>
+    formatCitationsDeterministically([source], format)
+  );
+  assert.equal(new Set(styles).size, 4);
+  assert.match(styles[0], /^\[1\] A\. Researcher, "Reliable Systems,/);
+  assert.match(styles[1], /^\[1\] A\. Researcher\. 2025\./);
+  assert.match(styles[2], /^1\. A\. Researcher Reliable Systems\./);
+  assert.match(styles[3], /^\[1\] A\. Researcher \(2025\)\./);
+
+  const persianPaper = [
+    '# تحلیل سامانه‌های پایدار',
+    '',
+    '## روش‌شناسی',
+    'برای stability، رابطه $x_i + y_i = z_{max}$ برقرار است.',
+    '$$',
+    '\\min_{x_i} \\sum_{i=1}^{N} c_i x_i',
+    '$$',
+    '## مراجع',
+    '[1] A. Researcher, Systems Journal, 2025.',
+  ].join('\n');
+  const latex = convertPaperMarkdownToLatex(persianPaper, { format: 'general', language: 'fa' });
+  assert.equal(latex, convertPaperMarkdownToLatex(persianPaper, { format: 'general', language: 'fa' }));
+  assert.match(latex, /تحلیل سامانه‌های پایدار/);
+  assert.match(latex, /stability/);
+  assert.match(latex, /\$x_i \+ y_i = z_{max}\$/);
+  assert.match(latex, /\\min_{x_i} \\sum_{i=1}\^\{N\}/);
+
+  const blueprint = parseDocumentBlueprintFromMarkdown(persianPaper);
+  assert.deepEqual(blueprint, parseDocumentBlueprintFromMarkdown(persianPaper));
+  assert.equal(blueprint.isRtl, true);
+  const printHtml = buildPrintableHtmlDocument(blueprint);
+  assert.equal(printHtml, buildPrintableHtmlDocument(blueprint));
+  assert.match(printHtml, /dir="rtl"/);
+  const wordBlob = await generateWordDocxBlob(blueprint);
+  assert.ok(wordBlob.size > 0);
+  assert.match(wordBlob.type, /wordprocessingml\.document/);
 });

@@ -1,4 +1,5 @@
 {
+  "fluid": true,
   "rewrites": [
     {
       "source": "/api/(.*)",
@@ -51,7 +52,7 @@
   "functions": {
     "api/index.ts": {
       "memory": 1024,
-      "maxDuration": 30,
+      "maxDuration": 300,
       "includeFiles": "firebase-applet-config.json"
     }
   }

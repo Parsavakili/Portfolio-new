@@ -60,10 +60,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-maintenanceTitleEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان صفحه تعمیرات (انگلیسی)' : 'Maintenance Title (EN)'}
             </label>
             <input
+              id="admin-seo-maintenanceTitleEn"
               type="text"
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.maintenanceTitleEn.max}
@@ -74,10 +75,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-maintenanceTitleFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'عنوان صفحه تعمیرات (فارسی)' : 'Maintenance Title (FA)'}
             </label>
             <input
+              id="admin-seo-maintenanceTitleFa"
               type="text"
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.maintenanceTitleFa.max}
@@ -91,10 +93,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-maintenanceMessageEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'پیام توضیحی تعمیرات (انگلیسی)' : 'Maintenance Message (EN)'}
             </label>
             <textarea
+              id="admin-seo-maintenanceMessageEn"
               rows={2}
               dir="ltr"
               maxLength={SITE_SETTINGS_LIMITS.maintenanceMessageEn.max}
@@ -104,10 +107,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-maintenanceMessageFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'پیام توضیحی تعمیرات (فارسی)' : 'Maintenance Message (FA)'}
             </label>
             <textarea
+              id="admin-seo-maintenanceMessageFa"
               rows={2}
               dir="rtl"
               maxLength={SITE_SETTINGS_LIMITS.maintenanceMessageFa.max}
@@ -127,10 +131,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-metaKeywordsEn" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'کلمات کلیدی متا (انگلیسی)' : 'Meta Keywords (EN)'}
             </label>
             <input
+              id="admin-seo-metaKeywordsEn"
               type="text"
               dir="ltr"
               placeholder="STM32, PCB Design, Robotics, Embedded Systems"
@@ -141,10 +146,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            <label htmlFor="admin-seo-metaKeywordsFa" className="mb-1 block text-[11px] font-medium text-slate-300">
               {isFa ? 'کلمات کلیدی متا (فارسی)' : 'Meta Keywords (FA)'}
             </label>
             <input
+              id="admin-seo-metaKeywordsFa"
               type="text"
               dir="rtl"
               placeholder="طراحی برد، سیستم نهفته، رباتیک، الکترونیک"
@@ -157,10 +163,11 @@ export const AdminSeoMaintenanceControls: React.FC<AdminSeoMaintenanceControlsPr
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+          <label htmlFor="admin-seo-ogImageUrl" className="mb-1 block text-[11px] font-medium text-slate-300">
             {isFa ? 'آدرس تصویر پیش‌نمایش شبکه‌های اجتماعی (OG Image URL)' : 'Social Share Preview Image (og:image URL)'}
           </label>
           <input
+            id="admin-seo-ogImageUrl"
             type="text"
             dir="ltr"
             placeholder="https://... or /images/og-cover.png"
