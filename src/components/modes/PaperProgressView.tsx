@@ -64,7 +64,7 @@ export const PaperProgressView: React.FC<PaperProgressViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <GraduationCap className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-          <span className="truncate text-[11.5px] font-bold text-sky-100">
+          <span className="typo-heading truncate text-[11.5px] font-bold text-sky-100">
             {isRtl ? 'استودیو نگارش مقاله علمی' : 'Academic Paper Writer Studio'}
             {state.academicConfig
               ? ` · ${state.academicConfig.format.toUpperCase()}`
@@ -76,7 +76,7 @@ export const PaperProgressView: React.FC<PaperProgressViewProps> = ({
           {state.citationAudit && (
             <span
               data-testid="academic-citation-audit"
-              className={`font-mono text-[10px] ${
+              className={`typo-hud font-mono text-[10px] ${
                 state.citationAudit.valid ? 'text-emerald-300' : 'text-amber-300'
               }`}
             >
@@ -93,7 +93,7 @@ export const PaperProgressView: React.FC<PaperProgressViewProps> = ({
           {isStreaming && (state.heartbeatsReceived ?? 0) > 0 && (
             <span
               dir="ltr"
-              className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-sky-300/90"
+              className="typo-hud inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-sky-300/90"
             >
               <Activity className="h-3 w-3" />
               {state.heartbeatsReceived}
@@ -103,7 +103,7 @@ export const PaperProgressView: React.FC<PaperProgressViewProps> = ({
           <span
             dir="ltr"
             data-testid="academic-elapsed-timer"
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
+            className="typo-hud inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
           >
             <Clock className="h-3 w-3 text-sky-400" />
             {isStreaming ? totalTimer.formatted : formatMs(state.elapsedMs)}
@@ -184,7 +184,7 @@ export const PaperProgressView: React.FC<PaperProgressViewProps> = ({
                   {typeof sec.elapsedMs === 'number' && sec.elapsedMs > 0 && (
                     <span
                       dir="ltr"
-                      className="shrink-0 font-mono text-[9px] tabular-nums text-slate-400"
+                      className="typo-hud shrink-0 font-mono text-[9px] tabular-nums text-slate-400"
                     >
                       {(sec.elapsedMs / 1000).toFixed(0)}s
                     </span>
@@ -248,7 +248,7 @@ export const PaperExportActionBar: React.FC<PaperExportActionBarProps> = ({
     <div
       data-testid="academic-paper-action-bar"
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 p-2"
+      className="typo-ui mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 p-2"
     >
       <button
         type="button"

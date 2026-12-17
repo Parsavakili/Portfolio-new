@@ -7,6 +7,8 @@ import {
   createRenderCorsMiddleware,
   parseAllowedOrigins,
 } from './renderRuntime';
+import { readServiceAccount } from './firestoreStore';
+import { buildSecurityHeaders } from './securityHelpers';
 import { createApiApp } from '../index';
 
 test('parseAllowedOrigins normalizes origins and strictly rejects wildcards and invalid schemes', () => {
@@ -81,10 +83,12 @@ test('configureZeroTimeoutUndici zeroes headersTimeout and bodyTimeout on Node u
   assert.ok(result.agentsPatched >= 1);
 });
 
-test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes and omits Shop/Blog/Auth routes', async () => {
+test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes, handles apex/www CORS, and omits Shop/Blog/Auth routes', async () => {
   const app = createApiApp({
     aiOnly: true,
-    corsMiddleware: createRenderCorsMiddleware('https://parsavakili.ir'),
+    corsMiddleware: createRenderCorsMiddleware(
+      'https://parsavakili.ir,https://www.parsavakili.ir'
+    ),
     healthHandler: (_req, res) => {
       res.status(200).json({
         ok: true,
@@ -117,11 +121,31 @@ test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes and 
     assert.equal(healthJson.mode, 'render-ai-only');
     assert.equal(typeof healthJson.uptimeSec, 'number');
 
+    for (const origin of ['https://parsavakili.ir', 'https://www.parsavakili.ir']) {
+      const preflight = await fetch(`${baseUrl}/api/ai/chat`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'Authorization, Content-Type, X-Guest-Fingerprint',
+        },
+      });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+      assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+    }
+
     const llmModelsRes = await fetch(`${baseUrl}/api/llm/models`);
     assert.equal(llmModelsRes.status, 200);
 
-    const adminDiagRes = await fetch(`${baseUrl}/api/admin/ai-diagnostics/models`);
+    const adminDiagRes = await fetch(`${baseUrl}/api/admin/ai-diagnostics/models`, {
+      headers: { Origin: 'https://www.parsavakili.ir' },
+    });
     assert.equal(adminDiagRes.status, 401);
+    assert.equal(
+      adminDiagRes.headers.get('access-control-allow-origin'),
+      'https://www.parsavakili.ir'
+    );
 
     const shopRes = await fetch(`${baseUrl}/api/shop/products`);
     assert.equal(shopRes.status, 404);
@@ -134,4 +158,49 @@ test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes and 
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test('readServiceAccount accepts raw JSON, quoted JSON, padded Base64, and unpadded Base64 in FIREBASE_SERVICE_ACCOUNT_JSON_BASE64', () => {
+  const prevJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const prevB64 = process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64;
+  const prevGac = process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+
+  const syntheticAccount = {
+    type: 'service_account',
+    project_id: 'demo-test-project',
+    private_key: '-----BEGIN PRIVATE KEY-----\\nTEST_ONLY_SYNTHETIC_KEY\\n-----END PRIVATE KEY-----\\n',
+    client_email: 'demo@demo-test-project.iam.gserviceaccount.com',
+  };
+  const rawJson = JSON.stringify(syntheticAccount);
+  const paddedB64 = Buffer.from(rawJson, 'utf8').toString('base64');
+  const unpaddedB64 = paddedB64.replace(/=+$/, '');
+
+  try {
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+
+    for (const candidate of [rawJson, `'${rawJson}'`, paddedB64, unpaddedB64]) {
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 = candidate;
+      const parsed = readServiceAccount();
+      assert.ok(parsed, 'Expected service account to parse cleanly');
+      assert.equal(parsed.project_id, 'demo-test-project');
+      assert.equal(
+        parsed.private_key,
+        '-----BEGIN PRIVATE KEY-----\nTEST_ONLY_SYNTHETIC_KEY\n-----END PRIVATE KEY-----\n'
+      );
+    }
+  } finally {
+    if (prevJson === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = prevJson;
+    if (prevB64 === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64;
+    else process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 = prevB64;
+    if (prevGac === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+    else process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON = prevGac;
+  }
+});
+
+test('buildSecurityHeaders allows Render backend origin in CSP connect-src', () => {
+  const headers = buildSecurityHeaders(true);
+  const csp = headers['Content-Security-Policy'] || '';
+  assert.match(csp, /connect-src[^;]*https:\/\/\*\.onrender\.com/);
 });

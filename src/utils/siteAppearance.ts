@@ -114,13 +114,13 @@ export const FONT_FA_STACKS: Record<
   }
 > = {
   'tech-iranian': {
-    display: "'Lalezar', 'Mikhak', 'Estedad', 'Sora', 'Space Grotesk', sans-serif",
-    heading: "'Mikhak', 'Dastkhat Bar', 'Estedad', 'Space Grotesk', sans-serif",
-    card: "'Dastkhat Bar', 'Mikhak', 'Estedad', 'Outfit', sans-serif",
-    hud: "'Dastkhat', 'Mikhak', 'Estedad', 'Geist', sans-serif",
-    nav: "'Dastkhat Diamond', 'Mikhak', 'Estedad', 'Space Grotesk', sans-serif",
-    body: "'Vazirmatn', 'Sahel', 'Estedad', 'IBM Plex Sans', sans-serif",
-    ui: "'Sahel', 'Mikhak', 'Estedad', 'Geist', sans-serif",
+    display: "'Lalezar', 'Mikhak', 'Syne', system-ui, sans-serif",
+    heading: "'Mikhak', 'Chakra Petch', 'Estedad Persian', system-ui, sans-serif",
+    card: "'Mikhak', 'Estedad Persian', 'Chakra Petch', system-ui, sans-serif",
+    hud: "'Azeret Mono', 'Mikhak', 'Estedad Persian', ui-monospace, monospace",
+    nav: "'Estedad Persian', 'Bricolage Grotesque', 'Vazirmatn', system-ui, sans-serif",
+    body: "'Shabnam', 'Instrument Sans', 'Vazirmatn', system-ui, sans-serif",
+    ui: "'Estedad Persian', 'Bricolage Grotesque', 'Vazirmatn', system-ui, sans-serif",
   },
   'modern-clean': {
     display: "'Estedad', 'Vazirmatn', 'Sora', sans-serif",
@@ -132,13 +132,13 @@ export const FONT_FA_STACKS: Record<
     ui: "'Vazirmatn', 'Estedad', 'Geist', sans-serif",
   },
   'editorial-classic': {
-    display: "'El Messiri', 'Mikhak', 'Sahel', serif",
-    heading: "'El Messiri', 'Sahel', 'Estedad', serif",
-    card: "'Sahel', 'Vazirmatn', 'Estedad', sans-serif",
-    hud: "'Sahel', 'Mikhak', 'Vazirmatn', sans-serif",
-    nav: "'El Messiri', 'Sahel', 'Mikhak', sans-serif",
-    body: "'Sahel', 'Vazirmatn', 'IBM Plex Sans', sans-serif",
-    ui: "'Sahel', 'Vazirmatn', 'Geist', sans-serif",
+    display: "'Parastoo', 'Mikhak', 'Newsreader', serif",
+    heading: "'Mikhak', 'Parastoo', 'Estedad Persian', serif",
+    card: "'Parastoo', 'Shabnam', 'Newsreader', serif",
+    hud: "'Azeret Mono', 'Mikhak', 'Estedad Persian', monospace",
+    nav: "'Estedad Persian', 'Parastoo', 'Bricolage Grotesque', sans-serif",
+    body: "'Parastoo', 'Newsreader', 'Vazirmatn', serif",
+    ui: "'Estedad Persian', 'Shabnam', 'Bricolage Grotesque', sans-serif",
   },
 };
 
@@ -155,13 +155,13 @@ export const FONT_EN_STACKS: Record<
   }
 > = {
   'tech-grotesk': {
-    display: "'Sora', 'Space Grotesk', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif",
-    heading: "'Space Grotesk', 'Geist', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif",
-    card: "'Outfit', 'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    hud: "'Geist', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    nav: "'Space Grotesk', 'Outfit', 'Sora', -apple-system, BlinkMacSystemFont, sans-serif",
-    body: "'IBM Plex Sans', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif",
-    ui: "'Geist', 'Plus Jakarta Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    display: "'Syne', 'Lalezar', 'Mikhak', system-ui, sans-serif",
+    heading: "'Chakra Petch', 'Mikhak', 'Estedad Persian', system-ui, sans-serif",
+    card: "'Chakra Petch', 'Bricolage Grotesque', 'Estedad Persian', system-ui, sans-serif",
+    hud: "'Azeret Mono', 'Mikhak', 'Estedad Persian', ui-monospace, monospace",
+    nav: "'Bricolage Grotesque', 'Estedad Persian', 'Vazirmatn', system-ui, sans-serif",
+    body: "'Instrument Sans', 'Shabnam', 'Vazirmatn', system-ui, sans-serif",
+    ui: "'Bricolage Grotesque', 'Estedad Persian', 'Vazirmatn', system-ui, sans-serif",
   },
   'clean-sans': {
     display: "'Plus Jakarta Sans', 'Geist', 'Outfit', -apple-system, sans-serif",
@@ -173,13 +173,13 @@ export const FONT_EN_STACKS: Record<
     ui: "'Geist', 'Plus Jakarta Sans', -apple-system, sans-serif",
   },
   'mono-lab': {
-    display: "'Space Grotesk', 'JetBrains Mono', 'Geist Mono', monospace",
-    heading: "'JetBrains Mono', 'Space Grotesk', 'Geist Mono', monospace",
-    card: "'IBM Plex Mono', 'Geist Mono', 'Space Grotesk', monospace",
-    hud: "'Geist Mono', 'JetBrains Mono', ui-monospace, monospace",
-    nav: "'JetBrains Mono', 'Geist Mono', monospace",
-    body: "'IBM Plex Sans', 'Geist', sans-serif",
-    ui: "'IBM Plex Mono', 'Geist Mono', monospace",
+    display: "'Syne', 'JetBrains Mono', 'Lalezar', monospace",
+    heading: "'Chakra Petch', 'JetBrains Mono', 'Mikhak', monospace",
+    card: "'Azeret Mono', 'JetBrains Mono', 'Chakra Petch', monospace",
+    hud: "'Azeret Mono', 'JetBrains Mono', ui-monospace, monospace",
+    nav: "'Azeret Mono', 'Bricolage Grotesque', monospace",
+    body: "'Instrument Sans', 'Shabnam', sans-serif",
+    ui: "'Azeret Mono', 'Estedad Persian', monospace",
   },
 };
 

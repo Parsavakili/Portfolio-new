@@ -74,7 +74,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
                   </div>
                 </div>
 
-                <blockquote className="mt-6 space-y-4 text-[15px] leading-relaxed text-slate-700 sm:text-base sm:leading-8 dark:text-slate-200">
+                <blockquote className="typo-editorial mt-6 space-y-4 text-[15px] leading-relaxed text-slate-700 sm:text-base sm:leading-8 dark:text-slate-200">
                   {item.paragraphs.map((paragraph, idx) => (
                     <p key={idx}>
                       {idx === 0 ? openQuote : ''}

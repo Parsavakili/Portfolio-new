@@ -352,7 +352,8 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
     resizeObserver.observe(container);
 
     // ── Continuous Physics + Studio Loop (Software-WebGL Safe Pacing) ───────
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
     let frameId = 0;
     let disposed = false;
 
@@ -376,10 +377,11 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
       frameId = window.setTimeout(poll, 5);
     };
 
-    const tick = () => {
+    const tick = (timestamp?: number) => {
       if (disposed) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      timer.update(timestamp);
+      const dt = Math.min(timer.getDelta(), 0.05);
+      const elapsed = timer.getElapsed();
 
       // Smooth damped camera preset transitions
       const goal = cameraGoalRef.current;
@@ -410,7 +412,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
-        afterDraw(tick);
+        afterDraw(() => tick());
       } else {
         frameId = requestAnimationFrame(tick);
       }
@@ -420,6 +422,7 @@ export const MiniCcs3DViewer: React.FC<MiniCcs3DViewerProps> = ({
 
     return () => {
       disposed = true;
+      timer.dispose();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObserver.disconnect();

@@ -19,7 +19,10 @@ import {
   ZeroTimeoutHttpError,
   type SseHeartbeatPayload,
 } from '../runtime/zeroTimeoutTransport';
-import { createVercelFallbackFetch } from '../../utils/aiBackendRouting';
+import {
+  createVercelFallbackFetch,
+  type AiRoutingMode,
+} from '../../utils/aiBackendRouting';
 import {
   runDeterministicPreProcessor,
   cacheDeterministicResponse,
@@ -55,6 +58,10 @@ export interface ClientProxySettings {
    * localStorage, never hardcoded) for client-only preview deployments.
    */
   byokOrcaRouterKey?: string;
+  /** Optional split-deployment routing mode (`smart-split` | `vercel-only` | `render-first`). */
+  routingMode?: AiRoutingMode;
+  /** Whether calls through this proxy represent multi-stage orchestration pipelines. */
+  isPipeline?: boolean;
 }
 
 let inMemoryProxySettings: ClientProxySettings = {
@@ -97,6 +104,8 @@ export interface LlmChatRequest {
   modelId?: string;
   /** Enables deterministic-first smart auto-routing when modelId is omitted or `'auto'`. */
   autoRoute?: boolean;
+  /** Marks whether this request is part of a multi-stage orchestration pipeline. */
+  isPipeline?: boolean;
   systemPrompt?: string;
   temperature?: number;
   top_p?: number;
@@ -522,6 +531,14 @@ export class UnifiedLlmClient {
       const proxyUrl = getClientProxyEndpoint();
       const transportFetch = createVercelFallbackFetch('/api/llm/chat', {
         fetchImpl: this.fetchImpl,
+        routingMode: inMemoryProxySettings.routingMode,
+        modelId: targetModel.id,
+        isPipeline: request.isPipeline ?? inMemoryProxySettings.isPipeline ?? false,
+        maxTokens: request.max_tokens,
+        historyCount: pruned.messages.length,
+        attachmentCount: attachments.length,
+        promptChars:
+          request.prompt.length + (request.systemPrompt?.length ?? 0),
       });
 
       const result = await withPatientRetry(

@@ -32,7 +32,7 @@ const LiveDurationBadge: React.FC<{
   return (
     <span
       dir="ltr"
-      className="font-mono text-[10px] tabular-nums text-slate-300/90"
+      className="typo-hud font-mono text-[10px] tabular-nums text-slate-300/90"
     >
       {label}
     </span>
@@ -79,13 +79,13 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <Music className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span className="truncate text-[11.5px] font-bold text-amber-100">
+          <span className="typo-heading truncate text-[11.5px] font-bold text-amber-100">
             {isRtl
               ? 'سمفونی علمی (شورای دانشمندان)'
               : 'Symphony Mode · Council of Scientists'}
           </span>
           {state.resumedFromCheckpoint && (
-            <span className="text-[10px] font-medium text-cyan-300">
+            <span className="typo-hud text-[10px] font-medium text-cyan-300">
               {isRtl ? '· بازیابی‌شده' : '· Resumed'}
             </span>
           )}
@@ -95,7 +95,7 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
           {typeof state.tokensSaved === 'number' && state.tokensSaved > 0 && (
             <span
               dir="ltr"
-              className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-emerald-300"
+              className="typo-hud inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-emerald-300"
             >
               <Zap className="h-3 w-3" />
               {state.tokensSaved.toLocaleString()} {isRtl ? 'توکن صرفه‌جویی' : 'saved'}
@@ -106,7 +106,7 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
             <span
               dir="ltr"
               title={isRtl ? 'سیگنال زنده بدون تایم‌اوت' : 'Zero-timeout live heartbeat'}
-              className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-amber-300/90"
+              className="typo-hud inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-amber-300/90"
             >
               <Activity className="h-3 w-3" />
               {state.heartbeatsReceived}
@@ -116,7 +116,7 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
           <span
             dir="ltr"
             data-testid="symphony-elapsed-timer"
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
+            className="typo-hud inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
           >
             <Clock className="h-3 w-3 text-amber-400" />
             {isStreaming ? totalTimer.formatted : formatMs(state.elapsedMs)}
@@ -196,7 +196,7 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-semibold leading-tight">
+                      <span className="typo-ui truncate font-semibold leading-tight">
                         {isRtl ? stage.labelFa : stage.labelEn}
                       </span>
                       {(isRunning || typeof stage.elapsedMs === 'number') && (
@@ -293,18 +293,18 @@ export const SymphonyTimeline: React.FC<SymphonyTimelineProps> = ({
                     className="rounded-lg border border-white/10 bg-slate-950/90 p-2.5 text-[10.5px]"
                   >
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-semibold text-amber-200">
+                      <span className="typo-heading font-semibold text-amber-200">
                         {entry.role}
                       </span>
                       <span
                         dir="ltr"
-                        className="font-mono text-[9.5px] tabular-nums text-slate-400"
+                        className="typo-hud font-mono text-[9.5px] tabular-nums text-slate-400"
                       >
                         {entry.model} · {(entry.latencyMs / 1000).toFixed(1)}s
                         {entry.tokensSaved ? ` · ${entry.tokensSaved} saved` : ''}
                       </span>
                     </div>
-                    <p className="whitespace-pre-wrap text-[10.5px] leading-relaxed text-slate-300">
+                    <p className="typo-editorial whitespace-pre-wrap text-[10.5px] leading-relaxed text-slate-300">
                       {entry.content}
                     </p>
                   </div>

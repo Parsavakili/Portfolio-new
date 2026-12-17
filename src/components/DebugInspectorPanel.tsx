@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Braces, ChevronDown, ChevronUp, Copy, Cpu, Globe, Layers, Search, Timer } from 'lucide-react';
 import type { PromptEngineDebugMeta } from '../services/promptEngine';
+import { DEFAULT_FAST_CHAT_MODEL_ID } from '../services/modelConfig';
 import { CodeBlock } from './CodeBlock';
 
 interface DebugInspectorPanelProps {
@@ -45,7 +46,7 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
   const scrapeMode = debugMeta?.scrapeMode ?? 'none';
   const searchQueries = Array.isArray(debugMeta?.searchQueries) ? debugMeta.searchQueries : [];
   const stage1Model = debugMeta?.stage1Model ?? 'local-pre-router';
-  const stage2Model = debugMeta?.stage2Model ?? 'gemini-3.5-flash';
+  const stage2Model = debugMeta?.stage2Model ?? DEFAULT_FAST_CHAT_MODEL_ID;
   const attemptedModels = Array.isArray(debugMeta?.attemptedModels)
     ? debugMeta.attemptedModels
     : [];
@@ -56,13 +57,17 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
   const errorDetail = typeof debugMeta?.errorDetail === 'string' ? debugMeta.errorDetail : '';
   const hasErrorDiagnostics = Boolean(errorCode || errorDetail);
   const latencyMs = typeof debugMeta?.latencyMs === 'number' ? debugMeta.latencyMs : 0;
+  const routePath = debugMeta?.routePath;
+  const routeReasonCode = debugMeta?.routeReasonCode;
+  const routeReasonLabel = debugMeta?.routeReasonLabel;
+  const failoverNotice = debugMeta?.failoverNotice;
   const compiledPrompt = debugMeta?.compiledPrompt || refinedPrompt || '';
 
   return (
     <div
       dir="ltr"
       data-testid="ai-debug-inspector"
-      className={`mb-2.5 w-full max-w-full overflow-hidden rounded-lg border bg-[#161B22] text-left font-mono text-[11px] text-[#D4D4D4] ${
+      className={`typo-code mb-2.5 w-full max-w-full overflow-hidden rounded-lg border bg-[#161B22] text-left font-mono text-[11px] text-[#D4D4D4] ${
         hasErrorDiagnostics ? 'border-rose-500/50' : 'border-[#3E4451]'
       }`}
     >
@@ -74,11 +79,11 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
       >
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Braces className="h-3.5 w-3.5 shrink-0 text-[#56B6C2]" />
-          <span className="font-semibold text-[#61AFEF]">
+          <span className="typo-heading font-semibold text-[#61AFEF]">
             {isRtl ? 'دیباگ پرامپت' : 'Prompt Debug'}
           </span>
           <span
-            className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+            className={`typo-hud rounded border px-1.5 py-0.5 text-[10px] font-medium ${
               STATUS_BADGE_STYLES[status] ?? STATUS_BADGE_STYLES.compiled
             }`}
           >
@@ -87,22 +92,36 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
           {errorCode && (
             <span
               data-testid="ai-debug-error-badge"
-              className="inline-flex items-center gap-1 rounded border border-rose-500/45 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-200"
+              className="typo-hud inline-flex items-center gap-1 rounded border border-rose-500/45 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-200"
             >
               <AlertTriangle className="h-3 w-3 shrink-0" />
               {errorCode}
             </span>
           )}
+          {routePath && (
+            <span
+              data-testid="ai-debug-route-path"
+              className={`typo-hud rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                routePath === 'gemini-failover' || routePath === 'vercel-failover'
+                  ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                  : routePath === 'render-ai'
+                    ? 'border-violet-500/45 bg-violet-500/15 text-violet-200'
+                    : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+              }`}
+            >
+              {routePath}
+            </span>
+          )}
           {scrapeMode !== 'none' && (
             <span
-              className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+              className={`typo-hud rounded border px-1.5 py-0.5 text-[10px] font-medium ${
                 SCRAPE_MODE_BADGE_STYLES[scrapeMode] ?? SCRAPE_MODE_BADGE_STYLES.google_search_only
               }`}
             >
               {scrapeMode}
             </span>
           )}
-          <span className="inline-flex items-center gap-0.5 text-[10px] text-[#98C379]">
+          <span className="typo-hud inline-flex items-center gap-0.5 text-[10px] text-[#98C379]">
             <Timer className="h-3 w-3" />
             {latencyMs}ms
           </span>
@@ -234,6 +253,21 @@ export const DebugInspectorPanel: React.FC<DebugInspectorPanelProps> = ({
               <span className="text-[#6E7681]">latencyMs: </span>
               <span className="text-[#B5CEA8]">{latencyMs} ms</span>
             </div>
+            {(routePath || routeReasonCode || failoverNotice) && (
+              <div className="min-w-0 break-words rounded border border-[#3E4451]/60 bg-[#161B22] px-2 py-1 sm:col-span-2">
+                <span className="text-[#6E7681]">routePath: </span>
+                <span className="text-amber-200">{routePath ?? 'auto'}</span>
+                {routeReasonCode ? (
+                  <span className="ml-2 text-cyan-300">[{routeReasonCode}]</span>
+                ) : null}
+                {routeReasonLabel ? (
+                  <span className="ml-2 text-slate-300">· {routeReasonLabel}</span>
+                ) : null}
+                {failoverNotice ? (
+                  <span className="ml-2 text-slate-300">— {failoverNotice}</span>
+                ) : null}
+              </div>
+            )}
           </div>
 
           <div className="space-y-1" data-testid="ai-debug-search-queries">

@@ -94,14 +94,14 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
       <div className={inModal ? 'px-4 sm:px-6' : 'mx-auto max-w-6xl px-4 sm:px-6 lg:px-8'}>
         <div className="max-w-2xl">
           <p
-            className={`text-xs font-semibold uppercase tracking-[0.08em] ${
+            className={`typo-ui text-xs font-semibold uppercase tracking-[0.08em] ${
               inModal ? 'text-emerald-400' : 'text-emerald-700 dark:text-[#10B981]'
             }`}
           >
             {isFa ? 'دفتر مهمان' : 'Guestbook'}
           </p>
           <h2
-            className={`mt-1.5 font-bold tracking-tight ${
+            className={`typo-heading mt-1.5 font-bold tracking-tight ${
               inModal
                 ? 'text-xl text-white sm:text-2xl'
                 : 'text-2xl text-slate-950 sm:text-4xl dark:text-white'
@@ -110,7 +110,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
             {customTitle || (isFa ? 'ثبت پیام در دفتر مهمان' : 'Leave a message')}
           </h2>
           <p
-            className={`mt-2 text-sm leading-6 ${
+            className={`typo-editorial mt-2 text-sm leading-6 ${
               inModal ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -197,7 +197,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                       isFa ? 'خوشحال می‌شوم نظر یا پیام شما را بخوانم…' : 'Share a note or feedback…'
                     }
                   />
-                  <p className="mt-1 text-end font-mono text-[11px] text-slate-400">
+                  <p className="typo-hud mt-1 text-end font-mono text-[11px] text-slate-400">
                     {remaining}
                   </p>
                 </div>
@@ -277,7 +277,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
           <div>
             <div className="mb-4 flex items-center justify-between gap-2">
               <h3
-                className={`flex items-center gap-2 text-sm font-semibold ${
+                className={`typo-heading flex items-center gap-2 text-sm font-semibold ${
                   inModal ? 'text-white' : 'text-slate-900 dark:text-white'
                 }`}
               >
@@ -289,7 +289,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                 />
                 {isFa ? 'پیام‌های تأییدشده' : 'Approved messages'}
                 {approved.length > 0 && (
-                  <span className="font-mono text-xs text-slate-400">
+                  <span className="typo-hud font-mono text-xs text-slate-400">
                     ({approved.length})
                   </span>
                 )}
@@ -352,7 +352,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                   <li key={entry.id} className={`${cardSurfaceClass} p-4 sm:p-5`}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <p
-                        className={`text-base font-bold ${
+                        className={`typo-card text-base font-bold ${
                           inModal ? 'text-white' : 'text-slate-900 dark:text-white'
                         }`}
                       >
@@ -361,7 +361,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                       {dateText && (
                         <time
                           dateTime={typeof entry.createdAt === 'string' ? entry.createdAt : undefined}
-                          className="font-mono text-[11px] tabular-nums text-slate-400"
+                          className="typo-hud font-mono text-[11px] tabular-nums text-slate-400"
                         >
                           {dateText}
                         </time>
@@ -369,7 +369,7 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                     </div>
 
                     <p
-                      className={`mt-2 whitespace-pre-wrap break-words text-[15px] leading-7 ${
+                      className={`typo-editorial mt-2 whitespace-pre-wrap break-words text-[15px] leading-7 ${
                         inModal ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
@@ -392,14 +392,14 @@ export const GuestbookSection: React.FC<GuestbookSectionProps> = ({ inModal = fa
                     {replyText && (
                       <div className="mt-3 rounded-e-lg border-s-2 border-emerald-500/60 bg-emerald-500/10 px-3 py-2">
                         <p
-                          className={`mb-1 text-[11px] font-semibold ${
+                          className={`typo-ui mb-1 text-[11px] font-semibold ${
                             inModal ? 'text-emerald-300' : 'text-emerald-700 dark:text-emerald-300'
                           }`}
                         >
                           {isFa ? 'پاسخ پارسا وکیلی' : 'Reply from Parsa Vakili'}
                         </p>
                         <p
-                          className={`whitespace-pre-wrap break-words text-sm leading-6 ${
+                          className={`typo-editorial whitespace-pre-wrap break-words text-sm leading-6 ${
                             inModal ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                           }`}
                         >

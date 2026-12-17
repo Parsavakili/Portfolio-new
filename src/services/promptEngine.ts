@@ -5,6 +5,7 @@
  */
 
 import { GEMINI_MODELS } from './modelConfig';
+import type { AiBackendReasonCode } from '../utils/aiBackendRouting';
 
 export type PromptEngineStatus =
   | 'bypassed_local'
@@ -157,6 +158,10 @@ export interface PromptEngineDebugMeta {
   orchestrationData?: OrchestrationLiveState;
   errorCode?: string;
   errorDetail?: string;
+  routePath?: 'vercel-direct' | 'render-ai' | 'vercel-failover' | 'gemini-failover';
+  routeReasonCode?: AiBackendReasonCode;
+  routeReasonLabel?: string;
+  failoverNotice?: string;
   latencyMs: number;
 }
 

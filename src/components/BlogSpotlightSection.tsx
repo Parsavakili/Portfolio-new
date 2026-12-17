@@ -54,7 +54,7 @@ export const BlogSpotlightSection: React.FC = () => {
 
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
+            <p className="typo-ui inline-flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
               <BookOpen className="h-3.5 w-3.5" />
               {isRtl ? 'وبلاگ و گپ‌وگفت' : 'BLOG & STORIES'}
             </p>
@@ -63,7 +63,7 @@ export const BlogSpotlightSection: React.FC = () => {
                 ? 'تازه‌ترین نوشته‌ها، موزیک‌ها و گپ‌وگفت‌ها'
                 : 'Latest Stories, Tunes & Chats'}
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600 dark:text-slate-300">
+            <p className="typo-editorial mt-2 max-w-2xl text-sm leading-7 text-slate-600 dark:text-slate-300">
               {isRtl
                 ? 'اینجا از تجربه‌ها، خبرهای جالب، آهنگ‌های محبوب و ایده‌های تازه می‌نویسم؛ بیا سر بزن و توی گفت‌وگوها همراهم باش.'
                 : 'Personal notes, fresh news, favorite tracks, and friendly discussions—drop by and join the conversation.'}
@@ -128,15 +128,15 @@ export const BlogSpotlightSection: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-2 line-clamp-2 text-base font-bold text-slate-900 group-hover:text-violet-600 dark:text-white dark:group-hover:text-violet-300">
+                    <h3 className="typo-card mt-2 line-clamp-2 text-base font-bold text-slate-900 group-hover:text-violet-600 dark:text-white dark:group-hover:text-violet-300">
                       {title}
                     </h3>
                     {excerpt && (
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-6 text-slate-600 dark:text-slate-300">
+                      <p className="typo-editorial mt-1.5 line-clamp-2 text-xs leading-6 text-slate-600 dark:text-slate-300">
                         {excerpt}
                       </p>
                     )}
-                    <div className="mt-auto flex items-center justify-between pt-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="typo-hud mt-auto flex items-center justify-between pt-3 text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="inline-flex items-center gap-1">
                         <MessageCircle className="h-3.5 w-3.5" />
                         {post.approvedCommentCount ?? 0}
@@ -182,10 +182,10 @@ export const BlogSpotlightSection: React.FC = () => {
                   className="rounded-2xl border border-slate-200/75 bg-white/70 p-4 dark:border-slate-800/80 dark:bg-slate-900/60"
                 >
                   <Icon className="h-5 w-5 text-violet-600 dark:text-violet-300" />
-                  <h3 className="mt-2.5 text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="typo-card mt-2.5 text-sm font-bold text-slate-900 dark:text-white">
                     {isRtl ? item.titleFa : item.titleEn}
                   </h3>
-                  <p className="mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300">
+                  <p className="typo-editorial mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300">
                     {isRtl ? item.descFa : item.descEn}
                   </p>
                 </div>

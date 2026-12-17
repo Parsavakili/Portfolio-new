@@ -1,0 +1,364 @@
+/* ============================================================================
+   Magma AI ("ماگما AI") — Sculptural Low-Power Spatial Minimalism (OLED)
+   Zero continuous GPU/CPU loops: no idle keyframes, no backdrop-filter blur.
+   Depth is purely hardware-accelerated static 3D lighting, 1px specular rims,
+   molded matte obsidian bevels, and interactive-only micro-spring physics.
+   ============================================================================ */
+
+.magma-display-fa {
+  font-family: var(--font-hero);
+}
+
+.magma-body-fa {
+  font-family: var(--font-chat);
+  line-height: 1.75;
+  color: #EAEAEE;
+}
+
+.magma-tech-en {
+  font-family: var(--font-heading);
+}
+
+.magma-mono {
+  font-family: var(--font-code);
+}
+
+.magma-shell {
+  background-color: #07070A;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 28px 64px rgba(0, 0, 0, 0.9),
+    0 8px 20px rgba(0, 0, 0, 0.72);
+}
+
+.magma-header-bar {
+  background: linear-gradient(180deg, #101016 0%, #0A0A0E 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.magma-surface-sunken {
+  background: linear-gradient(180deg, #0C0C11 0%, #101016 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.68),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.magma-surface-raised {
+  background: linear-gradient(180deg, #16161E 0%, #0F0F15 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.52),
+    0 4px 12px rgba(0, 0, 0, 0.46);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.magma-surface-raised:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.56);
+}
+
+.magma-surface-raised:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.magma-user-bubble {
+  background: linear-gradient(180deg, #1B1A22 0%, #14141B 100%);
+  border: 1px solid rgba(255, 90, 54, 0.28);
+  color: #F4F4F7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.magma-popover {
+  background: linear-gradient(180deg, #111117 0%, #0B0B0F 100%);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 24px 52px rgba(0, 0, 0, 0.88),
+    0 6px 18px rgba(0, 0, 0, 0.72);
+}
+
+.magma-key-indented {
+  background: linear-gradient(180deg, #09090D 0%, #101016 100%);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  color: #A6A6B4;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.78),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.075),
+    0 1px 0 rgba(255, 255, 255, 0.03);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.magma-key-indented:hover:not(:disabled) {
+  color: #F4F4F7;
+  border-color: rgba(255, 255, 255, 0.13);
+  background: linear-gradient(180deg, #13131A 0%, #0E0E14 100%);
+}
+
+.magma-key-indented:active:not(:disabled) {
+  transform: translateY(1px) scale(0.95);
+}
+
+.magma-pill-3d {
+  background: linear-gradient(180deg, #1A1A23 0%, #111118 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #EAEAEE;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 3px 8px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.magma-pill-3d:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.magma-pill-3d:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.magma-segment-well {
+  background-color: #08080B;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.magma-input-dock {
+  background: linear-gradient(180deg, #121219 0%, #0C0C11 100%);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    inset 0 2px 8px rgba(0, 0, 0, 0.55),
+    0 10px 24px rgba(0, 0, 0, 0.65);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.magma-input-dock:focus-within {
+  border-color: rgba(255, 90, 54, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 2px 8px rgba(0, 0, 0, 0.58),
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 90, 54, 0.16);
+}
+
+.magma-send-3d {
+  background: linear-gradient(180deg, #FF6E4E 0%, #FF5A36 52%, #E14523 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 160, 136, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -2px 0 rgba(124, 24, 6, 0.52),
+    0 6px 14px rgba(255, 90, 54, 0.28),
+    0 2px 4px rgba(0, 0, 0, 0.65);
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    filter 140ms ease;
+}
+
+.magma-send-3d:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-0.5px);
+}
+
+.magma-send-3d:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.96);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(255, 90, 54, 0.22);
+}
+
+.magma-send-3d:disabled {
+  background: linear-gradient(180deg, #25252E 0%, #191920 100%);
+  color: #6B6B7A;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transform: none;
+  cursor: not-allowed;
+}
+
+.magma-chip-3d {
+  background: linear-gradient(180deg, #14141C 0%, #0E0E14 100%);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  color: #D2D2DC;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 3px 8px rgba(0, 0, 0, 0.42);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.magma-chip-3d:hover:not(:disabled) {
+  border-color: rgba(255, 90, 54, 0.38);
+  color: #FFFFFF;
+}
+
+.magma-chip-3d:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.magma-eco-badge {
+  background-color: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  color: #A7F3D0;
+}
+
+.magma-launcher-3d {
+  background: linear-gradient(180deg, #16161F 0%, #0B0B0F 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.65),
+    0 12px 28px rgba(0, 0, 0, 0.78),
+    0 2px 8px rgba(255, 90, 54, 0.18);
+  transition:
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 170ms ease,
+    box-shadow 170ms ease;
+}
+
+.magma-launcher-3d:hover {
+  border-color: rgba(255, 90, 54, 0.48);
+  transform: translateY(-1px) scale(1.02);
+}
+
+.magma-launcher-3d:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.magma-shell button:focus-visible,
+.magma-shell a:focus-visible,
+.magma-shell [tabindex]:not([tabindex="-1"]):focus-visible,
+.magma-launcher-3d:focus-visible {
+  outline: 1.5px solid rgba(255, 90, 54, 0.72);
+  outline-offset: 2px;
+}
+
+.magma-shell [data-lg-waving],
+.magma-launcher-3d[data-lg-waving],
+.magma-side-drawer [data-lg-waving] {
+  filter: none !important;
+  animation: none !important;
+  text-shadow: none !important;
+}
+
+/* Ultra-low-power OLED sculpted mobile side drawer (zero backdrop-blur / zero idle GPU) */
+.magma-side-drawer {
+  background: linear-gradient(180deg, #0c1014 0%, #07080b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 32px rgba(0, 0, 0, 0.78),
+    0 2px 8px rgba(0, 0, 0, 0.55);
+  color: #e6e9ef;
+}
+
+.magma-drawer-btn {
+  background: linear-gradient(180deg, #13181f 0%, #0c1014 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 5px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.magma-drawer-btn:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.magma-drawer-btn:active {
+  transform: scale(0.97);
+}
+
+.magma-drawer-link {
+  color: #b4bcc8;
+  border: 1px solid transparent;
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 130ms ease,
+    color 130ms ease;
+}
+
+.magma-drawer-link:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.magma-drawer-link:active {
+  transform: scale(0.97);
+}
+
+.magma-drawer-link--active {
+  background: linear-gradient(180deg, #1c232d 0%, #12171f 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.magma-side-drawer button:focus-visible,
+.magma-side-drawer a:focus-visible {
+  outline: 1.5px solid rgba(56, 189, 248, 0.72);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magma-surface-raised,
+  .magma-key-indented,
+  .magma-pill-3d,
+  .magma-send-3d,
+  .magma-chip-3d,
+  .magma-launcher-3d,
+  .magma-drawer-btn,
+  .magma-drawer-link {
+    transition: none !important;
+  }
+
+  .magma-surface-raised:active,
+  .magma-key-indented:active,
+  .magma-pill-3d:active,
+  .magma-send-3d:hover,
+  .magma-send-3d:active,
+  .magma-chip-3d:active,
+  .magma-launcher-3d:hover,
+  .magma-launcher-3d:active,
+  .magma-drawer-btn:active,
+  .magma-drawer-link:active {
+    transform: none !important;
+  }
+}

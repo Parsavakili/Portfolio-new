@@ -37,7 +37,7 @@ const StepTimer: React.FC<{
 }> = ({ active, startedAt, elapsedMs }) => {
   const timer = useElapsedTimer({ active, startedAtMs: startedAt });
   return (
-    <span dir="ltr" className="font-mono text-[10px] tabular-nums text-slate-400">
+    <span dir="ltr" className="typo-hud font-mono text-[10px] tabular-nums text-slate-400">
       {active ? timer.formatted : formatMs(elapsedMs)}
     </span>
   );
@@ -97,7 +97,7 @@ export const AgentChecklistPanel: React.FC<AgentChecklistPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <Bot className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span className="truncate text-[11.5px] font-bold text-emerald-100">
+          <span className="typo-heading truncate text-[11.5px] font-bold text-emerald-100">
             {isRtl ? 'عامل خودکار هدفمند (ReAct)' : 'Autonomous Agent Loop (ReAct)'}
           </span>
         </div>
@@ -106,7 +106,7 @@ export const AgentChecklistPanel: React.FC<AgentChecklistPanelProps> = ({
           {isStreaming && (state.heartbeatsReceived ?? 0) > 0 && (
             <span
               dir="ltr"
-              className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-emerald-300/90"
+              className="typo-hud inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-emerald-300/90"
             >
               <Activity className="h-3 w-3" />
               {state.heartbeatsReceived}
@@ -116,7 +116,7 @@ export const AgentChecklistPanel: React.FC<AgentChecklistPanelProps> = ({
           <span
             dir="ltr"
             data-testid="agent-elapsed-timer"
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
+            className="typo-hud inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-slate-200"
           >
             <Clock className="h-3 w-3 text-emerald-400" />
             {isStreaming ? totalTimer.formatted : formatMs(state.elapsedMs)}
@@ -277,15 +277,15 @@ export const AgentChecklistPanel: React.FC<AgentChecklistPanelProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-semibold leading-snug">
+                      <span className="typo-ui font-semibold leading-snug">
                         {step.index}. {step.title}
                       </span>
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="inline-flex items-center gap-1 font-mono text-[9.5px] text-slate-300">
+                        <span className="typo-hud inline-flex items-center gap-1 font-mono text-[9.5px] text-slate-300">
                           <AgentToolIcon tool={step.tool} />
                           <span>{step.tool}</span>
                         </span>
-                        <span className="text-[9.5px] font-medium text-slate-300">
+                        <span className="typo-hud text-[9.5px] font-medium text-slate-300">
                           {statusLabel}
                         </span>
                         {(running || retrying || typeof step.elapsedMs === 'number') && (

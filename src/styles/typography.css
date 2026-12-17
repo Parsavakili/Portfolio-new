@@ -1,0 +1,364 @@
+/* ============================================================================
+   8-VOICE EXPRESSIVE BILINGUAL TYPOGRAPHY SYSTEM (100% Open-Source)
+   Mixed-Script Harmony (EN LTR + FA RTL) + Strict LaTeX / KaTeX Immunity
+   ============================================================================ */
+
+/* Persian / Arabic Script Subsets with Mixed-Script Optical size-adjust
+   unicode-range isolates Persian glyphs + ZWNJ (U+200C) + Persian numerals,
+   allowing inline English technical words to render cleanly in their paired EN voice. */
+
+@font-face {
+  font-family: 'Estedad Persian';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  size-adjust: 101%;
+  src: url('/fonts/estedad-arabic-var.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Shabnam';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 102%;
+  src: url('https://cdn.jsdelivr.net/npm/shabnam-font@5.0.0/dist/Shabnam.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Shabnam';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  size-adjust: 102%;
+  src: url('https://cdn.jsdelivr.net/npm/shabnam-font@5.0.0/dist/Shabnam-Medium.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Shabnam';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 102%;
+  src: url('https://cdn.jsdelivr.net/npm/shabnam-font@5.0.0/dist/Shabnam-Bold.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Parastoo';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 104%;
+  src: url('https://cdn.jsdelivr.net/npm/parastoo-font@2.0.1/dist/Parastoo.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Parastoo';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 104%;
+  src: url('https://cdn.jsdelivr.net/npm/parastoo-font@2.0.1/dist/Parastoo-Bold.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Gulzar';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 108%;
+  src: url('https://fonts.gstatic.com/s/gulzar/v14/Wnz6HAc9eB3HB2I7YzYYmg8.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: 'Vazir Code';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 98%;
+  src: url('https://cdn.jsdelivr.net/npm/vazir-code-font@1.1.2/dist/Vazir-Code.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+/* ============================================================================
+   8 Semantic Font Voice Tokens
+   Default (EN LTR): paired with Persian unicode-range fallbacks for mixed text
+   ============================================================================ */
+:root {
+  --font-hero: 'Syne', 'Lalezar', 'Mikhak', system-ui, sans-serif;
+  --font-heading: 'Chakra Petch', 'Mikhak', 'Estedad Persian', system-ui, sans-serif;
+  --font-ui: 'Bricolage Grotesque', 'Estedad Persian', 'Vazirmatn', system-ui, sans-serif;
+  --font-chat: 'Instrument Sans', 'Shabnam', 'Vazirmatn', system-ui, sans-serif;
+  --font-editorial: 'Newsreader', 'Parastoo', 'Vazirmatn', Georgia, serif;
+  --font-accent: 'Fraunces', 'Instrument Serif', 'Gulzar', Georgia, serif;
+  --font-hud: 'Azeret Mono', 'Mikhak', 'Estedad Persian', ui-monospace, monospace;
+  --font-code: 'JetBrains Mono', 'Vazir Code', 'Estedad Persian', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html[lang="fa"] {
+  --font-hero: 'Lalezar', 'Mikhak', 'Syne', system-ui, sans-serif;
+  --font-heading: 'Mikhak', 'Chakra Petch', 'Estedad Persian', system-ui, sans-serif;
+  --font-ui: 'Estedad Persian', 'Bricolage Grotesque', 'Vazirmatn', system-ui, sans-serif;
+  --font-chat: 'Shabnam', 'Instrument Sans', 'Vazirmatn', system-ui, sans-serif;
+  --font-editorial: 'Parastoo', 'Newsreader', 'Vazirmatn', Georgia, serif;
+  --font-accent: 'Gulzar', 'Mikhak', 'Fraunces', Georgia, serif;
+  --font-hud: 'Azeret Mono', 'Mikhak', 'Estedad Persian', ui-monospace, monospace;
+  --font-code: 'JetBrains Mono', 'Vazir Code', 'Estedad Persian', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ============================================================================
+   Semantic Voice Utility Classes (Tailwind v4 Layer + Overrides)
+   ============================================================================ */
+.typo-hero,
+.typo-display {
+  font-family: var(--font-hero);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-wrap: balance;
+}
+
+.typo-heading,
+.typo-card {
+  font-family: var(--font-heading);
+  text-wrap: balance;
+}
+
+.typo-ui,
+.typo-nav-pill {
+  font-family: var(--font-ui);
+}
+
+.typo-nav-pill {
+  font-weight: 600;
+}
+
+.typo-chat {
+  font-family: var(--font-chat);
+}
+
+.typo-editorial {
+  font-family: var(--font-editorial);
+}
+
+.typo-accent,
+.typo-calligraphy,
+.typo-handwritten {
+  font-family: var(--font-accent);
+}
+
+.typo-hud,
+.typo-telemetry {
+  font-family: var(--font-hud);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.typo-code,
+.typo-spec {
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.typo-numeric,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* English LTR Optical Precision */
+html:not([lang="fa"]) .typo-hero,
+html:not([lang="fa"]) .typo-display {
+  letter-spacing: -0.032em;
+  line-height: 1.07;
+}
+
+html:not([lang="fa"]) .typo-heading,
+html:not([lang="fa"]) .typo-card {
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+html:not([lang="fa"]) .typo-ui {
+  letter-spacing: -0.005em;
+}
+
+html:not([lang="fa"]) .typo-nav-pill {
+  letter-spacing: 0.01em;
+}
+
+html:not([lang="fa"]) .typo-chat {
+  letter-spacing: -0.004em;
+  line-height: 1.66;
+}
+
+html:not([lang="fa"]) .typo-editorial {
+  letter-spacing: -0.006em;
+  line-height: 1.72;
+}
+
+html:not([lang="fa"]) .typo-accent,
+html:not([lang="fa"]) .typo-calligraphy,
+html:not([lang="fa"]) .typo-handwritten {
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+html:not([lang="fa"]) .typo-hud,
+html:not([lang="fa"]) .typo-telemetry {
+  letter-spacing: 0.01em;
+}
+
+/* Persian RTL Ligature Protection & Vertical Rhythm */
+html[lang="fa"] :not(.katex):not(.katex *):not(.katex-display):not(.katex-display *):not(.MathJax):not(mjx-container *):not([dir="ltr"]):not(.font-mono):not(.typo-code):not(.typo-hud):not(.typo-telemetry):not(.typo-spec),
+[dir="rtl"] :not(.katex):not(.katex *):not(.katex-display):not(.katex-display *):not(.MathJax):not(mjx-container *):not([dir="ltr"]):not(.font-mono):not(.typo-code):not(.typo-hud):not(.typo-telemetry):not(.typo-spec) {
+  letter-spacing: 0 !important;
+}
+
+html[lang="fa"] .typo-hero,
+html[lang="fa"] .typo-display {
+  font-weight: 400;
+  font-synthesis-weight: none;
+  line-height: 1.24;
+}
+
+html[lang="fa"] header .typo-display,
+html[lang="fa"] nav .typo-display,
+html[lang="fa"] h2.typo-display,
+html[lang="fa"] header .typo-hero,
+html[lang="fa"] nav .typo-hero {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+html[lang="fa"] .typo-heading,
+html[lang="fa"] .typo-card {
+  line-height: 1.4;
+}
+
+html[lang="fa"] .typo-chat {
+  line-height: 1.82;
+}
+
+html[lang="fa"] .typo-editorial {
+  line-height: 1.95;
+}
+
+html[lang="fa"] .typo-accent,
+html[lang="fa"] .typo-calligraphy,
+html[lang="fa"] .typo-handwritten,
+[dir="rtl"] .typo-accent {
+  font-weight: 400;
+  line-height: 2.1;
+}
+
+/* ============================================================================
+   Chatbot & Markdown Prose Scoped Typography (LaTeX-Safe)
+   ============================================================================ */
+.ai-chat-prose {
+  font-family: var(--font-chat);
+}
+
+.ai-chat-prose[dir="rtl"] {
+  line-height: 1.82;
+}
+
+.ai-chat-prose[dir="ltr"] {
+  line-height: 1.66;
+}
+
+.ai-chat-prose :where(h1, h2, h3, h4, h5, h6):not(.katex):not(.katex *) {
+  font-family: var(--font-heading);
+}
+
+.ai-chat-prose :where(blockquote):not(.katex):not(.katex *) {
+  font-family: var(--font-accent);
+  font-style: normal;
+}
+
+.ai-chat-prose[dir="rtl"] :where(blockquote):not(.katex):not(.katex *) {
+  line-height: 2.1;
+}
+
+.ai-chat-prose[dir="ltr"] :where(blockquote):not(.katex):not(.katex *) {
+  font-style: italic;
+  line-height: 1.62;
+}
+
+.ai-chat-prose :where(p, ul, ol, li, table, th, td, a, strong, em):not(.katex):not(.katex *):not(.katex-display):not(.katex-display *):not(.MathJax):not(mjx-container *) {
+  font-family: inherit;
+}
+
+.ai-chat-prose--academic {
+  font-family: var(--font-editorial);
+}
+
+.ai-chat-prose--academic[dir="rtl"] {
+  line-height: 1.95;
+}
+
+.ai-chat-prose--academic[dir="ltr"] {
+  line-height: 1.72;
+}
+
+/* ============================================================================
+   Strict Code & LaTeX / KaTeX BiDi Isolation + Layout Safety
+   ZERO font-family / font-weight / letter-spacing / line-height overrides on .katex*
+   ============================================================================ */
+.font-mono,
+code,
+pre,
+.typo-code,
+.typo-spec {
+  font-family: var(--font-code);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+pre {
+  text-align: left;
+  overflow-x: auto;
+}
+
+.katex-mathml {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.katex,
+.katex-display {
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+}
+
+.katex {
+  display: inline-block;
+  margin-inline: 0.14em;
+}
+
+.katex-display {
+  display: block !important;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.5rem;
+  text-align: center;
+}
+
+.katex-display > .katex {
+  margin-inline: 0;
+}

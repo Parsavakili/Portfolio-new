@@ -15,6 +15,8 @@ import {
   DEFAULT_FAST_CHAT_MODEL_ID as BACKEND_DEFAULT_FAST_MODEL_ID,
   DIRECT_MODEL_BINDINGS as BACKEND_DIRECT_MODEL_BINDINGS,
 } from './modelConfig';
+import { resolveModelDisplayMeta } from '../../src/components/ai-assistant/dialogLayout';
+import { buildOptimizedPromptPackage } from './aiPromptOptimizer';
 import {
   buildNvidiaChatRequestPayload,
   buildNvidiaDecisionRequestPayload,
@@ -53,8 +55,8 @@ test('NVIDIA_MODEL_IDS, SMART_ORCHESTRATOR_MODEL_ID, and MAIN_MODEL_CHAIN are co
   assert.equal(isNvidiaModel('gemini-3.5-flash'), false);
   assert.equal(isNvidiaModel('smart-orchestrator'), false);
 
-  assert.equal(FRONTEND_DEFAULT_FAST_MODEL_ID, 'gemini-3.5-flash');
-  assert.equal(BACKEND_DEFAULT_FAST_MODEL_ID, 'gemini-3.5-flash');
+  assert.equal(FRONTEND_DEFAULT_FAST_MODEL_ID, 'nvidia/nemotron-3.5-bolt-e4b');
+  assert.equal(BACKEND_DEFAULT_FAST_MODEL_ID, 'nvidia/nemotron-3.5-bolt-e4b');
   assert.equal(isAnyOrchestrationMode(FRONTEND_DEFAULT_FAST_MODEL_ID), false);
   assert.equal(isSmartOrchestratorModel(FRONTEND_DEFAULT_FAST_MODEL_ID), false);
 
@@ -467,4 +469,46 @@ test('parseNvidiaSseLine, decision formatting, and secret redaction remain intac
     'Authorization: Bearer nvapi-ExampleSecretToken123456 failed'
   );
   assert.equal(redacted.includes('nvapi-ExampleSecretToken'), false);
+});
+
+test('fast default mode uses MAGMAI branding without model name, skips optimization, and can disable Bolt thinking', () => {
+  const rtlFast = resolveModelDisplayMeta(
+    FRONTEND_DEFAULT_FAST_MODEL_ID,
+    FRONTEND_DEFAULT_FAST_MODEL_ID,
+    true
+  );
+  assert.equal(rtlFast.isFastDirectActive, true);
+  assert.equal(rtlFast.activeModelDisplayShortLabel, 'حالت سریع · MAGMAI');
+
+  const ltrFast = resolveModelDisplayMeta(
+    FRONTEND_DEFAULT_FAST_MODEL_ID,
+    FRONTEND_DEFAULT_FAST_MODEL_ID,
+    false
+  );
+  assert.equal(ltrFast.isFastDirectActive, true);
+  assert.equal(ltrFast.activeModelDisplayShortLabel, 'Fast Direct · MAGMAI');
+
+  const autoFast = resolveModelDisplayMeta('auto', FRONTEND_DEFAULT_FAST_MODEL_ID, true);
+  assert.equal(autoFast.isFastDirectActive, true);
+  assert.equal(autoFast.activeModelDisplayShortLabel, 'حالت سریع · MAGMAI');
+
+  const customPreserved = resolveModelDisplayMeta('gemini-3.5-flash', FRONTEND_DEFAULT_FAST_MODEL_ID, false);
+  assert.equal(customPreserved.isFastDirectActive, false);
+  assert.equal(customPreserved.activeModelDisplayShortLabel, 'Gemini 3.5');
+
+  const boltFastPayload = buildNvidiaChatRequestPayload({
+    model: 'nvidia/nemotron-3.5-bolt-e4b',
+    systemInstruction: 'Direct assistant.',
+    stream: true,
+    enableThinking: false,
+    contents: [{ role: 'user', parts: [{ text: 'سلام' }] }],
+  });
+  assert.deepEqual(boltFastPayload.chat_template_kwargs, { enable_thinking: false });
+
+  const fastPkg = buildOptimizedPromptPackage({
+    rawPrompt: 'Explain Ohm law',
+    skipOptimizer: true,
+  });
+  assert.equal(fastPkg.optimizerApplied, false);
+  assert.equal(fastPkg.optimizedUserPrompt, 'Explain Ohm law');
 });

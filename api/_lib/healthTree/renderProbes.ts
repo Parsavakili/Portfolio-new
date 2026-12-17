@@ -1,0 +1,282 @@
+import {
+  getMaxConcurrentAiStreams,
+  getMaxConcurrentCrawls,
+  isRenderAiOnlyRuntime,
+  sampleResourceTelemetry,
+} from '../resourceGuard';
+import {
+  getAiRequestLog,
+  listAiDiagnosticModels,
+  pingAiModel,
+  runOrchestrationDiagnosticsSmoke,
+} from '../aiDiagnostics';
+import { resolveNvidiaApiKeyPool } from '../ai/nvidiaKeyPool';
+import { htMaskSecretsString } from './masking';
+import { htWorstStatus } from './vercelProbes';
+import type { HealthTreeMode, HealthTreeNode, HealthTreeStatus } from './types';
+
+function htCheckSlotHasKey(apiKeySlot: string, provider: string): boolean {
+  if (provider === 'gemini') {
+    return Boolean((process.env.GEMINI_API_KEY || '').trim());
+  }
+  if (provider === 'orcarouter') {
+    return Boolean((process.env.ORCAROUTER_API_KEY || '').trim());
+  }
+  if (provider === 'nvidia') {
+    const pool = resolveNvidiaApiKeyPool(process.env);
+    if (apiKeySlot === 'nvidia:chatbothelper') {
+      return pool.some((slot) => slot.label === 'chatbothelper');
+    }
+    if (apiKeySlot === 'nvidia:primary') {
+      return pool.some((slot) => slot.label === 'primary');
+    }
+    return pool.length > 0;
+  }
+  return false;
+}
+
+export async function htProbeRenderBranch(
+  mode: HealthTreeMode,
+  targetNodeId?: string
+): Promise<{
+  branchNode: HealthTreeNode;
+  telemetry: ReturnType<typeof sampleResourceTelemetry>;
+}> {
+  const telemetry = sampleResourceTelemetry();
+  const aiOnly = isRenderAiOnlyRuntime();
+  const allowedOrigins = String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const runtimeStatus: HealthTreeStatus =
+    telemetry.state === 'critical'
+      ? 'error'
+      : telemetry.state === 'warning'
+        ? 'warning'
+        : 'healthy';
+
+  const runtimeNode: HealthTreeNode = {
+    id: 'render-runtime',
+    labelEn: 'Render Process, RAM & Event Loop',
+    labelFa: 'پردازش Render، حافظه RAM و Event Loop',
+    branch: 'render',
+    status: runtimeStatus,
+    latencyMs: telemetry.eventLoopLagMs,
+    summaryEn: `RSS ${telemetry.rssMb}/${telemetry.rssLimitMb} MiB (${telemetry.rssPercent}%), lag ${telemetry.eventLoopLagMs}ms, streams ${telemetry.activeAiStreams}/${telemetry.maxAiStreams}.`,
+    summaryFa: `مصرف حافظه ${telemetry.rssMb} از ${telemetry.rssLimitMb} مگابایت (${telemetry.rssPercent}٪)، تاخیر حلقه ${telemetry.eventLoopLagMs}ms.`,
+    metrics: {
+      aiOnlyMode: aiOnly,
+      rssMb: telemetry.rssMb,
+      rssLimitMb: telemetry.rssLimitMb,
+      rssPercent: telemetry.rssPercent,
+      heapUsedMb: telemetry.heapUsedMb,
+      eventLoopLagMs: telemetry.eventLoopLagMs,
+      uptimeSec: telemetry.uptimeSec,
+      activeAiStreams: telemetry.activeAiStreams,
+      maxAiStreams: telemetry.maxAiStreams,
+      activeCrawls: telemetry.activeCrawls,
+      maxCrawls: telemetry.maxCrawls,
+      allowedOriginsCount: allowedOrigins.length,
+    },
+    ...(runtimeStatus !== 'healthy'
+      ? {
+          causeEn: `Memory pressure state is ${telemetry.state} (${telemetry.rssMb} MiB RSS).`,
+          causeFa: `فشار حافظه در وضعیت ${telemetry.state} (${telemetry.rssMb} مگابایت) قرار دارد.`,
+          fixStepsEn: [
+            'Lower concurrent streams or offload lightweight Gemini traffic to Vercel Smart Split.',
+          ],
+          fixStepsFa: [
+            'ترافیک سبک Gemini را روی Smart Split به Vercel هدایت کنید تا فشار رم Render کاهش یابد.',
+          ],
+        }
+      : {}),
+  };
+
+  const recentLog = getAiRequestLog(50);
+  const failedRecent = recentLog.filter((item) => item.status === 'failed').length;
+  const nvidiaPool = resolveNvidiaApiKeyPool(process.env);
+  const hasGemini = Boolean((process.env.GEMINI_API_KEY || '').trim());
+  const hasOrca = Boolean((process.env.ORCAROUTER_API_KEY || '').trim());
+
+  const routingNode: HealthTreeNode = {
+    id: 'render-routing-failover',
+    labelEn: 'Provider Keys & Dual Failover',
+    labelFa: 'کلیدهای API و Failover دوتایی',
+    branch: 'render',
+    status: !hasGemini && nvidiaPool.length === 0 ? 'error' : failedRecent > 10 ? 'warning' : 'healthy',
+    latencyMs: 0,
+    summaryEn: `Gemini: ${hasGemini ? 'ok' : 'missing'} | NVIDIA slots: ${nvidiaPool.length} | OrcaRouter: ${hasOrca ? 'ok' : 'off'} | Recent errors: ${failedRecent}/${recentLog.length}.`,
+    summaryFa: `Gemini: ${hasGemini ? 'فعال' : 'غایب'} | اسلات‌های NVIDIA: ${nvidiaPool.length} | OrcaRouter: ${hasOrca ? 'فعال' : 'خاموش'} | خطای اخیر: ${failedRecent}/${recentLog.length}.`,
+    metrics: {
+      geminiConfigured: hasGemini,
+      nvidiaSlotCount: nvidiaPool.length,
+      orcarouterConfigured: hasOrca,
+      recentRequests: recentLog.length,
+      recentFailures: failedRecent,
+    },
+    ...(!hasGemini
+      ? {
+          causeEn: 'GEMINI_API_KEY missing: terminal Gemini failover cannot execute here.',
+          causeFa: 'کلید GEMINI_API_KEY موجود نیست؛ مسیر پشتیبان Gemini کار نخواهد کرد.',
+          fixStepsEn: ['Set GEMINI_API_KEY in Render environment variables.'],
+          fixStepsFa: ['متغیر GEMINI_API_KEY را در تنظیمات محیطی Render قرار دهید.'],
+        }
+      : {}),
+  };
+
+  const smoke = runOrchestrationDiagnosticsSmoke();
+  const orchestrationNode: HealthTreeNode = {
+    id: 'render-orchestration',
+    labelEn: '4 Orchestration Modes & Conductor',
+    labelFa: '۴ حالت ارکستراسیون و رهبر سمفونی',
+    branch: 'render',
+    status: smoke.ok ? 'healthy' : 'error',
+    latencyMs: 0,
+    summaryEn: smoke.ok
+      ? `All ${smoke.modes.length} orchestration smoke checks passed (0 tokens).`
+      : 'One or more orchestration smoke checks failed.',
+    summaryFa: smoke.ok
+      ? `هر ${smoke.modes.length} بررسی حالت‌های ارکستراسیون موفق بود (۰ توکن).`
+      : 'یکی از بررسی‌های حالت‌های ارکستراسیون ناموفق بود.',
+    metrics: {
+      modesHealthy: smoke.modes.filter((m) => m.status === 'healthy').length,
+      modesTotal: smoke.modes.length,
+    },
+  };
+
+  const spiderNode: HealthTreeNode = {
+    id: 'render-spider',
+    labelEn: 'Spider Web Crawler Engine',
+    labelFa: 'موتور خزنده وب (Spider)',
+    branch: 'render',
+    status: telemetry.activeCrawls >= telemetry.maxCrawls ? 'warning' : 'healthy',
+    latencyMs: 0,
+    summaryEn: `Semaphore ${telemetry.activeCrawls}/${getMaxConcurrentCrawls()} active; ${aiOnly ? '5 pages/batch & 1.5 MB page cap active' : 'standard batch limits'}.`,
+    summaryFa: `سمافور خزنده ${telemetry.activeCrawls} از ${getMaxConcurrentCrawls()}؛ سقف صفحه ${aiOnly ? '۵ صفحه/بچ و ۱.۵ مگابایت' : 'عادی'}.`,
+    metrics: {
+      maxConcurrentCrawls: getMaxConcurrentCrawls(),
+      maxConcurrentAiStreams: getMaxConcurrentAiStreams(),
+      renderBatchCap: aiOnly ? 5 : 15,
+      renderStreamByteCapMb: 1.5,
+    },
+  };
+
+  const catalog = listAiDiagnosticModels();
+  const modelChildren: HealthTreeNode[] = [];
+  const shouldDeepPingAll =
+    mode === 'deep' && (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
+
+  for (const entry of catalog) {
+    const nodeId = `model:${entry.internalModelId}`;
+    const shouldPingThis = shouldDeepPingAll || targetNodeId === nodeId;
+    const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
+
+    if (shouldPingThis) {
+      const ping = await pingAiModel(entry.internalModelId, entry.apiKeySlot);
+      const nodeStatus: HealthTreeStatus =
+        ping.status === 'healthy'
+          ? 'healthy'
+          : ping.status === 'slow'
+            ? 'degraded'
+            : ping.status === 'missing_key'
+              ? 'unconfigured'
+              : 'error';
+      modelChildren.push({
+        id: nodeId,
+        labelEn: entry.internalModelId,
+        labelFa: entry.internalModelId,
+        branch: 'render',
+        status: nodeStatus,
+        latencyMs: ping.totalMs,
+        summaryEn:
+          ping.status === 'missing_key'
+            ? `Missing API key in slot ${entry.apiKeySlot}.`
+            : `Live ping ${ping.status} in ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
+        summaryFa:
+          ping.status === 'missing_key'
+            ? `کلید API در اسلات ${entry.apiKeySlot} تنظیم نشده است.`
+            : `تست زنده: ${ping.status} در ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
+        metrics: {
+          provider: entry.provider,
+          apiKeySlot: ping.apiKeySlot,
+          supportsStreaming: ping.supportsStreaming,
+          httpStatus: ping.httpStatus,
+          ttftMs: ping.ttftMs,
+        },
+        ...(ping.rawError
+          ? {
+              causeEn: htMaskSecretsString(ping.rawError),
+              causeFa: `خطای مدل: ${htMaskSecretsString(ping.rawError)}`,
+            }
+          : {}),
+      });
+    } else {
+      const lastEntry = recentLog.find((r) => r.modeOrModelId === entry.internalModelId);
+      const quickStatus: HealthTreeStatus = !keyReady
+        ? 'unconfigured'
+        : lastEntry?.status === 'failed'
+          ? 'warning'
+          : 'healthy';
+      modelChildren.push({
+        id: nodeId,
+        labelEn: entry.internalModelId,
+        labelFa: entry.internalModelId,
+        branch: 'render',
+        status: quickStatus,
+        latencyMs: lastEntry ? lastEntry.elapsedMs : null,
+        summaryEn: !keyReady
+          ? `Missing API key (${entry.apiKeySlot}).`
+          : lastEntry
+            ? `Key ready (${entry.apiKeySlot}); last request ${lastEntry.status} (${lastEntry.elapsedMs}ms).`
+            : `Key ready (${entry.apiKeySlot}); 0-token quick check passed.`,
+        summaryFa: !keyReady
+          ? `کلید API تنظیم نشده (${entry.apiKeySlot}).`
+          : lastEntry
+            ? `کلید آماده (${entry.apiKeySlot})؛ آخرین درخواست ${lastEntry.status} (${lastEntry.elapsedMs}ms).`
+            : `کلید آماده (${entry.apiKeySlot})؛ بدون مصرف توکن تایید شد.`,
+        metrics: {
+          provider: entry.provider,
+          apiKeySlot: entry.apiKeySlot,
+          keyReady,
+          lastStatus: lastEntry?.status ?? null,
+        },
+      });
+    }
+  }
+
+  const modelsCatalogNode: HealthTreeNode = {
+    id: 'render-model-catalog',
+    labelEn: `AI Model Catalog (${modelChildren.length})`,
+    labelFa: `کاتالوگ مدل‌های هوش مصنوعی (${modelChildren.length})`,
+    branch: 'render',
+    status: htWorstStatus(modelChildren.map((m) => m.status)),
+    latencyMs: null,
+    summaryEn: `${modelChildren.filter((m) => m.status === 'healthy').length}/${modelChildren.length} models ready (${mode} scan).`,
+    summaryFa: `${modelChildren.filter((m) => m.status === 'healthy').length} از ${modelChildren.length} مدل آماده است (اسکن ${mode === 'deep' ? 'عمیق' : 'سریع'}).`,
+    children: modelChildren,
+  };
+
+  const children = [
+    runtimeNode,
+    routingNode,
+    orchestrationNode,
+    spiderNode,
+    modelsCatalogNode,
+  ];
+
+  return {
+    telemetry,
+    branchNode: {
+      id: 'render-branch',
+      labelEn: 'Render AI & Spider Backend',
+      labelFa: 'سرور AI و خزنده Render',
+      branch: 'render',
+      status: htWorstStatus(children.map((c) => c.status)),
+      latencyMs: telemetry.eventLoopLagMs,
+      summaryEn: `RAM ${telemetry.rssMb}/${telemetry.rssLimitMb} MiB | ${children.filter((c) => c.status === 'healthy').length}/${children.length} subsystems healthy.`,
+      summaryFa: `حافظه ${telemetry.rssMb}/${telemetry.rssLimitMb} مگابایت | ${children.filter((c) => c.status === 'healthy').length} از ${children.length} زیرسیستم سالم.`,
+      children,
+    },
+  };
+}

@@ -24,8 +24,8 @@ import {
   type UrlPolicyOptions,
 } from '../deterministic/deterministicPipeline';
 import {
-  buildAiEndpointUrl,
   createVercelFallbackFetch,
+  resolveSmartAiTarget,
 } from '../../utils/aiBackendRouting';
 
 export const SPIDER_USER_AGENT =
@@ -557,9 +557,17 @@ export async function streamSpiderCrawlFromBackend(
     headers.Authorization = `Bearer ${request.authBearerToken}`;
   }
 
-  const crawlUrl = request.endpoint ?? buildAiEndpointUrl('/api/scraper/crawl');
+  const crawlUrl =
+    request.endpoint ??
+    resolveSmartAiTarget({
+      apiPath: '/api/scraper/crawl',
+      routingMode: 'render-first',
+      isPipeline: true,
+    }).primaryUrl;
   const transportFetch = createVercelFallbackFetch('/api/scraper/crawl', {
     fetchImpl: request.fetchImpl,
+    routingMode: 'render-first',
+    isPipeline: true,
   });
 
   await zeroTimeoutStreamFetch({

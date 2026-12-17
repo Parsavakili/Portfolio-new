@@ -7,6 +7,17 @@ import {
   gatewayTierPolicies,
   type GatewayActorIdentity,
 } from './llmGateway';
+import {
+  RENDER_MAX_CRAWL_PAGES,
+  RENDER_MAX_HTML_BYTES,
+  crawlJobSemaphore,
+  enforceBoundedMap,
+  isRenderAiOnlyRuntime,
+  readStreamedTextBounded,
+  registerMemoryPruner,
+  sendRenderFallback503,
+  type SemaphorePermit,
+} from './resourceGuard';
 
 /**
  * Zero-Token Backend Spider Crawler Proxy (`/api/scraper/crawl`)
@@ -24,7 +35,17 @@ import {
 const SPIDER_PROXY_USER_AGENT =
   'ParsaAISpider/2.0 (+https://parsa-vakili.dev/bot)';
 
+const SPIDER_DAILY_MAX_ENTRIES = 1500;
 const spiderDailyCrawlCounts = new Map<string, { dayKey: string; count: number }>();
+
+registerMemoryPruner('spiderDailyCrawlCounts', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  return enforceBoundedMap(
+    spiderDailyCrawlCounts,
+    SPIDER_DAILY_MAX_ENTRIES,
+    (entry) => entry.dayKey !== today
+  );
+});
 
 const SPIDER_LOW_VALUE_RX: RegExp[] = [
   /\/(?:login|log-in|signin|sign-in|signup|sign-up|register|logout|auth|oauth|forgot-password)(?:\/|$|\?)/i,
@@ -489,10 +510,13 @@ export async function handleSpiderCrawlProxy(
     strategy === 'single'
       ? 0
       : Math.max(0, Math.min(4, Number(body.maxDepth) || 1));
-  const requestedPages =
+  const rawRequestedPages =
     strategy === 'single'
       ? 1
       : Math.max(1, Math.min(100, Number(body.maxPages) || 10));
+  const requestedPages = isRenderAiOnlyRuntime()
+    ? Math.min(rawRequestedPages, RENDER_MAX_CRAWL_PAGES)
+    : rawRequestedPages;
   const wantJs = body.jsRendering === true;
 
   const cta: 'signin' | 'upgrade' = actor.tier === 'guest' ? 'signin' : 'upgrade';
@@ -550,12 +574,30 @@ export async function handleSpiderCrawlProxy(
       return;
     }
     spiderDailyCrawlCounts.set(actor.subjectId, { dayKey, count: todayCount + 1 });
+    enforceBoundedMap(spiderDailyCrawlCounts, SPIDER_DAILY_MAX_ENTRIES, (entry) => entry.dayKey !== dayKey);
   }
 
   const seedCheck = await spiderVerifyPublicUrlDns(body.seedUrl);
   if (!seedCheck.ok) {
     res.status(400).json({ error: seedCheck.reason });
     return;
+  }
+
+  let crawlPermit: SemaphorePermit | null = null;
+  if (isRenderAiOnlyRuntime()) {
+    crawlPermit = crawlJobSemaphore.tryAcquire();
+    if (!crawlPermit) {
+      sendRenderFallback503(
+        res,
+        'RENDER_CAPACITY_LIMIT',
+        'Render crawl slot is currently busy (max concurrent crawls reached).',
+        {
+          activeCrawls: crawlJobSemaphore.activeCount(),
+          maxCrawls: crawlJobSemaphore.maxCount(),
+        }
+      );
+      return;
+    }
   }
 
   const sameDomain = body.sameDomain !== false;
@@ -592,7 +634,7 @@ export async function handleSpiderCrawlProxy(
   };
   req.on('close', onClose);
 
-  // Proxy-safe zero-timeout SSE headers + 12s heartbeat
+  // Proxy-safe zero-timeout SSE headers + immediate & 10s heartbeat
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -601,11 +643,8 @@ export async function handleSpiderCrawlProxy(
 
   let activeUrl = seedCheck.url;
   let activeStage = 'crawling';
-  const heartbeat = setInterval(() => {
-    if (res.writableEnded || res.destroyed) {
-      clearInterval(heartbeat);
-      return;
-    }
+  const sendHeartbeat = () => {
+    if (res.writableEnded || res.destroyed) return;
     res.write(
       spiderSseFrame('heartbeat', {
         jobId,
@@ -616,6 +655,14 @@ export async function handleSpiderCrawlProxy(
         timestamp: new Date().toISOString(),
       })
     );
+  };
+  sendHeartbeat();
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      clearInterval(heartbeat);
+      return;
+    }
+    sendHeartbeat();
   }, GATEWAY_HEARTBEAT_INTERVAL_MS);
 
   const seedHost = new URL(seedCheck.url).hostname.toLowerCase().replace(/^www\./, '');
@@ -683,12 +730,15 @@ export async function handleSpiderCrawlProxy(
                 abortController.signal
               );
               rules = rFetch.response.ok
-                ? spiderParseRobots(await rFetch.response.text())
+                ? spiderParseRobots(
+                    (await readStreamedTextBounded(rFetch.response, 128_000, abortController.signal)).text
+                  )
                 : { disallow: [], allow: [], crawlDelayMs: 0, sitemaps: [] };
             } catch {
               rules = { disallow: [], allow: [], crawlDelayMs: 0, sitemaps: [] };
             }
             robotsCache.set(parsedNext.origin, rules);
+            enforceBoundedMap(robotsCache, 64);
           }
           crawlDelayMs = Math.max(200, rules.crawlDelayMs);
           if (!spiderRobotsAllowed(parsedNext.pathname, rules)) {
@@ -786,7 +836,12 @@ export async function handleSpiderCrawlProxy(
           continue;
         }
 
-        let html = (await fetchedRes.text()).slice(0, 1_500_000);
+        const boundedHtml = await readStreamedTextBounded(
+          fetchedRes,
+          RENDER_MAX_HTML_BYTES,
+          abortController.signal
+        );
+        let html = boundedHtml.text;
         let renderedViaJs = false;
 
         // Optional JS rendering ONLY when deterministic empty-SPA check triggers
@@ -983,6 +1038,8 @@ export async function handleSpiderCrawlProxy(
             discoveredCount: visited.size,
           })
         );
+      } finally {
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
 
@@ -1011,6 +1068,7 @@ export async function handleSpiderCrawlProxy(
       res.end();
     }
   } finally {
+    crawlPermit?.release();
     clearInterval(heartbeat);
     req.off('close', onClose);
   }

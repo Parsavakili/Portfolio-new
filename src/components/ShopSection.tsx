@@ -308,7 +308,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 </h2>
               )}
 
-              <p className="mt-3.5 max-w-2xl text-[15px] text-slate-600 sm:text-[17px] dark:text-slate-300">
+              <p className="typo-editorial mt-3.5 max-w-2xl text-[15px] text-slate-600 sm:text-[17px] dark:text-slate-300">
                 {(isFa ? siteSettings.shopSubtitleFa : siteSettings.shopSubtitleEn).trim() ||
                   t.shop.subtitle}
               </p>
@@ -431,7 +431,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          <p className="typo-card text-xs font-bold text-slate-900 dark:text-white">
                             {g.title}
                           </p>
                           <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -499,7 +499,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               'featured-spotlight': '3d',
                             }))
                           }
-                          className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                          className={`typo-hud inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
                             featuredShow3d
                               ? 'bg-cyan-400 text-[#020617]'
                               : 'text-slate-200 hover:bg-white/12 hover:text-white'
@@ -516,7 +516,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                               'featured-spotlight': 'gallery',
                             }))
                           }
-                          className={`inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
+                          className={`typo-hud inline-flex min-h-[26px] items-center gap-1 rounded-full px-2.5 font-mono text-[10px] font-semibold transition-colors ${
                             !featuredShow3d
                               ? 'bg-cyan-400 text-[#020617]'
                               : 'text-slate-200 hover:bg-white/12 hover:text-white'
@@ -1043,7 +1043,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                                     [product.id]: '3d',
                                   }));
                                 }}
-                                className={`inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
+                                className={`typo-hud inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
                                   show3dViewer
                                     ? 'bg-cyan-400 text-[#020617]'
                                     : 'text-slate-200 hover:bg-white/12 hover:text-white'
@@ -1061,7 +1061,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                                     [product.id]: 'gallery',
                                   }));
                                 }}
-                                className={`inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
+                                className={`typo-hud inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold transition-colors ${
                                   !show3dViewer
                                     ? 'bg-cyan-400 text-[#020617]'
                                     : 'text-slate-200 hover:bg-white/12 hover:text-white'
@@ -1075,7 +1075,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             galleryCount > 1 && (
                               <div
                                 dir="ltr"
-                                className="pointer-events-none absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/70 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-100 backdrop-blur-md"
+                                className="typo-hud pointer-events-none absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/70 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-100 backdrop-blur-md"
                               >
                                 <Images className="h-3 w-3" aria-hidden="true" />
                                 <span>{galleryCount}</span>
@@ -1276,7 +1276,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               <div className="mt-9 border-t border-slate-200/70 pt-6 dark:border-white/10">
                 <div className="mb-3 flex items-center gap-2">
                   <History className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="typo-heading text-sm font-bold text-slate-900 dark:text-white">
                     {t.shop.recentlyViewedTitle}
                   </h3>
                 </div>
@@ -1297,10 +1297,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           className="h-14 w-16 shrink-0 rounded-xl border border-slate-200/80 object-cover dark:border-white/10"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-bold text-slate-950 dark:text-white">
+                          <p className="typo-card truncate text-xs font-bold text-slate-950 dark:text-white">
                             {recentTitle}
                           </p>
-                          <p className="mt-1 font-mono text-[11px] font-semibold tabular-nums text-cyan-700 dark:text-cyan-300">
+                          <p className="typo-telemetry mt-1 font-mono text-[11px] font-semibold tabular-nums text-cyan-700 dark:text-cyan-300">
                             {formatShopPrice(
                               recentPrices.unitToman,
                               recentPrices.unitUsd,

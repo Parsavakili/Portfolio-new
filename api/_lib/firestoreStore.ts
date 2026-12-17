@@ -354,6 +354,11 @@ function normalizeCredentialValue(value: string): string {
   // Accept the URL-safe alphabet too (it appears when a value round-trips
   // through a URL-safe encoder).
   v = v.replace(/-/g, '+').replace(/_/g, '/');
+  // Restore missing standard base64 padding if stripped by a dashboard/encoder.
+  const remainder = v.length % 4;
+  if (remainder === 2 || remainder === 3) {
+    v += '='.repeat(4 - remainder);
+  }
   return v;
 }
 
@@ -364,11 +369,16 @@ function normalizeCredentialValue(value: string): string {
  */
 function asServiceAccount(candidate: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(candidate) as Record<string, unknown>;
-    if (typeof parsed.private_key === 'string') {
-      parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+    let parsed: unknown = JSON.parse(candidate);
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
     }
-    if (parsed.type === 'service_account' && parsed.private_key) return parsed;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    if (typeof record.private_key === 'string') {
+      record.private_key = record.private_key.replace(/\\n/g, '\n');
+    }
+    if (record.type === 'service_account' && record.private_key) return record;
     return null;
   } catch {
     return null;
@@ -391,7 +401,7 @@ function looksLikeBase64(value: string): boolean {
  *
  * Accepted sources:
  *   FIREBASE_SERVICE_ACCOUNT_JSON        -- the JSON, ideally on one line
- *   FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 -- the same JSON, base64-encoded
+ *   FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 -- the same JSON, base64-encoded (or raw JSON)
  *   GOOGLE_APPLICATION_CREDENTIALS_JSON  -- JSON (NOT a file path)
  */
 export function readServiceAccount(): Record<string, unknown> | null {
@@ -402,11 +412,18 @@ export function readServiceAccount(): Record<string, unknown> | null {
   ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 
   for (const rawValue of rawValues) {
-    // 1. Straight JSON in whichever variable it landed.
-    const direct = asServiceAccount(rawValue.trim());
+    const trimmed = rawValue.trim();
+    // 1. Straight JSON in whichever variable it landed (including dashboard-quoted JSON).
+    const direct = asServiceAccount(trimmed);
     if (direct) return direct;
 
-    // 2. Base64, in whichever variable it landed.
+    const unquoted = trimmed.replace(/^["']+|["']+$/g, '').trim();
+    if (unquoted && unquoted !== trimmed) {
+      const directUnquoted = asServiceAccount(unquoted);
+      if (directUnquoted) return directUnquoted;
+    }
+
+    // 2. Base64 (padded, unpadded, or URL-safe), in whichever variable it landed.
     const cleaned = normalizeCredentialValue(rawValue);
     if (!looksLikeBase64(cleaned)) continue;
     const decoded = Buffer.from(cleaned, 'base64').toString('utf8');

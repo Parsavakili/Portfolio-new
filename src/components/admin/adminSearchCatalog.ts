@@ -24,7 +24,8 @@ export type AdminTabId =
   | 'shop_orders'
   | 'shop_customers'
   | 'shop_behavior'
-  | 'shop_alerts';
+  | 'shop_alerts'
+  | 'site_health_tree';
 
 export interface AdminSettingSearchEntry {
   id: string;
@@ -404,6 +405,34 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
     groupEn: 'Backup & Reset',
     groupFa: 'بکاپ و بازنشانی',
     keywords: ['backup', 'export', 'import', 'reset', 'json', 'بکاپ', 'پشتیبان', 'بازنشانی'],
+  },
+  {
+    id: 'site-health-tree',
+    tab: 'site_health_tree',
+    labelEn: 'Full-Site Health Tree & Debug Inspector',
+    labelFa: 'درخت سلامت کل سایت و عیب‌یابی زنده',
+    groupEn: 'Health & Diagnostics',
+    groupFa: 'سلامت و عیب‌یابی',
+    keywords: [
+      'health',
+      'tree',
+      'debug',
+      'diagnostics',
+      'render',
+      'vercel',
+      'firestore',
+      'smtp',
+      'failover',
+      'ram',
+      'rss',
+      'درخت',
+      'سلامت',
+      'دیباگ',
+      'خطایابی',
+      'رندر',
+      'فایربیس',
+      'ایمیل',
+    ],
   },
 ];
 

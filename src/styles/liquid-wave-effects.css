@@ -1,0 +1,323 @@
+/* ============================================================================
+   Liquid Glass Navigation Click Physics & Synchronized Waving Text
+   ============================================================================ */
+@keyframes lg-nav-capsule-pulse {
+  0% {
+    transform: scale(1, 1);
+  }
+  20% {
+    transform: scale(1.022, 0.976);
+  }
+  48% {
+    transform: scale(0.99, 1.012);
+  }
+  74% {
+    transform: scale(1.006, 0.995);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes lg-nav-liquid-squish {
+  0% {
+    transform: scale(0.9, 0.9);
+  }
+  18% {
+    transform: scale(1.13, 0.87) skewX(-3.2deg);
+  }
+  38% {
+    transform: scale(0.94, 1.09) skewX(2.6deg);
+  }
+  58% {
+    transform: scale(1.045, 0.965) skewX(-1.4deg);
+  }
+  78% {
+    transform: scale(0.985, 1.018) skewX(0.7deg);
+  }
+  100% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+}
+
+@keyframes lg-btn-liquid-wave {
+  0% {
+    transform: scale(0.91, 0.91) skewX(0deg);
+  }
+  18% {
+    transform: scale(1.12, 0.88) skewX(-4deg);
+  }
+  38% {
+    transform: scale(0.95, 1.08) skewX(3.2deg);
+  }
+  58% {
+    transform: scale(1.04, 0.97) skewX(-1.6deg);
+  }
+  78% {
+    transform: scale(0.99, 1.015) skewX(0.8deg);
+  }
+  100% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+}
+
+@keyframes lg-nav-droplet-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.1);
+    opacity: 0.98;
+  }
+  40% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.15);
+    opacity: 0;
+  }
+}
+
+@keyframes lg-nav-droplet-ripple-echo {
+  0% {
+    transform: translate(-50%, -50%) scale(0.08);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.82;
+  }
+  58% {
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.85);
+    opacity: 0;
+  }
+}
+
+@keyframes lg-nav-sheen-sweep {
+  0% {
+    transform: translateX(-130%) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translateX(225%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes lg-nav-text-wave {
+  0% {
+    transform: translateY(0px) scaleX(1) scaleY(1) skewX(0deg);
+  }
+  16% {
+    transform: translateY(-4.5px) scaleX(1.06) scaleY(1.12) skewX(-7.5deg);
+  }
+  36% {
+    transform: translateY(3.2px) scaleX(0.95) scaleY(0.9) skewX(6.5deg);
+  }
+  56% {
+    transform: translateY(-2.1px) scaleX(1.03) scaleY(1.05) skewX(-3.5deg);
+  }
+  76% {
+    transform: translateY(1.1px) scaleX(0.99) scaleY(0.98) skewX(1.6deg);
+  }
+  100% {
+    transform: translateY(0px) scaleX(1) scaleY(1) skewX(0deg);
+  }
+}
+
+.lg-nav-capsule {
+  transition: box-shadow 280ms ease;
+}
+
+.lg-nav-capsule--rippling,
+[data-lg-capsule-wave="true"] {
+  animation: lg-nav-capsule-pulse 720ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.78),
+    inset 0 -1px 0 rgb(var(--accent-rgb) / 0.34),
+    inset 0 0 0 1.25px rgb(var(--accent-rgb) / 0.52),
+    0 12px 36px -6px rgb(var(--accent-rgb) / 0.38);
+}
+
+.lg-nav-tab {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lg-nav-pill-body {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.lg-nav-pill-body--waving {
+  animation: lg-nav-liquid-squish 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-nav-ripple-burst {
+  position: absolute;
+  left: var(--wave-x, 50%);
+  top: var(--wave-y, 50%);
+  width: var(--ripple-size, 84px);
+  height: var(--ripple-size, 84px);
+  border-radius: 9999px;
+  border: 2px solid rgb(255 255 255 / 0.86);
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    circle,
+    rgb(255 255 255 / 0.72) 0%,
+    rgb(var(--accent-rgb) / 0.58) 34%,
+    rgb(255 255 255 / 0.28) 58%,
+    transparent 74%
+  );
+  box-shadow:
+    0 0 22px rgb(var(--accent-rgb) / 0.68),
+    inset 0 0 12px rgb(255 255 255 / 0.68);
+  animation: lg-nav-droplet-ripple 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lg-nav-ripple-burst--echo {
+  border-width: 1.5px;
+  border-color: rgb(var(--accent-rgb) / 0.85);
+  background: radial-gradient(
+    circle,
+    transparent 38%,
+    rgb(var(--accent-rgb) / 0.42) 60%,
+    rgb(255 255 255 / 0.45) 72%,
+    transparent 82%
+  );
+  box-shadow:
+    0 0 16px rgb(var(--accent-rgb) / 0.52),
+    inset 0 0 8px rgb(255 255 255 / 0.42);
+  animation: lg-nav-droplet-ripple-echo 760ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
+}
+
+.lg-nav-sheen-sweep {
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 52%;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.52) 48%,
+    rgb(var(--accent-rgb) / 0.28) 68%,
+    transparent 100%
+  );
+  animation: lg-nav-sheen-sweep 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Vivid caustic contrast in Light Mode so liquid click waves pop cleanly on white/slate glass */
+html:not(.dark) .lg-nav-ripple-burst {
+  border-color: rgb(var(--accent-rgb) / 0.92);
+  background: radial-gradient(
+    circle,
+    rgb(var(--accent-rgb) / 0.52) 0%,
+    rgb(14 165 233 / 0.38) 38%,
+    rgb(16 185 129 / 0.24) 62%,
+    transparent 76%
+  );
+  box-shadow:
+    0 0 18px rgb(var(--accent-rgb) / 0.52),
+    inset 0 0 10px rgb(255 255 255 / 0.78);
+}
+
+html:not(.dark) .lg-nav-ripple-burst--echo {
+  border-color: rgb(14 165 233 / 0.85);
+  background: radial-gradient(
+    circle,
+    transparent 42%,
+    rgb(var(--accent-rgb) / 0.34) 64%,
+    rgb(16 185 129 / 0.24) 76%,
+    transparent 86%
+  );
+}
+
+html:not(.dark) .lg-nav-sheen-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(var(--accent-rgb) / 0.36) 46%,
+    rgb(255 255 255 / 0.65) 60%,
+    transparent 100%
+  );
+}
+
+html:not(.dark) .lg-global-ripple-portal {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.88),
+    inset 0 0 0 1px rgb(var(--accent-rgb) / 0.38),
+    0 0 20px rgb(var(--accent-rgb) / 0.32);
+}
+
+.lg-nav-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+}
+
+.lg-nav-label--waving {
+  filter: url(#hud-nav-liquid-wave);
+  text-shadow:
+    0 0 14px rgb(var(--accent-rgb) / 0.76),
+    0 1px 3px rgb(0 0 0 / 0.45);
+}
+
+.lg-nav-word {
+  display: inline-block;
+  transform-origin: center 65%;
+  will-change: transform;
+}
+
+.lg-nav-label--waving .lg-nav-word,
+[data-lg-waving="full"] .lg-nav-word {
+  animation: lg-nav-text-wave 780ms cubic-bezier(0.25, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--word-idx, 0) * 65ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-nav-capsule--rippling,
+  [data-lg-capsule-wave="true"],
+  .lg-nav-pill-body--waving,
+  .lg-nav-ripple-burst,
+  .lg-nav-ripple-burst--echo,
+  .lg-nav-sheen-sweep,
+  .lg-nav-label--waving .lg-nav-word,
+  [data-lg-waving],
+  [data-lg-waving] > *,
+  [data-lg-waving] .lg-nav-word {
+    animation: none !important;
+  }
+  .lg-nav-label--waving,
+  [data-lg-waving] {
+    filter: none !important;
+  }
+}
+
+html[data-liquid-wave="off"] .lg-nav-capsule--rippling,
+html[data-liquid-wave="off"] [data-lg-capsule-wave="true"],
+html[data-liquid-wave="off"] .lg-nav-pill-body--waving,
+html[data-liquid-wave="off"] .lg-nav-ripple-burst,
+html[data-liquid-wave="off"] .lg-nav-ripple-burst--echo,
+html[data-liquid-wave="off"] .lg-nav-sheen-sweep,
+html[data-liquid-wave="off"] .lg-nav-label--waving .lg-nav-word,
+html[data-liquid-wave="off"] [data-lg-waving],
+html[data-liquid-wave="off"] [data-lg-waving] > *,
+html[data-liquid-wave="off"] [data-lg-waving] .lg-nav-word {
+  animation: none !important;
+}
+
+html[data-liquid-wave="off"] .lg-nav-label--waving,
+html[data-liquid-wave="off"] [data-lg-waving] {
+  filter: none !important;
+}

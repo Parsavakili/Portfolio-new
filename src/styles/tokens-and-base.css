@@ -1,0 +1,189 @@
+@theme {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --font-display: var(--font-hero);
+  --font-heading: var(--font-heading);
+  --font-card: var(--font-heading);
+  --font-hud: var(--font-hud);
+  --color-accent: var(--accent-primary);
+  --color-cyan-200: color-mix(in srgb, var(--accent-primary) 42%, white);
+  --color-cyan-300: color-mix(in srgb, var(--accent-primary) 65%, white);
+  --color-cyan-400: color-mix(in srgb, var(--accent-primary) 86%, white);
+  --color-cyan-500: var(--accent-primary);
+  --color-cyan-600: color-mix(in srgb, var(--accent-primary) 84%, black);
+  --color-cyan-700: color-mix(in srgb, var(--accent-primary) 70%, black);
+  --color-cyan-800: color-mix(in srgb, var(--accent-primary) 54%, black);
+  --color-cyan-900: color-mix(in srgb, var(--accent-primary) 38%, black);
+  --color-cyan-950: color-mix(in srgb, var(--accent-primary) 22%, black);
+  --color-emerald-300: color-mix(in srgb, var(--accent-secondary) 68%, white);
+  --color-emerald-400: color-mix(in srgb, var(--accent-secondary) 88%, white);
+  --color-emerald-500: var(--accent-secondary);
+  --color-emerald-600: color-mix(in srgb, var(--accent-secondary) 84%, black);
+  --color-emerald-700: color-mix(in srgb, var(--accent-secondary) 70%, black);
+  --color-emerald-800: color-mix(in srgb, var(--accent-secondary) 54%, black);
+}
+
+@layer base {
+  :root {
+    --font-en-display: var(--font-hero);
+    --font-en-heading: var(--font-heading);
+    --font-en-card: var(--font-heading);
+    --font-en-hud: var(--font-hud);
+    --font-en-nav: var(--font-ui);
+    --font-en-telemetry: var(--font-hud);
+    --font-en-body: var(--font-ui);
+    --font-en-ui: var(--font-ui);
+    --font-en-calligraphy: var(--font-accent);
+    --font-en-handwritten: var(--font-accent);
+
+    --font-fa-display: var(--font-hero);
+    --font-fa-heading: var(--font-heading);
+    --font-fa-card: var(--font-heading);
+    --font-fa-hud: var(--font-hud);
+    --font-fa-nav: var(--font-ui);
+    --font-fa-telemetry: var(--font-hud);
+    --font-fa-body: var(--font-ui);
+    --font-fa-ui: var(--font-ui);
+    --font-fa-calligraphy: var(--font-accent);
+    --font-fa-handwritten: var(--font-accent);
+
+    --font-mono-tech: var(--font-code);
+    --font-mono-spec: var(--font-code);
+
+    --font-display-active: var(--font-hero);
+    --font-heading-active: var(--font-heading);
+    --font-card-active: var(--font-heading);
+    --font-hud-active: var(--font-hud);
+    --font-nav-active: var(--font-ui);
+    --font-telemetry-active: var(--font-hud);
+    --font-sans-active: var(--font-ui);
+    --font-ui-active: var(--font-ui);
+    --font-calligraphy-active: var(--font-accent);
+    --font-handwritten-active: var(--font-accent);
+    --font-sans: var(--font-ui);
+    --font-mono: var(--font-code);
+
+    --accent-primary: #00E5FF;
+    --accent-rgb: 0 229 255;
+    --accent-secondary: #10B981;
+    --accent-secondary-rgb: 16 185 129;
+    --surface-dark-bg: #0A0E17;
+    --surface-light-bg: #F8FAFC;
+    --font-scale: 100%;
+    --glass-blur-scale: 1;
+    --liquid-wave-scale: 1;
+  }
+
+  html {
+    font-family: var(--font-ui);
+    font-size: var(--font-scale, 100%);
+    line-height: 1.56;
+    scroll-padding-top: 5rem;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  body {
+    font-family: var(--font-ui);
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  html[lang="fa"] {
+    --font-sans: var(--font-ui);
+    font-family: var(--font-ui);
+    line-height: 1.8;
+  }
+
+  html[lang="fa"] body {
+    font-family: var(--font-ui);
+  }
+
+  /* Optical display & heading tuning — English LTR */
+  html:not([lang="fa"]) h1 {
+    font-family: var(--font-display-active);
+    letter-spacing: -0.032em;
+    line-height: 1.07;
+    text-wrap: balance;
+  }
+
+  html:not([lang="fa"]) h2 {
+    font-family: var(--font-heading-active);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  html:not([lang="fa"]) h3,
+  html:not([lang="fa"]) h4 {
+    font-family: var(--font-card-active);
+    letter-spacing: -0.008em;
+    word-spacing: 0.03em;
+    line-height: 1.28;
+    text-wrap: balance;
+  }
+
+  /* Optical display & heading tuning — Persian RTL */
+  html[lang="fa"] h1 {
+    font-family: var(--font-display-active);
+    font-weight: 400;
+    font-synthesis-weight: none;
+    line-height: 1.24;
+    text-wrap: balance;
+  }
+
+  html[lang="fa"] h2 {
+    font-family: var(--font-heading-active);
+    line-height: 1.38;
+    text-wrap: balance;
+  }
+
+  html[lang="fa"] h3,
+  html[lang="fa"] h4 {
+    font-family: var(--font-card-active);
+    line-height: 1.46;
+    text-wrap: balance;
+  }
+
+  /* Prevent iOS Safari / mobile browser forced auto-zoom when focusing inputs < 16px */
+  @media (max-width: 767px), (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+@layer utilities {
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+html[lang="fa"] [dir="ltr"].font-mono,
+html[lang="fa"] [dir="ltr"].typo-spec,
+html[lang="fa"] .typo-telemetry[dir="ltr"],
+html[lang="fa"] .typo-hud[dir="ltr"] {
+  font-family: var(--font-hud);
+  letter-spacing: 0.015em !important;
+}
+
+html[lang="fa"] p:not(.typo-hud):not(.typo-telemetry):not(.typo-spec):not(.typo-accent):not(.typo-calligraphy):not(.typo-handwritten):not(.katex):not(.katex *):not([class*="leading-"]) {
+  line-height: 1.75;
+}

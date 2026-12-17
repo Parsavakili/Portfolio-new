@@ -62,13 +62,18 @@ export default defineConfig(({ command }) => ({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/manifest\.webmanifest$/],
-        // Keep rarely-used, heavyweight experiences out of the install/update
-        // precache. They are cached the first time a visitor opens the feature.
+        // Keep rarely-used, heavyweight experiences and media out of the install/update
+        // precache. Images are cached lazily via runtimeCaching; videos stream directly.
         globIgnores: [
           '**/Parsa_Vakili_Resume.pdf',
+          '**/*.woff2',
+          '**/*.mp4',
+          '**/*.webm',
+          'assets/aistudio/**',
+          '**/assets/aistudio/**',
           '**/assets/AiAssistantWidget-*.js',
           '**/assets/AdminPanelModal-*.js',
           '**/assets/AiAdminDashboard-*.js',
@@ -97,13 +102,41 @@ export default defineConfig(({ command }) => ({
             },
           },
           {
-            urlPattern: /\.(?:png|jpg|jpeg|webp|svg|woff2)$/i,
+            urlPattern: /\/assets\/aistudio\/.*\.(?:png|jpg|jpeg|webp)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pv-aistudio-media-cache',
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /\.(?:png|jpg|jpeg|webp|svg)$/i,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'pv-media-cache',
               expiration: {
                 maxEntries: 90,
                 maxAgeSeconds: 60 * 60 * 24 * 14,
+              },
+            },
+          },
+          {
+            urlPattern: /(?:^https:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)\/.*|\.(?:woff2|woff)(?:\?.*)?$)/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pv-fonts-cache',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
               },
             },
           },

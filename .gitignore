@@ -1,6 +1,7 @@
 # Dependencies & build output
 node_modules/
 dist/
+dist-server/
 .vercel/
 
 # Local SQLite database & credentials (NEVER commit)

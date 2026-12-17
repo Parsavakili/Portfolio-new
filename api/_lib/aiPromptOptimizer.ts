@@ -1,4 +1,4 @@
-import { GEMINI_MODELS } from './modelConfig';
+import { DEFAULT_FAST_CHAT_MODEL_ID } from './modelConfig';
 
 export type AiPersonaTone =
   | 'scientific-mentor'
@@ -37,6 +37,8 @@ export type AiModelId =
 export type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
 
 export type AiWidgetPosition = 'auto' | 'left' | 'right';
+
+export type AiRoutingMode = 'smart-split' | 'vercel-only' | 'render-first';
 
 export type AiPromptIntent =
   | 'scientific'
@@ -101,6 +103,7 @@ export interface AiAssistantAdminConfig {
   aiShowIntentBadge: boolean;
   aiOrbitSpeedMultiplier: number;
   aiSolarStationTitleFa: string;
+  aiRoutingMode: AiRoutingMode;
 }
 
 export interface AiContextProjectItem {
@@ -185,7 +188,7 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiIncludeLiveProjectsContext: true,
   aiIncludeLiveShopContext: true,
   aiAllowScientificQuestions: true,
-  aiModel: GEMINI_MODELS.MAIN_ANSWER_ENGINE,
+  aiModel: DEFAULT_FAST_CHAT_MODEL_ID,
   aiThinkingLevel: 'minimal',
   aiAssistantNameFa: 'دستیار هوشمند پارسا',
   aiAssistantNameEn: "Parsa's AI Assistant",
@@ -228,6 +231,7 @@ export const AI_DEFAULT_ADMIN_CONFIG: AiAssistantAdminConfig = {
   aiShowIntentBadge: true,
   aiOrbitSpeedMultiplier: 1.0,
   aiSolarStationTitleFa: 'AI · هوش مصنوعی',
+  aiRoutingMode: 'smart-split',
 };
 
 const INJECTION_PATTERNS: RegExp[] = [
@@ -632,6 +636,7 @@ export function buildOptimizedPromptPackage(input: {
   requestedLanguage?: 'fa' | 'en';
   pageContext?: AiPageContext;
   contextSnapshot?: AiContextSnapshot;
+  skipOptimizer?: boolean;
 }): OptimizedPromptPackage {
   const cleanedResult = cleanRawUserPrompt(input.rawPrompt);
   const cfg: AiAssistantAdminConfig = {
@@ -867,7 +872,8 @@ export function buildOptimizedPromptPackage(input: {
   };
 
   let optimizedUserPrompt = cleanedResult.cleaned;
-  const optimizerApplied = cfg.aiPromptOptimizerEnabled && cleanedResult.cleaned.length > 0;
+  const optimizerApplied =
+    cfg.aiPromptOptimizerEnabled && !input.skipOptimizer && cleanedResult.cleaned.length > 0;
   if (optimizerApplied) {
     const promptBlocks: string[] = [
       `[Intent]: ${intent}`,

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { enforceBoundedMap, registerMemoryPruner } from './resourceGuard';
 
 /**
  * Centralized task-based Gemini model routing, automatic retry chains, and
@@ -32,7 +33,7 @@ export const GEMINI_MODELS = {
 
 export type TaskGeminiModelId = (typeof GEMINI_MODELS)[keyof typeof GEMINI_MODELS];
 
-export const DEFAULT_FAST_CHAT_MODEL_ID = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
+export const DEFAULT_FAST_CHAT_MODEL_ID = 'nvidia/nemotron-3.5-bolt-e4b' as const;
 
 export const SMART_ORCHESTRATOR_MODEL_ID = 'smart-orchestrator' as const;
 export const SYMPHONY_ORCHESTRATOR_MODEL_ID = 'symphony-orchestrator' as const;
@@ -565,7 +566,17 @@ export async function discoverAvailableGeminiFlashModel(
 
 type ModelCacheLane = 'stage1' | 'stage1_audio' | 'stage2';
 const WORKING_MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
+const WORKING_MODEL_CACHE_MAX = 64;
 const workingModelCache = new Map<string, { model: string; expiresAt: number }>();
+
+registerMemoryPruner('workingModelCache', () => {
+  const now = Date.now();
+  return enforceBoundedMap(
+    workingModelCache,
+    WORKING_MODEL_CACHE_MAX,
+    (entry) => entry.expiresAt <= now
+  );
+});
 
 function hashKeyForModelCache(apiKey: string, lane: ModelCacheLane, scope = 'gemini:default'): string {
   const digest = crypto.createHash('sha256').update(`${scope}:${apiKey}`).digest('hex').slice(0, 16);
@@ -598,13 +609,15 @@ export function recordWorkingModel(
 ): void {
   const trimmed = (model || '').trim();
   if (!apiKey || !trimmed) return;
-  if (workingModelCache.size > 64) {
-    workingModelCache.clear();
-  }
   workingModelCache.set(hashKeyForModelCache(apiKey, lane, scope), {
     model: trimmed,
     expiresAt: nowMs + WORKING_MODEL_CACHE_TTL_MS,
   });
+  enforceBoundedMap(
+    workingModelCache,
+    WORKING_MODEL_CACHE_MAX,
+    (entry) => entry.expiresAt <= nowMs
+  );
 }
 
 export function evictWorkingModel(

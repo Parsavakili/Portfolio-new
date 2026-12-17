@@ -16,7 +16,7 @@ export const EducationSkillsSection: React.FC = () => {
             <p className="typo-ui text-xs font-semibold uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-400">
               {t.skillsEdu.skillsKicker}
             </p>
-            <h2 className="mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
+            <h2 className="typo-heading mt-2 text-3xl font-bold text-slate-950 sm:text-4xl dark:text-white">
               {t.skillsEdu.skillsTitle}
             </h2>
           </div>
@@ -27,7 +27,7 @@ export const EducationSkillsSection: React.FC = () => {
                 key={group.id}
                 className="lg-card-2d lg-card-2d--interactive flex flex-col rounded-2xl p-6"
               >
-                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                <h3 className="typo-card text-base font-bold text-slate-950 dark:text-white">
                   {group.title}
                 </h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

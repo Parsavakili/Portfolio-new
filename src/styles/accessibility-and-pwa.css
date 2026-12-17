@@ -1,0 +1,187 @@
+/* ============================================================================
+   WCAG 2.2 AA Accessibility, Focus Not Obscured & Mobile Ergonomics
+   ============================================================================ */
+html {
+  scroll-padding-top: 5.5rem;
+}
+
+section[id],
+[id] {
+  scroll-margin-top: 5.5rem;
+}
+
+/* Visually hidden until keyboard-focused (WCAG 2.4.1 Bypass Blocks) */
+.skip-to-content {
+  position: fixed;
+  inset-block-start: -100px;
+  inset-inline-start: 1rem;
+  z-index: 9999;
+  padding: 0.65rem 1.15rem;
+  border-radius: 9999px;
+  background-color: #0f172a;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 12px 28px -6px rgb(0 0 0 / 0.55);
+  border: 2px solid var(--accent-primary, #00e5ff);
+  transition: inset-block-start 160ms ease;
+}
+
+.skip-to-content:focus,
+.skip-to-content:focus-visible {
+  inset-block-start: 1rem;
+  outline: 3px solid var(--accent-primary, #00e5ff);
+  outline-offset: 2px;
+}
+
+/* High-contrast keyboard focus indicator across native controls (WCAG 2.4.7 / 2.4.13) */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--accent-primary, #00e5ff);
+  outline-offset: 3px;
+}
+
+/* Native form fields also need a visible keyboard focus ring; focus:border alone is subtle on dark surfaces. */
+input:not([type="hidden"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary, #00e5ff) !important;
+  outline-offset: 3px !important;
+}
+
+/* The chat composer already has its own inset focus treatment; avoid a second oversized ring on phones. */
+textarea[data-testid="ai-assistant-input"]:focus,
+textarea[data-testid="ai-assistant-input"]:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Prevent iOS Safari auto-zoom on mobile inputs/selects/textareas */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+}
+
+/* Comfortable Persian line-height for lists where not explicitly overridden */
+html[lang="fa"] li:not([class*="leading-"]) {
+  line-height: 1.72;
+}
+
+/* ============================================================================
+   MOBILE PWA STANDALONE SAFE-AREA & STATUS BAR CLEARANCE
+   Prevents phone clock, battery, notch, and Dynamic Island from overlapping
+   top navigation bars when launched as an installed mobile Web App.
+   ============================================================================ */
+:root {
+  --pwa-status-clearance: env(safe-area-inset-top, 0px);
+  --pwa-nav-pt: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+  --pwa-nav-pt-sm: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+  --pwa-bottom-clearance: env(safe-area-inset-bottom, 0px);
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  :root {
+    --pwa-status-clearance: max(env(safe-area-inset-top, 0px), 2rem);
+    --pwa-nav-pt: calc(max(env(safe-area-inset-top, 0px), 2rem) + 0.75rem);
+    --pwa-nav-pt-sm: calc(max(env(safe-area-inset-top, 0px), 1.75rem) + 0.75rem);
+    --pwa-bottom-clearance: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+  }
+
+  section[id] {
+    scroll-margin-top: calc(5.5rem + var(--pwa-status-clearance));
+  }
+}
+
+html.pwa-standalone {
+  --pwa-status-clearance: max(env(safe-area-inset-top, 0px), 2rem);
+  --pwa-nav-pt: calc(max(env(safe-area-inset-top, 0px), 2rem) + 0.75rem);
+  --pwa-nav-pt-sm: calc(max(env(safe-area-inset-top, 0px), 1.75rem) + 0.75rem);
+  --pwa-bottom-clearance: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+}
+
+html.pwa-standalone section[id] {
+  scroll-margin-top: calc(5.5rem + var(--pwa-status-clearance));
+}
+
+.pwa-nav-safe-top {
+  padding-top: var(--pwa-nav-pt);
+}
+
+@media (min-width: 640px) {
+  .pwa-nav-safe-top {
+    padding-top: var(--pwa-nav-pt-sm);
+  }
+}
+
+/* Subtle top status-bar backdrop scrim in standalone PWA mode so scrolled
+   content never visually clashes with phone clock & battery indicators */
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  .pwa-nav-safe-top::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--pwa-status-clearance) + 0.5rem);
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      rgb(248 250 252 / 0.88) 0%,
+      rgb(248 250 252 / 0.52) 68%,
+      transparent 100%
+    );
+  }
+
+  html.dark .pwa-nav-safe-top::before {
+    background: linear-gradient(
+      to bottom,
+      rgb(2 4 10 / 0.88) 0%,
+      rgb(2 4 10 / 0.52) 68%,
+      transparent 100%
+    );
+  }
+}
+
+html.pwa-standalone .pwa-nav-safe-top::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--pwa-status-clearance) + 0.5rem);
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    rgb(248 250 252 / 0.88) 0%,
+    rgb(248 250 252 / 0.52) 68%,
+    transparent 100%
+  );
+}
+
+html.dark.pwa-standalone .pwa-nav-safe-top::before {
+  background: linear-gradient(
+    to bottom,
+    rgb(2 4 10 / 0.88) 0%,
+    rgb(2 4 10 / 0.52) 68%,
+    transparent 100%
+  );
+}
+
+.pwa-modal-safe-y {
+  padding-top: max(0.5rem, var(--pwa-nav-pt));
+  padding-bottom: max(0.5rem, var(--pwa-bottom-clearance));
+}
+
+/* KaTeX rules centralized & guarded inside src/styles/typography.css */

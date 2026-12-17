@@ -58,7 +58,7 @@ export function resolveMainFallbackChain(primaryModel?: string): string[] {
   return Array.from(new Set(candidates));
 }
 
-export const DEFAULT_FAST_CHAT_MODEL_ID = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
+export const DEFAULT_FAST_CHAT_MODEL_ID = 'nvidia/nemotron-3.5-bolt-e4b' as const;
 
 export const SMART_ORCHESTRATOR_MODEL_ID = 'smart-orchestrator' as const;
 export const SYMPHONY_ORCHESTRATOR_MODEL_ID = 'symphony-orchestrator' as const;

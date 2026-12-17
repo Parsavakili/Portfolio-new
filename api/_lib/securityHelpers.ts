@@ -584,9 +584,25 @@ export function sanitizeSmtpErrorDetail(raw: unknown, maxLen = 180): string {
 
 export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, string> {
   const isViteDev = process.env.VITE_DEV_SERVER === '1';
+  const extraConnectOrigins: string[] = ['https://*.onrender.com'];
+  const longAiUrl = process.env.VITE_LONG_AI_API_URL?.trim();
+  if (longAiUrl) {
+    try {
+      const parsed = new URL(longAiUrl);
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        !extraConnectOrigins.includes(parsed.origin)
+      ) {
+        extraConnectOrigins.push(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed env origin in CSP builder
+    }
+  }
+  const extraConnectClause = extraConnectOrigins.join(' ');
   const connectSrc = isViteDev
-    ? "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
-    : "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com";
+    ? `connect-src 'self' ws: wss: ${extraConnectClause} https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com`
+    : `connect-src 'self' ${extraConnectClause} https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com`;
 
   const csp = [
     "default-src 'self'",

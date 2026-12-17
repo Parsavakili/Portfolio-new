@@ -396,12 +396,12 @@ function highlightCode(code: string, language?: string): React.ReactNode[] {
     return (
       <span key={`line-${lineIdx}`} className="table-row">
         <span
-          className="table-cell select-none pr-4 pl-2 text-right text-[#6E7681] text-xs font-mono min-w-[2.5rem]"
+          className="typo-code table-cell select-none pr-4 pl-2 text-right text-[#6E7681] text-xs font-mono min-w-[2.5rem]"
           style={{ userSelect: 'none' }}
         >
           {lineIdx + 1}
         </span>
-        <span className="table-cell whitespace-pre text-[#D4D4D4] font-mono pr-3">
+        <span className="typo-code table-cell whitespace-pre text-[#D4D4D4] font-mono pr-3">
           {renderedLine}
         </span>
       </span>
@@ -460,7 +460,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewA
             <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E] inline-block" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F] inline-block" />
           </div>
-          <span className="text-[#9CDCFE] text-xs font-mono uppercase tracking-wide font-semibold">
+          <span className="typo-hud text-[#9CDCFE] text-xs font-mono uppercase tracking-wide font-semibold">
             {cleanLang}
           </span>
         </div>
@@ -470,7 +470,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewA
               type="button"
               data-testid="codeblock-preview-artifact"
               onClick={() => onPreviewArtifact(previewableType, code)}
-              className="inline-flex items-center gap-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 px-2 py-1 text-xs text-cyan-200 transition-colors font-mono"
+              className="typo-hud inline-flex items-center gap-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 px-2 py-1 text-xs text-cyan-200 transition-colors font-mono"
               title="Run interactive preview in Artifact Workbench"
               aria-label="Preview artifact"
             >
@@ -483,7 +483,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewA
               type="button"
               data-testid="codeblock-download-json"
               onClick={handleDownloadJson}
-              className="inline-flex items-center gap-1 rounded bg-[#2D333B] hover:bg-[#38404A] px-2 py-1 text-xs text-[#9CDCFE] transition-colors font-mono"
+              className="typo-hud inline-flex items-center gap-1 rounded bg-[#2D333B] hover:bg-[#38404A] px-2 py-1 text-xs text-[#9CDCFE] transition-colors font-mono"
               title="Download JSON"
               aria-label="Download JSON"
             >
@@ -494,7 +494,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewA
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded bg-[#333333] hover:bg-[#3C3C3C] px-2.5 py-1 text-xs text-[#CCCCCC] transition-colors font-mono"
+            className="typo-hud inline-flex items-center gap-1 rounded bg-[#333333] hover:bg-[#3C3C3C] px-2.5 py-1 text-xs text-[#CCCCCC] transition-colors font-mono"
           >
             {copied ? (
               <>
@@ -516,12 +516,12 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onPreviewA
         dir="ltr"
         data-allow-scroll="true"
         style={{ direction: 'ltr', textAlign: 'left', unicodeBidi: 'isolate' }}
-        className="max-w-full overflow-x-auto overscroll-x-contain py-3 px-2 text-left font-mono bg-[#1E1E1E]"
+        className="typo-code max-w-full overflow-x-auto overscroll-x-contain py-3 px-2 text-left font-mono bg-[#1E1E1E]"
       >
         <pre
           dir="ltr"
           style={{ direction: 'ltr', textAlign: 'left', unicodeBidi: 'isolate' }}
-          className="m-0 p-0 font-mono text-[13px] leading-6 whitespace-pre text-left table w-full"
+          className="typo-code m-0 p-0 font-mono text-[13px] leading-6 whitespace-pre text-left table w-full"
         >
           <code
             dir="ltr"

@@ -195,7 +195,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
               {profile.headline}
             </p>
 
-            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:mt-5 sm:text-base dark:text-slate-300">
+            <p className="typo-editorial mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:mt-5 sm:text-base dark:text-slate-300">
               {profile.bio}
             </p>
 
@@ -314,7 +314,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenLightbox, effects3D }) => {
                     <span className="typo-ui font-medium">{portraitLeft}</span>
                     <span
                       dir="ltr"
-                      className="font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-[#10B981]"
+                      className="typo-hud font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-[#10B981]"
                     >
                       {portraitRight}
                     </span>

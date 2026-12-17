@@ -474,7 +474,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
 
             <div className={`lg-card--adaptive rounded-3xl border p-5 sm:p-8 ${blogTheme.readerCardClass}`}>
               {/* Quiet unboxed metadata line */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="typo-hud flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span
                   className={`font-bold ${
                     (BLOG_CATEGORY_META[activePost.category] ?? BLOG_CATEGORY_META.article).accentClass
@@ -521,7 +521,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               </h1>
 
               {(isFa ? activePost.excerptFa : activePost.excerptEn) && (
-                <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
+                <p className="typo-editorial mt-3 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
                   {isFa ? activePost.excerptFa : activePost.excerptEn}
                 </p>
               )}
@@ -573,7 +573,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
 
               {/* Main Editorial Body */}
               {(isFa ? activePost.contentFa : activePost.contentEn) && (
-                <div className="mt-7 whitespace-pre-wrap text-[15px] leading-[1.85] text-slate-800 dark:text-slate-200">
+                <div className="typo-editorial mt-7 whitespace-pre-wrap text-[15px] leading-[1.85] text-slate-800 dark:text-slate-200">
                   {isFa ? activePost.contentFa : activePost.contentEn}
                 </div>
               )}
@@ -615,7 +615,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                       ? 'گوشه دنج نوشته‌ها، موزیک و گپ‌وگفت'
                       : 'Stories, Tunes & Warm Conversations'}
                   </h1>
-                  <p className="text-sm leading-7 text-slate-600 dark:text-slate-300">
+                  <p className="typo-editorial text-sm leading-7 text-slate-600 dark:text-slate-300">
                     {isFa
                       ? 'اینجا از تجربه‌ها، چیزهای جالب، خبرهای تازه و آهنگ‌هایی که دوست دارم می‌نویسم؛ خوشحال می‌شم نظرت رو بگی و با هم گپ بزنیم.'
                       : 'A cozy corner for personal notes, fresh discoveries, favorite tracks, and friendly conversations—feel free to jump in and say hi.'}
@@ -654,7 +654,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               <div
                 role="group"
                 aria-label={isFa ? 'دسته‌بندی مطالب وبلاگ' : 'Blog categories'}
-                className="mt-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-slate-200/70 pt-3.5 pb-0.5 sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pt-4 dark:border-white/10"
+                className="typo-ui mt-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none [touch-action:pan-x] border-t border-slate-200/70 pt-3.5 pb-0.5 sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pt-4 dark:border-white/10"
               >
                 {BLOG_CATEGORIES.map((cat) => {
                   const active = categoryFilter === cat;
@@ -701,7 +701,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                 className={`lg-card--adaptive rounded-3xl border border-dashed px-6 py-14 text-center ${blogTheme.emptyStateClass}`}
               >
                 <BookOpen className={`mx-auto h-9 w-9 ${blogTheme.accentTextClass}`} />
-                <h2 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
+                <h2 className="typo-heading mt-3 text-base font-bold text-slate-900 dark:text-white">
                   {searchQuery || categoryFilter !== 'All'
                     ? isFa
                       ? 'مطلبی با این جستجو پیدا نشد'
@@ -747,7 +747,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                       >
                         {renderCover(post)}
 
-                        <div className="mt-3.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="typo-hud mt-3.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                           {post.pinned && (
                             <Pin className="h-3 w-3 text-amber-500" />
                           )}
@@ -777,12 +777,12 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
                           )}
                         </div>
 
-                        <h2 className={`mt-1.5 text-base font-extrabold leading-snug text-slate-950 transition dark:text-white ${blogTheme.postCardTitleHoverClass}`}>
+                        <h2 className={`typo-card mt-1.5 text-base font-extrabold leading-snug text-slate-950 transition dark:text-white ${blogTheme.postCardTitleHoverClass}`}>
                           {title}
                         </h2>
 
                         {excerpt && (
-                          <p className="mt-2 line-clamp-3 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                          <p className="typo-editorial mt-2 line-clamp-3 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                             {excerpt}
                           </p>
                         )}

@@ -47,6 +47,7 @@ const END = '// <<< /generated:inlined-helpers >>>';
 /** Modules inlined into the entry point, in dependency order. */
 const HELPERS = [
   'securityHelpers.ts',
+  'resourceGuard.ts',
   'emailTemplates.ts',
   'firestoreStore.ts',
   'firestoreAdapter.ts',
@@ -56,16 +57,50 @@ const HELPERS = [
   'aiPromptOptimizer.ts',
   'promptEngine.ts',
   'webScraper.ts',
+  'webScraperEngine/types.ts',
+  'webScraperEngine/contentCleaning.ts',
+  'webScraperEngine/urlFetchEngine.ts',
+  'webScraperEngine/groundingAndSearch.ts',
+  'webScraperEngine/imageRelevance.ts',
+  'webScraperEngine/featuredImages.ts',
   'webScraperEngine.ts',
-  'nvidiaNemotron.ts',
+  'ai/nvidiaKeyPool.ts',
+  'ai/nvidiaChatPayloads.ts',
+  'ai/nvidiaStructuredAdapters.ts',
+  'ai/nvidiaExecutor.ts',
   'nvidiaCuoptSkills.ts',
   'smartOrchestrator.ts',
+  'orchestrator/types.ts',
+  'orchestrator/symphonyPlanning.ts',
+  'orchestrator/symphonyRunner.ts',
+  'orchestrator/agentPlanning.ts',
+  'orchestrator/agentRunner.ts',
+  'orchestrator/academicWriter.ts',
   'orchestrator.ts',
   'patientAbort.ts',
-  'geminiAssistant.ts',
-  'llmGateway.ts',
+  'ai/guestQuota.ts',
+  'ai/geminiConfig.ts',
+  'ai/attachments.ts',
+  'ai/geminiClient.ts',
+  'ai/geminiStreamClient.ts',
+  'ai/promptRefinerSchema.ts',
+  'ai/promptRefiner.ts',
+  'ai/chatStage2Prep.ts',
+  'ai/chatExecution.ts',
+  'ai/chatHandler.ts',
+  'ai/adminHandlers.ts',
+  'ai/llmGatewayTypes.ts',
+  'ai/llmGatewayCatalog.ts',
+  'ai/llmGatewayPolicy.ts',
+  'ai/llmGatewayStream.ts',
+  'ai/llmGatewayChatHandler.ts',
   'aiDiagnostics.ts',
   'spiderGateway.ts',
+  'healthTree/types.ts',
+  'healthTree/masking.ts',
+  'healthTree/vercelProbes.ts',
+  'healthTree/renderProbes.ts',
+  'healthTree/handler.ts',
 ];
 
 /** Runtime values api/index.ts pulls out of the inlined block. */
@@ -137,6 +172,10 @@ const NEEDED = [
   'pingAiModel',
   'runOrchestrationDiagnosticsSmoke',
   'sanitizeAiDiagnosticError',
+  'createRenderMemoryGuardMiddleware',
+  'startResourceMonitor',
+  'sampleResourceTelemetry',
+  'handleHealthTreeRequest',
 ];
 
 /**
@@ -151,10 +190,13 @@ function inlineModule(file) {
     .replace(/^import[\s\S]*?from\s+'[^']*';\s*$/gm, '')
     // A bare `import 'x';` has no `from` clause.
     .replace(/^import\s+'[^']*';\s*$/gm, '')
+    // Drop barrel re-export statements (submodules are inlined directly).
+    .replace(/^export\s+(?:type\s+)?\{[\s\S]*?\}\s+from\s+'[^']*';\s*$/gm, '')
+    .replace(/^export\s+\*\s+from\s+'[^']*';\s*$/gm, '')
     // Exports become module-local declarations inside the IIFE.
     .replace(/^export\s+(?=(?:interface|type|const|let|class|function|async|abstract))/gm, '')
     // `export { a, b }` / `export type { ... }` lists are not needed in place.
-    .replace(/^export\s*\{[\s\S]*?\};?\s*$/gm, '')
+    .replace(/^export\s+(?:type\s+)?\{[\s\S]*?\};?\s*$/gm, '')
     .replace(/^\s*$/gm, (m) => m)
     .trim();
 
