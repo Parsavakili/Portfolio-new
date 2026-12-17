@@ -148,7 +148,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
   const hudHeaderWrapRef = useRef<HTMLDivElement | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopNavRef = useRef<HTMLElement | null>(null);
-  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLDivElement | null>(null);
   const stepperNavRef = useRef<HTMLElement | null>(null);
   const hudProjectsFilterRef = useRef<HTMLDivElement | null>(null);
   const archiveTabsRef = useRef<HTMLDivElement | null>(null);
@@ -495,11 +495,19 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
           data-liquid-active={isActive ? 'true' : undefined}
           onClick={(e) => handleNavSectorClick(sectorId, e)}
           style={clickStyle}
-          className={`lg-item lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
+          className={`${isMobile ? '' : 'lg-item'} lg-nav-tab typo-nav-pill shrink-0 whitespace-nowrap ${
             isMobile
-              ? 'inline-flex h-8 items-center justify-center px-3 text-xs'
+              ? 'inline-flex items-center justify-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors'
               : 'inline-flex h-7.5 items-center justify-center px-2.5 text-[11.5px] xl:px-3 xl:text-xs'
-          } ${isActive ? 'lg-item--slid-active font-semibold text-white' : ''}`}
+          } ${
+            isMobile
+              ? isActive
+                ? 'bg-teal-400/18 border border-teal-400/35 text-white shadow-[0_0_10px_rgba(45,212,191,0.18)]'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              : isActive
+                ? 'lg-item--slid-active font-semibold text-white'
+                : ''
+          }`}
         >
           {isWaving && (
             <>
@@ -607,7 +615,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+            className="pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full border border-white/15 bg-[#061015]/75 p-1 backdrop-blur-xl"
           >
             {siteSettings.showNavBrand && (
               <>
@@ -708,7 +716,7 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             as="div"
             bezel={11}
             scale={24}
-            className="typo-hud pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full p-1"
+            className="typo-hud pointer-events-auto inline-flex h-9.5 shrink-0 items-center gap-0.5 rounded-full border border-white/15 bg-[#061015]/75 p-1 backdrop-blur-xl"
           >
             <button
               type="button"
@@ -816,9 +824,10 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
             bezel={14}
             scale={22}
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="typo-hud pointer-events-auto w-full max-w-md rounded-2xl p-2.5 lg:hidden"
+            className="typo-hud pointer-events-auto w-full max-w-md rounded-xl p-1 bg-[#050d12]/55 backdrop-blur-md border border-white/[0.08] shadow-none lg:hidden"
+            style={{ border: '1px solid rgba(255, 255, 255, 0.12)' }}
           >
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="flex flex-row items-center gap-1.5 w-full overflow-x-auto no-scrollbar scrollbar-none [touch-action:pan-x]">
               <button
                 type="button"
                 onClick={() => {
@@ -827,12 +836,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   setHudMenuOpen(false);
                 }}
                 aria-pressed={freeOrbit}
-                className={`lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
-                  freeOrbit ? 'lg-item--active text-emerald-200' : 'text-slate-100'
-                }`}
+                style={{ flex: 1, border: '1px solid rgba(255, 255, 255, 0.12)' }}
+                className="h-8 shrink-0 px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-all bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] text-slate-300"
               >
-                <Move3d className="h-4 w-4 shrink-0 text-emerald-300" />
-                <span className="truncate">
+                <Move3d className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                <span>
                   {freeOrbit ? t.hud.flyShortOn : t.hud.free3D}
                 </span>
               </button>
@@ -844,10 +852,11 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                     setHudMenuOpen(false);
                     setViewMode('2D');
                   }}
-                  className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-100"
+                  style={{ flex: 1, border: '1px solid rgba(255, 255, 255, 0.12)' }}
+                  className="h-8 shrink-0 px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-all bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] text-slate-300"
                 >
-                  <Layers className="h-4 w-4 shrink-0 text-cyan-300" />
-                  <span className="truncate">{isRtl ? 'سایت دو بعدی' : '2D Site'}</span>
+                  <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                  <span>{isRtl ? 'سایت دو بعدی' : '2D Site'}</span>
                 </button>
               )}
 
@@ -856,14 +865,22 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
                   href={profile.cvUrl}
                   download={profile.cvFilename}
                   onClick={() => setHudMenuOpen(false)}
-                  className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white"
+                  style={{ flex: 1, border: '1px solid rgba(255, 255, 255, 0.12)' }}
+                  className="h-8 shrink-0 px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-all bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] text-slate-300"
                 >
-                  <Download className="h-4 w-4 shrink-0 text-cyan-300" />
-                  <span className="truncate">{t.navbar.downloadCv}</span>
+                  <Download className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                  <span>{t.navbar.downloadCv}</span>
                 </a>
               )}
 
-              <PWAInstallButton className="lg-item flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/12 px-3 text-xs font-semibold text-cyan-200" />
+              <PWAInstallButton
+                style={{
+                  flex: 1,
+                  border: '1px solid rgba(45, 212, 191, 0.35)',
+                  backgroundColor: 'rgba(20, 184, 166, 0.15)',
+                }}
+                className="h-8 shrink-0 px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-all bg-teal-400/15 hover:bg-teal-400/25 border border-teal-400/30 text-teal-200 [&>svg]:h-3.5 [&>svg]:w-3.5"
+              />
             </div>
           </LiquidGlassSurface>
         )}
@@ -872,22 +889,27 @@ export const SpaceHud: React.FC<SpaceHudProps> = ({
         <div className="pointer-events-none relative flex w-full max-w-full justify-center">
           <LiquidGlassSurface
             as="nav"
-            surfaceRef={mobileNavRef}
             aria-label={t.hud.mobileNavAria}
             dir={isRtl ? 'rtl' : 'ltr'}
             bezel={10}
             scale={22}
-            className={`typo-nav-pill lg-nav-capsule lg-has-slider pointer-events-auto flex h-10 max-w-full items-center gap-1 overflow-x-auto scrollbar-none [touch-action:pan-x] rounded-full px-1.5 py-1 lg:hidden ${
+            className={`typo-nav-pill lg-nav-capsule pointer-events-auto w-full max-w-full rounded-full border border-white/[0.08] bg-[#050d12]/55 p-0.5 backdrop-blur-md shadow-lg lg:hidden ${
               liquidWave ? 'lg-nav-capsule--rippling' : ''
             }`}
+            style={{ border: '1px solid rgba(255, 255, 255, 0.12)' }}
           >
-            <LiquidSliderIndicator
-              containerRef={mobileNavRef}
-              activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
-              variant="dark"
-              autoScrollActive
-            />
-            {renderSectorNavTabs(true)}
+            <div
+              ref={mobileNavRef}
+              className="lg-has-slider flex h-7 w-full flex-row items-center gap-0.5 overflow-x-auto no-scrollbar scrollbar-none scroll-smooth [mask-image:linear-gradient(to_right,black_88%,transparent)] pr-5 [touch-action:pan-x]"
+            >
+              <LiquidSliderIndicator
+                containerRef={mobileNavRef}
+                activeKey={`${displaySector}-${isRtl ? 'rtl' : 'ltr'}`}
+                variant="dark"
+                autoScrollActive
+              />
+              {renderSectorNavTabs(true)}
+            </div>
           </LiquidGlassSurface>
         </div>
       </div>

@@ -778,7 +778,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       data-testid="spider-quick-config-popover"
-      className="absolute bottom-full left-3 right-3 z-50 mb-2 mx-auto max-h-[65vh] w-auto max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-cyan-500/30 bg-[#0E1524] text-slate-100 shadow-2xl"
+      className="absolute bottom-full mb-2 left-3 right-3 z-50 max-h-[65vh] overflow-y-auto overscroll-contain mx-auto w-auto max-w-md rounded-2xl border border-cyan-500/30 bg-[#0E1524] text-slate-100 shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">

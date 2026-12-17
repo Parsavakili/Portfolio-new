@@ -3391,7 +3391,8 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                     <div
                       dir={isRtl ? 'rtl' : 'ltr'}
                       data-testid="ai-header-model-menu"
-                      className={`fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_4.5rem)] z-[75] mx-auto w-auto max-w-md max-h-[calc(100dvh-6.5rem)] overflow-y-auto rounded-2xl border border-[#3E4451] bg-[#161B22] p-2 shadow-2xl md:absolute md:inset-x-auto md:top-full md:mt-1.5 md:max-h-[70dvh] md:w-[22rem] md:max-w-none md:mx-0 ${
+                      style={{ maxHeight: 'min(55vh, 420px)', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}
+                      className={`fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_4.5rem)] z-50 mx-auto w-auto max-w-md max-h-[70vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#3E4451] bg-[#161B22] p-2 pb-4 shadow-2xl md:absolute md:inset-x-auto md:top-full md:mt-1.5 md:max-h-[70dvh] md:w-[22rem] md:max-w-none md:mx-0 ${
                         isRtl ? 'md:left-auto md:right-0' : 'md:right-auto md:left-0'
                       }`}
                     >
@@ -5216,7 +5217,7 @@ export const AiAssistantWidget: React.FC<{ hideLauncher?: boolean }> = ({
                         <div
                           dir={isRtl ? 'rtl' : 'ltr'}
                           data-testid="ai-chat-tools-dropdown"
-                          className="absolute bottom-full left-3 right-3 z-50 mb-2 mx-auto flex max-h-[65vh] w-auto max-w-md flex-col overflow-y-auto overscroll-contain rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl"
+                          className="absolute bottom-full mb-2 left-3 right-3 z-50 max-h-[65vh] overflow-y-auto overscroll-contain mx-auto flex w-auto max-w-md flex-col rounded-2xl border border-[#3E4451] bg-[#161B22] p-1.5 shadow-2xl backdrop-blur-xl"
                         >
                           <div className="shrink-0 border-b border-white/8 px-3 py-2 text-[11px] font-semibold text-slate-300">
                             {isRtl ? 'ابزارها و تنظیمات گفتگو' : 'Chat tools & settings'}

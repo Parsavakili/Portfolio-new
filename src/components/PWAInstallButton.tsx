@@ -7,6 +7,7 @@ import { useAccessibleDialog } from '../utils/useAccessibleDialog';
 interface PWAInstallButtonProps {
   compact?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /**
@@ -18,6 +19,7 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   compact = false,
   className = '',
+  style,
 }) => {
   const { canPrompt, isIos, isInstalled, promptInstall } = usePWAInstall();
   const { isRtl } = usePortfolioI18n();
@@ -60,6 +62,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         data-testid="pwa-install-btn"
         aria-label={isFa ? 'نصب وب‌اپلیکیشن روی گوشی' : 'Install Web App'}
         title={isFa ? 'نصب به‌عنوان اپلیکیشن موبایل (PWA)' : 'Install as App (PWA)'}
+        style={style}
         className={
           className ||
           (compact
