@@ -11201,7 +11201,7 @@ const {
             {
               source_table: relatedTableName,
               source_columns: [table.columns[0]],
-              target_table: tableName,
+              target_table: 'instance_table',
               target_columns: [table.columns[0]],
             },
           ],
@@ -23241,7 +23241,7 @@ const {
         try {
           const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Model ping timeout (12000ms)')), 12000)
+            setTimeout(() => reject(new Error('Model ping timeout (18000ms)')), 18000)
           );
           const ping = await Promise.race([pingPromise, timeoutPromise]);
           const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus);

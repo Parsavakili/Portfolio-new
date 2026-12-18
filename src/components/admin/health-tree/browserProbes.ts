@@ -355,7 +355,7 @@ export async function fetchHealthTreeFromOrigin(opts: {
     });
   }
 
-  const res = await timedJsonFetch(url, init, opts.mode === 'deep' ? 25000 : 9000);
+  const res = await timedJsonFetch(url, init, opts.mode === 'deep' ? 50000 : 9000);
   if (!res.ok || !res.json) {
     return {
       ok: false,

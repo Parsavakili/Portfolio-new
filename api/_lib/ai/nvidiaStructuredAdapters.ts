@@ -275,7 +275,7 @@ export function buildNvidiaStructuredDataPayload(params: {
           {
             source_table: relatedTableName,
             source_columns: [table.columns[0]],
-            target_table: tableName,
+            target_table: 'instance_table',
             target_columns: [table.columns[0]],
           },
         ],
