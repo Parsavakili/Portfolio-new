@@ -42,7 +42,7 @@ test('NVIDIA_MODEL_IDS, SMART_ORCHESTRATOR_MODEL_ID, and MAIN_MODEL_CHAIN are co
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ]);
   assert.equal(SMART_ORCHESTRATOR_MODEL_ID, 'smart-orchestrator');
   assert.equal(isSmartOrchestratorModel('smart-orchestrator'), true);

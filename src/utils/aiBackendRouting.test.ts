@@ -152,7 +152,7 @@ test('createVercelFallbackFetch wraps cross-origin /api/llm/chat and /api/scrape
 });
 
 test('resolveSmartAiTarget preserves lightweight Gemini check and routes fast vs heavy/pipeline/overrides cleanly', () => {
-  assert.equal(isLightweightGeminiModel('gemini-2.5-flash'), true);
+  assert.equal(isLightweightGeminiModel('gemini-3.5-flash-lite'), true);
   assert.equal(isLightweightGeminiModel('gemini-3.5-flash'), true);
   assert.equal(isLightweightGeminiModel('gemini-4-neon'), false);
   assert.equal(isLightweightGeminiModel('nvidia/llama-3.1-nemotron-70b-instruct'), false);
@@ -207,7 +207,7 @@ test('resolveAiBackendTarget routes all ultra-fast direct models & specialized f
   const fastModels = [
     'nvidia/nemotron-3.5-bolt-e4b',
     'gemini-3.5-flash',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
     'orcarouter/free',
     'z-ai/glm-5.3-flash-free',
     'z-ai/glm-5.3-flash',
@@ -331,7 +331,7 @@ test('resolveAiBackendTarget dynamically escalates fast models to Render on slow
   );
   assert.equal(
     resolveAiBackendTarget({
-      modelId: 'gemini-2.5-flash',
+      modelId: 'gemini-3.5-flash-lite',
       thinkingBudget: 8192,
       baseUrl: RENDER_BASE,
     }).reasonCode,
@@ -534,7 +534,7 @@ test('enforces >2.5 MB smart-split escalation to Render and 3.5 MB Vercel Hobby 
     {
       baseUrl: RENDER_BASE,
       routingMode: 'vercel-only',
-      modelId: 'gemini-2.5-flash',
+      modelId: 'gemini-3.5-flash-lite',
       fetchImpl: async () => {
         networkCalled = true;
         return new Response('ok', { status: 200 });
@@ -554,7 +554,7 @@ test('enforces >2.5 MB smart-split escalation to Render and 3.5 MB Vercel Hobby 
     {
       baseUrl: RENDER_BASE,
       routingMode: 'smart-split',
-      modelId: 'gemini-2.5-flash',
+      modelId: 'gemini-3.5-flash-lite',
       isPipeline: false,
       fetchImpl: async (input) => {
         escalatedCalls.push(String(input));

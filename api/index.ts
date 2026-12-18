@@ -5279,11 +5279,11 @@ const {
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ] as const;
 
-  const REFINER_TEXT_MODEL = 'gemini-2.5-flash-lite' as const;
-  const REFINER_AUDIO_MODEL = 'gemini-2.5-flash' as const;
+  const REFINER_TEXT_MODEL = 'gemini-3.5-flash-lite' as const;
+  const REFINER_AUDIO_MODEL = 'gemini-3.5-flash-lite' as const;
 
   const GEMINI_MODELS = {
     /** Stage 2 primary answer engine */
@@ -5353,7 +5353,7 @@ const {
     { internalModelId: 'deepseek/deepseek-v4.1-flash-1214-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
     { internalModelId: 'z-ai/glm-5.3-flash-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
     { internalModelId: 'gemini-3.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
-    { internalModelId: 'gemini-2.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+    { internalModelId: 'gemini-3.5-flash-lite', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash-lite', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
     { internalModelId: 'nvidia/nemotron-3-ultra-550b-a55b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
     { internalModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
     { internalModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
@@ -5588,8 +5588,8 @@ const {
 
   /**
    * Resolves the Stage 1 prompt-refiner model strictly by modality:
-   * - Audio attached -> REFINER_AUDIO_MODEL ('gemini-2.5-flash')
-   * - Text only      -> REFINER_TEXT_MODEL  ('gemini-2.5-flash-lite')
+   * - Audio attached -> REFINER_AUDIO_MODEL ('gemini-3.5-flash-lite')
+   * - Text only      -> REFINER_TEXT_MODEL  ('gemini-3.5-flash-lite')
    */
   function resolveStage1Model(hasAudio: boolean): string {
     return hasAudio ? REFINER_AUDIO_MODEL : REFINER_TEXT_MODEL;
@@ -5597,18 +5597,16 @@ const {
 
   /**
    * Ordered Stage 1 fallback chain:
-   * - Text:  ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
-   * - Audio: ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
+   * - Text:  ['gemini-3.5-flash-lite', 'gemini-3.5-flash']
+   * - Audio: ['gemini-3.5-flash-lite', 'gemini-3.5-flash']
    */
-  function resolveStage1FallbackChain(hasAudio: boolean): string[] {
-    return hasAudio
-      ? [REFINER_AUDIO_MODEL, REFINER_TEXT_MODEL]
-      : [REFINER_TEXT_MODEL, REFINER_AUDIO_MODEL];
+  function resolveStage1FallbackChain(_hasAudio: boolean): string[] {
+    return [REFINER_TEXT_MODEL, 'gemini-3.5-flash'];
   }
 
   /**
    * Ordered Stage 2 fallback chain starting with stable GA models:
-   * `['gemini-2.5-flash', 'gemini-2.5-flash-lite']`.
+   * `['gemini-3.5-flash', 'gemini-3.5-flash-lite']`.
    * If `primaryModel` is explicitly one of `MAIN_MODEL_CHAIN`, puts it first;
    * otherwise prioritizes `MAIN_MODEL_CHAIN` so stale/deprecated DB settings never cause 404s.
    */
@@ -5669,9 +5667,7 @@ const {
     'gemini-3.6-flash',
     'gemini-3.7-flash',
     'gemini-3.8-flash',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-001',
-    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
   ] as const;
 
   const STAGE1_DISCOVERY_PRIORITY = [
@@ -5682,8 +5678,6 @@ const {
     'gemini-3.1-flash-lite',
     'gemini-3.1-flash-lite-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash-lite',
-    'gemini-2.5-flash',
   ] as const;
 
   /**
@@ -5922,8 +5916,6 @@ const {
     | 'gemini-3.5-flash'
     | 'gemini-3.5-flash-preview'
     | 'gemini-3-flash-preview'
-    | 'gemini-2.5-flash'
-    | 'gemini-2.5-flash-lite'
     | 'gemini-3.5-flash-lite'
     | 'gemini-4-hydrogen'
     | 'gemini-4-neon'
@@ -15150,8 +15142,6 @@ const {
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
     'gemini-3.5-flash-lite',
     'gemini-4-hydrogen',
     'gemini-4-neon',
@@ -17781,9 +17771,7 @@ const {
           !abortSignal.aborted &&
           !/ABORTED_BY_USER/i.test(String(nimErr))
         ) {
-          const fastFallbackModel: AiModelId = hasImageAttachments
-            ? 'gemini-2.5-flash'
-            : 'gemini-2.5-flash-lite';
+          const fastFallbackModel: AiModelId = 'gemini-3.5-flash-lite';
           try {
             const gemFallback = streamEnabled
               ? await generateStreamWithRetry({
@@ -18071,10 +18059,10 @@ const {
           if (nvidiaApiKey) {
             activeModel = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
           } else if (apiKey) {
-            activeModel = 'gemini-2.5-flash';
+            activeModel = 'gemini-3.5-flash-lite';
           }
         } else if (!nvidiaApiKey && apiKey) {
-          activeModel = 'gemini-2.5-flash-lite';
+          activeModel = 'gemini-3.5-flash-lite';
         }
       }
       const usingAnyOrchestration = isAnyOrchestrationMode(activeModel);
@@ -19172,7 +19160,7 @@ const {
   // ---- inlined from api/_lib/ai/llmGatewayTypes.ts --------------------------------------
   const GATEWAY_ORCAROUTER_BASE_URL = 'https://api.orcarouter.ai/v1';
   const GATEWAY_HEARTBEAT_INTERVAL_MS = 10_000;
-  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
+  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
   interface GatewayModelUsage {
     internalModelId: string;
@@ -19279,7 +19267,7 @@ const {
     'deepseek/deepseek-v4.1-flash-1214-free',
     'z-ai/glm-5.3-flash-free',
     'gemini-3.5-flash',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
     'nvidia/nemotron-3.5-bolt-e4b',
     'z-ai/glm-5.3-flash',
   ];
@@ -19601,11 +19589,11 @@ const {
       },
     },
     {
-      id: 'gemini-2.5-flash',
-      displayName: 'Gemini 2.5 Flash',
+      id: 'gemini-3.5-flash-lite',
+      displayName: 'Gemini 3.5 Flash Lite',
       provider: 'gemini',
-      version: '2.5',
-      lastUpdated: '2026-12-16',
+      version: '3.5',
+      lastUpdated: '2026-12-17',
       status: 'active',
       allowedTiers: ['guest', 'regular', 'vip', 'admin'],
       capabilities: {
@@ -22452,7 +22440,7 @@ const {
       hasGeminiKey && (mode === 'deep' || targetNodeId === 'vercel-gemini-light');
 
     if (shouldPingGemini) {
-      const ping = await pingAiModel('gemini-2.5-flash', 'gemini:server');
+      const ping = await pingAiModel('gemini-3.5-flash-lite', 'gemini:server');
       geminiLatency = ping.totalMs;
       if (ping.status === 'failed' || ping.status === 'missing_key') {
         geminiStatus = ping.status === 'missing_key' ? 'unconfigured' : 'error';

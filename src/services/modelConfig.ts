@@ -8,11 +8,11 @@ export const MAIN_MODEL_CHAIN = [
   'gemini-3.5-flash',
   'gemini-3.5-flash-preview',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
 
-export const REFINER_TEXT_MODEL = 'gemini-2.5-flash-lite' as const;
-export const REFINER_AUDIO_MODEL = 'gemini-2.5-flash' as const;
+export const REFINER_TEXT_MODEL = 'gemini-3.5-flash-lite' as const;
+export const REFINER_AUDIO_MODEL = 'gemini-3.5-flash-lite' as const;
 
 export const GEMINI_MODELS = {
   MAIN_ANSWER_ENGINE: MAIN_MODEL_CHAIN[0],
@@ -244,14 +244,14 @@ const CHAT_MODEL_CATALOG_BASE: readonly ChatModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    id: 'gemini-2.5-flash',
+    id: 'gemini-3.5-flash-lite',
     provider: 'gemini',
-    shortLabel: 'Gemini 2.5',
-    label: 'Gemini 2.5 Flash',
-    descFa: 'نسخه پایدار و متعادل گوگل جمنای',
-    descEn: 'Stable balanced Google Gemini Flash',
-    badgeFa: 'پایدار',
-    badgeEn: 'Stable',
+    shortLabel: 'Gemini 3.5 Lite',
+    label: 'Gemini 3.5 Flash Lite',
+    descFa: 'نسخه سبک، سریع و سهمیه‌دوست گوگل جمنای',
+    descEn: 'Fast lightweight high-quota Google Gemini Flash Lite',
+    badgeFa: 'سبک',
+    badgeEn: 'Lite',
     supportsVision: true,
   },
   {
@@ -387,7 +387,7 @@ export const DIRECT_MODEL_BINDINGS: Readonly<Record<string, Pick<ChatModelCatalo
   'deepseek/deepseek-v4.1-flash-1214-free': { endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
   'z-ai/glm-5.3-flash-free': { endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
   'gemini-3.5-flash': { endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
-  'gemini-2.5-flash': { endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  'gemini-3.5-flash-lite': { endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash-lite', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
   'nvidia/nemotron-3-ultra-550b-a55b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
   'nvidia/nemotron-3.5-super-vl-120b-a12b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
   'nvidia/nemotron-3.5-lightning-30b-a3b': { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },

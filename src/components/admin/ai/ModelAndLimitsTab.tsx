@@ -31,8 +31,8 @@ export const ModelAndLimitsTab: React.FC<ModelAndLimitsTabProps> = ({
         title={isFa ? 'انتخاب مدل جمنای و سطح استدلال' : 'Gemini Model & Reasoning Depth'}
         description={
           isFa
-            ? 'مدل پیش‌فرض gemini-2.5-flash (با بودجه ۸۱۹۲ توکن خروجی) و پشتیبان خودکار gemini-2.5-flash-lite تنظیم شده است.'
-            : 'gemini-2.5-flash is the primary answer engine (8192 output tokens) with automatic runtime fallback to gemini-2.5-flash-lite.'
+            ? 'مدل پیش‌فرض gemini-3.5-flash (با بودجه ۸۱۹۲ توکن خروجی) و پشتیبان خودکار gemini-3.5-flash-lite تنظیم شده است.'
+            : 'gemini-3.5-flash is the primary answer engine (8192 output tokens) with automatic runtime fallback to gemini-3.5-flash-lite.'
         }
       >
         <div className="space-y-4">
@@ -89,16 +89,7 @@ export const ModelAndLimitsTab: React.FC<ModelAndLimitsTabProps> = ({
                 label: 'Gemini 3.5 Flash',
                 sublabel: isFa ? 'پیش‌فرض اصلی و سریع' : 'Primary fast engine',
               },
-              {
-                value: 'gemini-2.5-flash',
-                label: 'Gemini 2.5 Flash',
-                sublabel: isFa ? 'نسخه پایدار گوگل' : 'Stable balanced Gemini',
-              },
-              {
-                value: 'gemini-2.5-flash-lite',
-                label: 'Gemini 2.5 Flash Lite',
-                sublabel: isFa ? 'مدل پشتیبان سریع و سبک' : 'Stable lightweight fallback',
-              },
+
               {
                 value: 'gemini-3.5-flash-lite',
                 label: 'Gemini 3.5 Flash Lite',

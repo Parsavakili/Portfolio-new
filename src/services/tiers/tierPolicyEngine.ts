@@ -155,7 +155,7 @@ export const FREE_TIER_MODEL_IDS: readonly string[] = [
   'deepseek/deepseek-v4.1-flash-1214-free',
   'z-ai/glm-5.3-flash-free',
   'gemini-3.5-flash',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
   'nvidia/nemotron-3.5-bolt-e4b',
   'z-ai/glm-5.3-flash',
 ];

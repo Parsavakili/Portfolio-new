@@ -31,7 +31,7 @@ export interface ClientGeminiFailoverResult {
   failoverNotice?: string;
 }
 
-const FAILOVER_GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'] as const;
+const FAILOVER_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
 
 export async function runClientGeminiFailover(
   args: ClientGeminiFailoverArgs

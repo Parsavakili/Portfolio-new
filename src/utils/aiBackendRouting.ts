@@ -51,8 +51,6 @@ export const RENDER_FALLBACK_HTTP_STATUSES = new Set<number>([
 ]);
 
 export const LIGHTWEIGHT_GEMINI_MODEL_IDS = new Set<string>([
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
   'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.5-flash-preview',

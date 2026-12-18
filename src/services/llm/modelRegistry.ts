@@ -362,11 +362,11 @@ export const BUILTIN_MODEL_REGISTRY: readonly RegisteredModel[] = [
     tags: ['gemini', 'vision', 'voice', 'fallback'],
   },
   {
-    id: 'gemini-2.5-flash',
-    displayName: 'Gemini 2.5 Flash',
+    id: 'gemini-3.5-flash-lite',
+    displayName: 'Gemini 3.5 Flash Lite',
     provider: 'gemini',
-    version: '2.5',
-    lastUpdated: '2026-12-16',
+    version: '3.5',
+    lastUpdated: '2026-12-17',
     status: 'active',
     capabilities: {
       streaming: true,

@@ -313,11 +313,11 @@ export const GATEWAY_MODEL_CATALOG: GatewayModelEntry[] = [
     },
   },
   {
-    id: 'gemini-2.5-flash',
-    displayName: 'Gemini 2.5 Flash',
+    id: 'gemini-3.5-flash-lite',
+    displayName: 'Gemini 3.5 Flash Lite',
     provider: 'gemini',
-    version: '2.5',
-    lastUpdated: '2026-12-16',
+    version: '3.5',
+    lastUpdated: '2026-12-17',
     status: 'active',
     allowedTiers: ['guest', 'regular', 'vip', 'admin'],
     capabilities: {

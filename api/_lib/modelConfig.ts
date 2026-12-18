@@ -14,11 +14,11 @@ export const MAIN_MODEL_CHAIN = [
   'gemini-3.5-flash',
   'gemini-3.5-flash-preview',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
 
-export const REFINER_TEXT_MODEL = 'gemini-2.5-flash-lite' as const;
-export const REFINER_AUDIO_MODEL = 'gemini-2.5-flash' as const;
+export const REFINER_TEXT_MODEL = 'gemini-3.5-flash-lite' as const;
+export const REFINER_AUDIO_MODEL = 'gemini-3.5-flash-lite' as const;
 
 export const GEMINI_MODELS = {
   /** Stage 2 primary answer engine */
@@ -88,7 +88,7 @@ export const DIRECT_MODEL_BINDINGS: readonly DirectModelBinding[] = [
   { internalModelId: 'deepseek/deepseek-v4.1-flash-1214-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'deepseek/deepseek-v4.1-flash-1214-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
   { internalModelId: 'z-ai/glm-5.3-flash-free', provider: 'orcarouter', endpoint: 'https://api.orcarouter.ai/v1/chat/completions', upstreamModelId: 'z-ai/glm-5.3-flash-free', apiKeyEnvVar: 'ORCAROUTER_API_KEY', apiKeySlot: 'orcarouter:server' },
   { internalModelId: 'gemini-3.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
-  { internalModelId: 'gemini-2.5-flash', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-2.5-flash', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
+  { internalModelId: 'gemini-3.5-flash-lite', provider: 'gemini', endpoint: '/api/ai/chat', upstreamModelId: 'gemini-3.5-flash-lite', apiKeyEnvVar: 'GEMINI_API_KEY', apiKeySlot: 'gemini:server' },
   { internalModelId: 'nvidia/nemotron-3-ultra-550b-a55b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3-ultra-550b-a55b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
   { internalModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-super-vl-120b-a12b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
   { internalModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', upstreamModelId: 'nvidia/nemotron-3.5-lightning-30b-a3b', apiKeyEnvVar: 'NVIDIA_API_KEY|CHATBOTHELPER_API_KEY', apiKeySlot: 'nvidia:key-pool' },
@@ -323,8 +323,8 @@ export function isRetryableGeminiModelError(err: unknown): boolean {
 
 /**
  * Resolves the Stage 1 prompt-refiner model strictly by modality:
- * - Audio attached -> REFINER_AUDIO_MODEL ('gemini-2.5-flash')
- * - Text only      -> REFINER_TEXT_MODEL  ('gemini-2.5-flash-lite')
+ * - Audio attached -> REFINER_AUDIO_MODEL ('gemini-3.5-flash-lite')
+ * - Text only      -> REFINER_TEXT_MODEL  ('gemini-3.5-flash-lite')
  */
 export function resolveStage1Model(hasAudio: boolean): string {
   return hasAudio ? REFINER_AUDIO_MODEL : REFINER_TEXT_MODEL;
@@ -332,18 +332,16 @@ export function resolveStage1Model(hasAudio: boolean): string {
 
 /**
  * Ordered Stage 1 fallback chain:
- * - Text:  ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
- * - Audio: ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
+ * - Text:  ['gemini-3.5-flash-lite', 'gemini-3.5-flash']
+ * - Audio: ['gemini-3.5-flash-lite', 'gemini-3.5-flash']
  */
-export function resolveStage1FallbackChain(hasAudio: boolean): string[] {
-  return hasAudio
-    ? [REFINER_AUDIO_MODEL, REFINER_TEXT_MODEL]
-    : [REFINER_TEXT_MODEL, REFINER_AUDIO_MODEL];
+export function resolveStage1FallbackChain(_hasAudio: boolean): string[] {
+  return [REFINER_TEXT_MODEL, 'gemini-3.5-flash'];
 }
 
 /**
  * Ordered Stage 2 fallback chain starting with stable GA models:
- * `['gemini-2.5-flash', 'gemini-2.5-flash-lite']`.
+ * `['gemini-3.5-flash', 'gemini-3.5-flash-lite']`.
  * If `primaryModel` is explicitly one of `MAIN_MODEL_CHAIN`, puts it first;
  * otherwise prioritizes `MAIN_MODEL_CHAIN` so stale/deprecated DB settings never cause 404s.
  */
@@ -404,9 +402,7 @@ const STAGE2_DISCOVERY_PRIORITY = [
   'gemini-3.6-flash',
   'gemini-3.7-flash',
   'gemini-3.8-flash',
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-001',
-  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash-lite',
 ] as const;
 
 const STAGE1_DISCOVERY_PRIORITY = [
@@ -417,8 +413,6 @@ const STAGE1_DISCOVERY_PRIORITY = [
   'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
 ] as const;
 
 /**

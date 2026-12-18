@@ -410,9 +410,7 @@ export async function executeStage2ModelRoute(
         !abortSignal.aborted &&
         !/ABORTED_BY_USER/i.test(String(nimErr))
       ) {
-        const fastFallbackModel: AiModelId = hasImageAttachments
-          ? 'gemini-2.5-flash'
-          : 'gemini-2.5-flash-lite';
+        const fastFallbackModel: AiModelId = 'gemini-3.5-flash-lite';
         try {
           const gemFallback = streamEnabled
             ? await generateStreamWithRetry({

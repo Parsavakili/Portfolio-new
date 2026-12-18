@@ -208,7 +208,7 @@ export function selectModelDeterministically(
         'nvidia/nemotron-3.5-super-vl-120b-a12b',
         'gemini-3.5-flash',
         'minimaxai/minimax-m3.1-flash',
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
       ],
       'deterministic-vision-route'
     );

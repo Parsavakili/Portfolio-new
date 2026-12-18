@@ -153,7 +153,7 @@ export async function htProbeVercelServerBranch(
     hasGeminiKey && (mode === 'deep' || targetNodeId === 'vercel-gemini-light');
 
   if (shouldPingGemini) {
-    const ping = await pingAiModel('gemini-2.5-flash', 'gemini:server');
+    const ping = await pingAiModel('gemini-3.5-flash-lite', 'gemini:server');
     geminiLatency = ping.totalMs;
     if (ping.status === 'failed' || ping.status === 'missing_key') {
       geminiStatus = ping.status === 'missing_key' ? 'unconfigured' : 'error';

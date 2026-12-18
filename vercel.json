@@ -51,7 +51,6 @@
   ],
   "functions": {
     "api/index.ts": {
-      "memory": 1024,
       "maxDuration": 300,
       "includeFiles": "firebase-applet-config.json"
     }

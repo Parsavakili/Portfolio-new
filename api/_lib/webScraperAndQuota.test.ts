@@ -490,15 +490,15 @@ test('modelConfig exports stable GA model chains without thinkingConfig, initial
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ]);
-  assert.equal(REFINER_TEXT_MODEL, 'gemini-2.5-flash-lite');
-  assert.equal(REFINER_AUDIO_MODEL, 'gemini-2.5-flash');
+  assert.equal(REFINER_TEXT_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(REFINER_AUDIO_MODEL, 'gemini-3.5-flash-lite');
 
   assert.equal(GEMINI_MODELS.MAIN_ANSWER_ENGINE, 'gemini-3.5-flash');
   assert.equal(GEMINI_MODELS.MAIN_ANSWER_FALLBACK, 'gemini-3.5-flash-preview');
-  assert.equal(GEMINI_MODELS.PROMPT_REFINER_TEXT, 'gemini-2.5-flash-lite');
-  assert.equal(GEMINI_MODELS.PROMPT_REFINER_AUDIO, 'gemini-2.5-flash');
+  assert.equal(GEMINI_MODELS.PROMPT_REFINER_TEXT, 'gemini-3.5-flash-lite');
+  assert.equal(GEMINI_MODELS.PROMPT_REFINER_AUDIO, 'gemini-3.5-flash-lite');
 
   assert.equal(STAGE1_TOKEN_CONFIG.maxOutputTokens, 650);
   assert.equal('thinkingBudget' in STAGE1_TOKEN_CONFIG, false);
@@ -539,33 +539,27 @@ test('modelConfig exports stable GA model chains without thinkingConfig, initial
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ]);
-  assert.deepEqual(resolveMainFallbackChain('gemini-2.5-flash-lite'), [
+  assert.deepEqual(resolveMainFallbackChain('gemini-3.5-flash-lite'), [
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
-  ]);
-  assert.deepEqual(resolveMainFallbackChain('gemini-2.5-flash'), [
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-preview',
-    'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ]);
   assert.deepEqual(resolveMainFallbackChain('gemini-3.5-flash'), [
     'gemini-3.5-flash',
     'gemini-3.5-flash-preview',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
   ]);
   assert.deepEqual(resolveStage1FallbackChain(false), [
-    'gemini-2.5-flash-lite',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
   ]);
   assert.deepEqual(resolveStage1FallbackChain(true), [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
   ]);
 
   // Verify GoogleGenAI client uses v1beta (required for googleSearch grounding and modern models)

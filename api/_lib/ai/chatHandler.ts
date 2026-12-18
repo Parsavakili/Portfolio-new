@@ -217,10 +217,10 @@ export async function handleGeminiAiChat(
         if (nvidiaApiKey) {
           activeModel = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
         } else if (apiKey) {
-          activeModel = 'gemini-2.5-flash';
+          activeModel = 'gemini-3.5-flash-lite';
         }
       } else if (!nvidiaApiKey && apiKey) {
-        activeModel = 'gemini-2.5-flash-lite';
+        activeModel = 'gemini-3.5-flash-lite';
       }
     }
     const usingAnyOrchestration = isAnyOrchestrationMode(activeModel);
