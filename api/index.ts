@@ -11121,10 +11121,11 @@ const {
     return null;
   }
 
-  function inferredColumnType(values: Array<string | number | boolean | null>): 'number' | 'boolean' | 'string' {
+  function inferredColumnType(values: Array<string | number | boolean | null>): 'float64' | 'int64' | 'string' {
     const present = values.filter((value) => value !== null);
-    if (present.length && present.every((value) => typeof value === 'number')) return 'number';
-    if (present.length && present.every((value) => typeof value === 'boolean')) return 'boolean';
+    if (present.length && present.every((value) => typeof value === 'number')) {
+      return present.every((value) => Number.isInteger(value)) ? 'int64' : 'float64';
+    }
     return 'string';
   }
 
@@ -11156,12 +11157,13 @@ const {
     const featureRows = table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex));
     const queryRow = table.rows[table.rows.length - 1].slice(0, targetIndex);
     const tableName = 'attached_data';
+    const isNumericTarget = targetType === 'float64' || targetType === 'int64';
     const tabularTask = {
-      kind: targetType === 'number' ? 'regression' : 'classification',
+      kind: isNumericTarget ? 'regression' : 'classification',
       target: {
         column_name: targetColumn,
         dtype: targetType,
-        ...(targetType === 'number' ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
+        ...(isNumericTarget ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
       },
     };
     const columnsDict: Record<string, { dtype: string }> = {};
@@ -11170,7 +11172,7 @@ const {
     }
     const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
     const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
-    const outputFields = targetType === 'number' ? ['prediction'] : ['prediction', 'probabilities'];
+    const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
     if (params.model === 'kumo-relational') {
       return {
         model: params.model,
