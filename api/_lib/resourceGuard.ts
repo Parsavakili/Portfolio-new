@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { applyAdminSessionCookieMiddleware } from './adminSessionCookie';
 
 export const RENDER_FREE_RAM_LIMIT_MB = 512;
 export const RENDER_MEMORY_WARNING_MB = 360;
@@ -254,6 +255,7 @@ export function createRenderMemoryGuardMiddleware(options?: {
   isRenderOnly?: () => boolean;
 }): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
+    applyAdminSessionCookieMiddleware(req, res);
     const renderOnly = options?.isRenderOnly ? options.isRenderOnly() : isRenderAiOnlyRuntime();
     if (!renderOnly || req.method !== 'POST' || !rgIsHeavyComputeRoute(req.path || req.originalUrl || '')) {
       next();

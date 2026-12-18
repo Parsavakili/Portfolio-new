@@ -44,6 +44,8 @@ export interface AuthStatusResponse {
   method: AdminAuthMethod | null;
   identity: string | null;
   username: string | null;
+  /** Rehydrated or sliding-refreshed in-memory Bearer token from the signed HttpOnly cookie. */
+  token?: string;
   /** True when the admin account is stored on a throwaway serverless /tmp. */
   storageEphemeral?: boolean;
   /** Which backend is really persisting data right now. */
@@ -333,6 +335,7 @@ export interface SiteSettingsState {
   // In-memory Bearer token only (never persisted in localStorage/sessionStorage)
   sessionToken: string | null;
   authReady: boolean;
+  authChecking: boolean;
   apiUnavailable: boolean;
   needsSetup: boolean;
   envOverrideActive: boolean;
@@ -367,7 +370,8 @@ export interface SiteSettingsState {
   signInManual: (
     username: string,
     password: string,
-    isFa?: boolean
+    isFa?: boolean,
+    rememberMe?: boolean
   ) => Promise<boolean>;
   signInWithGoogle: (isFa?: boolean) => Promise<boolean>;
   updateManualCredentials: (

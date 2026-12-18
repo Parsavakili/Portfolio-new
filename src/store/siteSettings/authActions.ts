@@ -23,19 +23,28 @@ export function createAuthActions(
 ): AuthActionsSlice {
   return {
     fetchAuthStatus: async () => {
+      if (!get().isAdmin) {
+        set({ authChecking: true });
+      }
       try {
         const token = get().sessionToken;
         const res = await fetch('/api/auth/status', {
+          credentials: 'include',
+          cache: 'no-store',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await parseJsonSafe<AuthStatusResponse>(res);
         if (!res.ok || !data) {
-          set({ authReady: true, apiUnavailable: true });
+          set({ authReady: true, authChecking: false, apiUnavailable: true });
           return;
         }
-        const nextToken = data.authenticated ? token : null;
+        const wasAdmin = get().isAdmin;
+        const nextToken = data.authenticated
+          ? (typeof data.token === 'string' && data.token ? data.token : token)
+          : null;
         set({
           authReady: true,
+          authChecking: false,
           apiUnavailable: false,
           needsSetup: Boolean(data.needsSetup),
           envOverrideActive: Boolean(data.envOverrideActive),
@@ -60,8 +69,11 @@ export function createAuthActions(
           adminUsername: data.authenticated ? data.username : null,
           sessionToken: nextToken,
         });
+        if (data.authenticated && !wasAdmin) {
+          void get().loadCmsItems(true);
+        }
       } catch {
-        set({ authReady: true });
+        set({ authReady: true, authChecking: false });
       }
     },
 
@@ -70,8 +82,10 @@ export function createAuthActions(
       try {
         const res = await fetch('/api/auth/setup', {
           method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: username.trim(), password }),
+          body: JSON.stringify({ username: username.trim(), password, rememberMe: true }),
         });
         const data = await parseJsonSafe<{
           token?: string;
@@ -123,7 +137,7 @@ export function createAuthActions(
       }
     },
 
-    signInManual: async (username, password, isFa = false) => {
+    signInManual: async (username, password, isFa = false, rememberMe = true) => {
       const cleanUser = username.trim();
       if (!cleanUser || !password) {
         set({
@@ -137,8 +151,10 @@ export function createAuthActions(
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: cleanUser, password }),
+          body: JSON.stringify({ username: cleanUser, password, rememberMe }),
         });
         const data = await parseJsonSafe<{
           token?: string;
@@ -235,8 +251,10 @@ export function createAuthActions(
         const { idToken } = await signInWithGooglePopupForIdToken();
         const res = await fetch('/api/auth/google', {
           method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken }),
+          body: JSON.stringify({ idToken, rememberMe: true }),
         });
         const data = await parseJsonSafe<{
           token?: string;
@@ -314,11 +332,14 @@ export function createAuthActions(
       try {
         const res = await fetch('/api/auth/credentials', {
           method: 'PUT',
+          credentials: 'include',
+          cache: 'no-store',
           headers: authHeaders(token),
           body: JSON.stringify({
             currentPassword,
             newUsername: newUsername.trim(),
             newPassword,
+            rememberMe: true,
           }),
         });
         const data = await parseJsonSafe<{
@@ -367,12 +388,12 @@ export function createAuthActions(
       const token = get().sessionToken;
       set({ authBusy: true, errorMessage: null, authNotice: null });
       try {
-        if (token) {
-          await fetch('/api/auth/logout', {
-            method: 'POST',
-            headers: authHeaders(token),
-          }).catch(() => undefined);
-        }
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: authHeaders(token),
+        }).catch(() => undefined);
         if (get().authMethod === 'google') {
           const { signOutGoogleIfInitialized } = await import('../../firebase');
           await signOutGoogleIfInitialized();
@@ -384,6 +405,8 @@ export function createAuthActions(
           authMethod: null,
           adminIdentity: null,
           adminUsername: null,
+          authReady: true,
+          authChecking: false,
         });
         void get().loadCmsItems(false);
       } finally {

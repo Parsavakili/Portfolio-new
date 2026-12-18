@@ -113,9 +113,9 @@ export function createInitSiteSettingsSync(
       return ok;
     });
 
-    // Skip /api/auth/status on initial boot for regular visitors (no stored session);
-    // openAdminModal() checks auth status automatically whenever the admin opens the panel.
-    if (state.sessionToken && !wantsAdmin) {
+    // Always verify persistent HttpOnly admin session cookie on app/PWA boot
+    // so admins stay signed in seamlessly across tab/PWA restarts.
+    if (!wantsAdmin) {
       void state.fetchAuthStatus();
     }
 
@@ -127,9 +127,7 @@ export function createInitSiteSettingsSync(
           void current.loadCmsItems(current.isAdmin);
         }
       });
-      if (current.sessionToken || current.adminModalOpen) {
-        void current.fetchAuthStatus();
-      }
+      void current.fetchAuthStatus();
     });
   };
 }

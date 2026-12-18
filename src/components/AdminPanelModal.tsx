@@ -23,6 +23,7 @@ export const AdminPanelModal: React.FC = () => {
         isFa={ctrl.isFa}
         isRtl={ctrl.isRtl}
         authReady={ctrl.authReady}
+        authChecking={ctrl.authChecking}
         errorMessage={ctrl.errorMessage}
         onClearError={ctrl.clearError}
         onClose={ctrl.handleClose}

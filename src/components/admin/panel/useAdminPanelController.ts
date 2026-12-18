@@ -38,6 +38,7 @@ export function useAdminPanelController() {
   const hasRemoteOverrides = useSiteSettingsStore((s) => s.hasRemoteOverrides);
   const lastSavedAt = useSiteSettingsStore((s) => s.lastSavedAt);
   const authReady = useSiteSettingsStore((s) => s.authReady);
+  const authChecking = useSiteSettingsStore((s) => s.authChecking);
   const isAdmin = useSiteSettingsStore((s) => s.isAdmin);
   const sessionToken = useSiteSettingsStore((s) => s.sessionToken);
   const authMethod = useSiteSettingsStore((s) => s.authMethod);
@@ -478,6 +479,7 @@ export function useAdminPanelController() {
     hasRemoteOverrides,
     lastSavedAt,
     authReady,
+    authChecking,
     isAdmin,
     authMethod,
     adminIdentity,

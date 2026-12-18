@@ -54,6 +54,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -119,7 +120,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
     if (isLockedOut) return;
     clearError();
     clearAuthNotice();
-    const ok = await signInManual(username, password, isFa);
+    const ok = await signInManual(username, password, isFa, rememberMe);
     if (ok) {
       setPassword('');
     }
@@ -385,6 +386,21 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ isFa }) => {
                 </button>
               </div>
             </div>
+
+            <label
+              htmlFor="admin-login-remember-me"
+              className="flex cursor-pointer select-none items-center gap-2 text-xs text-slate-300"
+            >
+              <input
+                id="admin-login-remember-me"
+                type="checkbox"
+                disabled={isLockedOut}
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-white/25 bg-white/10 accent-cyan-400 focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-50"
+              />
+              <span>{isFa ? 'مرا به خاطر بسپار' : 'Remember me'}</span>
+            </label>
 
             <button
               type="submit"

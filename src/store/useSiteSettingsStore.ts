@@ -77,6 +77,7 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   adminModalOpen: false,
   sessionToken: initialSessionToken,
   authReady: false,
+  authChecking: true,
   apiUnavailable: false,
   needsSetup: false,
   envOverrideActive: false,
@@ -94,7 +95,13 @@ export const useSiteSettingsStore = create<SiteSettingsState>((set, get) => ({
   errorMessage: null,
 
   openAdminModal: () => {
-    set({ adminModalOpen: true, errorMessage: null, authNotice: null });
+    const alreadyAuthenticated = get().isAdmin && Boolean(get().sessionToken);
+    set({
+      adminModalOpen: true,
+      errorMessage: null,
+      authNotice: null,
+      ...(alreadyAuthenticated ? {} : { authChecking: true }),
+    });
     void get().fetchAuthStatus();
     void get().loadSettings();
     void get().loadCmsItems(get().isAdmin);

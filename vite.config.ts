@@ -87,7 +87,7 @@ export default defineConfig(({ command }) => ({
         ],
         runtimeCaching: [
           {
-            urlPattern: /^\/api\//,
+            urlPattern: /^https?:\/\/[^/]+\/api\//i,
             handler: 'NetworkOnly',
           },
           {

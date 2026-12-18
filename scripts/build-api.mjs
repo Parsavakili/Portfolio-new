@@ -47,6 +47,7 @@ const END = '// <<< /generated:inlined-helpers >>>';
 /** Modules inlined into the entry point, in dependency order. */
 const HELPERS = [
   'securityHelpers.ts',
+  'adminSessionCookie.ts',
   'resourceGuard.ts',
   'emailTemplates.ts',
   'firestoreStore.ts',

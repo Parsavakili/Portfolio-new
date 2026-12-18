@@ -18,10 +18,20 @@ export const AdminSignInModal: React.FC<{
   isFa: boolean;
   isRtl: boolean;
   authReady: boolean;
+  authChecking?: boolean;
   errorMessage: string | null;
   onClearError: () => void;
   onClose: () => void;
-}> = ({ signInDialogRef, isFa, isRtl, authReady, errorMessage, onClearError, onClose }) => (
+}> = ({
+  signInDialogRef,
+  isFa,
+  isRtl,
+  authReady,
+  authChecking = false,
+  errorMessage,
+  onClearError,
+  onClose,
+}) => (
   <div
     ref={signInDialogRef}
     tabIndex={-1}
@@ -62,9 +72,9 @@ export const AdminSignInModal: React.FC<{
         </div>
       )}
 
-      {!authReady ? (
+      {!authReady || authChecking ? (
         <div className="flex items-center justify-center p-12 text-xs text-slate-400">
-          {isFa ? 'در حال بررسی...' : 'Loading...'}
+          {isFa ? 'در حال بررسی نشست...' : 'Checking session...'}
         </div>
       ) : (
         <AdminAuthGate isFa={isFa} />
