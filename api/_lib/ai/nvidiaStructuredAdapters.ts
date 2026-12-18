@@ -227,9 +227,10 @@ export function buildNvidiaStructuredDataPayload(params: {
     name,
     dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
   }));
-  const featureColumns = table.columns.slice(0, targetIndex);
-  const featureRows = table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex));
-  const queryRow = table.rows[table.rows.length - 1].slice(0, targetIndex);
+  const allColumns = table.columns;
+  const allRows = table.rows.map((row) => row);
+  const contextRows = allRows.slice(0, -1);
+  const queryRow = allRows[allRows.length - 1];
   const tableName = 'attached_data';
   const isNumericTarget = targetType === 'float64' || targetType === 'int64';
   const tabularTask = {
@@ -245,7 +246,7 @@ export function buildNvidiaStructuredDataPayload(params: {
     columnsDict[col.name] = { dtype: col.dtype };
   }
   const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
-  const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+  const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
   const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
   if (params.model === 'kumo-relational') {
     return {
@@ -257,7 +258,7 @@ export function buildNvidiaStructuredDataPayload(params: {
         anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
       },
       schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-      context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
+      context: { instance_table: rowsPayload(contextRows), related_tables: {} },
       predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
       output: { fields: outputFields },
     };
@@ -266,7 +267,7 @@ export function buildNvidiaStructuredDataPayload(params: {
     model: params.model,
     task: tabularTask,
     schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-    context: { instance_table: rowsPayload(featureRows), related_tables: {} },
+    context: { instance_table: rowsPayload(contextRows), related_tables: {} },
     predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
     output: { fields: outputFields },
   };

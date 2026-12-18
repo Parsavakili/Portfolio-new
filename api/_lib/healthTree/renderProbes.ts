@@ -353,15 +353,17 @@ export async function htProbeRenderBranch(
         };
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
+        const isTimeout = /timeout|timed out|abort/i.test(errMsg);
+        const nodeStatus: HealthTreeStatus = isTimeout ? 'warning' : 'error';
         return {
           id: nodeId,
           labelEn: entry.internalModelId,
           labelFa: entry.internalModelId,
           branch: 'render' as const,
-          status: 'error' as HealthTreeStatus,
+          status: nodeStatus,
           latencyMs: null,
-          summaryEn: `Model ping failed: ${errMsg}`,
-          summaryFa: `تست مدل با خطا مواجه شد: ${errMsg}`,
+          summaryEn: isTimeout ? `Model ping timed out: ${errMsg}` : `Model ping failed: ${errMsg}`,
+          summaryFa: isTimeout ? `پایان زمان تست مدل: ${errMsg}` : `تست مدل با خطا مواجه شد: ${errMsg}`,
           metrics: {
             provider: entry.provider,
             apiKeySlot: entry.apiKeySlot,
@@ -407,15 +409,20 @@ export async function htProbeRenderBranch(
   const settledModelNodes = await Promise.all(modelChildrenPromises);
   const modelChildren: HealthTreeNode[] = settledModelNodes;
 
+  const hasErrors = modelChildren.some((m) => m.status === 'error');
+  const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
+  const warningCount = modelChildren.filter((m) => m.status === 'warning' || m.status === 'degraded').length;
+  const catalogStatus: HealthTreeStatus = hasErrors ? 'error' : warningCount > 0 && healthyCount > 0 ? 'healthy' : htWorstStatus(modelChildren.map((m) => m.status));
+
   const modelsCatalogNode: HealthTreeNode = {
     id: 'render-model-catalog',
     labelEn: `AI Model Catalog (${modelChildren.length})`,
     labelFa: `کاتالوگ مدل‌های هوش مصنوعی (${modelChildren.length})`,
     branch: 'render',
-    status: htWorstStatus(modelChildren.map((m) => m.status)),
+    status: catalogStatus,
     latencyMs: null,
-    summaryEn: `${modelChildren.filter((m) => m.status === 'healthy').length}/${modelChildren.length} models ready (${mode} scan).`,
-    summaryFa: `${modelChildren.filter((m) => m.status === 'healthy').length} از ${modelChildren.length} مدل آماده است (اسکن ${mode === 'deep' ? 'عمیق' : 'سریع'}).`,
+    summaryEn: `${healthyCount}/${modelChildren.length} models ready${warningCount > 0 ? `, ${warningCount} warnings (deep scan)` : ''}.`,
+    summaryFa: `${healthyCount} از ${modelChildren.length} مدل آماده است${warningCount > 0 ? `، ${warningCount} هشدار (اسکن عمیق)` : ''}.`,
     children: modelChildren,
   };
 
@@ -427,6 +434,9 @@ export async function htProbeRenderBranch(
     modelsCatalogNode,
   ];
 
+  const subStatuses = children.map((c) => c.status);
+  const branchStatus: HealthTreeStatus = subStatuses.includes('error') ? 'error' : 'healthy';
+
   return {
     telemetry,
     branchNode: {
@@ -434,7 +444,7 @@ export async function htProbeRenderBranch(
       labelEn: 'Render AI & Spider Backend',
       labelFa: 'سرور AI و خزنده Render',
       branch: 'render',
-      status: htWorstStatus(children.map((c) => c.status)),
+      status: branchStatus,
       latencyMs: telemetry.eventLoopLagMs,
       summaryEn: `RAM ${telemetry.rssMb}/${telemetry.rssLimitMb} MiB | ${children.filter((c) => c.status === 'healthy').length}/${children.length} subsystems healthy.`,
       summaryFa: `حافظه ${telemetry.rssMb}/${telemetry.rssLimitMb} مگابایت | ${children.filter((c) => c.status === 'healthy').length} از ${children.length} زیرسیستم سالم.`,

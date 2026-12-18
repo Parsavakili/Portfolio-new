@@ -284,7 +284,7 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
     rawPrompt: 'Predict churn using this attached CSV:\nage,visits,churn\n25,10,no\n40,2,yes',
   });
   assert.equal(csvPayload?.model, 'kumo-tabular');
-  assert.deepEqual((csvPayload?.predict as { instance_table: { rows: unknown[][] } }).instance_table.rows, [[40, 2]]);
+  assert.deepEqual((csvPayload?.predict as { instance_table: { rows: unknown[][] } }).instance_table.rows, [[40, 2, 'yes']]);
   const jsonTable = parseAttachedTableData('[{"age":20,"score":1.2},{"age":30,"score":2.4}]');
   assert.deepEqual(jsonTable?.columns, ['age', 'score']);
   const markdown = parseAttachedTableData('| age | churn |\n| --- | --- |\n| 25 | no |\n| 40 | yes |');

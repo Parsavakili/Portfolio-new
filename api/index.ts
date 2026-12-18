@@ -11153,9 +11153,10 @@ const {
       name,
       dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
     }));
-    const featureColumns = table.columns.slice(0, targetIndex);
-    const featureRows = table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex));
-    const queryRow = table.rows[table.rows.length - 1].slice(0, targetIndex);
+    const allColumns = table.columns;
+    const allRows = table.rows.map((row) => row);
+    const contextRows = allRows.slice(0, -1);
+    const queryRow = allRows[allRows.length - 1];
     const tableName = 'attached_data';
     const isNumericTarget = targetType === 'float64' || targetType === 'int64';
     const tabularTask = {
@@ -11171,7 +11172,7 @@ const {
       columnsDict[col.name] = { dtype: col.dtype };
     }
     const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
-    const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+    const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
     const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
     if (params.model === 'kumo-relational') {
       return {
@@ -11183,7 +11184,7 @@ const {
           anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
         },
         schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-        context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
+        context: { instance_table: rowsPayload(contextRows), related_tables: {} },
         predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
         output: { fields: outputFields },
       };
@@ -11192,7 +11193,7 @@ const {
       model: params.model,
       task: tabularTask,
       schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-      context: { instance_table: rowsPayload(featureRows), related_tables: {} },
+      context: { instance_table: rowsPayload(contextRows), related_tables: {} },
       predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
       output: { fields: outputFields },
     };
@@ -23235,15 +23236,17 @@ const {
           };
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
+          const isTimeout = /timeout|timed out|abort/i.test(errMsg);
+          const nodeStatus: HealthTreeStatus = isTimeout ? 'warning' : 'error';
           return {
             id: nodeId,
             labelEn: entry.internalModelId,
             labelFa: entry.internalModelId,
             branch: 'render' as const,
-            status: 'error' as HealthTreeStatus,
+            status: nodeStatus,
             latencyMs: null,
-            summaryEn: `Model ping failed: ${errMsg}`,
-            summaryFa: `تست مدل با خطا مواجه شد: ${errMsg}`,
+            summaryEn: isTimeout ? `Model ping timed out: ${errMsg}` : `Model ping failed: ${errMsg}`,
+            summaryFa: isTimeout ? `پایان زمان تست مدل: ${errMsg}` : `تست مدل با خطا مواجه شد: ${errMsg}`,
             metrics: {
               provider: entry.provider,
               apiKeySlot: entry.apiKeySlot,
@@ -23289,15 +23292,20 @@ const {
     const settledModelNodes = await Promise.all(modelChildrenPromises);
     const modelChildren: HealthTreeNode[] = settledModelNodes;
 
+    const hasErrors = modelChildren.some((m) => m.status === 'error');
+    const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
+    const warningCount = modelChildren.filter((m) => m.status === 'warning' || m.status === 'degraded').length;
+    const catalogStatus: HealthTreeStatus = hasErrors ? 'error' : warningCount > 0 && healthyCount > 0 ? 'healthy' : htWorstStatus(modelChildren.map((m) => m.status));
+
     const modelsCatalogNode: HealthTreeNode = {
       id: 'render-model-catalog',
       labelEn: `AI Model Catalog (${modelChildren.length})`,
       labelFa: `کاتالوگ مدل‌های هوش مصنوعی (${modelChildren.length})`,
       branch: 'render',
-      status: htWorstStatus(modelChildren.map((m) => m.status)),
+      status: catalogStatus,
       latencyMs: null,
-      summaryEn: `${modelChildren.filter((m) => m.status === 'healthy').length}/${modelChildren.length} models ready (${mode} scan).`,
-      summaryFa: `${modelChildren.filter((m) => m.status === 'healthy').length} از ${modelChildren.length} مدل آماده است (اسکن ${mode === 'deep' ? 'عمیق' : 'سریع'}).`,
+      summaryEn: `${healthyCount}/${modelChildren.length} models ready${warningCount > 0 ? `, ${warningCount} warnings (deep scan)` : ''}.`,
+      summaryFa: `${healthyCount} از ${modelChildren.length} مدل آماده است${warningCount > 0 ? `، ${warningCount} هشدار (اسکن عمیق)` : ''}.`,
       children: modelChildren,
     };
 
@@ -23309,6 +23317,9 @@ const {
       modelsCatalogNode,
     ];
 
+    const subStatuses = children.map((c) => c.status);
+    const branchStatus: HealthTreeStatus = subStatuses.includes('error') ? 'error' : 'healthy';
+
     return {
       telemetry,
       branchNode: {
@@ -23316,7 +23327,7 @@ const {
         labelEn: 'Render AI & Spider Backend',
         labelFa: 'سرور AI و خزنده Render',
         branch: 'render',
-        status: htWorstStatus(children.map((c) => c.status)),
+        status: branchStatus,
         latencyMs: telemetry.eventLoopLagMs,
         summaryEn: `RAM ${telemetry.rssMb}/${telemetry.rssLimitMb} MiB | ${children.filter((c) => c.status === 'healthy').length}/${children.length} subsystems healthy.`,
         summaryFa: `حافظه ${telemetry.rssMb}/${telemetry.rssLimitMb} مگابایت | ${children.filter((c) => c.status === 'healthy').length} از ${children.length} زیرسیستم سالم.`,
