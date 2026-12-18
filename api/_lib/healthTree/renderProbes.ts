@@ -306,54 +306,77 @@ export async function htProbeRenderBranch(
   };
 
   const catalog = listAiDiagnosticModels();
-  const modelChildren: HealthTreeNode[] = [];
   const shouldDeepPingAll =
     mode === 'deep' && (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
 
-  for (const entry of catalog) {
+  const modelChildrenPromises = catalog.map(async (entry) => {
     const nodeId = `model:${entry.internalModelId}`;
     const shouldPingThis = shouldDeepPingAll || targetNodeId === nodeId;
     const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
     if (shouldPingThis) {
-      const ping = await pingAiModel(entry.internalModelId, entry.apiKeySlot);
-      const nodeStatus: HealthTreeStatus =
-        ping.status === 'healthy'
-          ? 'healthy'
-          : ping.status === 'slow'
-            ? 'degraded'
-            : ping.status === 'missing_key'
-              ? 'unconfigured'
-              : 'error';
-      modelChildren.push({
-        id: nodeId,
-        labelEn: entry.internalModelId,
-        labelFa: entry.internalModelId,
-        branch: 'render',
-        status: nodeStatus,
-        latencyMs: ping.totalMs,
-        summaryEn:
-          ping.status === 'missing_key'
-            ? `Missing API key in slot ${entry.apiKeySlot}.`
-            : `Live ping ${ping.status} in ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
-        summaryFa:
-          ping.status === 'missing_key'
-            ? `کلید API در اسلات ${entry.apiKeySlot} تنظیم نشده است.`
-            : `تست زنده: ${ping.status} در ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
-        metrics: {
-          provider: entry.provider,
-          apiKeySlot: ping.apiKeySlot,
-          supportsStreaming: ping.supportsStreaming,
-          httpStatus: ping.httpStatus,
-          ttftMs: ping.ttftMs,
-        },
-        ...(ping.rawError
-          ? {
-              causeEn: htMaskSecretsString(ping.rawError),
-              causeFa: `خطای مدل: ${htMaskSecretsString(ping.rawError)}`,
-            }
-          : {}),
-      });
+      try {
+        const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Model ping timeout (6500ms)')), 6500)
+        );
+        const ping = await Promise.race([pingPromise, timeoutPromise]);
+        const nodeStatus: HealthTreeStatus =
+          ping.status === 'healthy'
+            ? 'healthy'
+            : ping.status === 'slow'
+              ? 'degraded'
+              : ping.status === 'missing_key'
+                ? 'unconfigured'
+                : 'error';
+        return {
+          id: nodeId,
+          labelEn: entry.internalModelId,
+          labelFa: entry.internalModelId,
+          branch: 'render' as const,
+          status: nodeStatus,
+          latencyMs: ping.totalMs,
+          summaryEn:
+            ping.status === 'missing_key'
+              ? `Missing API key in slot ${entry.apiKeySlot}.`
+              : `Live ping ${ping.status} in ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
+          summaryFa:
+            ping.status === 'missing_key'
+              ? `کلید API در اسلات ${entry.apiKeySlot} تنظیم نشده است.`
+              : `تست زنده: ${ping.status} در ${ping.totalMs}ms (HTTP ${ping.httpStatus ?? '—'}).`,
+          metrics: {
+            provider: entry.provider,
+            apiKeySlot: ping.apiKeySlot,
+            supportsStreaming: ping.supportsStreaming,
+            httpStatus: ping.httpStatus,
+            ttftMs: ping.ttftMs,
+          },
+          ...(ping.rawError
+            ? {
+                causeEn: htMaskSecretsString(ping.rawError),
+                causeFa: `خطای مدل: ${htMaskSecretsString(ping.rawError)}`,
+              }
+            : {}),
+        };
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        return {
+          id: nodeId,
+          labelEn: entry.internalModelId,
+          labelFa: entry.internalModelId,
+          branch: 'render' as const,
+          status: 'error' as HealthTreeStatus,
+          latencyMs: null,
+          summaryEn: `Model ping failed: ${errMsg}`,
+          summaryFa: `تست مدل با خطا مواجه شد: ${errMsg}`,
+          metrics: {
+            provider: entry.provider,
+            apiKeySlot: entry.apiKeySlot,
+          },
+          causeEn: htMaskSecretsString(errMsg),
+          causeFa: `خطای زمان‌اجرا: ${htMaskSecretsString(errMsg)}`,
+        };
+      }
     } else {
       const lastEntry = recentLog.find((r) => r.modeOrModelId === entry.internalModelId);
       const quickStatus: HealthTreeStatus = !keyReady
@@ -361,11 +384,11 @@ export async function htProbeRenderBranch(
         : lastEntry?.status === 'failed'
           ? 'warning'
           : 'healthy';
-      modelChildren.push({
+      return {
         id: nodeId,
         labelEn: entry.internalModelId,
         labelFa: entry.internalModelId,
-        branch: 'render',
+        branch: 'render' as const,
         status: quickStatus,
         latencyMs: lastEntry ? lastEntry.elapsedMs : null,
         summaryEn: !keyReady
@@ -384,9 +407,12 @@ export async function htProbeRenderBranch(
           keyReady,
           lastStatus: lastEntry?.status ?? null,
         },
-      });
+      };
     }
-  }
+  });
+
+  const settledModelNodes = await Promise.all(modelChildrenPromises);
+  const modelChildren: HealthTreeNode[] = settledModelNodes;
 
   const modelsCatalogNode: HealthTreeNode = {
     id: 'render-model-catalog',
