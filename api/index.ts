@@ -11170,6 +11170,7 @@ const {
     }
     const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
     const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+    const outputFields = targetType === 'number' ? ['prediction'] : ['prediction', 'probabilities'];
     if (params.model === 'kumo-relational') {
       return {
         model: params.model,
@@ -11182,7 +11183,7 @@ const {
         schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
         context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
         predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
-        output: { fields: ['prediction', 'probabilities'] },
+        output: { fields: outputFields },
       };
     }
     return {
@@ -11191,7 +11192,7 @@ const {
       schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
       context: { instance_table: rowsPayload(featureRows), related_tables: {} },
       predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
-      output: { fields: ['prediction', 'probabilities'] },
+      output: { fields: outputFields },
     };
   }
 
@@ -20847,15 +20848,32 @@ const {
     try {
       if (binding.provider === 'gemini') {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
-        const response = await fetch(endpoint, {
+        const isLite = binding.upstreamModelId.includes('lite');
+        const payloadObj = (includeThinking: boolean) => ({
+          contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+          generationConfig: {
+            maxOutputTokens: 1,
+            temperature: 0,
+            ...(includeThinking && !isLite ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          },
+        });
+
+        let response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
-            generationConfig: { maxOutputTokens: 1, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
-          }),
+          body: JSON.stringify(payloadObj(true)),
           signal: controller.signal,
         });
+
+        if (response.status === 400 && !isLite) {
+          response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
+            body: JSON.stringify(payloadObj(false)),
+            signal: controller.signal,
+          });
+        }
+
         result.httpStatus = response.status;
         if (!response.ok) {
           result.rawError = extractProviderError(await response.text().catch(() => response.statusText));
@@ -22322,7 +22340,12 @@ const {
     if (pingStatus === 'healthy') return 'healthy';
     if (pingStatus === 'slow') return 'degraded';
     if (pingStatus === 'missing_key') return 'unconfigured';
-    if (httpStatus === 402 || httpStatus === 429 || /402|429|quota|rate limit|exhausted|credits/i.test(rawError || '')) {
+    if (
+      httpStatus === 402 ||
+      httpStatus === 429 ||
+      httpStatus === 503 ||
+      /402|429|503|quota|rate limit|exhausted|credits|timeout|unavailable|overloaded/i.test(rawError || '')
+    ) {
       return 'warning';
     }
     return 'error';

@@ -289,15 +289,32 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
   try {
     if (binding.provider === 'gemini') {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
-      const response = await fetch(endpoint, {
+      const isLite = binding.upstreamModelId.includes('lite');
+      const payloadObj = (includeThinking: boolean) => ({
+        contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+        generationConfig: {
+          maxOutputTokens: 1,
+          temperature: 0,
+          ...(includeThinking && !isLite ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+      });
+
+      let response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
-          generationConfig: { maxOutputTokens: 1, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
-        }),
+        body: JSON.stringify(payloadObj(true)),
         signal: controller.signal,
       });
+
+      if (response.status === 400 && !isLite) {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
+          body: JSON.stringify(payloadObj(false)),
+          signal: controller.signal,
+        });
+      }
+
       result.httpStatus = response.status;
       if (!response.ok) {
         result.rawError = extractProviderError(await response.text().catch(() => response.statusText));

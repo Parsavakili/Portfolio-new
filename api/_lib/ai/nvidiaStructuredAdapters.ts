@@ -244,6 +244,7 @@ export function buildNvidiaStructuredDataPayload(params: {
   }
   const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
   const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
+  const outputFields = targetType === 'number' ? ['prediction'] : ['prediction', 'probabilities'];
   if (params.model === 'kumo-relational') {
     return {
       model: params.model,
@@ -256,7 +257,7 @@ export function buildNvidiaStructuredDataPayload(params: {
       schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
       context: { instance_table: rowsPayload(table.rows.slice(0, -1).map((row) => row.slice(0, targetIndex))), related_tables: {} },
       predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
-      output: { fields: ['prediction', 'probabilities'] },
+      output: { fields: outputFields },
     };
   }
   return {
@@ -265,7 +266,7 @@ export function buildNvidiaStructuredDataPayload(params: {
     schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
     context: { instance_table: rowsPayload(featureRows), related_tables: {} },
     predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
-    output: { fields: ['prediction', 'probabilities'] },
+    output: { fields: outputFields },
   };
 }
 

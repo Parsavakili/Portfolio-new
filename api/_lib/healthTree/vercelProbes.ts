@@ -28,7 +28,12 @@ export function htModelStatusForPing(pingStatus: string, rawError?: string | nul
   if (pingStatus === 'healthy') return 'healthy';
   if (pingStatus === 'slow') return 'degraded';
   if (pingStatus === 'missing_key') return 'unconfigured';
-  if (httpStatus === 402 || httpStatus === 429 || /402|429|quota|rate limit|exhausted|credits/i.test(rawError || '')) {
+  if (
+    httpStatus === 402 ||
+    httpStatus === 429 ||
+    httpStatus === 503 ||
+    /402|429|503|quota|rate limit|exhausted|credits|timeout|unavailable|overloaded/i.test(rawError || '')
+  ) {
     return 'warning';
   }
   return 'error';
