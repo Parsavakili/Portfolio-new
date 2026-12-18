@@ -91,12 +91,25 @@ const HIGH_THINKING_LEVELS = new Set<string>(['high', 'max', 'deep']);
 
 function readEnvLongAiUrl(): string | undefined {
   try {
-    const meta = import.meta as unknown as { env?: Record<string, unknown> };
-    const value = meta?.env?.VITE_LONG_AI_API_URL;
-    return typeof value === 'string' ? value : undefined;
+    const raw = typeof import.meta !== 'undefined' ? import.meta.env.VITE_LONG_AI_API_URL : undefined;
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
   } catch {
-    return undefined;
+    // In non-Vite / Node test runners where import.meta.env is undefined, fall through to process.env
   }
+  try {
+    const procEnv =
+      typeof process !== 'undefined'
+        ? process.env?.VITE_LONG_AI_API_URL || process.env?.LONG_AI_API_URL
+        : undefined;
+    if (typeof procEnv === 'string' && procEnv.trim()) {
+      return procEnv.trim();
+    }
+  } catch {
+    // Ignore
+  }
+  return undefined;
 }
 
 /**

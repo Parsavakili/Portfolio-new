@@ -585,7 +585,7 @@ export function sanitizeSmtpErrorDetail(raw: unknown, maxLen = 180): string {
 export function buildSecurityHeaders(isSecureRequest: boolean): Record<string, string> {
   const isViteDev = process.env.VITE_DEV_SERVER === '1';
   const extraConnectOrigins: string[] = ['https://*.onrender.com'];
-  const longAiUrl = process.env.VITE_LONG_AI_API_URL?.trim();
+  const longAiUrl = (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL)?.trim();
   if (longAiUrl) {
     try {
       const parsed = new URL(longAiUrl);

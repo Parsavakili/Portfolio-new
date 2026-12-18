@@ -1,0 +1,10 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  readonly VITE_LONG_AI_API_URL?: string;
+  readonly VITE_DEV_SERVER?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

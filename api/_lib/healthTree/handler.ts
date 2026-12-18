@@ -81,8 +81,12 @@ export async function handleHealthTreeRequest(
 
   const includeVercelAndDb =
     scope === 'vercel' || (scope === 'auto' && !ctx.aiOnly);
+  const hasRenderUrl = Boolean(
+    (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL || '').trim()
+  );
   const includeRender =
-    scope === 'render' || (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL));
+    scope === 'render' ||
+    (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL || hasRenderUrl));
 
   const nodes: HealthTreeNode[] = [];
   let renderTelemetry: HealthTreeApiResponse['renderTelemetry'];

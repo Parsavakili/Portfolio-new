@@ -146,10 +146,16 @@ export default defineConfig(({ command }) => ({
         ]
       : []),
   ],
-  define:
-    command === 'build'
-      ? { 'process.env.NODE_ENV': JSON.stringify('production') }
-      : undefined,
+  define: {
+    ...(command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {}),
+    ...((process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL)
+      ? {
+          'import.meta.env.VITE_LONG_AI_API_URL': JSON.stringify(
+            (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL || '').trim()
+          ),
+        }
+      : {}),
+  },
   resolve: {
     dedupe: ['react', 'react-dom'],
   },

@@ -688,7 +688,7 @@ const {
   function buildSecurityHeaders(isSecureRequest: boolean): Record<string, string> {
     const isViteDev = process.env.VITE_DEV_SERVER === '1';
     const extraConnectOrigins: string[] = ['https://*.onrender.com'];
-    const longAiUrl = process.env.VITE_LONG_AI_API_URL?.trim();
+    const longAiUrl = (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL)?.trim();
     if (longAiUrl) {
       try {
         const parsed = new URL(longAiUrl);
@@ -22875,6 +22875,21 @@ const {
     return false;
   }
 
+  function resolveServerRenderApiBaseUrl(): string {
+    const raw = (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL || '').trim();
+    if (!raw) return '';
+    const trimmed = raw.replace(/\/+$/, '');
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return trimmed;
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
   async function htProbeRenderBranch(
     mode: HealthTreeMode,
     targetNodeId?: string
@@ -22884,6 +22899,134 @@ const {
   }> {
     const telemetry = sampleResourceTelemetry();
     const aiOnly = isRenderAiOnlyRuntime();
+
+    if (!aiOnly) {
+      const renderBaseUrl = resolveServerRenderApiBaseUrl();
+      if (!renderBaseUrl) {
+        return {
+          telemetry,
+          branchNode: {
+            id: 'render-branch',
+            labelEn: 'Render AI & Spider Backend',
+            labelFa: 'سرور AI و خزنده Render',
+            branch: 'render',
+            status: 'unconfigured',
+            latencyMs: null,
+            summaryEn: 'Split Render AI backend is not configured (VITE_LONG_AI_API_URL unset).',
+            summaryFa: 'سرور مجزای Render AI تنظیم نشده است (VITE_LONG_AI_API_URL خالی است).',
+            causeEn: 'VITE_LONG_AI_API_URL or LONG_AI_API_URL is not configured in server environment variables.',
+            causeFa: 'متغیر VITE_LONG_AI_API_URL یا LONG_AI_API_URL در متغیرهای سرور تنظیم نشده است.',
+            fixStepsEn: ['Set VITE_LONG_AI_API_URL in Vercel to attach the Render AI & Spider node.'],
+            fixStepsFa: ['برای اتصال نود Render، متغیر VITE_LONG_AI_API_URL را در Vercel تنظیم کنید.'],
+            children: [],
+          },
+        };
+      }
+
+      const started = Date.now();
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        const res = await fetch(`${renderBaseUrl}/api/health`, {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'ParsaVakiliHealthTree/1.0' },
+        });
+        clearTimeout(timer);
+        const latencyMs = Math.max(0, Date.now() - started);
+        const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        const remoteTelemetry = (json?.telemetry as ReturnType<typeof sampleResourceTelemetry> | undefined) ?? telemetry;
+        const remoteStatus: HealthTreeStatus = !res.ok
+          ? 'error'
+          : latencyMs > 3500
+            ? 'degraded'
+            : 'healthy';
+
+        const remoteRuntimeNode: HealthTreeNode = {
+          id: 'render-runtime',
+          labelEn: 'Render Remote Service Reachability',
+          labelFa: 'دسترسی‌پذیری سرویس ریموت Render',
+          branch: 'render',
+          status: remoteStatus,
+          latencyMs,
+          summaryEn: res.ok
+            ? `HTTP ${res.status} OK in ${latencyMs}ms from ${renderBaseUrl} (${String(json?.mode || 'render-ai-only')}).`
+            : `HTTP ${res.status} error from ${renderBaseUrl}.`,
+          summaryFa: res.ok
+            ? `پاسخ HTTP ${res.status} در ${latencyMs} میلی‌ثانیه از ${renderBaseUrl}.`
+            : `خطای HTTP ${res.status} از ${renderBaseUrl}.`,
+          metrics: {
+            renderUrl: renderBaseUrl,
+            latencyMs,
+            httpStatus: res.status,
+            remoteMode: json?.mode ?? null,
+            rssMb: remoteTelemetry.rssMb,
+          },
+          ...(!res.ok
+            ? {
+                causeEn: `Render health probe returned HTTP ${res.status}.`,
+                causeFa: `پروب سرور Render وضعیت HTTP ${res.status} را بازگرداند.`,
+                fixStepsEn: ['Check Render service logs for startup or runtime errors.'],
+                fixStepsFa: ['لاگ‌های سرویس Render را برای خطاهای اجرایی بررسی کنید.'],
+              }
+            : {}),
+        };
+
+        return {
+          telemetry: remoteTelemetry,
+          branchNode: {
+            id: 'render-branch',
+            labelEn: 'Render AI & Spider Backend',
+            labelFa: 'سرور AI و خزنده Render',
+            branch: 'render',
+            status: remoteStatus,
+            latencyMs,
+            summaryEn: `Remote Render node active at ${renderBaseUrl} (${latencyMs}ms).`,
+            summaryFa: `سرویس ریموت Render در ${renderBaseUrl} فعال است (${latencyMs} میلی‌ثانیه).`,
+            children: [remoteRuntimeNode],
+          },
+        };
+      } catch (err) {
+        const latencyMs = Math.max(0, Date.now() - started);
+        const rawMsg = err instanceof Error ? err.message : String(err);
+        const maskedMsg = htMaskSecretsString(rawMsg);
+        return {
+          telemetry,
+          branchNode: {
+            id: 'render-branch',
+            labelEn: 'Render AI & Spider Backend',
+            labelFa: 'سرور AI و خزنده Render',
+            branch: 'render',
+            status: 'error',
+            latencyMs,
+            summaryEn: `Failed to reach remote Render backend at ${renderBaseUrl} (${maskedMsg}).`,
+            summaryFa: `ارتباط با سرور ریموت Render در ${renderBaseUrl} ناموفق بود (${maskedMsg}).`,
+            causeEn: maskedMsg,
+            causeFa: 'سرور Render خاموش/در حال بیدار شدن است یا اتصال شبکه قطع شد.',
+            fixStepsEn: [
+              'Check Render dashboard to ensure service is awake and healthy.',
+              'Verify VITE_LONG_AI_API_URL in Vercel matches your active Render service URL.',
+            ],
+            fixStepsFa: [
+              'داشبورد Render را برای اطمینان از فعال بودن سرویس بررسی کنید.',
+              'از صحت مقدار متغیر VITE_LONG_AI_API_URL در Vercel مطمئن شوید.',
+            ],
+            children: [
+              {
+                id: 'render-runtime',
+                labelEn: 'Render Remote Service Reachability',
+                labelFa: 'دسترسی‌پذیری سرویس ریموت Render',
+                branch: 'render',
+                status: 'error',
+                latencyMs,
+                summaryEn: maskedMsg,
+                summaryFa: maskedMsg,
+              },
+            ],
+          },
+        };
+      }
+    }
+
     const allowedOrigins = String(process.env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())
@@ -23187,8 +23330,12 @@ const {
 
     const includeVercelAndDb =
       scope === 'vercel' || (scope === 'auto' && !ctx.aiOnly);
+    const hasRenderUrl = Boolean(
+      (process.env.VITE_LONG_AI_API_URL || process.env.LONG_AI_API_URL || '').trim()
+    );
     const includeRender =
-      scope === 'render' || (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL));
+      scope === 'render' ||
+      (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL || hasRenderUrl));
 
     const nodes: HealthTreeNode[] = [];
     let renderTelemetry: HealthTreeApiResponse['renderTelemetry'];
