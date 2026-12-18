@@ -273,12 +273,10 @@ export function buildNvidiaStructuredDataPayload(params: {
         related_tables: { [relatedTableName]: relatedInstanceTable },
         relationships: [
           {
-            name: 'instance_to_events',
-            from_table: relatedTableName,
-            to_table: tableName,
-            from_column: table.columns[0],
-            to_column: table.columns[0],
-            join_type: 'many_to_one',
+            source_table: relatedTableName,
+            source_columns: [table.columns[0]],
+            target_table: tableName,
+            target_columns: [table.columns[0]],
           },
         ],
       },

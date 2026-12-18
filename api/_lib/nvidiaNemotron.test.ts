@@ -307,7 +307,9 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
   const relContextCols = (relPayload.context as { instance_table: { columns: string[] } }).instance_table.columns;
   assert.deepEqual(relSchemaCols, relContextCols);
   assert.ok(Object.keys((relPayload.schema as { related_tables: Record<string, unknown> }).related_tables).length > 0);
-  assert.ok((relPayload.schema as { relationships: unknown[] }).relationships.length > 0);
+  const relationships = (relPayload.schema as { relationships: Array<Record<string, unknown>> }).relationships;
+  assert.ok(relationships.length > 0);
+  assert.deepEqual(Object.keys(relationships[0]).sort(), ['source_columns', 'source_table', 'target_columns', 'target_table'].sort());
 });
 
 test('buildNvidiaStructuredDataPayload & formatNvidiaStructuredDataMarkdown support Kumo Tabular and Relational', () => {
