@@ -24,6 +24,16 @@ export function htWorstStatus(statuses: readonly HealthTreeStatus[]): HealthTree
   return 'healthy';
 }
 
+export function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null): HealthTreeStatus {
+  if (pingStatus === 'healthy') return 'healthy';
+  if (pingStatus === 'slow') return 'degraded';
+  if (pingStatus === 'missing_key') return 'unconfigured';
+  if (httpStatus === 402 || httpStatus === 429 || /402|429|quota|rate limit|exhausted|credits/i.test(rawError || '')) {
+    return 'warning';
+  }
+  return 'error';
+}
+
 async function htVerifySmtpTransport(opts: {
   host: string;
   port: number;

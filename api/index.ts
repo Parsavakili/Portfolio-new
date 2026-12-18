@@ -11164,14 +11164,18 @@ const {
         ...(targetType === 'number' ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
       },
     };
-    const instanceTable = { name: tableName, columns, primary_key: table.columns[0] };
+    const columnsDict: Record<string, { dtype: string }> = {};
+    for (const col of columns) {
+      columnsDict[col.name] = { dtype: col.dtype };
+    }
+    const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
     const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
     if (params.model === 'kumo-relational') {
       return {
         model: params.model,
         task: {
           kind: tabularTask.kind,
-          target: targetColumn,
+          target: { column_name: targetColumn, dtype: targetType },
           entity_table_names: [tableName],
           anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
         },
@@ -20846,7 +20850,10 @@ const {
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single word OK.' }] }], generationConfig: { maxOutputTokens: 12, temperature: 0 } }),
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+            generationConfig: { maxOutputTokens: 1, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+          }),
           signal: controller.signal,
         });
         result.httpStatus = response.status;
@@ -22311,6 +22318,16 @@ const {
     return 'healthy';
   }
 
+  function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null): HealthTreeStatus {
+    if (pingStatus === 'healthy') return 'healthy';
+    if (pingStatus === 'slow') return 'degraded';
+    if (pingStatus === 'missing_key') return 'unconfigured';
+    if (httpStatus === 402 || httpStatus === 429 || /402|429|quota|rate limit|exhausted|credits/i.test(rawError || '')) {
+      return 'warning';
+    }
+    return 'error';
+  }
+
   async function htVerifySmtpTransport(opts: {
     host: string;
     port: number;
@@ -23158,17 +23175,10 @@ const {
         try {
           const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Model ping timeout (6500ms)')), 6500)
+            setTimeout(() => reject(new Error('Model ping timeout (12000ms)')), 12000)
           );
           const ping = await Promise.race([pingPromise, timeoutPromise]);
-          const nodeStatus: HealthTreeStatus =
-            ping.status === 'healthy'
-              ? 'healthy'
-              : ping.status === 'slow'
-                ? 'degraded'
-                : ping.status === 'missing_key'
-                  ? 'unconfigured'
-                  : 'error';
+          const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus);
           return {
             id: nodeId,
             labelEn: entry.internalModelId,

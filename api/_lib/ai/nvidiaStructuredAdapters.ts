@@ -238,14 +238,18 @@ export function buildNvidiaStructuredDataPayload(params: {
       ...(targetType === 'number' ? {} : { classes, ...(classes.length === 2 ? { positive_class: classes[1] } : {}) }),
     },
   };
-  const instanceTable = { name: tableName, columns, primary_key: table.columns[0] };
+  const columnsDict: Record<string, { dtype: string }> = {};
+  for (const col of columns) {
+    columnsDict[col.name] = { dtype: col.dtype };
+  }
+  const instanceTable = { columns: columnsDict, primary_key: table.columns[0] };
   const rowsPayload = (rows: typeof featureRows) => ({ format: 'arrays', columns: featureColumns, rows });
   if (params.model === 'kumo-relational') {
     return {
       model: params.model,
       task: {
         kind: tabularTask.kind,
-        target: targetColumn,
+        target: { column_name: targetColumn, dtype: targetType },
         entity_table_names: [tableName],
         anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
       },

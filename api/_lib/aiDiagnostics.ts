@@ -292,7 +292,10 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-goog-api-key': apiKey.key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single word OK.' }] }], generationConfig: { maxOutputTokens: 12, temperature: 0 } }),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+          generationConfig: { maxOutputTokens: 1, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+        }),
         signal: controller.signal,
       });
       result.httpStatus = response.status;

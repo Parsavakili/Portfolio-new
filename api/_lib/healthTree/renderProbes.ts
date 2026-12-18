@@ -12,7 +12,7 @@ import {
 } from '../aiDiagnostics';
 import { resolveNvidiaApiKeyPool } from '../ai/nvidiaKeyPool';
 import { htMaskSecretsString } from './masking';
-import { htWorstStatus } from './vercelProbes';
+import { htModelStatusForPing, htWorstStatus } from './vercelProbes';
 import type { HealthTreeMode, HealthTreeNode, HealthTreeStatus } from './types';
 
 function htCheckSlotHasKey(apiKeySlot: string, provider: string): boolean {
@@ -318,17 +318,10 @@ export async function htProbeRenderBranch(
       try {
         const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Model ping timeout (6500ms)')), 6500)
+          setTimeout(() => reject(new Error('Model ping timeout (12000ms)')), 12000)
         );
         const ping = await Promise.race([pingPromise, timeoutPromise]);
-        const nodeStatus: HealthTreeStatus =
-          ping.status === 'healthy'
-            ? 'healthy'
-            : ping.status === 'slow'
-              ? 'degraded'
-              : ping.status === 'missing_key'
-                ? 'unconfigured'
-                : 'error';
+        const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus);
         return {
           id: nodeId,
           labelEn: entry.internalModelId,
