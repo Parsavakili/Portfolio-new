@@ -353,3 +353,29 @@ export async function readStreamedTextBounded(
     }
   }
 }
+
+export function handleHealthCheck(req: Request, res: Response): void {
+  const isRender =
+    isRenderAiOnlyRuntime() ||
+    Boolean((req.app as { get?: (key: string) => unknown })?.get?.('aiOnly'));
+  const telemetry = sampleResourceTelemetry();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    ok: true,
+    mode: isRender ? 'render-ai-only' : 'vercel-serverless',
+    uptimeSec: Math.floor(process.uptime()),
+    telemetry: {
+      rssMb: telemetry.rssMb,
+      rssLimitMb: telemetry.rssLimitMb,
+      rssPercent: telemetry.rssPercent,
+      heapUsedMb: telemetry.heapUsedMb,
+      eventLoopLagMs: telemetry.eventLoopLagMs,
+      state: telemetry.state,
+      activeAiStreams: telemetry.activeAiStreams,
+      maxAiStreams: telemetry.maxAiStreams,
+      activeCrawls: telemetry.activeCrawls,
+      maxCrawls: telemetry.maxCrawls,
+    },
+  });
+}
+

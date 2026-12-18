@@ -7,7 +7,6 @@ import {
   configureZeroTimeoutUndici,
   createRenderCorsMiddleware,
 } from './api/_lib/renderRuntime.ts';
-import { sampleResourceTelemetry } from './api/_lib/resourceGuard.ts';
 
 async function startServer() {
   // Disable Node undici headersTimeout & bodyTimeout so long-running upstream AI
@@ -19,35 +18,9 @@ async function startServer() {
     ? createRenderCorsMiddleware(process.env.ALLOWED_ORIGINS)
     : undefined;
 
-  const healthHandler = (_req: Request, res: Response) => {
-    if (isRenderAiOnly) {
-      const telemetry = sampleResourceTelemetry();
-      res.status(200).json({
-        ok: true,
-        mode: 'render-ai-only',
-        uptimeSec: Math.floor(process.uptime()),
-        telemetry: {
-          rssMb: telemetry.rssMb,
-          rssLimitMb: telemetry.rssLimitMb,
-          rssPercent: telemetry.rssPercent,
-          heapUsedMb: telemetry.heapUsedMb,
-          eventLoopLagMs: telemetry.eventLoopLagMs,
-          state: telemetry.state,
-          activeAiStreams: telemetry.activeAiStreams,
-          maxAiStreams: telemetry.maxAiStreams,
-          activeCrawls: telemetry.activeCrawls,
-          maxCrawls: telemetry.maxCrawls,
-        },
-      });
-      return;
-    }
-    res.status(200).json({ ok: true });
-  };
-
   const app = createApiApp({
     aiOnly: isRenderAiOnly,
     corsMiddleware,
-    healthHandler,
   });
   app.disable('x-powered-by');
 

@@ -175,6 +175,7 @@ const NEEDED = [
   'createRenderMemoryGuardMiddleware',
   'startResourceMonitor',
   'sampleResourceTelemetry',
+  'handleHealthCheck',
   'handleHealthTreeRequest',
 ];
 

@@ -83,19 +83,49 @@ test('configureZeroTimeoutUndici zeroes headersTimeout and bodyTimeout on Node u
   assert.ok(result.agentsPatched >= 1);
 });
 
+test('createApiApp() without options exposes GET /api/health with vercel-serverless mode and telemetry', async () => {
+  const app = createApiApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    assert.match(healthRes.headers.get('cache-control') || '', /no-store/);
+
+    const body = (await healthRes.json()) as {
+      ok: boolean;
+      mode: string;
+      uptimeSec: number;
+      telemetry: Record<string, unknown>;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.mode, 'vercel-serverless');
+    assert.equal(typeof body.uptimeSec, 'number');
+    assert.ok(body.telemetry);
+    assert.equal(typeof body.telemetry.rssMb, 'number');
+    assert.equal(typeof body.telemetry.rssLimitMb, 'number');
+    assert.equal(typeof body.telemetry.rssPercent, 'number');
+    assert.equal(typeof body.telemetry.heapUsedMb, 'number');
+    assert.equal(typeof body.telemetry.eventLoopLagMs, 'number');
+    assert.ok(['healthy', 'warning', 'shedding'].includes(String(body.telemetry.state)));
+    assert.equal(typeof body.telemetry.activeAiStreams, 'number');
+    assert.equal(typeof body.telemetry.maxAiStreams, 'number');
+    assert.equal(typeof body.telemetry.activeCrawls, 'number');
+    assert.equal(typeof body.telemetry.maxCrawls, 'number');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes, handles apex/www CORS, and omits Shop/Blog/Auth routes', async () => {
   const app = createApiApp({
     aiOnly: true,
     corsMiddleware: createRenderCorsMiddleware(
       'https://parsavakili.ir,https://www.parsavakili.ir'
     ),
-    healthHandler: (_req, res) => {
-      res.status(200).json({
-        ok: true,
-        mode: 'render-ai-only',
-        uptimeSec: Math.floor(process.uptime()),
-      });
-    },
   });
   app.use((_req, res) => {
     res.status(404).json({ ok: false, error: 'Route not enabled on AI-only backend.' });
@@ -111,15 +141,21 @@ test('createApiApp({ aiOnly: true }) exposes health + AI/LLM/Scraper routes, han
       headers: { Origin: 'https://parsavakili.ir' },
     });
     assert.equal(healthRes.status, 200);
+    assert.match(healthRes.headers.get('cache-control') || '', /no-store/);
     assert.equal(healthRes.headers.get('access-control-allow-origin'), 'https://parsavakili.ir');
     const healthJson = (await healthRes.json()) as {
       ok: boolean;
       mode: string;
       uptimeSec: number;
+      telemetry: Record<string, unknown>;
     };
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, 'render-ai-only');
     assert.equal(typeof healthJson.uptimeSec, 'number');
+    assert.ok(healthJson.telemetry);
+    assert.equal(typeof healthJson.telemetry.rssMb, 'number');
+    assert.equal(typeof healthJson.telemetry.rssLimitMb, 'number');
+    assert.equal(typeof healthJson.telemetry.activeAiStreams, 'number');
 
     for (const origin of ['https://parsavakili.ir', 'https://www.parsavakili.ir']) {
       const preflight = await fetch(`${baseUrl}/api/ai/chat`, {

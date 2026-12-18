@@ -16,6 +16,7 @@ export interface LiveClient {
   res: Response;
   isAdmin: boolean;
   orderCodes: Set<string>;
+  lifetimeTimer?: ReturnType<typeof setTimeout> | null;
 }
 
 export interface LiveVersionSnapshot {
@@ -110,7 +111,7 @@ export interface ShopLiveHub {
   getClientCount: () => number;
   subscribe: (
     res: Response,
-    options?: { isAdmin?: boolean; orderCodes?: string[] }
+    options?: { isAdmin?: boolean; orderCodes?: string[]; maxLifetimeMs?: number }
   ) => () => void;
   broadcastProductUpserted: (product: { id: string; isPublic: boolean }) => void;
   broadcastProductDeleted: (productId: string) => void;
@@ -198,12 +199,17 @@ export function createShopLiveHub(heartbeatMs = 25_000): ShopLiveHub {
       res,
       isAdmin: Boolean(options?.isAdmin),
       orderCodes,
+      lifetimeTimer: null,
     };
     clients.set(id, client);
     ensureHeartbeat();
 
+    const isVercelServerless =
+      Boolean(process.env.VERCEL) && process.env.RENDER_AI_ONLY !== 'true';
+
     // Send immediate handshake with server versions
-    safeWrite(client, 'retry: 3000\n');
+    // On Vercel Serverless, tell EventSource to reconnect after 5s before 50s clean close
+    safeWrite(client, isVercelServerless ? 'retry: 5000\n\n' : 'retry: 3000\n');
     safeWrite(
       client,
       formatSseFrame(
@@ -220,13 +226,42 @@ export function createShopLiveHub(heartbeatMs = 25_000): ShopLiveHub {
       )
     );
 
-    return () => {
+    const cleanup = () => {
+      if (client.lifetimeTimer) {
+        clearTimeout(client.lifetimeTimer);
+        client.lifetimeTimer = null;
+      }
       clients.delete(id);
       if (clients.size === 0 && heartbeatTimer) {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
       }
     };
+
+    const maxLifetimeMs =
+      options?.maxLifetimeMs !== undefined
+        ? options.maxLifetimeMs
+        : isVercelServerless
+          ? 50_000
+          : 0;
+
+    if (maxLifetimeMs > 0) {
+      client.lifetimeTimer = setTimeout(() => {
+        cleanup();
+        try {
+          if (!res.writableEnded && !res.destroyed) {
+            res.end();
+          }
+        } catch {
+          // Ignore close errors
+        }
+      }, maxLifetimeMs);
+      if (typeof client.lifetimeTimer.unref === 'function') {
+        client.lifetimeTimer.unref();
+      }
+    }
+
+    return cleanup;
   };
 
   const broadcastProductUpserted: ShopLiveHub['broadcastProductUpserted'] = (
@@ -400,6 +435,10 @@ export function createShopLiveHub(heartbeatMs = 25_000): ShopLiveHub {
       heartbeatTimer = null;
     }
     for (const client of clients.values()) {
+      if (client.lifetimeTimer) {
+        clearTimeout(client.lifetimeTimer);
+        client.lifetimeTimer = null;
+      }
       try {
         if (!client.res.writableEnded) {
           client.res.end();

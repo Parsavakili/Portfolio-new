@@ -101,6 +101,7 @@ const {
   createRenderMemoryGuardMiddleware,
   startResourceMonitor,
   sampleResourceTelemetry,
+  handleHealthCheck,
   handleHealthTreeRequest,
 } = (() => {
   // ---- inlined from api/_lib/securityHelpers.ts --------------------------------------
@@ -1089,6 +1090,31 @@ const {
         // Ignore lock release errors
       }
     }
+  }
+
+  function handleHealthCheck(req: Request, res: Response): void {
+    const isRender =
+      isRenderAiOnlyRuntime() ||
+      Boolean((req.app as { get?: (key: string) => unknown })?.get?.('aiOnly'));
+    const telemetry = sampleResourceTelemetry();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      mode: isRender ? 'render-ai-only' : 'vercel-serverless',
+      uptimeSec: Math.floor(process.uptime()),
+      telemetry: {
+        rssMb: telemetry.rssMb,
+        rssLimitMb: telemetry.rssLimitMb,
+        rssPercent: telemetry.rssPercent,
+        heapUsedMb: telemetry.heapUsedMb,
+        eventLoopLagMs: telemetry.eventLoopLagMs,
+        state: telemetry.state,
+        activeAiStreams: telemetry.activeAiStreams,
+        maxAiStreams: telemetry.maxAiStreams,
+        activeCrawls: telemetry.activeCrawls,
+        maxCrawls: telemetry.maxCrawls,
+      },
+    });
   }
 
   // ---- inlined from api/_lib/emailTemplates.ts --------------------------------------
@@ -4327,6 +4353,7 @@ const {
     res: Response;
     isAdmin: boolean;
     orderCodes: Set<string>;
+    lifetimeTimer?: ReturnType<typeof setTimeout> | null;
   }
 
   interface LiveVersionSnapshot {
@@ -4421,7 +4448,7 @@ const {
     getClientCount: () => number;
     subscribe: (
       res: Response,
-      options?: { isAdmin?: boolean; orderCodes?: string[] }
+      options?: { isAdmin?: boolean; orderCodes?: string[]; maxLifetimeMs?: number }
     ) => () => void;
     broadcastProductUpserted: (product: { id: string; isPublic: boolean }) => void;
     broadcastProductDeleted: (productId: string) => void;
@@ -4509,12 +4536,17 @@ const {
         res,
         isAdmin: Boolean(options?.isAdmin),
         orderCodes,
+        lifetimeTimer: null,
       };
       clients.set(id, client);
       ensureHeartbeat();
 
+      const isVercelServerless =
+        Boolean(process.env.VERCEL) && process.env.RENDER_AI_ONLY !== 'true';
+
       // Send immediate handshake with server versions
-      safeWrite(client, 'retry: 3000\n');
+      // On Vercel Serverless, tell EventSource to reconnect after 5s before 50s clean close
+      safeWrite(client, isVercelServerless ? 'retry: 5000\n\n' : 'retry: 3000\n');
       safeWrite(
         client,
         formatSseFrame(
@@ -4531,13 +4563,42 @@ const {
         )
       );
 
-      return () => {
+      const cleanup = () => {
+        if (client.lifetimeTimer) {
+          clearTimeout(client.lifetimeTimer);
+          client.lifetimeTimer = null;
+        }
         clients.delete(id);
         if (clients.size === 0 && heartbeatTimer) {
           clearInterval(heartbeatTimer);
           heartbeatTimer = null;
         }
       };
+
+      const maxLifetimeMs =
+        options?.maxLifetimeMs !== undefined
+          ? options.maxLifetimeMs
+          : isVercelServerless
+            ? 50_000
+            : 0;
+
+      if (maxLifetimeMs > 0) {
+        client.lifetimeTimer = setTimeout(() => {
+          cleanup();
+          try {
+            if (!res.writableEnded && !res.destroyed) {
+              res.end();
+            }
+          } catch {
+            // Ignore close errors
+          }
+        }, maxLifetimeMs);
+        if (typeof client.lifetimeTimer.unref === 'function') {
+          client.lifetimeTimer.unref();
+        }
+      }
+
+      return cleanup;
     };
 
     const broadcastProductUpserted: ShopLiveHub['broadcastProductUpserted'] = (
@@ -4711,6 +4772,10 @@ const {
         heartbeatTimer = null;
       }
       for (const client of clients.values()) {
+        if (client.lifetimeTimer) {
+          clearTimeout(client.lifetimeTimer);
+          client.lifetimeTimer = null;
+        }
         try {
           if (!client.res.writableEnded) {
             client.res.end();
@@ -23246,6 +23311,7 @@ const {
     createRenderMemoryGuardMiddleware,
     startResourceMonitor,
     sampleResourceTelemetry,
+    handleHealthCheck,
     handleHealthTreeRequest,
   };
 })();
@@ -26073,7 +26139,7 @@ let storageMode: 'sqlite' | 'json-tmp' | 'firestore' | null = null;
  */
 let firestoreAdapter: ReturnType<typeof createFirestoreAdapterWithDeps> | null =
   null;
-let firestoreInitAttempted = false;
+let firestoreInitPromise: Promise<boolean> | null = null;
 /** Why Firestore is not in use, surfaced in the admin panel. */
 let firestoreUnavailableReason: FirestoreUnavailableReason | null = null;
 
@@ -26095,6 +26161,7 @@ function createFirestoreAdapterWithDeps() {
  * Builds (once) the Firestore adapter, then waits for its initial hydration.
  * Safe to call repeatedly: only the first call does the network work.
  */
+
 /**
  * Hard ceiling on the Firestore warm-up.
  *
@@ -26105,6 +26172,7 @@ function createFirestoreAdapterWithDeps() {
  * A request must always get an answer, so the wait is capped and we fall back.
  */
 export const FIRESTORE_INIT_TIMEOUT_MS = 3500;
+
 /** Ceiling for flushing queued writes before a "saved" response is sent. */
 export const FIRESTORE_FLUSH_TIMEOUT_MS = 5000;
 
@@ -26116,53 +26184,82 @@ export const FIRESTORE_FLUSH_TIMEOUT_MS = 5000;
 function withDeadline<T>(
   promise: Promise<T>,
   ms: number
-): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
+): Promise<{ timedOut: true; error?: unknown } | { timedOut: false; value: T }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<{ timedOut: true }>((resolve) => {
+  const deadline = new Promise<{ timedOut: true; error?: unknown }>((resolve) => {
     timer = setTimeout(() => resolve({ timedOut: true }), ms);
   });
   const settled = promise.then(
     (value) => ({ timedOut: false as const, value }),
-    () => ({ timedOut: true as const })
+    (error) => ({ timedOut: true as const, error })
   );
   return Promise.race([settled, deadline]).finally(() => {
     if (timer) clearTimeout(timer);
-  }) as Promise<{ timedOut: true } | { timedOut: false; value: T }>;
+  });
 }
 
 async function initFirestoreStorage(): Promise<boolean> {
-  if (firestoreInitAttempted) return Boolean(firestoreAdapter);
-  firestoreInitAttempted = true;
-  const adapter = createFirestoreAdapterWithDeps();
-  if (!adapter) return false;
+  if (firestoreInitPromise) return firestoreInitPromise;
 
-  const result = await withDeadline(
-    (async () => {
-      await adapter.hydrate();
-      // A wrong key or a missing permission would otherwise surface as an empty
-      // database, and every later save would fail. Fail here instead, where the
-      // caller can still fall back to the local stores.
-      const reachable = await adapter.probe();
-      if (!reachable) throw new Error('Firestore is not reachable');
+  firestoreInitPromise = (async () => {
+    try {
+      const adapter = createFirestoreAdapterWithDeps();
+      if (!adapter) {
+        if (!firestoreUnavailableReason) {
+          firestoreUnavailableReason = 'no-credentials';
+        }
+        return false;
+      }
+      const result = await withDeadline(
+        (async () => {
+          await adapter.hydrate();
+          // A wrong key or a missing permission would otherwise surface as an empty
+          // database, and every later save would fail. Fail here instead, where the
+          // caller can still fall back to the local stores.
+          const reachable = await adapter.probe();
+          if (!reachable) throw new Error('Firestore is not reachable');
+          return true;
+        })(),
+        FIRESTORE_INIT_TIMEOUT_MS
+      );
+      if (result.timedOut) {
+        firestoreAdapter = null;
+        const errMsg =
+          result.error instanceof Error
+            ? result.error.message
+            : String(result.error ?? '');
+        if (!firestoreUnavailableReason) {
+          firestoreUnavailableReason = /credential|key|auth|permission/i.test(errMsg)
+            ? 'invalid-key'
+            : 'unreachable';
+        }
+        console.warn(
+          `[api] Firestore warm-up failed: ${errMsg || `timeout after ${FIRESTORE_INIT_TIMEOUT_MS}ms`}`
+        );
+        return false;
+      }
+      firestoreAdapter = adapter;
+      storageInstance = adapter as unknown as StorageAdapter;
+      storageMode = 'firestore';
+      firestoreUnavailableReason = null;
+      // Reset memoised signing secret so it re-reads from Firestore's session_meta
+      // instead of holding any pre-hydration ephemeral value.
+      cachedSessionSecret = null;
       return true;
-    })(),
-    FIRESTORE_INIT_TIMEOUT_MS
-  );
+    } catch (err) {
+      firestoreAdapter = null;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (!firestoreUnavailableReason) {
+        firestoreUnavailableReason = /credential|key|auth|permission/i.test(errMsg)
+          ? 'invalid-key'
+          : 'unreachable';
+      }
+      console.warn(`[api] Firestore initialization failed: ${errMsg}`);
+      return false;
+    }
+  })();
 
-  if (result.timedOut) {
-    firestoreAdapter = null;
-    if (!firestoreUnavailableReason) firestoreUnavailableReason = 'unreachable';
-    return false;
-  }
-
-  firestoreAdapter = adapter;
-  storageInstance = adapter as unknown as StorageAdapter;
-  storageMode = 'firestore';
-  firestoreUnavailableReason = null;
-  // Reset memoised signing secret so it re-reads from Firestore's session_meta
-  // instead of holding any pre-hydration ephemeral value.
-  cachedSessionSecret = null;
-  return true;
+  return firestoreInitPromise;
 }
 
 /**
@@ -26207,11 +26304,20 @@ function storageIsEphemeral(): boolean {
 let warnedEphemeral = false;
 function warnIfStorageIsEphemeral(): void {
   if (warnedEphemeral) return;
+  // If Firestore is still initializing its singleton promise, don't warn prematurely
+  if (
+    firestoreInitPromise &&
+    !firestoreAdapter &&
+    firestoreUnavailableReason === null &&
+    storageMode !== 'json-tmp'
+  ) {
+    return;
+  }
   if (!isServerlessHost() || storageMode !== 'json-tmp') return;
   warnedEphemeral = true;
   console.warn(
     `[api] WARNING: durable storage is NOT active (reason: ${
-      firestoreUnavailableReason ?? 'unknown'
+      firestoreUnavailableReason ?? 'no-credentials'
     }). All admin changes are being written to the host's temporary /tmp and will be lost on the next restart. Set FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 (see FIREBASE-SETUP.md).`
   );
 }
@@ -29381,14 +29487,16 @@ export function createApiApp(options: CreateApiAppOptions = {}): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  if (aiOnly) {
+    app.set('aiOnly', true);
+  }
 
   if (options.corsMiddleware) {
     app.use(options.corsMiddleware);
   }
 
-  if (options.healthHandler) {
-    app.get('/api/health', options.healthHandler);
-  }
+  app.get('/api/health', options.healthHandler || handleHealthCheck);
+
 
   app.use((req: Request, res: Response, next: NextFunction) => {
     const isSecure =
@@ -29468,9 +29576,7 @@ export function createApiApp(options: CreateApiAppOptions = {}): Express {
     };
 
     const syncFreshness = async () => {
-      if (!firestoreInitAttempted) {
-        await initFirestoreStorage();
-      }
+      await initFirestoreStorage();
       if (storageMode === 'firestore' && firestoreAdapter) {
         // On serverless hosts (Vercel/Lambda), refresh every 5s on reads and
         // immediately before writes so multiple warm instances stay consistent.

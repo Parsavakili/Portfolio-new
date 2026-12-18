@@ -124,3 +124,38 @@ test('createShopLiveHub isolates admin PII, hides private products from public c
   assert.equal(hub.getClientCount(), 0);
   hub.closeAll();
 });
+
+test('shopLiveHub writes retry 5000 and schedules graceful clean close under VERCEL=1', async () => {
+  const origVercel = process.env.VERCEL;
+  const origRender = process.env.RENDER_AI_ONLY;
+  process.env.VERCEL = '1';
+  delete process.env.RENDER_AI_ONLY;
+
+  try {
+    const hub = createShopLiveHub(0);
+    const mock = createMockResponse();
+
+    // Subscribe with a short lifetime for testing (50ms)
+    hub.subscribe(mock.res, { isAdmin: false, maxLifetimeMs: 50 });
+
+    // Verify retry: 5000\n\n was sent on stream open
+    assert.ok(
+      mock.chunks.some((c) => c.includes('retry: 5000\n\n')),
+      'Expected retry: 5000\\n\\n to be written on Vercel stream open'
+    );
+    assert.equal(mock.res.writableEnded, false);
+
+    // Wait 80ms for graceful lifetime close
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    // Verify client connection was gracefully closed with res.end()
+    assert.equal(mock.res.writableEnded, true);
+    assert.equal(hub.getClientCount(), 0);
+  } finally {
+    if (origVercel !== undefined) process.env.VERCEL = origVercel;
+    else delete process.env.VERCEL;
+    if (origRender !== undefined) process.env.RENDER_AI_ONLY = origRender;
+    else delete process.env.RENDER_AI_ONLY;
+  }
+});
+
