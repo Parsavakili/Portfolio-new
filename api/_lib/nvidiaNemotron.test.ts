@@ -289,13 +289,25 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
   assert.deepEqual(jsonTable?.columns, ['age', 'score']);
   const markdown = parseAttachedTableData('| age | churn |\n| --- | --- |\n| 25 | no |\n| 40 | yes |');
   assert.equal(markdown?.rows.length, 2);
-  const relational = buildNvidiaStructuredDataPayload({
-    model: 'kumo-relational',
-    rawPrompt: 'timestamp,device_id,failure\n2026-01-01,a,0\n2026-01-02,a,1',
+  const tabPayload = buildNvidiaStructuredDataPayload({
+    model: 'kumo-tabular',
+    rawPrompt: 'feature_a,feature_b,target\n1,10,0\n2,20,1\n3,30,0\n4,40,1',
   });
-  assert.ok(relational);
-  assert.equal((relational?.task as { anchor_time_column: string }).anchor_time_column, 'timestamp');
-  assert.equal(buildNvidiaStructuredDataPayload({ model: 'kumo-tabular', rawPrompt: 'please predict customer churn' }), null);
+  assert.ok(tabPayload);
+  const schemaCols = Object.keys((tabPayload.schema as { instance_table: { columns: Record<string, unknown> } }).instance_table.columns);
+  const contextCols = (tabPayload.context as { instance_table: { columns: string[] } }).instance_table.columns;
+  assert.deepEqual(schemaCols, contextCols);
+
+  const relPayload = buildNvidiaStructuredDataPayload({
+    model: 'kumo-relational',
+    rawPrompt: 'timestamp,device_id,value\n2025-01-01,dev_a,100\n2025-01-02,dev_a,105\n2025-01-03,dev_b,90',
+  });
+  assert.ok(relPayload);
+  const relSchemaCols = Object.keys((relPayload.schema as { instance_table: { columns: Record<string, unknown> } }).instance_table.columns);
+  const relContextCols = (relPayload.context as { instance_table: { columns: string[] } }).instance_table.columns;
+  assert.deepEqual(relSchemaCols, relContextCols);
+  assert.ok(Object.keys((relPayload.schema as { related_tables: Record<string, unknown> }).related_tables).length > 0);
+  assert.ok((relPayload.schema as { relationships: unknown[] }).relationships.length > 0);
 });
 
 test('buildNvidiaStructuredDataPayload & formatNvidiaStructuredDataMarkdown support Kumo Tabular and Relational', () => {

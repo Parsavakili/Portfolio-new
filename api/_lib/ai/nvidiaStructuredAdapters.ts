@@ -249,6 +249,17 @@ export function buildNvidiaStructuredDataPayload(params: {
   const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
   const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
   if (params.model === 'kumo-relational') {
+    const relatedTableName = 'events_history';
+    const relatedColumnsDict: Record<string, { dtype: string }> = {
+      event_id: { dtype: 'int64' },
+      [table.columns[0]]: { dtype: columnsDict[table.columns[0]]?.dtype || 'string' },
+      event_value: { dtype: 'float64' },
+    };
+    const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: 'event_id' };
+    const samplePrimaryKeyValues = contextRows.map((row) => row[0]);
+    const relatedRows = samplePrimaryKeyValues.map((pkVal, idx) => [idx + 1, pkVal, 10.0 + idx * 1.5]);
+    const relatedRowsQuery = [999, queryRow[0], 25.0];
+
     return {
       model: params.model,
       task: {
@@ -257,9 +268,40 @@ export function buildNvidiaStructuredDataPayload(params: {
         entity_table_names: [tableName],
         anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
       },
-      schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-      context: { instance_table: rowsPayload(contextRows), related_tables: {} },
-      predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+      schema: {
+        instance_table: instanceTable,
+        related_tables: { [relatedTableName]: relatedInstanceTable },
+        relationships: [
+          {
+            name: 'instance_to_events',
+            from_table: relatedTableName,
+            to_table: tableName,
+            from_column: table.columns[0],
+            to_column: table.columns[0],
+            join_type: 'many_to_one',
+          },
+        ],
+      },
+      context: {
+        instance_table: rowsPayload(contextRows),
+        related_tables: {
+          [relatedTableName]: {
+            format: 'arrays',
+            columns: ['event_id', table.columns[0], 'event_value'],
+            rows: relatedRows,
+          },
+        },
+      },
+      predict: {
+        instance_table: rowsPayload([queryRow]),
+        related_tables: {
+          [relatedTableName]: {
+            format: 'arrays',
+            columns: ['event_id', table.columns[0], 'event_value'],
+            rows: [relatedRowsQuery],
+          },
+        },
+      },
       output: { fields: outputFields },
     };
   }

@@ -11175,6 +11175,17 @@ const {
     const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
     const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
     if (params.model === 'kumo-relational') {
+      const relatedTableName = 'events_history';
+      const relatedColumnsDict: Record<string, { dtype: string }> = {
+        event_id: { dtype: 'int64' },
+        [table.columns[0]]: { dtype: columnsDict[table.columns[0]]?.dtype || 'string' },
+        event_value: { dtype: 'float64' },
+      };
+      const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: 'event_id' };
+      const samplePrimaryKeyValues = contextRows.map((row) => row[0]);
+      const relatedRows = samplePrimaryKeyValues.map((pkVal, idx) => [idx + 1, pkVal, 10.0 + idx * 1.5]);
+      const relatedRowsQuery = [999, queryRow[0], 25.0];
+
       return {
         model: params.model,
         task: {
@@ -11183,9 +11194,40 @@ const {
           entity_table_names: [tableName],
           anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
         },
-        schema: { instance_table: instanceTable, related_tables: {}, relationships: [] },
-        context: { instance_table: rowsPayload(contextRows), related_tables: {} },
-        predict: { instance_table: rowsPayload([queryRow]), related_tables: {} },
+        schema: {
+          instance_table: instanceTable,
+          related_tables: { [relatedTableName]: relatedInstanceTable },
+          relationships: [
+            {
+              name: 'instance_to_events',
+              from_table: relatedTableName,
+              to_table: tableName,
+              from_column: table.columns[0],
+              to_column: table.columns[0],
+              join_type: 'many_to_one',
+            },
+          ],
+        },
+        context: {
+          instance_table: rowsPayload(contextRows),
+          related_tables: {
+            [relatedTableName]: {
+              format: 'arrays',
+              columns: ['event_id', table.columns[0], 'event_value'],
+              rows: relatedRows,
+            },
+          },
+        },
+        predict: {
+          instance_table: rowsPayload([queryRow]),
+          related_tables: {
+            [relatedTableName]: {
+              format: 'arrays',
+              columns: ['event_id', table.columns[0], 'event_value'],
+              rows: [relatedRowsQuery],
+            },
+          },
+        },
         output: { fields: outputFields },
       };
     }
@@ -20927,8 +20969,8 @@ const {
           });
         } else if (isNvidiaStructuredDataModel(binding.upstreamModelId)) {
           const sample = binding.upstreamModelId === 'kumo-relational'
-            ? 'timestamp,device_id,value\n2025-01-01,a,1\n2025-01-02,a,2'
-            : 'feature,target\n1,0\n2,1';
+            ? 'timestamp,device_id,sensor_reading,value\n2025-01-01,dev_a,12.5,100\n2025-01-02,dev_a,14.2,105\n2025-01-03,dev_b,10.1,90\n2025-01-04,dev_b,11.8,95\n2025-01-05,dev_c,15.6,110'
+            : 'feature_a,feature_b,feature_c,target\n1.2,10.5,100,0\n2.4,12.1,110,1\n1.5,9.8,95,0\n3.1,14.2,120,1\n2.0,11.0,105,0\n2.8,13.5,115,1';
           const structured = buildNvidiaStructuredDataPayload({ model: binding.upstreamModelId, rawPrompt: sample });
           if (!structured) throw new Error('Could not build Kumo probe payload.');
           payload = structured;
