@@ -4,8 +4,9 @@ import type { Request, Response } from 'express';
 import nodemailer from 'nodemailer';
 import { handleHealthTreeRequest, htComputeOverallScore } from './healthTree/handler';
 import { htMaskSecretsDeep, htMaskSecretsString } from './healthTree/masking';
-import { htProbeCommsBranch } from './healthTree/vercelProbes';
-import type { HealthTreeApiResponse, HealthTreeRuntimeContext } from './healthTree/types';
+import { htRollupRenderModelCatalogStatus } from './healthTree/renderProbes';
+import { htModelStatusForPing, htProbeCommsBranch } from './healthTree/vercelProbes';
+import type { HealthTreeApiResponse, HealthTreeNode, HealthTreeRuntimeContext } from './healthTree/types';
 
 function createRuntimeContext(
   overrides: Partial<HealthTreeRuntimeContext> = {}
@@ -217,3 +218,47 @@ test('handleHealthTreeRequest returns scoped trees, telemetry in render scope, a
     }) < 60
   );
 });
+
+test('htModelStatusForPing classifies aborts, timeouts, and null httpStatus strictly as warning', () => {
+  assert.equal(htModelStatusForPing('failed', 'This operation was aborted', null, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'The operation was aborted', null, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Model ping timeout (18000ms)', null, true), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Probe exceeded limit', 504, true), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'ETIMEDOUT', null, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'ECONNRESET', null, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Some error', 503, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Some error', 429, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Some error', 402, false), 'warning');
+  assert.equal(htModelStatusForPing('failed', 'Some error', 500, false), 'error');
+});
+
+test('htRollupRenderModelCatalogStatus returns healthy when 0 errors and primary Gemini + Nemotron models are healthy', () => {
+  const mkNode = (id: string, status: HealthTreeNode['status']): HealthTreeNode => ({
+    id,
+    labelEn: id,
+    labelFa: id,
+    branch: 'render',
+    status,
+    latencyMs: 100,
+    summaryEn: '',
+    summaryFa: '',
+  });
+
+  const healthyWithWarningsAndSlow = [
+    mkNode('model:gemini-3.5-flash-lite', 'healthy'),
+    mkNode('model:nvidia/nemotron-3.5-bolt-e4b', 'healthy'),
+    mkNode('model:kumo-tabular', 'healthy'),
+    mkNode('model:kumo-relational', 'healthy'),
+    mkNode('model:perplexity-ai/pplx-decider-v1.3', 'degraded'),
+    mkNode('model:moonshotai/kimi-k3.1-pro', 'warning'),
+    mkNode('model:z-ai/glm-5.3-flash-free', 'warning'),
+  ];
+  assert.equal(htRollupRenderModelCatalogStatus(healthyWithWarningsAndSlow), 'healthy');
+
+  const withError = [
+    ...healthyWithWarningsAndSlow,
+    mkNode('model:kumo-relational', 'error'),
+  ];
+  assert.equal(htRollupRenderModelCatalogStatus(withError), 'error');
+});
+

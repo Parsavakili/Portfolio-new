@@ -298,18 +298,64 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
   const contextCols = (tabPayload.context as { instance_table: { columns: string[] } }).instance_table.columns;
   assert.deepEqual(schemaCols, contextCols);
 
+  const KUMO_DTYPE_WHITELIST = new Set(['bool', 'float32', 'float64', 'int32', 'int64', 'string', 'stringlist', 'timestamp[us]']);
   const relPayload = buildNvidiaStructuredDataPayload({
     model: 'kumo-relational',
     rawPrompt: 'timestamp,device_id,value\n2025-01-01,dev_a,100\n2025-01-02,dev_a,105\n2025-01-03,dev_b,90',
   });
   assert.ok(relPayload);
-  const relSchemaCols = Object.keys((relPayload.schema as { instance_table: { columns: Record<string, unknown> } }).instance_table.columns);
-  const relContextCols = (relPayload.context as { instance_table: { columns: string[] } }).instance_table.columns;
-  assert.deepEqual(relSchemaCols, relContextCols);
-  assert.ok(Object.keys((relPayload.schema as { related_tables: Record<string, unknown> }).related_tables).length > 0);
-  const relationships = (relPayload.schema as { relationships: Array<Record<string, unknown>> }).relationships;
-  assert.ok(relationships.length > 0);
+  const relSchema = relPayload.schema as {
+    instance_table: { columns: Record<string, { dtype: string }>; primary_key: string };
+    related_tables: Record<string, { columns: Record<string, { dtype: string }>; primary_key: string }>;
+    relationships: Array<Record<string, unknown>>;
+  };
+  const relSchemaCols = Object.keys(relSchema.instance_table.columns);
+  const instanceContext = (relPayload.context as { instance_table: { columns: string[]; rows: unknown[][] } }).instance_table;
+  const instancePredict = (relPayload.predict as { instance_table: { columns: string[]; rows: unknown[][] } }).instance_table;
+  assert.deepEqual(relSchemaCols, instanceContext.columns);
+  assert.deepEqual(relSchemaCols, instancePredict.columns);
+  assert.ok(instanceContext.rows.length >= 6);
+  for (const colMeta of Object.values(relSchema.instance_table.columns)) {
+    assert.ok(KUMO_DTYPE_WHITELIST.has(colMeta.dtype), `Unexpected instance_table dtype: ${colMeta.dtype}`);
+  }
+  assert.ok(Object.keys(relSchema.related_tables).length > 0);
+  const relationships = relSchema.relationships;
+  assert.equal(relationships.length, 1);
+  assert.equal(relationships[0].source_table, 'instance_table');
   assert.deepEqual(Object.keys(relationships[0]).sort(), ['source_columns', 'source_table', 'target_columns', 'target_table'].sort());
+
+  const targetTable = String(relationships[0].target_table);
+  assert.ok(targetTable in relSchema.related_tables);
+  const taskEntityTables = (relPayload.task as { entity_table_names?: string[] }).entity_table_names;
+  assert.deepEqual(taskEntityTables, [targetTable]);
+
+  const relatedTableSchema = relSchema.related_tables[targetTable];
+  for (const colMeta of Object.values(relatedTableSchema.columns)) {
+    assert.ok(KUMO_DTYPE_WHITELIST.has(colMeta.dtype), `Unexpected related_table dtype: ${colMeta.dtype}`);
+  }
+  const pkCol = relatedTableSchema.primary_key;
+  const fkCol = String((relationships[0].source_columns as string[])[0]);
+  assert.equal(relSchema.instance_table.columns[fkCol].dtype, relatedTableSchema.columns[pkCol].dtype);
+
+  const relatedContext = (relPayload.context as { related_tables: Record<string, { columns: string[]; rows: unknown[][] }> }).related_tables[targetTable];
+  assert.ok(relatedContext);
+  assert.ok(relatedContext.rows.length >= 3);
+  const pkColIdx = relatedContext.columns.indexOf(pkCol);
+  const pkValues = relatedContext.rows.map((row) => row[pkColIdx]);
+  const uniquePkValues = new Set(pkValues);
+  assert.equal(uniquePkValues.size, pkValues.length);
+
+  const fkColIdx = instanceContext.columns.indexOf(fkCol);
+  for (const row of [...instanceContext.rows, ...instancePredict.rows]) {
+    assert.equal(row.length, instanceContext.columns.length);
+    for (const cell of row) {
+      assert.notEqual(cell, null);
+      assert.notEqual(cell, undefined);
+      if (typeof cell === 'number') assert.ok(Number.isFinite(cell));
+    }
+    const fkVal = row[fkColIdx];
+    assert.ok(uniquePkValues.has(fkVal), `FK value ${String(fkVal)} must exist in target PK set`);
+  }
 });
 
 test('buildNvidiaStructuredDataPayload & formatNvidiaStructuredDataMarkdown support Kumo Tabular and Relational', () => {

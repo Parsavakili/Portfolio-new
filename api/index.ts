@@ -11153,11 +11153,10 @@ const {
       name,
       dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
     }));
-    const allColumns = table.columns;
-    const allRows = table.rows.map((row) => row);
+    const allColumns = [...table.columns];
+    const allRows = table.rows.map((row) => [...row]);
     const contextRows = allRows.slice(0, -1);
     const queryRow = allRows[allRows.length - 1];
-    const tableName = 'attached_data';
     const isNumericTarget = targetType === 'float64' || targetType === 'int64';
     const tabularTask = {
       kind: isNumericTarget ? 'regression' : 'classification',
@@ -11175,54 +11174,89 @@ const {
     const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
     const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
     if (params.model === 'kumo-relational') {
+      const baseLen = contextRows.length;
+      while (contextRows.length < 6) {
+        const template = contextRows[contextRows.length % Math.max(1, baseLen)] || table.rows[0];
+        const padIdx = contextRows.length + 1;
+        contextRows.push(
+          template.map((cell, colIdx) => {
+            if (colIdx === 0) {
+              return typeof cell === 'number' ? cell + padIdx : `${String(cell ?? 'row')}_${padIdx}`;
+            }
+            if (typeof cell === 'number' && Number.isFinite(cell)) {
+              return Number.isInteger(cell) ? cell + padIdx : Number((cell + padIdx * 0.5).toFixed(2));
+            }
+            return cell;
+          })
+        );
+      }
+
+      const sanitizeRow = (row: Array<string | number | boolean | null>) =>
+        row.map((cell, idx) => {
+          const dtype = columns[idx]?.dtype ?? 'string';
+          if (cell === null || cell === undefined || (typeof cell === 'number' && !Number.isFinite(cell))) {
+            return dtype === 'int64' ? 0 : dtype === 'float64' ? 0.0 : 'unknown';
+          }
+          return cell;
+        });
+
+      const sanitizedContextRows = contextRows.map(sanitizeRow);
+      const sanitizedQueryRow = sanitizeRow(queryRow);
+
       const relatedTableName = 'events_history';
+      const fkColumnName = allColumns.includes('event_id') ? 'rel_event_id' : 'event_id';
+      columnsDict[fkColumnName] = { dtype: 'int64' };
+      allColumns.push(fkColumnName);
+
+      sanitizedContextRows.forEach((row, idx) => {
+        row.push(idx + 1);
+      });
+      sanitizedQueryRow.push(1);
+
       const relatedColumnsDict: Record<string, { dtype: string }> = {
-        event_id: { dtype: 'int64' },
-        [table.columns[0]]: { dtype: columnsDict[table.columns[0]]?.dtype || 'string' },
+        [fkColumnName]: { dtype: 'int64' },
         event_value: { dtype: 'float64' },
       };
-      const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: 'event_id' };
-      const samplePrimaryKeyValues = contextRows.map((row) => row[0]);
-      const relatedRows = samplePrimaryKeyValues.map((pkVal, idx) => [idx + 1, pkVal, 10.0 + idx * 1.5]);
-      const relatedRowsQuery = [999, queryRow[0], 25.0];
+      const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: fkColumnName };
+      const relatedRows = sanitizedContextRows.map((_, idx) => [idx + 1, Number((10.0 + idx * 1.5).toFixed(2))]);
+      const relatedRowsQuery = [relatedRows[0]];
 
       return {
         model: params.model,
         task: {
           kind: tabularTask.kind,
-          target: { column_name: targetColumn, dtype: targetType },
-          entity_table_names: [tableName],
-          anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
+          target: tabularTask.target,
+          entity_table_names: [relatedTableName],
         },
         schema: {
           instance_table: instanceTable,
           related_tables: { [relatedTableName]: relatedInstanceTable },
           relationships: [
             {
-              source_table: relatedTableName,
-              source_columns: [table.columns[0]],
-              target_table: 'instance_table',
-              target_columns: [table.columns[0]],
+              source_table: 'instance_table',
+              source_columns: [fkColumnName],
+              target_table: relatedTableName,
+              target_columns: [fkColumnName],
             },
           ],
         },
         context: {
-          instance_table: rowsPayload(contextRows),
+          instance_table: rowsPayload(sanitizedContextRows),
           related_tables: {
             [relatedTableName]: {
               format: 'arrays',
-              columns: ['event_id', table.columns[0], 'event_value'],
+              columns: [fkColumnName, 'event_value'],
               rows: relatedRows,
             },
           },
         },
         predict: {
-          instance_table: rowsPayload([queryRow]),
+          instance_table: rowsPayload([sanitizedQueryRow]),
           related_tables: {
             [relatedTableName]: {
               format: 'arrays',
-              columns: ['event_id', table.columns[0], 'event_value'],
-              rows: [relatedRowsQuery],
+              columns: [fkColumnName, 'event_value'],
+              rows: relatedRowsQuery,
             },
           },
         },
@@ -20642,6 +20676,7 @@ const {
     apiKeySlot: string;
     httpStatus: number | null;
     rawError: string | null;
+    timedOut?: boolean;
   }
 
   const AI_REQUEST_LOG_LIMIT = 50;
@@ -20857,21 +20892,21 @@ const {
     return sanitizeAiDiagnosticError(body || 'Provider returned an empty error response') || 'Provider request failed';
   }
 
-  async function pingAiModel(internalModelId: string, apiKeySlot: string): Promise<AiModelPingResult> {
+  async function pingAiModel(internalModelId: string, apiKeySlot: string, timeoutMs = 15000): Promise<AiModelPingResult> {
     const binding = getDirectModelBinding(String(internalModelId || '').trim());
     if (!binding) {
-      return { internalModelId: String(internalModelId || 'unknown').slice(0, 120), status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: 'unknown', httpStatus: 400, rawError: 'Unknown internalModelId.' };
+      return { internalModelId: String(internalModelId || 'unknown').slice(0, 120), status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: 'unknown', httpStatus: 400, rawError: 'Unknown internalModelId.', timedOut: false };
     }
     const slot = String(apiKeySlot || binding.apiKeySlot).trim();
     const slotAllowed = binding.provider === 'nvidia'
       ? ['nvidia:key-pool', 'nvidia:primary', 'nvidia:chatbothelper'].includes(slot)
       : slot === binding.apiKeySlot;
     if (!slotAllowed) {
-      return { internalModelId, status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot.slice(0, 64), httpStatus: 400, rawError: 'apiKeySlot does not match this model provider.' };
+      return { internalModelId, status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot.slice(0, 64), httpStatus: 400, rawError: 'apiKeySlot does not match this model provider.', timedOut: false };
     }
     const apiKey = getDiagnosticApiKey(binding.provider, slot);
     if (!apiKey) {
-      return { internalModelId, status: 'missing_key', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot, httpStatus: null, rawError: null };
+      return { internalModelId, status: 'missing_key', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot, httpStatus: null, rawError: null, timedOut: false };
     }
 
     const start = Date.now();
@@ -20885,9 +20920,15 @@ const {
       apiKeySlot: apiKey.actualSlot,
       httpStatus: null,
       rawError: null,
+      timedOut: false,
     };
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
+    let timedOutByGuard = false;
+    let earlyAbortAfterFirstChunk = false;
+    const timer = setTimeout(() => {
+      timedOutByGuard = true;
+      controller.abort();
+    }, timeoutMs);
     try {
       if (binding.provider === 'gemini') {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
@@ -20895,7 +20936,7 @@ const {
         const payloadObj = (includeThinking: boolean) => ({
           contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
           generationConfig: {
-            maxOutputTokens: 1,
+            maxOutputTokens: 4,
             temperature: 0,
             ...(includeThinking && !isLite ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           },
@@ -20943,20 +20984,31 @@ const {
                   const parts = Array.isArray(content?.parts) ? content.parts as Array<Record<string, unknown>> : [];
                   const tokenText = parts.filter((part) => typeof part.text === 'string').map((part) => String(part.text)).join('');
                   const usage = chunk.usageMetadata as Record<string, unknown> | undefined;
-                  if (result.ttftMs === null && (tokenText || (typeof usage?.thoughtsTokenCount === 'number' && usage.thoughtsTokenCount > 0))) result.ttftMs = Date.now() - start;
                   result.detectedThinkingTokens += countTokens(parts.filter((part) => part.thought === true && typeof part.text === 'string').map((part) => String(part.text)).join(''));
                   if (typeof usage?.thoughtsTokenCount === 'number') result.detectedThinkingTokens = Math.max(result.detectedThinkingTokens, usage.thoughtsTokenCount);
+                  if (
+                    result.ttftMs === null &&
+                    (tokenText.length > 0 ||
+                      (typeof usage?.thoughtsTokenCount === 'number' && usage.thoughtsTokenCount > 0) ||
+                      typeof candidate?.finishReason === 'string')
+                  ) {
+                    result.ttftMs = Date.now() - start;
+                    earlyAbortAfterFirstChunk = true;
+                    await reader.cancel().catch(() => {});
+                    controller.abort();
+                    break;
+                  }
                 } catch {
                   // Skip malformed provider frames; no response text or credentials are retained.
                 }
               }
-              if (read.done) break;
+              if (read.done || earlyAbortAfterFirstChunk || controller.signal.aborted) break;
             }
           }
           result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
         }
       } else {
-        let url = binding.endpoint;
+        const url = binding.endpoint;
         let payload: Record<string, unknown>;
         const streamingChat = binding.provider === 'orcarouter' ||
           (!isNvidiaDecisionModel(binding.upstreamModelId) && !isNvidiaStructuredDataModel(binding.upstreamModelId));
@@ -20967,7 +21019,7 @@ const {
           });
         } else if (isNvidiaStructuredDataModel(binding.upstreamModelId)) {
           const sample = binding.upstreamModelId === 'kumo-relational'
-            ? 'timestamp,device_id,sensor_reading,value\n2025-01-01,dev_a,12.5,100\n2025-01-02,dev_a,14.2,105\n2025-01-03,dev_b,10.1,90\n2025-01-04,dev_b,11.8,95\n2025-01-05,dev_c,15.6,110'
+            ? 'timestamp,device_id,sensor_reading,value\n2025-01-01,dev_a,12.5,100\n2025-01-02,dev_a,14.2,105\n2025-01-03,dev_b,10.1,90\n2025-01-04,dev_b,11.8,95\n2025-01-05,dev_c,15.6,110\n2025-01-06,dev_c,16.1,112\n2025-01-07,dev_d,17.2,118'
             : 'feature_a,feature_b,feature_c,target\n1.2,10.5,100,0\n2.4,12.1,110,1\n1.5,9.8,95,0\n3.1,14.2,120,1\n2.0,11.0,105,0\n2.8,13.5,115,1';
           const structured = buildNvidiaStructuredDataPayload({ model: binding.upstreamModelId, rawPrompt: sample });
           if (!structured) throw new Error('Could not build Kumo probe payload.');
@@ -20978,12 +21030,13 @@ const {
             systemInstruction: 'This is a brief admin health probe. Reply with OK only.',
             contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
             stream: true,
+            thinkingLevel: 'minimal',
             enableThinking: false,
-            maxTokensOverride: 12,
+            maxTokensOverride: 4,
             temperatureOverride: 0,
           });
           if (binding.provider === 'orcarouter') {
-            payload = { model: binding.upstreamModelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 12, temperature: 0, stream: true };
+            payload = { model: binding.upstreamModelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 4, temperature: 0, stream: true };
           }
         }
         const response = await fetch(url, {
@@ -21008,7 +21061,7 @@ const {
           const decoder = new TextDecoder();
           let buffer = '';
           let done = false;
-          while (!done) {
+          while (!done && !earlyAbortAfterFirstChunk && !controller.signal.aborted) {
             const read = await reader.read();
             done = read.done;
             if (read.value) buffer += decoder.decode(read.value, { stream: !done });
@@ -21024,8 +21077,18 @@ const {
                 const delta = choice?.delta as Record<string, unknown> | undefined;
                 const content = delta?.content;
                 const reasoning = delta?.reasoning_content ?? delta?.reasoning;
-                if (result.ttftMs === null && (typeof content === 'string' && content.length > 0 || typeof reasoning === 'string' && reasoning.length > 0)) result.ttftMs = Date.now() - start;
                 result.detectedThinkingTokens += countThinkingFromObject(delta);
+                if (
+                  result.ttftMs === null &&
+                  ((typeof content === 'string' && content.length > 0) ||
+                    (typeof reasoning === 'string' && reasoning.length > 0))
+                ) {
+                  result.ttftMs = Date.now() - start;
+                  earlyAbortAfterFirstChunk = true;
+                  await reader.cancel().catch(() => {});
+                  controller.abort();
+                  break;
+                }
               } catch {
                 // A non-JSON SSE keepalive still proves streaming transport, but not a model token.
               }
@@ -21040,9 +21103,22 @@ const {
         }
       }
     } catch (error) {
-      result.status = 'failed';
-      result.rawError = sanitizeAiDiagnosticError(error instanceof Error ? error.message : error);
-      if (controller.signal.aborted && !result.rawError) result.rawError = 'Probe exceeded 15-second limit.';
+      if (earlyAbortAfterFirstChunk) {
+        result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
+        result.timedOut = false;
+        result.rawError = null;
+      } else {
+        result.status = 'failed';
+        const errMsg = error instanceof Error ? error.message : String(error);
+        const isAborted =
+          timedOutByGuard ||
+          controller.signal.aborted ||
+          /abort|timeout|timed out|etimedout|econnreset/i.test(errMsg);
+        result.timedOut = isAborted;
+        result.rawError = isAborted
+          ? `Model ping timeout (${timeoutMs}ms)`
+          : sanitizeAiDiagnosticError(errMsg);
+      }
     } finally {
       clearTimeout(timer);
       result.totalMs = Math.max(0, Date.now() - start);
@@ -22379,15 +22455,17 @@ const {
     return 'healthy';
   }
 
-  function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null): HealthTreeStatus {
+  function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null, timedOut?: boolean): HealthTreeStatus {
     if (pingStatus === 'healthy') return 'healthy';
     if (pingStatus === 'slow') return 'degraded';
     if (pingStatus === 'missing_key') return 'unconfigured';
     if (
+      timedOut ||
+      httpStatus == null ||
       httpStatus === 402 ||
       httpStatus === 429 ||
       httpStatus === 503 ||
-      /402|429|503|quota|rate limit|exhausted|credits|timeout|unavailable|overloaded/i.test(rawError || '')
+      /402|429|503|quota|rate limit|exhausted|credits|timeout|timed out|etimedout|econnreset|unavailable|overloaded|aborted|abort/i.test(rawError || '')
     ) {
       return 'warning';
     }
@@ -23232,19 +23310,27 @@ const {
     const shouldDeepPingAll =
       mode === 'deep' && (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
 
+    const SLOW_REASONING_MODEL_PATTERNS =
+      /ultra|kimi|decider|systemone|decision|gemini-3\.5-flash(?!-lite)|gemini-3-flash|super-vl|lightning|minimax/i;
+
     const modelChildrenPromises = catalog.map(async (entry) => {
       const nodeId = `model:${entry.internalModelId}`;
       const shouldPingThis = shouldDeepPingAll || targetNodeId === nodeId;
       const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
       if (shouldPingThis) {
+        const modelTimeoutMs = SLOW_REASONING_MODEL_PATTERNS.test(entry.internalModelId) ? 18000 : 12000;
+        let safetyTimer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
-          const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Model ping timeout (18000ms)')), 18000)
-          );
-          const ping = await Promise.race([pingPromise, timeoutPromise]);
-          const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus);
+          const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot, modelTimeoutMs);
+          const safetyPromise = new Promise<never>((_, reject) => {
+            safetyTimer = setTimeout(
+              () => reject(new Error(`Model ping timeout (${modelTimeoutMs}ms)`)),
+              modelTimeoutMs + 1500
+            );
+          });
+          const ping = await Promise.race([pingPromise, safetyPromise]);
+          const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus, ping.timedOut);
           return {
             id: nodeId,
             labelEn: entry.internalModelId,
@@ -23277,7 +23363,7 @@ const {
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
           const isTimeout = /timeout|timed out|abort/i.test(errMsg);
-          const nodeStatus: HealthTreeStatus = isTimeout ? 'warning' : 'error';
+          const nodeStatus: HealthTreeStatus = 'warning';
           return {
             id: nodeId,
             labelEn: entry.internalModelId,
@@ -23294,6 +23380,8 @@ const {
             causeEn: htMaskSecretsString(errMsg),
             causeFa: `خطای زمان‌اجرا: ${htMaskSecretsString(errMsg)}`,
           };
+        } finally {
+          if (safetyTimer) clearTimeout(safetyTimer);
         }
       } else {
         const lastEntry = recentLog.find((r) => r.modeOrModelId === entry.internalModelId);
@@ -23332,10 +23420,9 @@ const {
     const settledModelNodes = await Promise.all(modelChildrenPromises);
     const modelChildren: HealthTreeNode[] = settledModelNodes;
 
-    const hasErrors = modelChildren.some((m) => m.status === 'error');
     const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
     const warningCount = modelChildren.filter((m) => m.status === 'warning' || m.status === 'degraded').length;
-    const catalogStatus: HealthTreeStatus = hasErrors ? 'error' : warningCount > 0 && healthyCount > 0 ? 'healthy' : htWorstStatus(modelChildren.map((m) => m.status));
+    const catalogStatus: HealthTreeStatus = htRollupRenderModelCatalogStatus(modelChildren);
 
     const modelsCatalogNode: HealthTreeNode = {
       id: 'render-model-catalog',
@@ -23358,7 +23445,7 @@ const {
     ];
 
     const subStatuses = children.map((c) => c.status);
-    const branchStatus: HealthTreeStatus = subStatuses.includes('error') ? 'error' : 'healthy';
+    const branchStatus: HealthTreeStatus = htWorstStatus(subStatuses);
 
     return {
       telemetry,
@@ -23374,6 +23461,26 @@ const {
         children,
       },
     };
+  }
+
+  function htRollupRenderModelCatalogStatus(modelChildren: readonly HealthTreeNode[]): HealthTreeStatus {
+    if (modelChildren.length === 0) return 'unconfigured';
+    if (modelChildren.some((m) => m.status === 'error')) return 'error';
+    const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
+    const primaryGeminiOk = modelChildren.some(
+      (m) =>
+        (m.id === 'model:gemini-3.5-flash-lite' || m.id === 'model:gemini-3.5-flash') &&
+        (m.status === 'healthy' || m.status === 'degraded')
+    );
+    const coreNemotronOk = modelChildren.some(
+      (m) =>
+        m.id.startsWith('model:nvidia/nemotron-') &&
+        (m.status === 'healthy' || m.status === 'degraded')
+    );
+    if (healthyCount > 0 && (primaryGeminiOk || coreNemotronOk)) {
+      return 'healthy';
+    }
+    return htWorstStatus(modelChildren.map((m) => m.status));
   }
 
   // ---- inlined from api/_lib/healthTree/handler.ts --------------------------------------

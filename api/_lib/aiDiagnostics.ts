@@ -40,6 +40,7 @@ export interface AiModelPingResult {
   apiKeySlot: string;
   httpStatus: number | null;
   rawError: string | null;
+  timedOut?: boolean;
 }
 
 const AI_REQUEST_LOG_LIMIT = 50;
@@ -255,21 +256,21 @@ function extractProviderError(body: string): string {
   return sanitizeAiDiagnosticError(body || 'Provider returned an empty error response') || 'Provider request failed';
 }
 
-export async function pingAiModel(internalModelId: string, apiKeySlot: string): Promise<AiModelPingResult> {
+export async function pingAiModel(internalModelId: string, apiKeySlot: string, timeoutMs = 15000): Promise<AiModelPingResult> {
   const binding = getDirectModelBinding(String(internalModelId || '').trim());
   if (!binding) {
-    return { internalModelId: String(internalModelId || 'unknown').slice(0, 120), status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: 'unknown', httpStatus: 400, rawError: 'Unknown internalModelId.' };
+    return { internalModelId: String(internalModelId || 'unknown').slice(0, 120), status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: 'unknown', httpStatus: 400, rawError: 'Unknown internalModelId.', timedOut: false };
   }
   const slot = String(apiKeySlot || binding.apiKeySlot).trim();
   const slotAllowed = binding.provider === 'nvidia'
     ? ['nvidia:key-pool', 'nvidia:primary', 'nvidia:chatbothelper'].includes(slot)
     : slot === binding.apiKeySlot;
   if (!slotAllowed) {
-    return { internalModelId, status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot.slice(0, 64), httpStatus: 400, rawError: 'apiKeySlot does not match this model provider.' };
+    return { internalModelId, status: 'failed', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot.slice(0, 64), httpStatus: 400, rawError: 'apiKeySlot does not match this model provider.', timedOut: false };
   }
   const apiKey = getDiagnosticApiKey(binding.provider, slot);
   if (!apiKey) {
-    return { internalModelId, status: 'missing_key', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot, httpStatus: null, rawError: null };
+    return { internalModelId, status: 'missing_key', ttftMs: null, totalMs: 0, supportsStreaming: false, detectedThinkingTokens: 0, apiKeySlot: slot, httpStatus: null, rawError: null, timedOut: false };
   }
 
   const start = Date.now();
@@ -283,9 +284,15 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
     apiKeySlot: apiKey.actualSlot,
     httpStatus: null,
     rawError: null,
+    timedOut: false,
   };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15_000);
+  let timedOutByGuard = false;
+  let earlyAbortAfterFirstChunk = false;
+  const timer = setTimeout(() => {
+    timedOutByGuard = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     if (binding.provider === 'gemini') {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
@@ -293,7 +300,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
       const payloadObj = (includeThinking: boolean) => ({
         contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
         generationConfig: {
-          maxOutputTokens: 1,
+          maxOutputTokens: 4,
           temperature: 0,
           ...(includeThinking && !isLite ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
@@ -341,20 +348,31 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
                 const parts = Array.isArray(content?.parts) ? content.parts as Array<Record<string, unknown>> : [];
                 const tokenText = parts.filter((part) => typeof part.text === 'string').map((part) => String(part.text)).join('');
                 const usage = chunk.usageMetadata as Record<string, unknown> | undefined;
-                if (result.ttftMs === null && (tokenText || (typeof usage?.thoughtsTokenCount === 'number' && usage.thoughtsTokenCount > 0))) result.ttftMs = Date.now() - start;
                 result.detectedThinkingTokens += countTokens(parts.filter((part) => part.thought === true && typeof part.text === 'string').map((part) => String(part.text)).join(''));
                 if (typeof usage?.thoughtsTokenCount === 'number') result.detectedThinkingTokens = Math.max(result.detectedThinkingTokens, usage.thoughtsTokenCount);
+                if (
+                  result.ttftMs === null &&
+                  (tokenText.length > 0 ||
+                    (typeof usage?.thoughtsTokenCount === 'number' && usage.thoughtsTokenCount > 0) ||
+                    typeof candidate?.finishReason === 'string')
+                ) {
+                  result.ttftMs = Date.now() - start;
+                  earlyAbortAfterFirstChunk = true;
+                  await reader.cancel().catch(() => {});
+                  controller.abort();
+                  break;
+                }
               } catch {
                 // Skip malformed provider frames; no response text or credentials are retained.
               }
             }
-            if (read.done) break;
+            if (read.done || earlyAbortAfterFirstChunk || controller.signal.aborted) break;
           }
         }
         result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
       }
     } else {
-      let url = binding.endpoint;
+      const url = binding.endpoint;
       let payload: Record<string, unknown>;
       const streamingChat = binding.provider === 'orcarouter' ||
         (!isNvidiaDecisionModel(binding.upstreamModelId) && !isNvidiaStructuredDataModel(binding.upstreamModelId));
@@ -365,7 +383,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
         });
       } else if (isNvidiaStructuredDataModel(binding.upstreamModelId)) {
         const sample = binding.upstreamModelId === 'kumo-relational'
-          ? 'timestamp,device_id,sensor_reading,value\n2025-01-01,dev_a,12.5,100\n2025-01-02,dev_a,14.2,105\n2025-01-03,dev_b,10.1,90\n2025-01-04,dev_b,11.8,95\n2025-01-05,dev_c,15.6,110'
+          ? 'timestamp,device_id,sensor_reading,value\n2025-01-01,dev_a,12.5,100\n2025-01-02,dev_a,14.2,105\n2025-01-03,dev_b,10.1,90\n2025-01-04,dev_b,11.8,95\n2025-01-05,dev_c,15.6,110\n2025-01-06,dev_c,16.1,112\n2025-01-07,dev_d,17.2,118'
           : 'feature_a,feature_b,feature_c,target\n1.2,10.5,100,0\n2.4,12.1,110,1\n1.5,9.8,95,0\n3.1,14.2,120,1\n2.0,11.0,105,0\n2.8,13.5,115,1';
         const structured = buildNvidiaStructuredDataPayload({ model: binding.upstreamModelId, rawPrompt: sample });
         if (!structured) throw new Error('Could not build Kumo probe payload.');
@@ -376,12 +394,13 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
           systemInstruction: 'This is a brief admin health probe. Reply with OK only.',
           contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
           stream: true,
+          thinkingLevel: 'minimal',
           enableThinking: false,
-          maxTokensOverride: 12,
+          maxTokensOverride: 4,
           temperatureOverride: 0,
         });
         if (binding.provider === 'orcarouter') {
-          payload = { model: binding.upstreamModelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 12, temperature: 0, stream: true };
+          payload = { model: binding.upstreamModelId, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 4, temperature: 0, stream: true };
         }
       }
       const response = await fetch(url, {
@@ -406,7 +425,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
         const decoder = new TextDecoder();
         let buffer = '';
         let done = false;
-        while (!done) {
+        while (!done && !earlyAbortAfterFirstChunk && !controller.signal.aborted) {
           const read = await reader.read();
           done = read.done;
           if (read.value) buffer += decoder.decode(read.value, { stream: !done });
@@ -422,8 +441,18 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
               const delta = choice?.delta as Record<string, unknown> | undefined;
               const content = delta?.content;
               const reasoning = delta?.reasoning_content ?? delta?.reasoning;
-              if (result.ttftMs === null && (typeof content === 'string' && content.length > 0 || typeof reasoning === 'string' && reasoning.length > 0)) result.ttftMs = Date.now() - start;
               result.detectedThinkingTokens += countThinkingFromObject(delta);
+              if (
+                result.ttftMs === null &&
+                ((typeof content === 'string' && content.length > 0) ||
+                  (typeof reasoning === 'string' && reasoning.length > 0))
+              ) {
+                result.ttftMs = Date.now() - start;
+                earlyAbortAfterFirstChunk = true;
+                await reader.cancel().catch(() => {});
+                controller.abort();
+                break;
+              }
             } catch {
               // A non-JSON SSE keepalive still proves streaming transport, but not a model token.
             }
@@ -438,9 +467,22 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string): 
       }
     }
   } catch (error) {
-    result.status = 'failed';
-    result.rawError = sanitizeAiDiagnosticError(error instanceof Error ? error.message : error);
-    if (controller.signal.aborted && !result.rawError) result.rawError = 'Probe exceeded 15-second limit.';
+    if (earlyAbortAfterFirstChunk) {
+      result.status = (Date.now() - start) > AI_DIAGNOSTIC_SLOW_MS ? 'slow' : 'healthy';
+      result.timedOut = false;
+      result.rawError = null;
+    } else {
+      result.status = 'failed';
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const isAborted =
+        timedOutByGuard ||
+        controller.signal.aborted ||
+        /abort|timeout|timed out|etimedout|econnreset/i.test(errMsg);
+      result.timedOut = isAborted;
+      result.rawError = isAborted
+        ? `Model ping timeout (${timeoutMs}ms)`
+        : sanitizeAiDiagnosticError(errMsg);
+    }
   } finally {
     clearTimeout(timer);
     result.totalMs = Math.max(0, Date.now() - start);

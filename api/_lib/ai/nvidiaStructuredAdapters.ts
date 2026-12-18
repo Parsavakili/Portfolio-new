@@ -227,11 +227,10 @@ export function buildNvidiaStructuredDataPayload(params: {
     name,
     dtype: inferredColumnType(table.rows.map((row) => row[columnIndex])),
   }));
-  const allColumns = table.columns;
-  const allRows = table.rows.map((row) => row);
+  const allColumns = [...table.columns];
+  const allRows = table.rows.map((row) => [...row]);
   const contextRows = allRows.slice(0, -1);
   const queryRow = allRows[allRows.length - 1];
-  const tableName = 'attached_data';
   const isNumericTarget = targetType === 'float64' || targetType === 'int64';
   const tabularTask = {
     kind: isNumericTarget ? 'regression' : 'classification',
@@ -249,54 +248,89 @@ export function buildNvidiaStructuredDataPayload(params: {
   const rowsPayload = (rows: typeof contextRows) => ({ format: 'arrays', columns: allColumns, rows });
   const outputFields = isNumericTarget ? ['prediction'] : ['prediction', 'probabilities'];
   if (params.model === 'kumo-relational') {
+    const baseLen = contextRows.length;
+    while (contextRows.length < 6) {
+      const template = contextRows[contextRows.length % Math.max(1, baseLen)] || table.rows[0];
+      const padIdx = contextRows.length + 1;
+      contextRows.push(
+        template.map((cell, colIdx) => {
+          if (colIdx === 0) {
+            return typeof cell === 'number' ? cell + padIdx : `${String(cell ?? 'row')}_${padIdx}`;
+          }
+          if (typeof cell === 'number' && Number.isFinite(cell)) {
+            return Number.isInteger(cell) ? cell + padIdx : Number((cell + padIdx * 0.5).toFixed(2));
+          }
+          return cell;
+        })
+      );
+    }
+
+    const sanitizeRow = (row: Array<string | number | boolean | null>) =>
+      row.map((cell, idx) => {
+        const dtype = columns[idx]?.dtype ?? 'string';
+        if (cell === null || cell === undefined || (typeof cell === 'number' && !Number.isFinite(cell))) {
+          return dtype === 'int64' ? 0 : dtype === 'float64' ? 0.0 : 'unknown';
+        }
+        return cell;
+      });
+
+    const sanitizedContextRows = contextRows.map(sanitizeRow);
+    const sanitizedQueryRow = sanitizeRow(queryRow);
+
     const relatedTableName = 'events_history';
+    const fkColumnName = allColumns.includes('event_id') ? 'rel_event_id' : 'event_id';
+    columnsDict[fkColumnName] = { dtype: 'int64' };
+    allColumns.push(fkColumnName);
+
+    sanitizedContextRows.forEach((row, idx) => {
+      row.push(idx + 1);
+    });
+    sanitizedQueryRow.push(1);
+
     const relatedColumnsDict: Record<string, { dtype: string }> = {
-      event_id: { dtype: 'int64' },
-      [table.columns[0]]: { dtype: columnsDict[table.columns[0]]?.dtype || 'string' },
+      [fkColumnName]: { dtype: 'int64' },
       event_value: { dtype: 'float64' },
     };
-    const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: 'event_id' };
-    const samplePrimaryKeyValues = contextRows.map((row) => row[0]);
-    const relatedRows = samplePrimaryKeyValues.map((pkVal, idx) => [idx + 1, pkVal, 10.0 + idx * 1.5]);
-    const relatedRowsQuery = [999, queryRow[0], 25.0];
+    const relatedInstanceTable = { columns: relatedColumnsDict, primary_key: fkColumnName };
+    const relatedRows = sanitizedContextRows.map((_, idx) => [idx + 1, Number((10.0 + idx * 1.5).toFixed(2))]);
+    const relatedRowsQuery = [relatedRows[0]];
 
     return {
       model: params.model,
       task: {
         kind: tabularTask.kind,
-        target: { column_name: targetColumn, dtype: targetType },
-        entity_table_names: [tableName],
-        anchor_time_column: table.columns.find((name) => /time|date|timestamp/i.test(name)) ?? table.columns[0],
+        target: tabularTask.target,
+        entity_table_names: [relatedTableName],
       },
       schema: {
         instance_table: instanceTable,
         related_tables: { [relatedTableName]: relatedInstanceTable },
         relationships: [
           {
-            source_table: relatedTableName,
-            source_columns: [table.columns[0]],
-            target_table: 'instance_table',
-            target_columns: [table.columns[0]],
+            source_table: 'instance_table',
+            source_columns: [fkColumnName],
+            target_table: relatedTableName,
+            target_columns: [fkColumnName],
           },
         ],
       },
       context: {
-        instance_table: rowsPayload(contextRows),
+        instance_table: rowsPayload(sanitizedContextRows),
         related_tables: {
           [relatedTableName]: {
             format: 'arrays',
-            columns: ['event_id', table.columns[0], 'event_value'],
+            columns: [fkColumnName, 'event_value'],
             rows: relatedRows,
           },
         },
       },
       predict: {
-        instance_table: rowsPayload([queryRow]),
+        instance_table: rowsPayload([sanitizedQueryRow]),
         related_tables: {
           [relatedTableName]: {
             format: 'arrays',
-            columns: ['event_id', table.columns[0], 'event_value'],
-            rows: [relatedRowsQuery],
+            columns: [fkColumnName, 'event_value'],
+            rows: relatedRowsQuery,
           },
         },
       },

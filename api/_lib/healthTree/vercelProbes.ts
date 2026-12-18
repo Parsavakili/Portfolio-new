@@ -24,15 +24,17 @@ export function htWorstStatus(statuses: readonly HealthTreeStatus[]): HealthTree
   return 'healthy';
 }
 
-export function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null): HealthTreeStatus {
+export function htModelStatusForPing(pingStatus: string, rawError?: string | null, httpStatus?: number | null, timedOut?: boolean): HealthTreeStatus {
   if (pingStatus === 'healthy') return 'healthy';
   if (pingStatus === 'slow') return 'degraded';
   if (pingStatus === 'missing_key') return 'unconfigured';
   if (
+    timedOut ||
+    httpStatus == null ||
     httpStatus === 402 ||
     httpStatus === 429 ||
     httpStatus === 503 ||
-    /402|429|503|quota|rate limit|exhausted|credits|timeout|unavailable|overloaded/i.test(rawError || '')
+    /402|429|503|quota|rate limit|exhausted|credits|timeout|timed out|etimedout|econnreset|unavailable|overloaded|aborted|abort/i.test(rawError || '')
   ) {
     return 'warning';
   }

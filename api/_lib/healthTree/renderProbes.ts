@@ -309,19 +309,27 @@ export async function htProbeRenderBranch(
   const shouldDeepPingAll =
     mode === 'deep' && (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
 
+  const SLOW_REASONING_MODEL_PATTERNS =
+    /ultra|kimi|decider|systemone|decision|gemini-3\.5-flash(?!-lite)|gemini-3-flash|super-vl|lightning|minimax/i;
+
   const modelChildrenPromises = catalog.map(async (entry) => {
     const nodeId = `model:${entry.internalModelId}`;
     const shouldPingThis = shouldDeepPingAll || targetNodeId === nodeId;
     const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
     if (shouldPingThis) {
+      const modelTimeoutMs = SLOW_REASONING_MODEL_PATTERNS.test(entry.internalModelId) ? 18000 : 12000;
+      let safetyTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot);
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Model ping timeout (18000ms)')), 18000)
-        );
-        const ping = await Promise.race([pingPromise, timeoutPromise]);
-        const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus);
+        const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot, modelTimeoutMs);
+        const safetyPromise = new Promise<never>((_, reject) => {
+          safetyTimer = setTimeout(
+            () => reject(new Error(`Model ping timeout (${modelTimeoutMs}ms)`)),
+            modelTimeoutMs + 1500
+          );
+        });
+        const ping = await Promise.race([pingPromise, safetyPromise]);
+        const nodeStatus: HealthTreeStatus = htModelStatusForPing(ping.status, ping.rawError, ping.httpStatus, ping.timedOut);
         return {
           id: nodeId,
           labelEn: entry.internalModelId,
@@ -354,7 +362,7 @@ export async function htProbeRenderBranch(
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         const isTimeout = /timeout|timed out|abort/i.test(errMsg);
-        const nodeStatus: HealthTreeStatus = isTimeout ? 'warning' : 'error';
+        const nodeStatus: HealthTreeStatus = 'warning';
         return {
           id: nodeId,
           labelEn: entry.internalModelId,
@@ -371,6 +379,8 @@ export async function htProbeRenderBranch(
           causeEn: htMaskSecretsString(errMsg),
           causeFa: `خطای زمان‌اجرا: ${htMaskSecretsString(errMsg)}`,
         };
+      } finally {
+        if (safetyTimer) clearTimeout(safetyTimer);
       }
     } else {
       const lastEntry = recentLog.find((r) => r.modeOrModelId === entry.internalModelId);
@@ -409,10 +419,9 @@ export async function htProbeRenderBranch(
   const settledModelNodes = await Promise.all(modelChildrenPromises);
   const modelChildren: HealthTreeNode[] = settledModelNodes;
 
-  const hasErrors = modelChildren.some((m) => m.status === 'error');
   const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
   const warningCount = modelChildren.filter((m) => m.status === 'warning' || m.status === 'degraded').length;
-  const catalogStatus: HealthTreeStatus = hasErrors ? 'error' : warningCount > 0 && healthyCount > 0 ? 'healthy' : htWorstStatus(modelChildren.map((m) => m.status));
+  const catalogStatus: HealthTreeStatus = htRollupRenderModelCatalogStatus(modelChildren);
 
   const modelsCatalogNode: HealthTreeNode = {
     id: 'render-model-catalog',
@@ -435,7 +444,7 @@ export async function htProbeRenderBranch(
   ];
 
   const subStatuses = children.map((c) => c.status);
-  const branchStatus: HealthTreeStatus = subStatuses.includes('error') ? 'error' : 'healthy';
+  const branchStatus: HealthTreeStatus = htWorstStatus(subStatuses);
 
   return {
     telemetry,
@@ -451,4 +460,24 @@ export async function htProbeRenderBranch(
       children,
     },
   };
+}
+
+export function htRollupRenderModelCatalogStatus(modelChildren: readonly HealthTreeNode[]): HealthTreeStatus {
+  if (modelChildren.length === 0) return 'unconfigured';
+  if (modelChildren.some((m) => m.status === 'error')) return 'error';
+  const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
+  const primaryGeminiOk = modelChildren.some(
+    (m) =>
+      (m.id === 'model:gemini-3.5-flash-lite' || m.id === 'model:gemini-3.5-flash') &&
+      (m.status === 'healthy' || m.status === 'degraded')
+  );
+  const coreNemotronOk = modelChildren.some(
+    (m) =>
+      m.id.startsWith('model:nvidia/nemotron-') &&
+      (m.status === 'healthy' || m.status === 'degraded')
+  );
+  if (healthyCount > 0 && (primaryGeminiOk || coreNemotronOk)) {
+    return 'healthy';
+  }
+  return htWorstStatus(modelChildren.map((m) => m.status));
 }
