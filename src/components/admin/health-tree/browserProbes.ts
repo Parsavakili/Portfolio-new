@@ -323,6 +323,7 @@ export async function fetchHealthTreeFromOrigin(opts: {
   scope: 'auto' | 'vercel' | 'render';
   mode: HealthTreeMode;
   nodeId?: string;
+  refresh?: boolean;
   method?: 'GET' | 'POST';
   sessionToken: string | null;
   signal?: AbortSignal;
@@ -332,6 +333,7 @@ export async function fetchHealthTreeFromOrigin(opts: {
     scope: opts.scope,
     mode: opts.mode,
     ...(opts.nodeId ? { nodeId: opts.nodeId } : {}),
+    ...(opts.refresh ? { refresh: '1' } : {}),
   });
   const url = `${base}/api/admin/health-tree?${query.toString()}`;
   const headers: Record<string, string> = {};
@@ -352,6 +354,7 @@ export async function fetchHealthTreeFromOrigin(opts: {
       scope: opts.scope,
       mode: opts.mode,
       ...(opts.nodeId ? { nodeId: opts.nodeId } : {}),
+      ...(opts.refresh ? { refresh: true } : {}),
     });
   }
 

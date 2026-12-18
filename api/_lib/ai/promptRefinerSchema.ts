@@ -10,7 +10,7 @@ Strict Rules:
    - If audio is attached, transcribe verbatim into "transcribedText", preserving Persian (fa) and English (en) technical terms naturally (e.g., "فرق access line و data line چیه؟", "کد SPI برای STM32").
    - If audio is silent/noise/unintelligible, set "audioUnintelligible": true, "transcribedText": "", "needsRefinement": false, "scrapeMode": "none", "searchQueries": [].
    - If NO audio is attached, set "audioUnintelligible": false and "transcribedText" to the input message text.
-4. LANGUAGE ENFORCEMENT: Set "language" and "prompt_spec.response_language" to "fa" whenever <user_query> or "transcribedText" contains ANY Persian characters (unless English is explicitly requested); otherwise "en".
+4. LANGUAGE ENFORCEMENT: Determine "language" and "prompt_spec.response_language" strictly from the dominant prose language of <user_query> or "transcribedText" (ignoring code blocks, inline code, URLs, file paths, and short quoted words). If the user explicitly requests English (e.g. "in English", "به انگلیسی") or writes English prose, set "en". Set "fa" only when Persian is explicitly requested or is the dominant prose script.
 5. SMART SEARCH QUERY COMPILER ("searchQueries" & "scrapeMode"):
    - Typo & Domain Disambiguation: Automatically fix spelling/technical typos and add clear domain anchors to ambiguous words (e.g., "Buck converter dc dx" -> ["Buck converter DC-DC step-down power electronics circuit"]; "Python" -> specify programming language vs. snake based on context).
    - Coreference Resolution: Resolve pronouns from <conversation_context> BEFORE building "searchQueries" (e.g., if prior turn discussed STM32F103 and ESP32, "قیمتشون الان چنده؟" -> ["قیمت میکروکنترلر STM32F103", "قیمت برد ESP32"]).

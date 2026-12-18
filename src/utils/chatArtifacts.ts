@@ -1,3 +1,5 @@
+import { sanitizeSvgMarkup } from './svgSanitizer';
+
 export type ChatArtifactType = 'html' | 'svg' | 'mermaid';
 
 export interface ChatArtifact {
@@ -394,45 +396,7 @@ export function parseArtifactsFromMarkdown(
 
 export function sanitizeSvgCode(rawSvg: string): string {
   const unwrapped = unwrapArtifactCodeFence(rawSvg);
-  const start = unwrapped.search(/<svg\b/i);
-  if (start === -1) return '';
-  const end = unwrapped.toLowerCase().lastIndexOf('</svg>');
-  let svg = end !== -1 && end > start ? unwrapped.slice(start, end + 6) : unwrapped.slice(start);
-
-  // Remove dangerous elements (`<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>`)
-  svg = svg
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<script\b[^>]*\/?>/gi, '')
-    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<object\b[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed\b[^>]*\/?>/gi, '');
-
-  // Strip inline event handlers (`onload=...`, `onclick=...`) and dangerous URI schemes
-  svg = svg
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(
-      /\s(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^']*')/gi,
-      ''
-    );
-
-  // Ensure XML namespace and responsive scaling attributes on root <svg>
-  svg = svg.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
-    let nextAttrs = attrs || '';
-    if (!/\bxmlns\s*=/i.test(nextAttrs)) {
-      nextAttrs += ' xmlns="http://www.w3.org/2000/svg"';
-    }
-    if (!/\bviewBox\s*=/i.test(nextAttrs)) {
-      const wMatch = /\bwidth\s*=\s*["']?(\d+(?:\.\d+)?)(?:px)?["']?/i.exec(nextAttrs);
-      const hMatch = /\bheight\s*=\s*["']?(\d+(?:\.\d+)?)(?:px)?["']?/i.exec(nextAttrs);
-      if (wMatch && hMatch) {
-        nextAttrs += ` viewBox="0 0 ${wMatch[1]} ${hMatch[1]}"`;
-      }
-    }
-    return `<svg${nextAttrs}>`;
-  });
-
-  return svg.trim();
+  return sanitizeSvgMarkup(unwrapped);
 }
 
 const BASE_SANDBOX_CSS = `<style id="ai-artifact-base-css">

@@ -370,7 +370,7 @@ export async function generateWithRetry(params: {
 export function mapGeminiFailureResponse(
   err: unknown,
   preferredLang: 'fa' | 'en' = 'fa',
-  fallbackModel = GEMINI_MODELS.MAIN_ANSWER_ENGINE
+  fallbackModel: string = GEMINI_MODELS.MAIN_ANSWER_ENGINE
 ): {
   status: number;
   error: string;

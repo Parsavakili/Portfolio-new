@@ -75,11 +75,39 @@ import {
 } from './chatStage2Prep';
 import { executeStage2ModelRoute } from './chatExecution';
 import {
-  aiStreamSemaphore,
+  evaluateAdaptiveLoadShedding,
   isRenderAiOnlyRuntime,
-  sendRenderFallback503,
-  type SemaphorePermit,
 } from '../resourceGuard';
+import {
+  appendChatJobDelta,
+  appendChatJobThinking,
+  cancelChatJob,
+  completeChatJob,
+  createChatJob,
+  failChatJob,
+  markChatJobRunning,
+  mergeChatJobMetadata,
+  setChatJobQueued,
+} from '../chatJobStore';
+import { getActiveTrafficPolicy } from '../traffic/trafficPolicy';
+import {
+  aiPriorityQueue,
+  TrafficQueueError,
+  type PriorityQueuePermit,
+} from '../traffic/priorityQueue';
+import {
+  evaluateTrafficAdmission,
+  recordTrafficBusyShed503,
+  resolveTrafficClientIdentity,
+} from '../traffic/rateLimiter';
+import {
+  findDiscoveredModelById,
+  resolveAutoCategoryModel,
+} from './discovery/cache';
+import { LLAMA_EXCLUDE_RE } from './discovery/constants';
+import { resolveDiscoveryProviderEndpoint } from './discovery/failoverRunner';
+import { resolveResponseLanguage } from './responseLanguage';
+import { parseScrapeIntent } from './scrape';
 
 /**
  * Server-side Gemini AI assistant handler using @google/genai and
@@ -137,15 +165,29 @@ export async function handleGeminiAiChat(
       academicConfig?: unknown;
       stream?: unknown;
       fastDirect?: unknown;
+      clientJobId?: unknown;
     };
 
     const fastDirectRequested = body.fastDirect === true;
     const requestedModelRaw = typeof body.model === 'string' ? body.model.trim() : '';
+    const autoCategoryResolved =
+      requestedModelRaw && !LLAMA_EXCLUDE_RE.test(requestedModelRaw)
+        ? resolveAutoCategoryModel(requestedModelRaw)
+        : null;
+    const discoveredModelMatch =
+      !autoCategoryResolved &&
+      requestedModelRaw &&
+      requestedModelRaw !== 'auto' &&
+      !LLAMA_EXCLUDE_RE.test(requestedModelRaw)
+        ? findDiscoveredModelById(requestedModelRaw)
+        : null;
+    const resolvedDiscovered = autoCategoryResolved ?? discoveredModelMatch;
     const requestedModelOverride =
       requestedModelRaw &&
       requestedModelRaw !== 'auto' &&
-      ALLOWED_GEMINI_MODELS.has(requestedModelRaw as AiModelId)
-        ? (requestedModelRaw as AiModelId)
+      !LLAMA_EXCLUDE_RE.test(requestedModelRaw) &&
+      (ALLOWED_GEMINI_MODELS.has(requestedModelRaw as AiModelId) || Boolean(resolvedDiscovered))
+        ? ((resolvedDiscovered?.id ?? requestedModelRaw) as AiModelId)
         : undefined;
     const resolvedBaseModel = requestedModelOverride ?? resolveConfiguredModel(cfg.aiModel);
     let activeModel: AiModelId =
@@ -182,11 +224,24 @@ export async function handleGeminiAiChat(
     const attachments = parsedAttachments.attachments;
 
     const rawPromptInput = typeof body.prompt === 'string' ? body.prompt : '';
+    const uiLocaleParam = typeof body.language === 'string' ? body.language : undefined;
+    const rawHistoryPreview = Array.isArray(body.history)
+      ? body.history
+          .filter((h): h is { role?: string; text?: string } => Boolean(h && typeof h === 'object'))
+          .filter((h) => h.role === 'user' && typeof h.text === 'string')
+          .map((h) => h.text as string)
+          .slice(-6)
+      : [];
+    let resolvedTurnLang: 'fa' | 'en' = resolveResponseLanguage({
+      userText: rawPromptInput,
+      uiLocale: uiLocaleParam,
+      recentUserMessages: rawHistoryPreview,
+    });
     const hasAttachments = attachments.length > 0;
     let rawPrompt = rawPromptInput.trim()
       ? rawPromptInput
       : hasAttachments
-        ? body.language === 'en'
+        ? resolvedTurnLang === 'en'
           ? 'Please carefully analyze and explain the attached image or text file.'
           : 'لطفاً تصویر یا فایل متنی پیوست‌شده را با دقت بررسی، تحلیل و توضیح بده.'
         : '';
@@ -225,13 +280,21 @@ export async function handleGeminiAiChat(
     }
     const usingAnyOrchestration = isAnyOrchestrationMode(activeModel);
     const usingNvidia = isNvidiaModel(activeModel);
+    const activeDiscoveredModel = findDiscoveredModelById(activeModel);
+    const usingDiscoveryOpenAiProvider =
+      Boolean(activeDiscoveredModel) &&
+      activeDiscoveredModel!.provider !== 'gemini' &&
+      activeDiscoveredModel!.provider !== 'nvidia';
+    const hasDiscoveryProviderKey = Boolean(
+      activeDiscoveredModel && resolveDiscoveryProviderEndpoint(activeDiscoveredModel.provider)
+    );
 
     if (usingAnyOrchestration && !apiKey && !nvidiaApiKey) {
       aiRuntimeTelemetry.totalErrors += 1;
       aiRuntimeTelemetry.lastError = 'AI_KEYS_MISSING';
       res.status(503).json({
         error:
-          body.language === 'en'
+          resolvedTurnLang === 'en'
             ? 'Multi-model orchestration requires GEMINI_API_KEY, NVIDIA_API_KEY, or CHATBOTHELPER_API_KEY in Settings > Secrets.'
             : 'برای حالت‌های هوشمند چندمدله حداقل یکی از کلیدهای GEMINI_API_KEY، NVIDIA_API_KEY یا CHATBOTHELPER_API_KEY باید در تنظیمات سرور ثبت شده باشد.',
         code: 'GEMINI_KEY_MISSING',
@@ -244,7 +307,7 @@ export async function handleGeminiAiChat(
       aiRuntimeTelemetry.lastError = 'NVIDIA_KEY_MISSING';
       res.status(503).json({
         error:
-          body.language === 'en'
+          resolvedTurnLang === 'en'
             ? 'NVIDIA API key is not configured. Please add NVIDIA_API_KEY or CHATBOTHELPER_API_KEY in Settings > Secrets.'
             : 'کلید NVIDIA_API_KEY یا CHATBOTHELPER_API_KEY در تنظیمات سرور (Settings > Secrets) ثبت نشده است.',
         code: 'NVIDIA_KEY_MISSING',
@@ -252,7 +315,14 @@ export async function handleGeminiAiChat(
       return;
     }
 
-    if (!usingNvidia && !usingAnyOrchestration && !apiKey && !nvidiaApiKey) {
+    if (
+      !usingNvidia &&
+      !usingAnyOrchestration &&
+      !usingDiscoveryOpenAiProvider &&
+      !apiKey &&
+      !nvidiaApiKey &&
+      !hasDiscoveryProviderKey
+    ) {
       aiRuntimeTelemetry.totalErrors += 1;
       aiRuntimeTelemetry.lastError = 'GEMINI_KEY_MISSING';
       res.status(503).json({
@@ -264,6 +334,98 @@ export async function handleGeminiAiChat(
 
     // Enforce strict 1-question guest limit on the server; logged-in users have unlimited access.
     const isCallerAuthenticated = Boolean(options?.isAuthenticated?.(req));
+    const trafficIdentity = resolveTrafficClientIdentity(req, {
+      isAuthenticated: isCallerAuthenticated,
+    });
+    const trafficPolicy = getActiveTrafficPolicy();
+
+    // In High-Traffic Saver mode, gently prefer lightweight Gemini model for P2 guests on 'auto'
+    if (
+      trafficPolicy.mode === 'high-traffic' &&
+      trafficIdentity.tier === 'P2' &&
+      !requestedModelOverride &&
+      apiKey &&
+      !hasImageAttachments
+    ) {
+      activeModel = 'gemini-3.5-flash-lite';
+    }
+
+    const isHeavyWorkload =
+      usingAnyOrchestration ||
+      webScrapeEnabled ||
+      Boolean(audioInput) ||
+      hasAttachments ||
+      activeModel === 'gemini-3.5-flash' ||
+      (usingNvidia && !fastDirectRequested);
+
+    const admission = evaluateTrafficAdmission(
+      trafficIdentity,
+      isHeavyWorkload ? 'heavy' : 'light'
+    );
+    if (typeof admission.remaining === 'number' && !res.headersSent) {
+      res.setHeader('X-RateLimit-Remaining', String(admission.remaining));
+    }
+    if (!admission.allowed) {
+      if (admission.retryAfterSec && !res.headersSent) {
+        res.setHeader('Retry-After', String(admission.retryAfterSec));
+      }
+      const preferredLang: 'fa' | 'en' = resolvedTurnLang;
+      if (admission.status === 429) {
+        aiRuntimeTelemetry.rateLimitedCount += 1;
+      }
+      res.status(admission.status ?? 429).json({
+        ok: false,
+        error:
+          preferredLang === 'en'
+            ? admission.messageEn || 'Request temporarily limited.'
+            : admission.messageFa || 'درخواست شما موقتاً محدود شده است.',
+        code: admission.code ?? 'RATE_LIMITED',
+        tier: admission.tier,
+        ...(admission.retryAfterSec ? { retryAfterSec: admission.retryAfterSec } : {}),
+        ...(admission.expiresAt ? { expiresAt: admission.expiresAt } : {}),
+        ...(admission.reason ? { reason: admission.reason } : {}),
+        messageFa: admission.messageFa,
+        messageEn: admission.messageEn,
+      });
+      return;
+    }
+
+    const releaseTrafficStream = () => {
+      admission.releaseStream?.();
+    };
+
+    // Adaptive RAM & event-loop lag guard on Render (exempts P0 Admin)
+    if (isRenderAiOnlyRuntime()) {
+      const shedCheck = evaluateAdaptiveLoadShedding({
+        tier: trafficIdentity.tier,
+        isHeavyOrCrawl: isHeavyWorkload,
+      });
+      if (shedCheck.shed) {
+        releaseTrafficStream();
+        const preferredLang: 'fa' | 'en' = resolvedTurnLang;
+        if (!res.headersSent) {
+          res.setHeader('X-Fallback-Hint', 'vercel');
+          res.setHeader('Retry-After', String(shedCheck.retryAfterSec));
+        }
+        res.status(503).json({
+          ok: false,
+          error:
+            preferredLang === 'en'
+              ? shedCheck.messageEn || 'Server under memory pressure.'
+              : shedCheck.messageFa || 'فشار حافظه سرور بالاست.',
+          code: 'MEMORY_PRESSURE',
+          fallback: 'vercel',
+          retryAfterSec: shedCheck.retryAfterSec,
+          rssMb: shedCheck.rssMb,
+          rssPercent: shedCheck.rssPercent,
+          eventLoopLagMs: shedCheck.eventLoopLagMs,
+          messageFa: shedCheck.messageFa,
+          messageEn: shedCheck.messageEn,
+        });
+        return;
+      }
+    }
+
     let guestSlotReserved = false;
     let guestSlotCommitted = false;
     const rawGuestFp =
@@ -272,13 +434,14 @@ export async function handleGeminiAiChat(
       (typeof req.headers['x-guest-fingerprint'] === 'string' &&
         req.headers['x-guest-fingerprint'].trim()) ||
       '';
-    if (!isCallerAuthenticated) {
+    if (!isCallerAuthenticated && !trafficIdentity.isAdmin) {
       const reservation = reserveGuestQuestionSlot(req, { fingerprint: rawGuestFp });
       if (!reservation.allowed) {
+        releaseTrafficStream();
         try {
           res.setHeader('Set-Cookie', 'pv_guest_ai_used=1; Path=/; Max-Age=31536000; SameSite=Lax');
         } catch {}
-        const preferredLang: 'fa' | 'en' = body.language === 'en' ? 'en' : 'fa';
+        const preferredLang: 'fa' | 'en' = resolvedTurnLang;
         res.status(403).json({
           error:
             preferredLang === 'en'
@@ -294,28 +457,205 @@ export async function handleGeminiAiChat(
       guestSlotReserved = true;
     }
 
-    let aiPermit: SemaphorePermit | null = null;
-    if (isRenderAiOnlyRuntime()) {
-      aiPermit = aiStreamSemaphore.tryAcquire();
-      if (!aiPermit) {
-        if (guestSlotReserved && !guestSlotCommitted) {
-          releaseGuestQuestionSlot(req, rawGuestFp);
-        }
-        sendRenderFallback503(
-          res,
-          'RENDER_CAPACITY_LIMIT',
-          'Render AI stream capacity reached; falling back to Vercel.',
-          {
-            activeAiStreams: aiStreamSemaphore.activeCount(),
-            maxAiStreams: aiStreamSemaphore.maxCount(),
-          }
-        );
-        return;
-      }
+    const rawClientJobId =
+      body.clientJobId ??
+      (Array.isArray(req.headers['x-chat-job-id'])
+        ? req.headers['x-chat-job-id'][0]
+        : req.headers['x-chat-job-id']);
+    const chatJob = createChatJob(rawClientJobId);
+    if (!res.headersSent) {
+      res.setHeader('X-Chat-Job-Id', chatJob.jobId);
+      res.setHeader('X-Chat-Resume-Token', chatJob.resumeToken);
     }
 
-    const sse = createChatSseSession(req, res, streamEnabled);
-    const { sendSse, stopSseKeepAlive, abortController: requestAbortController } = sse;
+    let queuePermit: PriorityQueuePermit | null = null;
+    const sse = createChatSseSession(req, res, streamEnabled, {
+      abortController: chatJob.abortController,
+      detachedOnClientDisconnect: true,
+      jobId: chatJob.jobId,
+      resumeToken: chatJob.resumeToken,
+      onEvent: (event, payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        const data = payload as Record<string, unknown>;
+        if (event === 'delta') {
+          if (typeof data.text === 'string' && data.text) {
+            appendChatJobDelta(chatJob.jobId, data.text);
+          }
+          if (typeof data.thinking === 'string' && data.thinking) {
+            appendChatJobThinking(chatJob.jobId, data.thinking);
+          } else if (typeof data.reasoning === 'string' && data.reasoning) {
+            appendChatJobThinking(chatJob.jobId, data.reasoning);
+          }
+        } else if (event === 'queue') {
+          if (
+            typeof data.queuePosition === 'number' &&
+            typeof data.estimatedWaitSec === 'number'
+          ) {
+            setChatJobQueued(chatJob.jobId, data.queuePosition, data.estimatedWaitSec);
+          }
+        } else if (event === 'stage') {
+          if (typeof data.phase === 'string') {
+            mergeChatJobMetadata(chatJob.jobId, { stage: data.phase });
+          }
+        } else if (event === 'refined') {
+          mergeChatJobMetadata(chatJob.jobId, {
+            intent: typeof data.intent === 'string' ? data.intent : undefined,
+            refinedPrompt: typeof data.refinedPrompt === 'string' ? data.refinedPrompt : undefined,
+            transcribedText: typeof data.transcribedText === 'string' ? data.transcribedText : undefined,
+            debugMeta: data.debugMeta,
+          });
+        } else if (event === 'orchestration') {
+          mergeChatJobMetadata(chatJob.jobId, { orchestrationData: data });
+        } else if (event === 'media') {
+          mergeChatJobMetadata(chatJob.jobId, { webMedia: data });
+        } else if (event === 'done') {
+          const debugMetaObj =
+            data.debugMeta && typeof data.debugMeta === 'object'
+              ? (data.debugMeta as { reasoningContent?: unknown })
+              : null;
+          if (
+            debugMetaObj &&
+            typeof debugMetaObj.reasoningContent === 'string' &&
+            debugMetaObj.reasoningContent &&
+            !chatJob.thinking
+          ) {
+            appendChatJobThinking(chatJob.jobId, debugMetaObj.reasoningContent);
+          }
+          completeChatJob(
+            chatJob.jobId,
+            typeof data.reply === 'string' ? data.reply : undefined,
+            {
+              model: typeof data.model === 'string' ? data.model : undefined,
+              intent: typeof data.intent === 'string' ? data.intent : undefined,
+              refinedPrompt: typeof data.refinedPrompt === 'string' ? data.refinedPrompt : undefined,
+              debugMeta: data.debugMeta,
+              webMedia: data.webMedia,
+              orchestrationData: data.orchestrationData,
+              transcribedText: typeof data.transcribedText === 'string' ? data.transcribedText : undefined,
+              guestRemaining: typeof data.guestRemaining === 'number' ? data.guestRemaining : undefined,
+              guestLimit: typeof data.guestLimit === 'number' ? data.guestLimit : undefined,
+              unlimited: typeof data.unlimited === 'boolean' ? data.unlimited : undefined,
+              webScrapeUsed: typeof data.webScrapeUsed === 'boolean' ? data.webScrapeUsed : undefined,
+              audioUnintelligible:
+                typeof data.audioUnintelligible === 'boolean' ? data.audioUnintelligible : undefined,
+              blocked: typeof data.blocked === 'boolean' ? data.blocked : undefined,
+              targetLanguage: typeof data.targetLanguage === 'string' ? data.targetLanguage : undefined,
+            }
+          );
+        } else if (event === 'error') {
+          failChatJob(
+            chatJob.jobId,
+            typeof data.error === 'string' ? data.error : 'Generation failed.',
+            {
+              errorCode: typeof data.code === 'string' ? data.code : undefined,
+              model: typeof data.model === 'string' ? data.model : undefined,
+              debugMeta: data.debugMeta,
+              retryAfterSec: typeof data.retryAfterSec === 'number' ? data.retryAfterSec : undefined,
+            }
+          );
+        }
+      },
+    });
+    const { sendSse, stopSseKeepAlive, endSse, abortController: requestAbortController } = sse;
+
+    // Acquire priority execution slot; disconnect BEFORE acquiring removes job from queue cleanly.
+    // Once acquired, existing 10-minute detached background completion takes over!
+    const preAcquireAbort = new AbortController();
+    const onPreAcquireDisconnect = () => {
+      if (!preAcquireAbort.signal.aborted) preAcquireAbort.abort();
+    };
+    const onJobExplicitCancel = () => {
+      if (!preAcquireAbort.signal.aborted) preAcquireAbort.abort();
+    };
+    req.on('aborted', onPreAcquireDisconnect);
+    res.on('close', onPreAcquireDisconnect);
+    chatJob.abortController.signal.addEventListener('abort', onJobExplicitCancel, { once: true });
+
+    try {
+      queuePermit = await aiPriorityQueue.enqueue({
+        jobId: chatJob.jobId,
+        tier: trafficIdentity.tier,
+        maskedClient: trafficIdentity.maskedClient,
+        modelOrMode: activeModel,
+        preAcquireAbortSignal: preAcquireAbort.signal,
+        onActiveCancel: () => {
+          cancelChatJob(chatJob.jobId);
+        },
+        onPositionChange: (queuePosition, estimatedWaitSec) => {
+          setChatJobQueued(chatJob.jobId, queuePosition, estimatedWaitSec);
+          sendSse('queue', {
+            status: 'queued',
+            jobId: chatJob.jobId,
+            queuePosition,
+            estimatedWaitSec,
+          });
+          sendSse('stage', {
+            phase: 'queued',
+            queuePosition,
+            estimatedWaitSec,
+          });
+        },
+      });
+    } catch (queueErr) {
+      req.off('aborted', onPreAcquireDisconnect);
+      res.off('close', onPreAcquireDisconnect);
+      chatJob.abortController.signal.removeEventListener('abort', onJobExplicitCancel);
+      releaseTrafficStream();
+      if (guestSlotReserved && !guestSlotCommitted) {
+        releaseGuestQuestionSlot(req, rawGuestFp);
+      }
+      sse.cleanup();
+
+      if (queueErr instanceof TrafficQueueError) {
+        if (queueErr.code === 'QUEUE_ABORTED') {
+          cancelChatJob(chatJob.jobId);
+          endSse();
+          return;
+        }
+        recordTrafficBusyShed503();
+        const preferredLang: 'fa' | 'en' = resolvedTurnLang;
+        const busyMsg = preferredLang === 'en' ? queueErr.messageEn : queueErr.messageFa;
+        failChatJob(chatJob.jobId, busyMsg, {
+          errorCode: 'SERVER_BUSY',
+          retryAfterSec: queueErr.retryAfterSec,
+        });
+        if (sse.isSseStarted()) {
+          sendSse('error', {
+            error: busyMsg,
+            code: 'SERVER_BUSY',
+            retryAfterSec: queueErr.retryAfterSec,
+            queueLength: queueErr.queueLength,
+            messageFa: queueErr.messageFa,
+            messageEn: queueErr.messageEn,
+          });
+          endSse();
+        } else if (!res.headersSent) {
+          res.setHeader('Retry-After', String(queueErr.retryAfterSec));
+          if (isRenderAiOnlyRuntime()) {
+            res.setHeader('X-Fallback-Hint', 'vercel');
+          }
+          res.status(503).json({
+            ok: false,
+            error: busyMsg,
+            code: 'SERVER_BUSY',
+            retryAfterSec: queueErr.retryAfterSec,
+            queueLength: queueErr.queueLength,
+            messageFa: queueErr.messageFa,
+            messageEn: queueErr.messageEn,
+          });
+        }
+        return;
+      }
+      throw queueErr;
+    } finally {
+      req.off('aborted', onPreAcquireDisconnect);
+      res.off('close', onPreAcquireDisconnect);
+      chatJob.abortController.signal.removeEventListener('abort', onJobExplicitCancel);
+    }
+
+    markChatJobRunning(chatJob.jobId);
+
+    // SSE session initialized prior to priority queue acquisition above.
 
     try {
       const rawHistoryParsed = parseChatHistory(body.history, Math.max(8, cfg.aiMaxHistoryTurns || 8));
@@ -341,12 +681,15 @@ export async function handleGeminiAiChat(
         audioInput,
       });
 
-      const isPersianInput = /[\u0600-\u06FF]/.test(rawPrompt);
-      const fallbackLang: 'fa' | 'en' = isPersianInput
-        ? 'fa'
-        : body.language === 'en'
-          ? 'en'
-          : 'fa';
+      const historyUserMessages = historyParsed
+        .filter((h) => h.role === 'user')
+        .map((h) => h.text);
+      resolvedTurnLang = resolveResponseLanguage({
+        userText: rawPrompt,
+        uiLocale: uiLocaleParam,
+        recentUserMessages: historyUserMessages,
+      });
+      const fallbackLang: 'fa' | 'en' = resolvedTurnLang;
 
       const initialScrapeMode = determineScrapeMode({
         rawPrompt,
@@ -390,7 +733,7 @@ export async function handleGeminiAiChat(
 
         // If audio was silent or unintelligible, politely ask to repeat without wasting Stage 2 or guest quota
         if (audioInput && (refinedResult.audioUnintelligible || !refinedResult.transcribedText?.trim())) {
-          const preferredUiLang: 'fa' | 'en' = body.language === 'en' ? 'en' : 'fa';
+          const preferredUiLang: 'fa' | 'en' = resolvedTurnLang;
           const unclearReply =
             preferredUiLang === 'en'
               ? 'Your voice message sounded silent or unclear. Please try recording again clearly.'
@@ -434,17 +777,42 @@ export async function handleGeminiAiChat(
           if (streamEnabled) {
             sendSse('delta', { text: unclearReply });
             sendSse('done', unclearPayload);
-            stopSseKeepAlive();
-            res.end();
+            endSse();
           } else {
+            completeChatJob(chatJob.jobId, unclearReply, {
+              model: activeModel,
+              intent: 'general',
+              targetLanguage: preferredUiLang,
+              audioUnintelligible: true,
+              transcribedText: '',
+              debugMeta: unclearDebugMeta,
+              unlimited: isCallerAuthenticated,
+              ...(isCallerAuthenticated
+                ? {}
+                : {
+                    guestLimit: GUEST_AI_QUESTION_LIMIT,
+                    guestRemaining: GUEST_AI_QUESTION_LIMIT,
+                  }),
+            });
             stopSseKeepAlive();
-            res.json(unclearPayload);
+            if (!sse.isClientDisconnected() && !res.writableEnded) {
+              res.json({
+                ...unclearPayload,
+                jobId: chatJob.jobId,
+                resumeToken: chatJob.resumeToken,
+              });
+            }
           }
           return;
         }
 
         if (refinedResult.transcribedText) {
           rawPrompt = refinedResult.transcribedText;
+          resolvedTurnLang = resolveResponseLanguage({
+            userText: rawPrompt,
+            uiLocale: uiLocaleParam,
+            recentUserMessages: historyUserMessages,
+          });
           directUrls = extractUrlsFromText(rawPrompt, 3);
         }
 
@@ -493,12 +861,27 @@ export async function handleGeminiAiChat(
         searchQueries: refinedResult.searchQueries,
       });
 
-      const requestedLanguage =
-        refinedResult.language === 'fa' || refinedResult.language === 'en'
-          ? refinedResult.language
-          : body.language === 'fa' || body.language === 'en'
-            ? body.language
-            : undefined;
+      const requestedLanguage: 'fa' | 'en' = resolveResponseLanguage({
+        userText: rawPrompt,
+        uiLocale:
+          refinedResult.language === 'fa' || refinedResult.language === 'en'
+            ? refinedResult.language
+            : uiLocaleParam,
+        recentUserMessages: historyUserMessages,
+      });
+
+      const hasCuoptSkillsInput =
+        Array.isArray(body.cuoptSkills) && body.cuoptSkills.length > 0;
+      const isLeanFastPath =
+        fastDirectRequested &&
+        !webScrapeEnabled &&
+        !artifactModeEnabled &&
+        !explicitDocumentFormat &&
+        !hasCuoptSkillsInput &&
+        !hasAttachments &&
+        !audioInput &&
+        !usingAnyOrchestration &&
+        activeScrapeMode === 'none';
 
       const optimized = buildOptimizedPromptPackage({
         rawPrompt,
@@ -507,6 +890,7 @@ export async function handleGeminiAiChat(
         pageContext: parsePageContext(body.pageContext),
         contextSnapshot: snapshot,
         skipOptimizer: fastDirectRequested && !audioInput,
+        leanFastPath: isLeanFastPath,
       });
 
       const {
@@ -523,16 +907,20 @@ export async function handleGeminiAiChat(
         artifactModeEnabled,
         explicitDocumentFormat,
         cuoptSkillsInput: body.cuoptSkills,
+        leanFastPath: isLeanFastPath,
       });
 
       if (!optimized.cleanedInput && !hasAttachments) {
+        failChatJob(chatJob.jobId, 'Please enter a clear question to continue.', {
+          errorCode: 'PROMPT_EMPTY_AFTER_CLEAN',
+        });
         if (sse.isSseStarted()) {
           sendSse('error', {
             error: 'Please enter a clear question to continue.',
             code: 'PROMPT_EMPTY_AFTER_CLEAN',
           });
-          res.end();
-        } else {
+          endSse();
+        } else if (!sse.isClientDisconnected() && !res.writableEnded) {
           res.status(400).json({
             error: 'Please enter a clear question to continue.',
             code: 'PROMPT_EMPTY_AFTER_CLEAN',
@@ -585,9 +973,28 @@ export async function handleGeminiAiChat(
         if (streamEnabled) {
           sendSse('delta', { text: declineReply });
           sendSse('done', blockedPayload);
-          res.end();
+          endSse();
         } else {
-          res.json(blockedPayload);
+          completeChatJob(chatJob.jobId, declineReply, {
+            blocked: true,
+            model: activeModel,
+            intent: 'general',
+            targetLanguage: optimized.targetLanguage,
+            unlimited: isCallerAuthenticated,
+            ...(isCallerAuthenticated
+              ? {}
+              : {
+                  guestLimit: GUEST_AI_QUESTION_LIMIT,
+                  guestRemaining: 0,
+                }),
+          });
+          if (!sse.isClientDisconnected() && !res.writableEnded) {
+            res.json({
+              ...blockedPayload,
+              jobId: chatJob.jobId,
+              resumeToken: chatJob.resumeToken,
+            });
+          }
         }
         return;
       }
@@ -638,8 +1045,17 @@ export async function handleGeminiAiChat(
         activeScrapeMode === 'url_plus_search' ||
         restrictedSiteQueries.length > 0;
 
+      const scrapeIntent =
+        activeScrapeMode === 'url_extract_only' || activeScrapeMode === 'url_plus_search'
+          ? parseScrapeIntent(rawPrompt)
+          : null;
+
       const urlContextBlock = urlEngineResult
-        ? buildUrlEngineContextForPrompt(urlEngineResult)
+        ? buildUrlEngineContextForPrompt(urlEngineResult, {
+            userText: rawPrompt,
+            intent: scrapeIntent ?? parseScrapeIntent(rawPrompt),
+            targetLang: optimized.targetLanguage,
+          })
         : '';
 
       const stage2Contents = buildStage2UserContents({
@@ -651,6 +1067,7 @@ export async function handleGeminiAiChat(
         rawPrompt,
         cleanedInput: optimized.cleanedInput,
         attachments,
+        targetLanguage: optimized.targetLanguage,
       });
 
       sendSse('stage', { phase: 'answering' });
@@ -858,15 +1275,52 @@ export async function handleGeminiAiChat(
 
       if (streamEnabled) {
         sendSse('done', finalPayload);
-        stopSseKeepAlive();
-        res.end();
+        endSse();
       } else {
+        if (result.reasoningContent && !chatJob.thinking) {
+          appendChatJobThinking(chatJob.jobId, result.reasoningContent);
+        }
+        completeChatJob(chatJob.jobId, finalReply, {
+          model: finalStage2Model,
+          intent: refinedResult.intent,
+          targetLanguage: optimized.targetLanguage,
+          refinedPrompt: refinedResult.needsRefinement ? refinedResult.refinedPrompt : undefined,
+          debugMeta,
+          orchestrationData: result.orchestrationData,
+          webScrapeUsed: activeScrapeMode !== 'none',
+          transcribedText: refinedResult.transcribedText,
+          unlimited: isCallerAuthenticated,
+          ...(isCallerAuthenticated
+            ? {}
+            : {
+                guestLimit: GUEST_AI_QUESTION_LIMIT,
+                guestRemaining: 0,
+              }),
+          ...(finalWebMedia &&
+          (finalWebMedia.sources.length > 0 ||
+            finalWebMedia.images.length > 0 ||
+            finalWebMedia.videos.length > 0 ||
+            finalWebMedia.links.length > 0)
+            ? { webMedia: finalWebMedia }
+            : {}),
+        });
         stopSseKeepAlive();
-        res.json(finalPayload);
+        if (!sse.isClientDisconnected() && !res.writableEnded) {
+          res.json({
+            ...finalPayload,
+            jobId: chatJob.jobId,
+            resumeToken: chatJob.resumeToken,
+          });
+        }
       }
     } catch (innerErr: unknown) {
       stopSseKeepAlive();
-      const preferredLang: 'fa' | 'en' = body.language === 'en' ? 'en' : 'fa';
+      if (chatJob.abortController.signal.aborted || chatJob.status === 'cancelled') {
+        cancelChatJob(chatJob.jobId);
+        endSse();
+        return;
+      }
+      const preferredLang: 'fa' | 'en' = resolvedTurnLang;
       const mapped = mapGeminiFailureResponse(innerErr, preferredLang, activeModel);
       console.error(
         `[ai/chat] upstream failure (${mapped.code}, model=${mapped.modelUsed}):`,
@@ -895,6 +1349,12 @@ export async function handleGeminiAiChat(
         errorDetail: mapped.detail,
         latencyMs: 0,
       };
+      failChatJob(chatJob.jobId, mapped.error, {
+        errorCode: mapped.code,
+        model: mapped.modelUsed,
+        debugMeta: errorDebugMeta,
+        ...(mapped.retryAfterSec ? { retryAfterSec: mapped.retryAfterSec } : {}),
+      });
       if (sse.isSseStarted()) {
         sendSse('error', {
           error: mapped.error,
@@ -904,8 +1364,8 @@ export async function handleGeminiAiChat(
           ...(mapped.retryAfterSec ? { retryAfterSec: mapped.retryAfterSec } : {}),
           detail: mapped.detail,
         });
-        res.end();
-      } else {
+        endSse();
+      } else if (!sse.isClientDisconnected() && !res.writableEnded && !res.headersSent) {
         if (mapped.retryAfterSec) {
           res.setHeader('Retry-After', String(mapped.retryAfterSec));
         }
@@ -919,11 +1379,12 @@ export async function handleGeminiAiChat(
         });
       }
     } finally {
-      aiPermit?.release();
+      queuePermit?.release();
+      releaseTrafficStream();
       if (guestSlotReserved && !guestSlotCommitted) {
         releaseGuestQuestionSlot(req, rawGuestFp);
       }
-      stopSseKeepAlive();
+      sse.cleanup();
     }
   } catch (err: unknown) {
     const mapped = mapGeminiFailureResponse(err);

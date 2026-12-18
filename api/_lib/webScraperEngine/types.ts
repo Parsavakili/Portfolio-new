@@ -4,6 +4,7 @@ import type {
   ScrapedWebSource,
   ScrapedWebVideo,
 } from '../webScraper';
+import type { ExtractedPage, ScrapeDiagnostics } from '../ai/scrape';
 
 export const JINA_FETCH_TIMEOUT_MS = 8000;
 export const MAX_URL_EXTRACTED_CHARS = 15_000;
@@ -24,6 +25,7 @@ export interface JinaMarkdownResult {
   title: string;
   markdown: string;
   restrictedReason?: string;
+  diagnostics?: ScrapeDiagnostics;
 }
 
 export interface UrlScrapeEngineResult {
@@ -32,6 +34,8 @@ export interface UrlScrapeEngineResult {
     hostname: string;
     title: string;
     markdown: string;
+    diagnostics?: ScrapeDiagnostics;
+    extractedPage?: ExtractedPage;
   }>;
   sources: ScrapedWebSource[];
   images: ScrapedWebImage[];

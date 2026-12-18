@@ -6,10 +6,12 @@ import {
   Bot,
   Briefcase,
   Compass,
+  Cpu,
   CreditCard,
   Database,
   Eye,
   FolderKanban,
+  Gauge,
   Globe,
   GraduationCap,
   Inbox,
@@ -508,7 +510,9 @@ export function buildAdminTabGroups(
 
   const aiStudioTabs: AdminTabItem[] = [
     { id: 'ai_studio', label: isFa ? 'استودیو هوش مصنوعی پارسا' : "Parsa's AI Studio", icon: <Sparkles className="h-3.5 w-3.5 shrink-0" /> },
+    { id: 'model_discovery', label: isFa ? 'کشف مدل‌های رایگان' : 'Model Discovery', icon: <Cpu className="h-3.5 w-3.5 shrink-0" /> },
     { id: 'site_health_tree', label: isFa ? 'درخت سلامت کل سایت' : 'Site Health Tree', icon: <Network className="h-3.5 w-3.5 shrink-0" /> },
+    { id: 'traffic_capacity', label: isFa ? 'مدیریت ترافیک و ظرفیت' : 'Traffic & Capacity', icon: <Gauge className="h-3.5 w-3.5 shrink-0" /> },
   ];
 
   const tabGroups: AdminTabGroup[] = [

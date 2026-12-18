@@ -277,9 +277,49 @@ export function buildNvidiaStructuredDataPayload(params: {
     const sanitizedContextRows = contextRows.map(sanitizeRow);
     const sanitizedQueryRow = sanitizeRow(queryRow);
 
+    const hasInstanceId = allColumns.includes('instance_id');
+    const relColumnsDict: Record<string, { dtype: string }> = hasInstanceId
+      ? { ...columnsDict }
+      : { instance_id: { dtype: 'int64' }, ...columnsDict };
+
+    if (!hasInstanceId) {
+      allColumns.unshift('instance_id');
+      sanitizedContextRows.forEach((row, idx) => {
+        row.unshift(idx + 1);
+      });
+      sanitizedQueryRow.unshift(sanitizedContextRows.length + 1);
+    } else {
+      const instanceIdIdx = allColumns.indexOf('instance_id');
+      const isIntId = relColumnsDict.instance_id?.dtype === 'int64';
+      const seenIds = new Set<string | number | boolean>();
+      let nextNumericId = 1;
+      const allocUniqueId = (): string | number => {
+        if (isIntId) {
+          while (seenIds.has(nextNumericId)) nextNumericId += 1;
+          return nextNumericId++;
+        }
+        let candidate = `inst_${nextNumericId++}`;
+        while (seenIds.has(candidate)) {
+          candidate = `inst_${nextNumericId++}`;
+        }
+        return candidate;
+      };
+      sanitizedContextRows.forEach((row) => {
+        const val = row[instanceIdIdx];
+        if (val === null || val === undefined || seenIds.has(val)) {
+          row[instanceIdIdx] = allocUniqueId();
+        }
+        seenIds.add(row[instanceIdIdx] as string | number | boolean);
+      });
+      const qVal = sanitizedQueryRow[instanceIdIdx];
+      if (qVal === null || qVal === undefined || seenIds.has(qVal)) {
+        sanitizedQueryRow[instanceIdIdx] = allocUniqueId();
+      }
+    }
+
     const relatedTableName = 'events_history';
     const fkColumnName = allColumns.includes('event_id') ? 'rel_event_id' : 'event_id';
-    columnsDict[fkColumnName] = { dtype: 'int64' };
+    relColumnsDict[fkColumnName] = { dtype: 'int64' };
     allColumns.push(fkColumnName);
 
     sanitizedContextRows.forEach((row, idx) => {
@@ -287,6 +327,10 @@ export function buildNvidiaStructuredDataPayload(params: {
     });
     sanitizedQueryRow.push(1);
 
+    const relInstanceTable = {
+      columns: relColumnsDict,
+      primary_key: 'instance_id',
+    };
     const relatedColumnsDict: Record<string, { dtype: string }> = {
       [fkColumnName]: { dtype: 'int64' },
       event_value: { dtype: 'float64' },
@@ -303,7 +347,7 @@ export function buildNvidiaStructuredDataPayload(params: {
         entity_table_names: [relatedTableName],
       },
       schema: {
-        instance_table: instanceTable,
+        instance_table: relInstanceTable,
         related_tables: { [relatedTableName]: relatedInstanceTable },
         relationships: [
           {

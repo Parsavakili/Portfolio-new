@@ -12,6 +12,7 @@ import type {
 } from '../../services/promptEngine';
 import type { PendingChatAttachment } from '../../utils/chatAttachmentUtils';
 import { runClientGeminiFailover } from './geminiFailover';
+import { isLikelyBackgroundDisconnectError } from './pendingChatJob';
 import type {
   ChatAuthSnapshot,
   ChatMessage,
@@ -308,6 +309,43 @@ export async function runSpecializedOrchestrationMode(
       }
     }
 
+    const isHidden =
+      typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const userStopped = isManualAbortLike(orchErr, requestAbortController.signal);
+    if (!userStopped && isLikelyBackgroundDisconnectError(orchErr, false, isHidden)) {
+      const pausedState: OrchestrationLiveState | undefined = streamedOrchestrationData
+        ? {
+            ...streamedOrchestrationData,
+            canResume: Boolean(streamedOrchestrationData.jobId),
+            phaseLabelEn: 'Syncing response from background...',
+            phaseLabelFa: 'در حال دریافت ادامه پاسخ از پس‌زمینه...',
+          }
+        : undefined;
+      const syncingMsg: ChatMessage = {
+        id: streamingMsgId,
+        role: 'assistant',
+        text: accumulatedText,
+        isError: false,
+        isStreaming: false,
+        isSyncing: true,
+        ...(pausedState ? { orchestrationData: pausedState } : {}),
+      };
+      if (canUpdateLiveView()) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === streamingMsgId ? syncingMsg : m))
+        );
+      }
+      if (originAuth.isAuthenticated && originAuth.userId) {
+        persistSessionMessages(
+          targetSessionId,
+          [...messagesWithUser, syncingMsg],
+          false,
+          originAuth.userId
+        );
+      }
+      return;
+    }
+
     const errText =
       orchErr instanceof Error
         ? orchErr.message
@@ -320,6 +358,7 @@ export async function runSpecializedOrchestrationMode(
       text: errText,
       isError: true,
       isStreaming: false,
+      isSyncing: false,
       orchestrationData: streamedOrchestrationData,
     };
     if (canUpdateLiveView()) {

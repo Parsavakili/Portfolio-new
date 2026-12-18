@@ -3,9 +3,12 @@ import type {
   GeminiContentMessage,
 } from '../aiPromptOptimizer';
 import { type NvidiaModelId } from '../modelConfig';
+import { setBoundedMap } from '../boundedMap';
 import {
   type NvidiaApiKeySlot,
   type NvidiaApiKeySlotLabel,
+  NVIDIA_MODEL_USAGE_MAX_ENTRIES,
+  NVIDIA_MODEL_USAGE_TTL_MS,
   estimateNvidiaTokens,
   markNvidiaKeyRateLimited,
   nvidiaModelUsage,
@@ -76,13 +79,13 @@ async function executeNvidiaNimRequestSingleKey(params: {
   let emittedAnyDelta = false;
 
   let payload: Record<string, unknown>;
-  if (useDecisionApi) {
+  if (isNvidiaDecisionModel(params.model)) {
     payload = buildNvidiaDecisionRequestPayload({
       model: params.model,
       rawPrompt: params.rawPrompt,
       contextText: params.contextTextForDecision,
     });
-  } else if (useStructuredApi) {
+  } else if (isNvidiaStructuredDataModel(params.model)) {
     const structuredPayload = buildNvidiaStructuredDataPayload({
       model: params.model,
       rawPrompt: params.rawPrompt,
@@ -146,9 +149,9 @@ async function executeNvidiaNimRequestSingleKey(params: {
       );
     }
 
-    if (useDecisionApi || useStructuredApi) {
+    if (isNvidiaDecisionModel(params.model) || isNvidiaStructuredDataModel(params.model)) {
       const json = (await response.json()) as unknown;
-      const formatted = useStructuredApi
+      const formatted = isNvidiaStructuredDataModel(params.model)
         ? formatNvidiaStructuredDataMarkdown(
             params.model,
             json,
@@ -382,7 +385,10 @@ export async function executeNvidiaNimRequest(params: {
         usage.inputTokensEstimated += estimateNvidiaTokens(params.rawPrompt);
         usage.outputTokensEstimated += estimateNvidiaTokens(res.text);
         usage.updatedAt = Date.now();
-        nvidiaModelUsage.set(usageKey, usage);
+        setBoundedMap(nvidiaModelUsage, usageKey, usage, {
+          maxEntries: NVIDIA_MODEL_USAGE_MAX_ENTRIES,
+          isExpired: (entry) => entry.updatedAt < usage.updatedAt - NVIDIA_MODEL_USAGE_TTL_MS,
+        });
         return {
           text: res.text,
           ...(res.reasoningContent ? { reasoningContent: res.reasoningContent } : {}),

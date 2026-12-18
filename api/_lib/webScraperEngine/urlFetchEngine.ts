@@ -20,6 +20,7 @@ import {
   type JinaMarkdownResult,
   type UrlScrapeEngineResult,
 } from './types';
+import type { ExtractedPage, PageSection, ScrapeBlockReason, ScrapeDiagnostics } from '../ai/scrape';
 
 const CLOUDFLARE_OR_BLOCK_PATTERNS = [
   /attention required!\s*\|\s*cloudflare/i,
@@ -50,6 +51,16 @@ export async function fetchCleanMarkdownViaJina(
       title: extractDomainFromUrl(rawUrl) || 'Web Page',
       markdown: '',
       restrictedReason: syncCheck.reason || 'Blocked unsafe URL.',
+      diagnostics: {
+        url: rawUrl,
+        finalUrl: rawUrl,
+        httpStatus: 0,
+        contentType: '',
+        originalChars: 0,
+        includedChars: 0,
+        truncated: false,
+        blockReason: 'ssrf_blocked',
+      },
     };
   }
 
@@ -63,6 +74,16 @@ export async function fetchCleanMarkdownViaJina(
       title: syncCheck.hostname,
       markdown: '',
       restrictedReason: dnsCheck.reason,
+      diagnostics: {
+        url: syncCheck.normalizedUrl,
+        finalUrl: syncCheck.normalizedUrl,
+        httpStatus: 0,
+        contentType: '',
+        originalChars: 0,
+        includedChars: 0,
+        truncated: false,
+        blockReason: 'ssrf_blocked',
+      },
     };
   }
 
@@ -85,6 +106,16 @@ export async function fetchCleanMarkdownViaJina(
     });
 
     if (!res.ok) {
+      const statusBlock: ScrapeBlockReason =
+        res.status === 401
+          ? 'http_auth'
+          : res.status === 403
+            ? 'http_forbidden'
+            : res.status === 429
+              ? 'rate_limited'
+              : res.status >= 500
+                ? 'server_error'
+                : 'empty_body';
       return {
         ok: false,
         url: targetUrl,
@@ -92,6 +123,16 @@ export async function fetchCleanMarkdownViaJina(
         title: hostname,
         markdown: '',
         restrictedReason: `Reader returned HTTP ${res.status}`,
+        diagnostics: {
+          url: targetUrl,
+          finalUrl: res.url || targetUrl,
+          httpStatus: res.status,
+          contentType: res.headers.get('content-type') || '',
+          originalChars: 0,
+          includedChars: 0,
+          truncated: false,
+          blockReason: statusBlock,
+        },
       };
     }
 
@@ -104,6 +145,16 @@ export async function fetchCleanMarkdownViaJina(
         title: hostname,
         markdown: '',
         restrictedReason: 'Empty or unreadable page response.',
+        diagnostics: {
+          url: targetUrl,
+          finalUrl: res.url || targetUrl,
+          httpStatus: res.status,
+          contentType: res.headers.get('content-type') || 'text/markdown',
+          originalChars: rawText.length,
+          includedChars: 0,
+          truncated: false,
+          blockReason: 'empty_body',
+        },
       };
     }
 
@@ -116,14 +167,25 @@ export async function fetchCleanMarkdownViaJina(
         title: hostname,
         markdown: '',
         restrictedReason: 'Direct page access blocked by anti-bot / Cloudflare challenge.',
+        diagnostics: {
+          url: targetUrl,
+          finalUrl: res.url || targetUrl,
+          httpStatus: res.status,
+          contentType: res.headers.get('content-type') || 'text/markdown',
+          originalChars: rawText.length,
+          includedChars: 0,
+          truncated: false,
+          blockReason: 'bot_challenge',
+        },
       };
     }
 
     const titleMatch = rawText.match(/^Title:\s*(.+)$/m);
     const title = titleMatch?.[1]?.trim().slice(0, 160) || hostname;
-    const cleaned = cleanJinaMarkdownContent(rawText, MAX_URL_EXTRACTED_CHARS);
+    // Keep up to 48k chars before request-aware section ranking so late prices/tables are never blindly cut off.
+    const fullCleaned = cleanJinaMarkdownContent(rawText, 48_000);
 
-    if (cleaned.length < 50) {
+    if (fullCleaned.length < 50) {
       return {
         ok: false,
         url: targetUrl,
@@ -131,18 +193,41 @@ export async function fetchCleanMarkdownViaJina(
         title,
         markdown: '',
         restrictedReason: 'Page contained no extractable body content.',
+        diagnostics: {
+          url: targetUrl,
+          finalUrl: res.url || targetUrl,
+          httpStatus: res.status,
+          contentType: res.headers.get('content-type') || 'text/markdown',
+          originalChars: rawText.length,
+          includedChars: 0,
+          truncated: false,
+          blockReason: 'empty_body',
+        },
       };
     }
+
+    const diagnostics: ScrapeDiagnostics = {
+      url: targetUrl,
+      finalUrl: targetUrl,
+      httpStatus: res.status,
+      contentType: res.headers.get('content-type') || 'text/markdown',
+      originalChars: fullCleaned.length,
+      includedChars: Math.min(fullCleaned.length, MAX_URL_EXTRACTED_CHARS),
+      truncated: fullCleaned.length > MAX_URL_EXTRACTED_CHARS,
+      blockReason: 'none',
+    };
 
     return {
       ok: true,
       url: targetUrl,
       hostname,
       title,
-      markdown: cleaned,
+      markdown: fullCleaned,
+      diagnostics,
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Fetch error';
+    const isTimeout = /abort|timeout/i.test(msg);
     return {
       ok: false,
       url: targetUrl,
@@ -150,6 +235,16 @@ export async function fetchCleanMarkdownViaJina(
       title: hostname,
       markdown: '',
       restrictedReason: msg.slice(0, 120),
+      diagnostics: {
+        url: targetUrl,
+        finalUrl: targetUrl,
+        httpStatus: 0,
+        contentType: '',
+        originalChars: 0,
+        includedChars: 0,
+        truncated: false,
+        blockReason: isTimeout ? 'network_timeout' : 'server_error',
+      },
     };
   } finally {
     clearTimeout(timer);
@@ -230,9 +325,54 @@ export async function scrapeUserUrlsViaEngine(
       const title = hasJina ? jina.title : htmlPage?.title || hostname;
       const markdown = hasJina
         ? jina.markdown
-        : cleanJinaMarkdownContent(htmlPage?.contentMarkdown || '', MAX_URL_EXTRACTED_CHARS);
+        : cleanJinaMarkdownContent(htmlPage?.contentMarkdown || '', 48_000);
+      const diagnostics: ScrapeDiagnostics = hasJina && jina.diagnostics
+        ? jina.diagnostics
+        : {
+            url,
+            finalUrl: url,
+            httpStatus: 200,
+            contentType: 'text/html',
+            originalChars: markdown.length,
+            includedChars: Math.min(markdown.length, MAX_URL_EXTRACTED_CHARS),
+            truncated: markdown.length > MAX_URL_EXTRACTED_CHARS,
+            blockReason: 'none',
+            usedFallback: !hasJina,
+          };
 
-      pages.push({ url, hostname, title, markdown });
+      const sections: PageSection[] = markdown
+        .split(/\n{2,}/)
+        .map((blk) => blk.trim())
+        .filter(Boolean)
+        .map((content, order) => {
+          const hMatch = content.match(/^(#{1,6})\s+(.+)$/m);
+          const isTable = /^\|.+\|\n\|[-|\s:]+\|/m.test(content);
+          return {
+            id: order,
+            heading: hMatch ? hMatch[2].slice(0, 140) : order === 0 ? 'Introduction' : `Section ${order + 1}`,
+            level: hMatch ? hMatch[1].length : order === 0 ? 0 : 2,
+            kind: isTable ? 'table' : order === 0 ? 'intro' : 'prose',
+            content,
+            hasNumbersOrPrices: /[\d$€£¥%₹]|تومان|ریال/.test(content),
+            order,
+          };
+        });
+
+      const extractedPage: ExtractedPage = {
+        url,
+        finalUrl: diagnostics.finalUrl,
+        hostname,
+        title,
+        description: htmlPage?.description || '',
+        ogMetadata: {},
+        jsonLdSummaries: [],
+        sections,
+        links: (htmlPage?.links ?? []).slice(0, 40).map((l) => ({ text: l.title, href: l.url })),
+        markdown,
+        diagnostics,
+      };
+
+      pages.push({ url, hostname, title, markdown, diagnostics, extractedPage });
 
       if (!seenSources.has(url)) {
         seenSources.add(url);

@@ -4,10 +4,11 @@ import type { TierActorContext } from '../../../services/tiers';
 import type { AcademicPaperConfig } from '../../../services/promptEngine';
 import type { PendingChatAttachment } from '../../../utils/chatAttachmentUtils';
 import type { AgenticDocumentFormat } from '../../../utils/agenticDocumentExport';
-import type { NvidiaCuoptSkillId } from '../../../services/nvidiaCuoptSkills';
 import type { SpiderCrawlOptions } from '../../../services/scraper';
-import type { ExternalSkillManifest, SkillDefinition } from '../../../skills';
+import type { SkillDefinition } from '../../../skills/registry';
+import type { ExternalSkillManifest } from '../../../skills/externalCatalog';
 import type { AiRoutingMode } from '../../../utils/aiBackendRouting';
+import type { ByokConfig } from '../../../features/byok/types';
 import type {
   ChatAudioInput,
   ChatAuthSnapshot,
@@ -22,11 +23,11 @@ export interface UseAiChatStreamArgs {
   aiMaxHistoryTurns: number;
   aiRoutingMode?: AiRoutingMode;
   aiThinkingLevel?: string;
+  byokConfig?: ByokConfig;
   siteAiModel: string;
   selectedModel: string;
   webScrapeEnabled: boolean;
   artifactModeEnabled: boolean;
-  activeCuoptSkills: NvidiaCuoptSkillId[];
   documentFormat: AgenticDocumentFormat | null;
   academicConfig: AcademicPaperConfig;
   activeSkill: SkillDefinition | ExternalSkillManifest | null;
@@ -77,4 +78,6 @@ export interface ExecuteChatRequestOpts {
   audioInput?: ChatAudioInput;
   resumeJobId?: string;
   overrideMode?: SpecializedModeId;
+  existingAssistantMsgId?: string;
+  isSilentRecoveryRetry?: boolean;
 }

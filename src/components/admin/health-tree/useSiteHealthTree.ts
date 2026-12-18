@@ -11,70 +11,29 @@ import {
   type HealthTreeMode,
   type HealthTreeNode,
   type HealthTreeRenderTelemetry,
+  type HealthTreeViewMode,
 } from './types';
 import { fetchHealthTreeFromOrigin, runBrowserAndEdgeProbes } from './browserProbes';
+import {
+  collectAllExpandableIds,
+  collectDefaultExpandedIds,
+  findNodeById,
+  pickFirstIssueNodeId,
+} from './treeHelpers';
 
-function findNodeById(node: HealthTreeNode | null, id: string | null): HealthTreeNode | null {
-  if (!node || !id) return null;
-  if (node.id === id) return node;
-  for (const child of node.children ?? []) {
-    const found = findNodeById(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-function collectDefaultExpandedIds(node: HealthTreeNode): Set<string> {
-  const expanded = new Set<string>([node.id]);
-  const walk = (current: HealthTreeNode) => {
-    if (!current.children || current.children.length === 0) return;
-    const hasIssue =
-      current.status === 'error' ||
-      current.status === 'warning' ||
-      current.status === 'degraded' ||
-      current.children.some(
-        (c) => c.status === 'error' || c.status === 'warning' || c.status === 'degraded'
-      );
-    if (current.id === 'platform-root' || hasIssue) {
-      expanded.add(current.id);
-    }
-    for (const child of current.children) walk(child);
-  };
-  walk(node);
-  return expanded;
-}
-
-function collectAllExpandableIds(node: HealthTreeNode | null): Set<string> {
-  const out = new Set<string>();
-  if (!node) return out;
-  const walk = (current: HealthTreeNode) => {
-    if (current.children && current.children.length > 0) {
-      out.add(current.id);
-      for (const child of current.children) walk(child);
-    }
-  };
-  walk(node);
-  return out;
-}
-
-function pickFirstIssueNodeId(root: HealthTreeNode): string {
-  const leaves: HealthTreeNode[] = [];
-  const walk = (n: HealthTreeNode) => {
-    if (!n.children || n.children.length === 0) {
-      leaves.push(n);
-      return;
-    }
-    for (const c of n.children) walk(c);
-  };
-  walk(root);
-  const firstErr = leaves.find((l) => l.status === 'error');
-  if (firstErr) return firstErr.id;
-  const firstWarn = leaves.find((l) => l.status === 'warning' || l.status === 'degraded');
-  if (firstWarn) return firstWarn.id;
-  return root.id;
-}
+const HEALTH_TREE_SWR_TTL_MS = 20_000;
+let healthTreeSwrCache: {
+  rootNode: HealthTreeNode;
+  renderTelemetry: HealthTreeRenderTelemetry | null;
+  renderBaseConfigured: boolean;
+  lastUpdatedAt: string;
+  scanDurationMs: number | null;
+  mode: HealthTreeMode;
+  cachedAt: number;
+} | null = null;
 
 function buildRenderFallbackBranch(renderBase: string, reason: string): HealthTreeNode {
+  const masked = maskSecretsClientString(reason);
   return {
     id: 'render-branch',
     labelEn: 'Render AI & Spider Backend',
@@ -82,9 +41,9 @@ function buildRenderFallbackBranch(renderBase: string, reason: string): HealthTr
     branch: 'render',
     status: 'error',
     latencyMs: null,
-    summaryEn: `Failed to fetch diagnostics from ${renderBase} (${maskSecretsClientString(reason)}).`,
-    summaryFa: `دریافت وضعیت از ${renderBase} ناموفق بود (${maskSecretsClientString(reason)}).`,
-    causeEn: maskSecretsClientString(reason),
+    summaryEn: `Failed to fetch diagnostics from ${renderBase} (${masked}).`,
+    summaryFa: `دریافت وضعیت از ${renderBase} ناموفق بود (${masked}).`,
+    causeEn: masked,
     causeFa: 'سرور Render خاموش/در حال بیدار شدن است یا ALLOWED_ORIGINS اجازه دسترسی CORS نداد.',
     fixStepsEn: [
       'Ensure Render service is awake and ALLOWED_ORIGINS includes this frontend origin.',
@@ -102,8 +61,8 @@ function buildRenderFallbackBranch(renderBase: string, reason: string): HealthTr
         branch: 'render',
         status: 'error',
         latencyMs: null,
-        summaryEn: maskSecretsClientString(reason),
-        summaryFa: maskSecretsClientString(reason),
+        summaryEn: masked,
+        summaryFa: masked,
       },
     ],
   };
@@ -130,47 +89,72 @@ export function useSiteHealthTree() {
   const sessionToken = useSiteSettingsStore((s) => s.sessionToken);
   const routingMode = useSiteSettingsStore((s) => s.settings.aiRoutingMode);
 
-  const [mode, setMode] = useState<HealthTreeMode>('quick');
+  const freshCache =
+    healthTreeSwrCache && Date.now() - healthTreeSwrCache.cachedAt < HEALTH_TREE_SWR_TTL_MS
+      ? healthTreeSwrCache
+      : null;
+
+  const [mode, setMode] = useState<HealthTreeMode>(freshCache?.mode ?? 'quick');
   const [filter, setFilter] = useState<HealthTreeFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<HealthTreeViewMode>('explorer');
   const [loading, setLoading] = useState(false);
   const [retestingNodeId, setRetestingNodeId] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rootNode, setRootNode] = useState<HealthTreeNode | null>(null);
-  const [renderTelemetry, setRenderTelemetry] = useState<HealthTreeRenderTelemetry | null>(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(['platform-root']));
-  const [renderBaseConfigured, setRenderBaseConfigured] = useState(false);
+  const [rootNode, setRootNode] = useState<HealthTreeNode | null>(freshCache?.rootNode ?? null);
+  const [renderTelemetry, setRenderTelemetry] = useState<HealthTreeRenderTelemetry | null>(
+    freshCache?.renderTelemetry ?? null
+  );
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(
+    freshCache?.lastUpdatedAt ?? null
+  );
+  const [scanDurationMs, setScanDurationMs] = useState<number | null>(
+    freshCache?.scanDurationMs ?? null
+  );
+  const [cachedResponse, setCachedResponse] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(() =>
+    freshCache ? pickFirstIssueNodeId(freshCache.rootNode) : null
+  );
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
+    freshCache ? collectDefaultExpandedIds(freshCache.rootNode) : new Set(['platform-root'])
+  );
+  const [renderBaseConfigured, setRenderBaseConfigured] = useState(
+    freshCache?.renderBaseConfigured ?? false
+  );
 
   const activeAbortRef = useRef<AbortController | null>(null);
 
-  const assembleRoot = useCallback((branches: HealthTreeNode[], scanMode: HealthTreeMode): HealthTreeNode => {
-    const overallStatus = worstHealthStatus(branches.map((b) => b.status));
-    const healthyCount = branches.filter((b) => b.status === 'healthy').length;
-    return {
-      id: 'platform-root',
-      labelEn: "Parsa's Platform (parsavakili.ir)",
-      labelFa: 'پلتفرم جامع پارسا (parsavakili.ir)',
-      branch: 'root',
-      status: overallStatus,
-      latencyMs: null,
-      summaryEn: `${healthyCount}/${branches.length} top-level systems healthy (${scanMode === 'deep' ? 'Deep live scan' : 'Quick 0-token scan'}).`,
-      summaryFa: `${healthyCount} از ${branches.length} شاخه اصلی سالم است (${scanMode === 'deep' ? 'اسکن عمیق زنده' : 'اسکن سریع بدون توکن'}).`,
-      metrics: {
-        routingMode,
-        branchesHealthy: healthyCount,
-        branchesTotal: branches.length,
-      },
-      children: branches,
-    };
-  }, [routingMode]);
+  const assembleRoot = useCallback(
+    (branches: HealthTreeNode[], scanMode: HealthTreeMode): HealthTreeNode => {
+      const overallStatus = worstHealthStatus(branches.map((b) => b.status));
+      const healthyCount = branches.filter((b) => b.status === 'healthy').length;
+      return {
+        id: 'platform-root',
+        labelEn: "Parsa's Platform (parsavakili.ir)",
+        labelFa: 'پلتفرم جامع پارسا (parsavakili.ir)',
+        branch: 'root',
+        status: overallStatus,
+        latencyMs: null,
+        summaryEn: `${healthyCount}/${branches.length} top-level systems healthy (${scanMode === 'deep' ? 'Deep live scan' : 'Quick 0-token scan'}).`,
+        summaryFa: `${healthyCount} از ${branches.length} شاخه اصلی سالم است (${scanMode === 'deep' ? 'اسکن عمیق زنده' : 'اسکن سریع بدون توکن'}).`,
+        metrics: {
+          routingMode,
+          branchesHealthy: healthyCount,
+          branchesTotal: branches.length,
+        },
+        children: branches,
+      };
+    },
+    [routingMode]
+  );
 
   const runScan = useCallback(
-    async (scanMode: HealthTreeMode) => {
+    async (scanMode: HealthTreeMode, opts?: { refresh?: boolean }) => {
       activeAbortRef.current?.abort();
       const controller = new AbortController();
       activeAbortRef.current = controller;
+      const started = performance.now();
 
       setMode(scanMode);
       setLoading(true);
@@ -182,27 +166,27 @@ export function useSiteHealthTree() {
           fetchHealthTreeFromOrigin({
             scope: 'auto',
             mode: scanMode,
+            refresh: opts?.refresh,
             sessionToken,
             signal: controller.signal,
           }),
         ]);
-
         if (controller.signal.aborted) return;
 
-        setRenderBaseConfigured(Boolean(browserResult.renderBase));
+        const hasRenderBase = Boolean(browserResult.renderBase);
+        setRenderBaseConfigured(hasRenderBase);
 
         const vercelAndDbBranches: HealthTreeNode[] = [];
         let localRenderBranch: HealthTreeNode | null = null;
         let telemetryCandidate: HealthTreeRenderTelemetry | null =
           browserResult.renderEdgeTelemetry ?? null;
+        let anyCached = false;
 
         if (primaryRes.ok && primaryRes.data) {
+          anyCached = Boolean(primaryRes.data.cached);
           for (const node of primaryRes.data.nodes) {
-            if (node.branch === 'render') {
-              localRenderBranch = node;
-            } else {
-              vercelAndDbBranches.push(node);
-            }
+            if (node.branch === 'render') localRenderBranch = node;
+            else vercelAndDbBranches.push(node);
           }
           if (primaryRes.data.renderTelemetry) {
             telemetryCandidate = primaryRes.data.renderTelemetry;
@@ -228,12 +212,13 @@ export function useSiteHealthTree() {
             baseUrl: browserResult.renderBase,
             scope: 'render',
             mode: scanMode,
+            refresh: opts?.refresh,
             sessionToken,
             signal: controller.signal,
           });
           if (controller.signal.aborted) return;
-
           if (remoteRender.ok && remoteRender.data) {
+            anyCached = anyCached || Boolean(remoteRender.data.cached);
             renderBranch =
               remoteRender.data.nodes.find((n) => n.branch === 'render') ??
               remoteRender.data.nodes[0] ??
@@ -257,9 +242,24 @@ export function useSiteHealthTree() {
           [browserResult.branchNode, ...vercelAndDbBranches, renderBranch],
           scanMode
         );
+        const nowIso = new Date().toISOString();
+        const elapsedMs = Math.max(1, Math.round(performance.now() - started));
+
+        healthTreeSwrCache = {
+          rootNode: mergedRoot,
+          renderTelemetry: telemetryCandidate,
+          renderBaseConfigured: hasRenderBase,
+          lastUpdatedAt: nowIso,
+          scanDurationMs: elapsedMs,
+          mode: scanMode,
+          cachedAt: Date.now(),
+        };
+
         setRootNode(mergedRoot);
         setRenderTelemetry(telemetryCandidate);
-        setLastUpdatedAt(new Date().toISOString());
+        setLastUpdatedAt(nowIso);
+        setScanDurationMs(elapsedMs);
+        setCachedResponse(anyCached);
         setExpandedIds((prev) => {
           const auto = collectDefaultExpandedIds(mergedRoot);
           if (prev.size <= 1) return auto;
@@ -290,37 +290,29 @@ export function useSiteHealthTree() {
       setError(null);
       try {
         if (nodeId.startsWith('browser') || nodeId === 'platform-root') {
-          await runScan(nodeId === 'platform-root' ? 'deep' : mode);
+          await runScan(nodeId === 'platform-root' ? 'deep' : mode, { refresh: true });
           return;
         }
-
         const browserRes = await runBrowserAndEdgeProbes();
         const isRenderTarget =
-          nodeId.startsWith('render') || nodeId.startsWith('model:');
+          nodeId.startsWith('render') || nodeId.startsWith('model:') || nodeId === 'bridge-admin-sync';
         const targetBase = isRenderTarget && browserRes.renderBase ? browserRes.renderBase : undefined;
-
         const res = await fetchHealthTreeFromOrigin({
           baseUrl: targetBase,
           scope: isRenderTarget ? 'render' : 'vercel',
           mode: 'deep',
           nodeId,
+          refresh: true,
           method: 'POST',
           sessionToken,
         });
-
         if (!res.ok || !res.data) {
           setError(res.error || `Re-test failed (${res.status})`);
           return;
         }
-
         const replacementBranches = new Map<string, HealthTreeNode>();
-        for (const branch of res.data.nodes) {
-          replacementBranches.set(branch.id, branch);
-        }
-        if (res.data.renderTelemetry) {
-          setRenderTelemetry(res.data.renderTelemetry);
-        }
-
+        for (const branch of res.data.nodes) replacementBranches.set(branch.id, branch);
+        if (res.data.renderTelemetry) setRenderTelemetry(res.data.renderTelemetry);
         setRootNode((prev) => {
           if (!prev) return prev;
           const nextChildren = (prev.children ?? []).map(
@@ -339,7 +331,12 @@ export function useSiteHealthTree() {
   );
 
   useEffect(() => {
-    void runScan('quick');
+    const isFresh =
+      healthTreeSwrCache !== null &&
+      Date.now() - healthTreeSwrCache.cachedAt < HEALTH_TREE_SWR_TTL_MS;
+    if (!isFresh) {
+      void runScan('quick');
+    }
     return () => {
       activeAbortRef.current?.abort();
     };
@@ -348,21 +345,16 @@ export function useSiteHealthTree() {
   useEffect(() => {
     if (!autoRefresh) return;
     const timer = window.setInterval(() => {
-      void runScan(mode);
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      void runScan(mode, { refresh: true });
     }, 30_000);
-    return () => {
-      window.clearInterval(timer);
-    };
+    return () => window.clearInterval(timer);
   }, [autoRefresh, mode, runScan]);
 
-  const summary = useMemo(
-    () =>
-      countLeafHealthNodes(rootNode?.children ?? []),
-    [rootNode]
-  );
-
+  const summary = useMemo(() => countLeafHealthNodes(rootNode?.children ?? []), [rootNode]);
   const score = useMemo(() => computeOverallHealthScore(summary), [summary]);
-
   const selectedNode = useMemo(
     () => findNodeById(rootNode, selectedNodeId) ?? rootNode,
     [rootNode, selectedNodeId]
@@ -377,13 +369,8 @@ export function useSiteHealthTree() {
     });
   }, []);
 
-  const expandAll = useCallback(() => {
-    setExpandedIds(collectAllExpandableIds(rootNode));
-  }, [rootNode]);
-
-  const collapseAll = useCallback(() => {
-    setExpandedIds(new Set(['platform-root']));
-  }, []);
+  const expandAll = useCallback(() => setExpandedIds(collectAllExpandableIds(rootNode)), [rootNode]);
+  const collapseAll = useCallback(() => setExpandedIds(new Set(['platform-root'])), []);
 
   const exportFullTreeJson = useCallback(() => {
     if (!rootNode) return;
@@ -399,9 +386,7 @@ export function useSiteHealthTree() {
       rootNode,
     };
     const sanitized = maskSecretsClientDeep(snapshot);
-    const blob = new Blob([JSON.stringify(sanitized, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob([JSON.stringify(sanitized, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -414,6 +399,10 @@ export function useSiteHealthTree() {
     mode,
     filter,
     setFilter,
+    searchQuery,
+    setSearchQuery,
+    viewMode,
+    setViewMode,
     loading,
     retestingNodeId,
     autoRefresh,
@@ -424,6 +413,8 @@ export function useSiteHealthTree() {
     renderBaseConfigured,
     routingMode,
     lastUpdatedAt,
+    scanDurationMs,
+    cachedResponse,
     summary,
     score,
     selectedNode,

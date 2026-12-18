@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import {
   FileText,
   Globe,
@@ -9,10 +9,6 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import type { SpecializedModeId } from '../../services/orchestrator';
 import type { AcademicPaperConfig } from '../../services/promptEngine';
 import {
@@ -22,32 +18,54 @@ import {
 import {
   type AgenticDocumentFormat,
   extractDocumentDeliverables,
-} from '../../utils/agenticDocumentExport';
+} from '../../utils/export/sharedTemplate';
 import {
   type ChatArtifact,
   type ChatArtifactType,
   parseArtifactsFromMarkdown,
 } from '../../utils/chatArtifacts';
-import {
-  AcademicPaperActionBar,
-  AcademicPaperProgressTracker,
-  AutonomousAgentChecklistView,
-  SymphonyOrchestrationView,
-} from '../AiOrchestrationPanels';
-import { ArtifactInlineCard } from '../ArtifactPreviewPanel';
-import { ChatWebMediaCards, type LightboxImageState } from '../ChatWebMediaCards';
-import { DebugInspectorPanel } from '../DebugInspectorPanel';
-import { DocumentDeliverableCard } from '../DocumentDeliverableCard';
-import { VoiceMessageBubble } from '../VoiceMessageBubble';
+import type { LightboxImageState } from './markdownSafeMedia';
 import { MessageActionToolbar } from '../chat';
 import { MAGMA_EMBER_ACCENT } from '../chat/MagmaMascot';
-import {
-  createMarkdownComponents,
-  normalizePersianMarkdown,
-} from './markdownComponents';
+import { normalizePersianMarkdown } from './markdownNormalize';
 import { MessageExportBar } from './MessageExportBar';
-import { MessageLivingProposals } from './MessageLivingProposals';
+import { detectMessageDirection } from './messageDirection';
 import type { ChatLoadingStep, ChatMessage } from './types';
+
+const LazyMarkdownRenderer = lazy(() => import('./MarkdownRenderer'));
+const LazyMathMarkdown = lazy(() => import('./MathMarkdown'));
+const LazySymphonyOrchestrationView = lazy(() =>
+  import('../AiOrchestrationPanels').then((m) => ({ default: m.SymphonyOrchestrationView }))
+);
+const LazyAutonomousAgentChecklistView = lazy(() =>
+  import('../AiOrchestrationPanels').then((m) => ({ default: m.AutonomousAgentChecklistView }))
+);
+const LazyAcademicPaperProgressTracker = lazy(() =>
+  import('../AiOrchestrationPanels').then((m) => ({ default: m.AcademicPaperProgressTracker }))
+);
+const LazyAcademicPaperActionBar = lazy(() =>
+  import('../AiOrchestrationPanels').then((m) => ({ default: m.AcademicPaperActionBar }))
+);
+const LazyArtifactInlineCard = lazy(() =>
+  import('../ArtifactPreviewPanel').then((m) => ({ default: m.ArtifactInlineCard }))
+);
+const LazyChatWebMediaCards = lazy(() =>
+  import('../ChatWebMediaCards').then((m) => ({ default: m.ChatWebMediaCards }))
+);
+const LazyDebugInspectorPanel = lazy(() =>
+  import('../DebugInspectorPanel').then((m) => ({ default: m.DebugInspectorPanel }))
+);
+const LazyDocumentDeliverableCard = lazy(() =>
+  import('../DocumentDeliverableCard').then((m) => ({ default: m.DocumentDeliverableCard }))
+);
+const LazyVoiceMessageBubble = lazy(() =>
+  import('../VoiceMessageBubble').then((m) => ({ default: m.VoiceMessageBubble }))
+);
+const LazyMessageLivingProposals = lazy(() =>
+  import('./MessageLivingProposals').then((m) => ({ default: m.MessageLivingProposals }))
+);
+
+const LATEX_MATH_TOKEN_RE = /\$\$|\$[^\s$\n][^$\n]*\$|\\\[|\\\(|\\begin\{/;
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -147,12 +165,9 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   onOpenCanvas,
 }) => {
   const textToCheck = m.transcribedText || m.text || '';
-  const isMsgRTL = textToCheck ? /[\u0600-\u06FF]/.test(textToCheck) : isRtl;
-  const markdownComponents = createMarkdownComponents(
-    isMsgRTL,
-    onSetLightboxImage,
-    onPreviewCodeSnippet
-  );
+  const isMsgRTL = textToCheck
+    ? detectMessageDirection(textToCheck) === 'rtl'
+    : isRtl;
   const isEditingThis = m.role === 'user' && editingMessageId === m.id;
   const canSaveEdit =
     !loading && (editingDraft.trim().length > 0 || storedPayloadsForMsg.length > 0);
@@ -280,14 +295,16 @@ export const MessageItem: React.FC<MessageItemProps> = ({
             {m.role === 'assistant' &&
               inspectRefinedPrompt &&
               (m.debugMeta || m.refinedPrompt) && (
-                <DebugInspectorPanel
-                  debugMeta={m.debugMeta}
-                  refinedPrompt={m.refinedPrompt}
-                  intent={m.intent}
-                  isExpanded={Boolean(expandedPromptIds[m.id])}
-                  onToggle={() => toggleRefinedPromptTab(m.id)}
-                  isRtl={isRtl}
-                />
+                <Suspense fallback={null}>
+                  <LazyDebugInspectorPanel
+                    debugMeta={m.debugMeta}
+                    refinedPrompt={m.refinedPrompt}
+                    intent={m.intent}
+                    isExpanded={Boolean(expandedPromptIds[m.id])}
+                    onToggle={() => toggleRefinedPromptTab(m.id)}
+                    isRtl={isRtl}
+                  />
+                </Suspense>
               )}
 
             {m.role === 'user' ? (
@@ -332,16 +349,18 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                   </div>
                 )}
                 {m.isVoiceMessage ? (
-                  <VoiceMessageBubble
-                    audioUrl={m.audioUrl}
-                    durationSec={m.voiceDurationSec}
-                    transcribedText={m.transcribedText}
-                    fallbackText={m.text}
-                    isTranscribing={
-                      loading && !m.transcribedText && idx === messages.length - 1
-                    }
-                    isRtl={isRtl}
-                  />
+                  <Suspense fallback={<p className="typo-chat">{m.transcribedText || m.text}</p>}>
+                    <LazyVoiceMessageBubble
+                      audioUrl={m.audioUrl}
+                      durationSec={m.voiceDurationSec}
+                      transcribedText={m.transcribedText}
+                      fallbackText={m.text}
+                      isTranscribing={
+                        loading && !m.transcribedText && idx === messages.length - 1
+                      }
+                      isRtl={isRtl}
+                    />
+                  </Suspense>
                 ) : (
                   <p
                     dir={isMsgRTL ? 'rtl' : 'ltr'}
@@ -371,40 +390,46 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                 } text-[14px] leading-[1.75] text-[#EAEAEE] [overflow-wrap:anywhere]`}
               >
                 {m.orchestrationData?.mode === 'symphony-orchestrator' && (
-                  <SymphonyOrchestrationView
-                    state={m.orchestrationData}
-                    isStreaming={m.isStreaming}
-                    isRtl={isRtl}
-                    onStopSymphony={
-                      m.isStreaming ? onStopActiveOrchestration : undefined
-                    }
-                    onResumeCheckpoint={(jobId) =>
-                      onResumeOrchestrationJob(jobId, 'symphony-orchestrator')
-                    }
-                  />
+                  <Suspense fallback={null}>
+                    <LazySymphonyOrchestrationView
+                      state={m.orchestrationData}
+                      isStreaming={m.isStreaming}
+                      isRtl={isRtl}
+                      onStopSymphony={
+                        m.isStreaming ? onStopActiveOrchestration : undefined
+                      }
+                      onResumeCheckpoint={(jobId) =>
+                        onResumeOrchestrationJob(jobId, 'symphony-orchestrator')
+                      }
+                    />
+                  </Suspense>
                 )}
                 {m.orchestrationData?.mode === 'autonomous-agent' && (
-                  <AutonomousAgentChecklistView
-                    state={m.orchestrationData}
-                    isStreaming={m.isStreaming}
-                    isRtl={isRtl}
-                    onStopAgent={m.isStreaming ? onStopActiveOrchestration : undefined}
-                    onResolveConfirmation={onResolveAgentConfirmation}
-                    onResumeAgent={(jobId) =>
-                      onResumeOrchestrationJob(jobId, 'autonomous-agent')
-                    }
-                  />
+                  <Suspense fallback={null}>
+                    <LazyAutonomousAgentChecklistView
+                      state={m.orchestrationData}
+                      isStreaming={m.isStreaming}
+                      isRtl={isRtl}
+                      onStopAgent={m.isStreaming ? onStopActiveOrchestration : undefined}
+                      onResolveConfirmation={onResolveAgentConfirmation}
+                      onResumeAgent={(jobId) =>
+                        onResumeOrchestrationJob(jobId, 'autonomous-agent')
+                      }
+                    />
+                  </Suspense>
                 )}
                 {m.orchestrationData?.mode === 'academic-writer' && (
-                  <AcademicPaperProgressTracker
-                    state={m.orchestrationData}
-                    isStreaming={m.isStreaming}
-                    isRtl={isRtl}
-                    onStopPaper={m.isStreaming ? onStopActiveOrchestration : undefined}
-                    onResumePaper={(jobId) =>
-                      onResumeOrchestrationJob(jobId, 'academic-writer')
-                    }
-                  />
+                  <Suspense fallback={null}>
+                    <LazyAcademicPaperProgressTracker
+                      state={m.orchestrationData}
+                      isStreaming={m.isStreaming}
+                      isRtl={isRtl}
+                      onStopPaper={m.isStreaming ? onStopActiveOrchestration : undefined}
+                      onResumePaper={(jobId) =>
+                        onResumeOrchestrationJob(jobId, 'academic-writer')
+                      }
+                    />
+                  </Suspense>
                 )}
                 {m.text ? (
                   (() => {
@@ -419,11 +444,12 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                         {docParsed.segments.map((docSeg, docSegIdx) => {
                           if (docSeg.kind === 'document') {
                             return (
-                              <DocumentDeliverableCard
-                                key={docSeg.deliverable.id}
-                                deliverable={docSeg.deliverable}
-                                isRtl={isRtl}
-                              />
+                              <Suspense key={docSeg.deliverable.id} fallback={null}>
+                                <LazyDocumentDeliverableCard
+                                  deliverable={docSeg.deliverable}
+                                  isRtl={isRtl}
+                                />
+                              </Suspense>
                             );
                           }
                           const parsed = parseArtifactsFromMarkdown(docSeg.content, {
@@ -435,26 +461,59 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                             parsed.segments[parsed.segments.length - 1];
                           return (
                             <React.Fragment key={`${m.id}-docseg-${docSegIdx}`}>
-                              {parsed.segments.map((seg, segIdx) =>
-                                seg.kind === 'markdown' ? (
-                                  <ReactMarkdown
-                                    key={`${m.id}-md-${docSegIdx}-${segIdx}`}
-                                    remarkPlugins={[remarkGfm, remarkMath]}
-                                    rehypePlugins={[rehypeKatex]}
-                                    components={markdownComponents}
-                                  >
-                                    {normalizePersianMarkdown(seg.content)}
-                                  </ReactMarkdown>
-                                ) : (
-                                  <ArtifactInlineCard
-                                    key={seg.artifact.id}
-                                    artifact={seg.artifact}
-                                    isActive={activeArtifact?.id === seg.artifact.id}
-                                    isRtl={isRtl}
-                                    onOpen={onOpenArtifact}
-                                  />
-                                )
-                              )}
+                              {parsed.segments.map((seg, segIdx) => {
+                                if (seg.kind === 'markdown') {
+                                  const normalized = normalizePersianMarkdown(seg.content);
+                                  const plainFallback = (
+                                    <div
+                                      dir={isMsgRTL ? 'rtl' : 'ltr'}
+                                      className="whitespace-pre-wrap text-sm leading-relaxed text-[#D4D4D4] [overflow-wrap:anywhere]"
+                                    >
+                                      {seg.content}
+                                    </div>
+                                  );
+                                  if (LATEX_MATH_TOKEN_RE.test(seg.content)) {
+                                    return (
+                                      <Suspense
+                                        key={`${m.id}-md-${docSegIdx}-${segIdx}`}
+                                        fallback={plainFallback}
+                                      >
+                                        <LazyMathMarkdown
+                                          isRTL={isMsgRTL}
+                                          onOpenLightbox={onSetLightboxImage}
+                                          onPreviewCodeSnippet={onPreviewCodeSnippet}
+                                        >
+                                          {normalized}
+                                        </LazyMathMarkdown>
+                                      </Suspense>
+                                    );
+                                  }
+                                  return (
+                                    <Suspense
+                                      key={`${m.id}-md-${docSegIdx}-${segIdx}`}
+                                      fallback={plainFallback}
+                                    >
+                                      <LazyMarkdownRenderer
+                                        isRTL={isMsgRTL}
+                                        onOpenLightbox={onSetLightboxImage}
+                                        onPreviewCodeSnippet={onPreviewCodeSnippet}
+                                      >
+                                        {normalized}
+                                      </LazyMarkdownRenderer>
+                                    </Suspense>
+                                  );
+                                }
+                                return (
+                                  <Suspense key={seg.artifact.id} fallback={null}>
+                                    <LazyArtifactInlineCard
+                                      artifact={seg.artifact}
+                                      isActive={activeArtifact?.id === seg.artifact.id}
+                                      isRtl={isRtl}
+                                      onOpen={onOpenArtifact}
+                                    />
+                                  </Suspense>
+                                );
+                              })}
                               {m.isStreaming &&
                                 isLastTextSeg &&
                                 lastArtifactSeg?.kind === 'markdown' && (
@@ -466,21 +525,42 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                             </React.Fragment>
                           );
                         })}
+                        {m.isSyncing && (
+                          <div
+                            data-testid="ai-background-sync-indicator"
+                            className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-amber-300/90"
+                          >
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                            <span>
+                              {isRtl
+                                ? 'در حال دریافت ادامه پاسخ از پس‌زمینه...'
+                                : 'Syncing response from background...'}
+                            </span>
+                          </div>
+                        )}
                       </>
                     );
                   })()
-                ) : m.isStreaming ? (
+                ) : m.isStreaming || m.isSyncing ? (
                   <span
-                    data-testid="ai-live-stage-indicator"
+                    data-testid={
+                      m.isSyncing || loadingStep === 'syncing'
+                        ? 'ai-background-sync-indicator'
+                        : 'ai-live-stage-indicator'
+                    }
                     className="inline-flex items-center gap-2 text-xs font-medium"
                     style={{
                       color:
-                        loadingStep === 'searching' || loadingStep === 'scraping'
-                          ? '#A7F3D0'
-                          : MAGMA_EMBER_ACCENT,
+                        m.isSyncing || loadingStep === 'syncing'
+                          ? '#FCD34D'
+                          : loadingStep === 'searching' || loadingStep === 'scraping'
+                            ? '#A7F3D0'
+                            : MAGMA_EMBER_ACCENT,
                     }}
                   >
-                    {loadingStep === 'searching' || loadingStep === 'scraping' ? (
+                    {m.isSyncing || loadingStep === 'syncing' ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : loadingStep === 'searching' || loadingStep === 'scraping' ? (
                       <Globe className="h-3.5 w-3.5 shrink-0" />
                     ) : loadingStep === 'orchestrating' ||
                       loadingStep === 'synthesizing' ? (
@@ -489,81 +569,95 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     )}
                     <span>
-                      {loadingStep === 'refining'
-                        ? messages[messages.length - 2]?.isVoiceMessage
-                          ? isRtl
-                            ? 'در حال تبدیل پیام صوتی و تحلیل سوال...'
-                            : 'Transcribing voice & analyzing prompt...'
-                          : isRtl
-                            ? 'در حال مهندسی و تحلیل سوال...'
-                            : 'Engineering & analyzing prompt...'
-                        : loadingStep === 'orchestrating'
-                          ? isRtl
-                            ? orchestratingSpecialists.length > 0
-                              ? `در حال مشورت هم‌زمان با مدل‌های متخصص (${orchestratingSpecialists.slice(0, 3).join('، ')})...`
-                              : 'در حال مشورت هم‌زمان با مدل‌های متخصص...'
-                            : orchestratingSpecialists.length > 0
-                              ? `Consulting specialist APIs (${orchestratingSpecialists.slice(0, 3).join(', ')})...`
-                              : 'Consulting specialist APIs in parallel...'
-                          : loadingStep === 'synthesizing'
+                      {m.isSyncing || loadingStep === 'syncing'
+                        ? isRtl
+                          ? 'در حال دریافت ادامه پاسخ از پس‌زمینه...'
+                          : 'Syncing response from background...'
+                        : loadingStep === 'refining'
+                          ? messages[messages.length - 2]?.isVoiceMessage
                             ? isRtl
-                              ? 'در حال جمع‌بندی نهایی پاسخ از خروجی مدل‌ها...'
-                              : 'Synthesizing final answer from specialist outputs...'
-                            : loadingStep === 'searching'
+                              ? 'در حال تبدیل پیام صوتی و تحلیل سوال...'
+                              : 'Transcribing voice & analyzing prompt...'
+                            : isRtl
+                              ? 'در حال مهندسی و تحلیل سوال...'
+                              : 'Engineering & analyzing prompt...'
+                          : loadingStep === 'orchestrating'
+                            ? isRtl
+                              ? orchestratingSpecialists.length > 0
+                                ? `در حال مشورت هم‌زمان با مدل‌های متخصص (${orchestratingSpecialists.slice(0, 3).join('، ')})...`
+                                : 'در حال مشورت هم‌زمان با مدل‌های متخصص...'
+                              : orchestratingSpecialists.length > 0
+                                ? `Consulting specialist APIs (${orchestratingSpecialists.slice(0, 3).join(', ')})...`
+                                : 'Consulting specialist APIs in parallel...'
+                            : loadingStep === 'synthesizing'
                               ? isRtl
-                                ? 'در حال جستجوی زنده وب...'
-                                : 'Searching live web...'
-                              : loadingStep === 'scraping'
+                                ? 'در حال جمع‌بندی نهایی پاسخ از خروجی مدل‌ها...'
+                                : 'Synthesizing final answer from specialist outputs...'
+                              : loadingStep === 'searching'
                                 ? isRtl
-                                  ? scrapingDomains.length > 0
-                                    ? `در حال استخراج محتوا از ${scrapingDomains.join('، ')}...`
-                                    : 'در حال استخراج محتوای وب...'
-                                  : scrapingDomains.length > 0
-                                    ? `Extracting content from ${scrapingDomains.join(', ')}...`
-                                    : 'Extracting live page content...'
-                                : isRtl
-                                  ? 'در حال تولید پاسخ...'
-                                  : 'Generating response...'}
+                                  ? 'در حال جستجوی زنده وب...'
+                                  : 'Searching live web...'
+                                : loadingStep === 'scraping'
+                                  ? isRtl
+                                    ? scrapingDomains.length > 0
+                                      ? `در حال استخراج محتوا از ${scrapingDomains.join('، ')}...`
+                                      : 'در حال استخراج محتوای وب...'
+                                    : scrapingDomains.length > 0
+                                      ? `Extracting content from ${scrapingDomains.join(', ')}...`
+                                      : 'Extracting live page content...'
+                                  : isRtl
+                                    ? 'در حال تولید پاسخ...'
+                                    : 'Generating response...'}
                     </span>
                   </span>
                 ) : null}
                 {m.webMedia && (
-                  <ChatWebMediaCards
-                    media={m.webMedia}
-                    isRtl={isRtl}
-                    onOpenLightbox={onSetLightboxImage}
-                  />
+                  <Suspense fallback={null}>
+                    <LazyChatWebMediaCards
+                      media={m.webMedia}
+                      isRtl={isRtl}
+                      onOpenLightbox={onSetLightboxImage}
+                    />
+                  </Suspense>
                 )}
                 {!m.isStreaming &&
                   !m.isError &&
                   m.orchestrationData?.mode === 'academic-writer' &&
                   m.text.trim().length > 0 && (
-                    <AcademicPaperActionBar
-                      markdownText={m.text}
-                      config={m.orchestrationData.academicConfig ?? academicConfig}
-                      bibtex={m.orchestrationData.bibtex}
-                      isRtl={isRtl}
-                      busyKey={exportingDocKey}
-                      messageId={m.id}
-                      onExportPdf={() =>
-                        void onExportMessageAsDocument(m.id, 'pdf', m.text)
-                      }
-                      onExportDocx={() =>
-                        void onExportMessageAsDocument(m.id, 'docx', m.text)
-                      }
-                    />
+                    <Suspense fallback={null}>
+                      <LazyAcademicPaperActionBar
+                        markdownText={m.text}
+                        config={m.orchestrationData.academicConfig ?? academicConfig}
+                        bibtex={m.orchestrationData.bibtex}
+                        isRtl={isRtl}
+                        busyKey={exportingDocKey}
+                        messageId={m.id}
+                        onExportPdf={() =>
+                          void onExportMessageAsDocument(m.id, 'pdf', m.text)
+                        }
+                        onExportDocx={() =>
+                          void onExportMessageAsDocument(m.id, 'docx', m.text)
+                        }
+                      />
+                    </Suspense>
                   )}
-                {!m.isStreaming && !m.isError && m.role === 'assistant' && m.text && (
-                  <MessageLivingProposals
-                    messageId={m.id}
-                    text={m.text}
-                    currentSessionId={currentSessionId}
-                    isRtl={isRtl}
-                    acceptedProposalKeys={acceptedProposalKeys}
-                    onAcceptProposalKey={onAcceptProposalKey}
-                    onRefreshProjectContext={onRefreshProjectContext}
-                  />
-                )}
+                {!m.isStreaming &&
+                  !m.isError &&
+                  m.role === 'assistant' &&
+                  m.text &&
+                  /```proposal:(glossary|adr)/i.test(m.text) && (
+                    <Suspense fallback={null}>
+                      <LazyMessageLivingProposals
+                        messageId={m.id}
+                        text={m.text}
+                        currentSessionId={currentSessionId}
+                        isRtl={isRtl}
+                        acceptedProposalKeys={acceptedProposalKeys}
+                        onAcceptProposalKey={onAcceptProposalKey}
+                        onRefreshProjectContext={onRefreshProjectContext}
+                      />
+                    </Suspense>
+                  )}
               </div>
             )}
 

@@ -14,12 +14,26 @@ export interface GatewayModelUsage {
   updatedAt: number;
 }
 
+export const GATEWAY_MODEL_USAGE_MAX_ENTRIES = 128;
+export const GATEWAY_MODEL_USAGE_TTL_MS = 24 * 60 * 60 * 1000;
 export const gatewayModelUsage = new Map<string, GatewayModelUsage>();
 
-registerMemoryPruner('gatewayModelUsage', () => enforceBoundedMap(gatewayModelUsage, 128));
+registerMemoryPruner('gatewayModelUsage', () => {
+  const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
+  return enforceBoundedMap(
+    gatewayModelUsage,
+    GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+    (entry) => entry.updatedAt < cutoff
+  );
+});
 
 export function getGatewayModelUsageSnapshot(): GatewayModelUsage[] {
-  enforceBoundedMap(gatewayModelUsage, 128);
+  const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
+  enforceBoundedMap(
+    gatewayModelUsage,
+    GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+    (entry) => entry.updatedAt < cutoff
+  );
   return [...gatewayModelUsage.values()].map((entry) => ({ ...entry }));
 }
 

@@ -729,18 +729,19 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
   onStartCrawl,
 }) => {
   const [seedUrl, setSeedUrl] = useState('');
-  const [strategy, setStrategy] = useState<CrawlStrategy>('relevance');
-  const [maxDepth, setMaxDepth] = useState(2);
-  const [maxPages, setMaxPages] = useState(15);
+  const [strategy, setStrategy] = useState<CrawlStrategy>('single');
+  const [maxDepth, setMaxDepth] = useState(1);
+  const [maxPages, setMaxPages] = useState(5);
   const [goalQuery, setGoalQuery] = useState('');
+  const [extractionInstruction, setExtractionInstruction] = useState('');
   const [sameDomain, setSameDomain] = useState(true);
-  const [jsRendering, setJsRendering] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
     const trimmed = seedUrl.trim();
     const normalized = /^https?:\/\//i.test(trimmed)
       ? trimmed
@@ -768,8 +769,9 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
       maxDepth: strategy === 'single' ? 0 : maxDepth,
       maxPages: strategy === 'single' ? 1 : maxPages,
       sameDomain,
-      jsRendering,
-      goalQuery: goalQuery.trim() || undefined,
+      jsRendering: false,
+      goalQuery: goalQuery.trim() || extractionInstruction.trim() || undefined,
+      extractionInstruction: extractionInstruction.trim() || undefined,
     });
     onClose();
   };
@@ -797,7 +799,20 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="min-w-0 space-y-3 p-3 text-xs">
+      <div
+        onKeyDown={(e) => {
+          if (
+            e.key === 'Enter' &&
+            !e.shiftKey &&
+            e.target instanceof HTMLInputElement &&
+            e.target.type !== 'checkbox' &&
+            e.target.type !== 'range'
+          ) {
+            handleSubmit(e);
+          }
+        }}
+        className="min-w-0 space-y-3 p-3 text-xs"
+      >
         <div>
           <label className="mb-1 block text-[11px] font-medium text-slate-300">
             {isRtl ? 'آدرس شروع (URL)' : 'Seed URL'}
@@ -825,7 +840,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
             {isRtl ? 'استراتژی خزش' : 'Crawl Strategy'}
           </label>
           <div className="grid min-w-0 grid-cols-2 gap-1.5">
-            {(['relevance', 'bfs', 'dfs', 'single'] as CrawlStrategy[]).map(
+            {(['single', 'relevance', 'bfs', 'dfs'] as CrawlStrategy[]).map(
               (item) => {
                 const active = strategy === item;
                 const meta = STRATEGY_META[item];
@@ -902,6 +917,25 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
           />
         </div>
 
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-slate-300">
+            {isRtl ? 'دستور استخراج (اختیاری)' : 'Extraction instruction (optional)'}
+          </label>
+          <input
+            aria-label={isRtl ? 'دستور استخراج (اختیاری)' : 'Extraction instruction (optional)'}
+            type="text"
+            data-testid="spider-extraction-instruction-input"
+            value={extractionInstruction}
+            onChange={(e) => setExtractionInstruction(e.target.value)}
+            placeholder={
+              isRtl
+                ? 'مثلاً: فقط نام و قیمت محصولات را به صورت جدول بده'
+                : 'e.g. extract product names and prices as a JSON list'
+            }
+            className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950/90 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+          />
+        </div>
+
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-0.5 text-[11px] text-slate-300">
           <label className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5">
             <input
@@ -912,29 +946,20 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
             />
             <span className="min-w-0 break-words">{isRtl ? 'فقط همین دامنه' : 'Same-domain only'}</span>
           </label>
-
-          <label className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={jsRendering}
-              onChange={(e) => setJsRendering(e.target.checked)}
-              className="rounded border-white/20 bg-slate-900 accent-cyan-400"
-            />
-            <span className="min-w-0 break-words">{isRtl ? 'رندر JS (SPA)' : 'JS Rendering (SPA)'}</span>
-          </label>
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1">
           <span
             dir="ltr"
             className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-400"
-            title="/crawl <url> --depth=2 --max=15 --strategy=relevance"
+            title="/crawl <url> --depth=1 --max=5 --strategy=single"
           >
-            /crawl &lt;url&gt; --depth=2 --max=15
+            /crawl &lt;url&gt; --depth=1 --max=5 --strategy=single
           </span>
           <button
-            type="submit"
+            type="button"
             disabled={disabled}
+            onClick={() => handleSubmit()}
             data-testid="spider-start-btn"
             className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-50"
           >
@@ -942,7 +967,7 @@ export const SpiderQuickConfigPopover: React.FC<SpiderQuickConfigPopoverProps> =
             <span>{isRtl ? 'شروع خزش' : 'Start Crawl'}</span>
           </button>
         </div>
-      </form>
+      </div>
     </div>
   );
 };

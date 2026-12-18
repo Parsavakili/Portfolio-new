@@ -12,7 +12,7 @@ import {
   buildModelNetworkDiagnostic,
   buildStreamErrorDebugMeta,
 } from '../aiApiClient';
-import type { ChatLoadingStep, ChatMessage } from '../types';
+import type { ChatLoadingStep, ChatMessage, ChatQueueState } from '../types';
 
 export interface SseStreamAccumulator {
   accumulatedText: string;
@@ -30,6 +30,8 @@ export interface SseEventHandlerCallbacks {
   setScrapingDomains: (domains: string[]) => void;
   applyTranscribedVoiceText: (transcript: string) => void;
   upsertStreamingAssistantMessage: (patch: Partial<ChatMessage>) => void;
+  onJobMeta?: (meta: { jobId: string; resumeToken: string }) => void;
+  onQueueUpdate?: (queue: ChatQueueState | null) => void;
   streamMessageCreated: boolean;
   resolvedChatModel: string;
 }
@@ -51,9 +53,38 @@ export function handleSseEvent(
     return { isDone: false };
   }
 
+  if (
+    (eventName === 'job' || eventName === 'heartbeat') &&
+    typeof payload.jobId === 'string' &&
+    payload.jobId.trim() &&
+    typeof payload.resumeToken === 'string' &&
+    payload.resumeToken.trim()
+  ) {
+    cb.onJobMeta?.({
+      jobId: payload.jobId.trim(),
+      resumeToken: payload.resumeToken.trim(),
+    });
+    if (eventName === 'job') {
+      return { isDone: false };
+    }
+  }
+
+  if (eventName === 'queue') {
+    const pos = Math.max(1, Math.round(Number(payload.position) || 1));
+    const eta = Math.max(1, Math.round(Number(payload.estimatedWaitSec) || 5));
+    const jobId = typeof payload.jobId === 'string' ? payload.jobId : '';
+    cb.setLoadingStep('queued');
+    cb.onQueueUpdate?.({ jobId, position: pos, estimatedWaitSec: eta });
+    return { isDone: false };
+  }
+
   if (eventName === 'stage') {
     const phase = payload.phase;
+    if (phase !== 'queued') {
+      cb.onQueueUpdate?.(null);
+    }
     if (
+      phase === 'queued' ||
       phase === 'refining' ||
       phase === 'orchestrating' ||
       phase === 'synthesizing' ||
@@ -121,6 +152,7 @@ export function handleSseEvent(
   if (eventName === 'delta') {
     const deltaText = typeof payload.text === 'string' ? payload.text : '';
     if (deltaText) {
+      cb.onQueueUpdate?.(null);
       acc.hasReceivedFirstDelta = true;
       cb.setLoadingStep('answering');
       acc.accumulatedText += deltaText;
@@ -133,6 +165,7 @@ export function handleSseEvent(
   }
 
   if (eventName === 'done') {
+    cb.onQueueUpdate?.(null);
     if (typeof payload.transcribedText === 'string') {
       cb.applyTranscribedVoiceText(payload.transcribedText);
     }
@@ -140,12 +173,15 @@ export function handleSseEvent(
   }
 
   if (eventName === 'error') {
+    cb.onQueueUpdate?.(null);
     const existingDiag =
       payload.diagnostic && typeof payload.diagnostic === 'object'
         ? (payload.diagnostic as Record<string, unknown>)
         : undefined;
     const errorPayload: AiSseErrorPayload = {
       error: typeof payload.error === 'string' ? payload.error : undefined,
+      messageFa: typeof payload.messageFa === 'string' ? payload.messageFa : undefined,
+      messageEn: typeof payload.messageEn === 'string' ? payload.messageEn : undefined,
       code: typeof payload.code === 'string' ? payload.code : undefined,
       retryAfterSec:
         typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,

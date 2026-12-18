@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CmsItemRecord } from '../../../cms/cmsTypes';
 import { usePortfolioI18n } from '../../../i18n/translations';
 import { useBlogStore } from '../../../store/useBlogStore';
@@ -131,16 +131,42 @@ export function useAdminPanelController() {
   const pendingGuestbookCount = guestbookAdminEntries.filter((e) => e.status === 'pending').length;
   const pendingBlogCommentsCount = blogAdminComments.filter((c) => c.status === 'pending').length;
 
+  const loadedCollectionsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
-    if (isAdmin) {
-      void loadShopOrders();
-      void loadAdminReviews();
-      void loadGuestbookAdmin(sessionToken);
-      void loadContactMessages(sessionToken);
-      void loadBlogAdminComments('all');
+    if (!isAdmin) {
+      loadedCollectionsRef.current.clear();
+      return;
+    }
+    const loaded = loadedCollectionsRef.current;
+    const ensure = (key: string, fn: () => unknown) => {
+      if (loaded.has(key)) return;
+      loaded.add(key);
+      void fn();
+    };
+    if (
+      tab === 'shop_orders' ||
+      tab === 'shop_analytics' ||
+      tab === 'shop_customers' ||
+      tab === 'shop_alerts'
+    ) {
+      ensure('orders', () => loadShopOrders());
+    }
+    if (tab === 'shop_products' || tab === 'shop_alerts') {
+      ensure('reviews', () => loadAdminReviews());
+    }
+    if (tab === 'guestbook') {
+      ensure('guestbook', () => loadGuestbookAdmin(sessionToken));
+    }
+    if (tab === 'messages') {
+      ensure('messages', () => loadContactMessages(sessionToken));
+    }
+    if (tab === 'blog') {
+      ensure('blogComments', () => loadBlogAdminComments('all'));
     }
   }, [
     isAdmin,
+    tab,
     loadShopOrders,
     loadAdminReviews,
     loadGuestbookAdmin,
@@ -238,11 +264,14 @@ export function useAdminPanelController() {
   hasUnsavedRef.current = hasUnsavedChanges;
   draftRef.current = draft;
 
-  const tabHasDirtyChanges = (tabId: AdminTab): boolean => {
-    const keys = TAB_SETTINGS_KEYS[tabId];
-    if (!keys || keys.length === 0) return false;
-    return keys.some((key) => JSON.stringify(draft[key]) !== JSON.stringify(settings[key]));
-  };
+  const tabHasDirtyChanges = useCallback(
+    (tabId: AdminTab): boolean => {
+      const keys = TAB_SETTINGS_KEYS[tabId];
+      if (!keys || keys.length === 0) return false;
+      return keys.some((key) => JSON.stringify(draft[key]) !== JSON.stringify(settings[key]));
+    },
+    [draft, settings]
+  );
 
   const draftChanges = useMemo(
     () =>
@@ -260,13 +289,25 @@ export function useAdminPanelController() {
   const showAdjustmentsBanner =
     lastAdjustments.length > 0 && dismissedAdjustmentsSig !== adjustmentsSignature;
 
-  const { tabGroups, activeTabMeta, activeGroupMeta } = buildAdminTabGroups(isFa, tab, {
-    unreadMessagesCount,
-    pendingGuestbookCount,
-    pendingBlogCommentsCount,
-    pendingReviewsCount,
-    pendingOrdersCount,
-  });
+  const { tabGroups, activeTabMeta, activeGroupMeta } = useMemo(
+    () =>
+      buildAdminTabGroups(isFa, tab, {
+        unreadMessagesCount,
+        pendingGuestbookCount,
+        pendingBlogCommentsCount,
+        pendingReviewsCount,
+        pendingOrdersCount,
+      }),
+    [
+      isFa,
+      tab,
+      unreadMessagesCount,
+      pendingGuestbookCount,
+      pendingBlogCommentsCount,
+      pendingReviewsCount,
+      pendingOrdersCount,
+    ]
+  );
 
   const applyEnginePreview = <K extends keyof SiteSettings>(key: K, value: SiteSettings[K]) => {
     const nextCandidate = { ...draftRef.current, [key]: value } as SiteSettings;

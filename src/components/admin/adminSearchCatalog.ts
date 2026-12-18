@@ -25,7 +25,9 @@ export type AdminTabId =
   | 'shop_customers'
   | 'shop_behavior'
   | 'shop_alerts'
-  | 'site_health_tree';
+  | 'site_health_tree'
+  | 'traffic_capacity'
+  | 'model_discovery';
 
 export interface AdminSettingSearchEntry {
   id: string;
@@ -432,6 +434,70 @@ export const ADMIN_SETTINGS_CATALOG: AdminSettingSearchEntry[] = [
       'رندر',
       'فایربیس',
       'ایمیل',
+    ],
+  },
+  {
+    id: 'traffic-capacity-control',
+    tab: 'traffic_capacity',
+    labelEn: 'Traffic, Concurrency & Capacity Control',
+    labelFa: 'مدیریت ترافیک، صف و ظرفیت زنده',
+    groupEn: 'AI Studio',
+    groupFa: 'استودیو هوش مصنوعی',
+    keywords: [
+      'traffic',
+      'capacity',
+      'concurrency',
+      'queue',
+      'rate limit',
+      'rpm',
+      'quota',
+      'breaker',
+      'circuit breaker',
+      'cache',
+      'swr',
+      'ban',
+      'block',
+      'vip',
+      'maintenance',
+      'ram',
+      'shedding',
+      'ترافیک',
+      'ظرفیت',
+      'صف',
+      'سهمیه',
+      'محدودیت',
+      'مدارشکن',
+      'کش',
+      'مسدود',
+      'نگهداری',
+    ],
+  },
+  {
+    id: 'model-discovery-catalog',
+    tab: 'model_discovery',
+    labelEn: 'Free Model Discovery, Ranking & Debug Trace',
+    labelFa: 'کشف خودکار مدل‌های رایگان و دیباگ پروایدرها',
+    groupEn: 'AI Studio',
+    groupFa: 'استودیو هوش مصنوعی',
+    keywords: [
+      'model',
+      'discovery',
+      'catalog',
+      'free',
+      'openrouter',
+      'nvidia',
+      'gemini',
+      'mistral',
+      'github',
+      'sync',
+      'rank',
+      'pin',
+      'hide',
+      'کشف مدل',
+      'کاتالوگ',
+      'رایگان',
+      'مدل‌ها',
+      'همگام‌سازی',
     ],
   },
 ];

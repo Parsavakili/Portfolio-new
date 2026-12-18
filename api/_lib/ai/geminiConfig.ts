@@ -19,6 +19,7 @@ import {
   MAX_GROUNDING_CITATIONS,
   type UrlScrapeEngineResult,
 } from '../webScraperEngine';
+import { setBoundedMap } from '../boundedMap';
 import { enforceBoundedMap, registerMemoryPruner } from '../resourceGuard';
 
 export const GEMINI_FREE_CHAT_MODEL: AiModelId = GEMINI_MODELS.MAIN_ANSWER_ENGINE;
@@ -90,10 +91,10 @@ export function isRateLimited(
     return true;
   }
   recent.push(nowMs);
-  aiRateLimitBuckets.set(ip, recent);
-  enforceBoundedMap(aiRateLimitBuckets, AI_RATE_LIMIT_MAX_BUCKETS, (stamps) =>
-    stamps.every((ts) => nowMs - ts >= AI_RATE_LIMIT_WINDOW_MS)
-  );
+  setBoundedMap(aiRateLimitBuckets, ip, recent, {
+    maxEntries: AI_RATE_LIMIT_MAX_BUCKETS,
+    isExpired: (stamps) => stamps.every((ts) => nowMs - ts >= AI_RATE_LIMIT_WINDOW_MS),
+  });
   return false;
 }
 

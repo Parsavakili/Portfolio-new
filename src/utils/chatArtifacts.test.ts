@@ -141,6 +141,38 @@ test('sanitizeSvgCode removes scripts, event handlers, foreignObject, and adds v
   assert.ok(clean.includes('viewBox="0 0 400 200"'));
 });
 
+test('sanitizeSvgCode neutralizes slash-separated handlers, entity-encoded javascript URIs, and SMIL tags', () => {
+  const slashHandler = sanitizeSvgCode('<svg/onload=alert(1)><title>t</title></svg>');
+  assert.ok(!/onload/i.test(slashHandler), `Unexpected onload in: ${slashHandler}`);
+  assert.ok(!/alert/i.test(slashHandler), `Unexpected alert in: ${slashHandler}`);
+  assert.ok(slashHandler.includes('<title>t</title>'));
+  assert.ok(slashHandler.includes('xmlns="http://www.w3.org/2000/svg"'));
+
+  const entityHref = sanitizeSvgCode(
+    '<svg><a href="&#106;avascript:alert(1)"><text>click</text></a><a xlink:href="java&#x09;script:alert(2)"><text>x</text></a></svg>'
+  );
+  assert.ok(!/href/i.test(entityHref), `Unexpected href in: ${entityHref}`);
+  assert.ok(!/javascript/i.test(entityHref), `Unexpected javascript in: ${entityHref}`);
+  assert.ok(entityHref.includes('<text>click</text>'));
+
+  const smilSet = sanitizeSvgCode(
+    '<svg><set attributeName="onload" to="alert(1)"/><animate attributeName="href" values="javascript:alert(2)"/><rect width="10" height="10" fill="#fff"/></svg>'
+  );
+  assert.ok(!/<set/i.test(smilSet), `Unexpected <set> in: ${smilSet}`);
+  assert.ok(!/<animate/i.test(smilSet), `Unexpected <animate> in: ${smilSet}`);
+  assert.ok(!/onload/i.test(smilSet), `Unexpected onload in: ${smilSet}`);
+  assert.ok(!/alert/i.test(smilSet), `Unexpected alert in: ${smilSet}`);
+  assert.ok(smilSet.includes('<rect width="10" height="10" fill="#fff"/>'));
+
+  const styleAndScriptSubtree = sanitizeSvgCode(
+    '<svg><style>body{background:url(javascript:alert(1))}</style><script>alert(1)</script><use href="https://evil.test/x.svg#a"/><image href="data:image/svg+xml;base64,PHN2Zz4="/></svg>'
+  );
+  assert.ok(!/<style/i.test(styleAndScriptSubtree));
+  assert.ok(!/<script/i.test(styleAndScriptSubtree));
+  assert.ok(!/evil\.test/i.test(styleAndScriptSubtree));
+  assert.ok(!/svg\+xml/i.test(styleAndScriptSubtree));
+});
+
 test('prepareSandboxedHtmlDoc strips external CDN script tags while keeping inline scripts and wrapping fragments', () => {
   const doc =
     '<html><head><title>Plot</title><script src="https://cdn.jsdelivr.net/npm/chart.js"></script></head><body><canvas id="plot"></canvas><script>const x = 1;</script></body></html>';

@@ -15,6 +15,8 @@ export interface ChatMessage {
   isError?: boolean;
   isEdited?: boolean;
   isStreaming?: boolean;
+  isSyncing?: boolean;
+  chatJobId?: string;
   refinedPrompt?: string;
   debugMeta?: PromptEngineDebugMeta;
   attachments?: ChatAttachmentMeta[];
@@ -33,12 +35,35 @@ export interface ChatMessage {
 }
 
 export type ChatLoadingStep =
+  | 'queued'
   | 'refining'
   | 'orchestrating'
   | 'synthesizing'
   | 'searching'
   | 'scraping'
+  | 'syncing'
   | 'answering';
+
+export interface ChatQueueState {
+  jobId: string;
+  position: number;
+  estimatedWaitSec: number;
+}
+
+export type TrafficNoticeCode =
+  | 'RATE_LIMITED'
+  | 'SERVER_BUSY'
+  | 'MEMORY_PRESSURE'
+  | 'AI_MAINTENANCE'
+  | 'CLIENT_BLOCKED';
+
+export interface ChatTrafficNotice {
+  code: TrafficNoticeCode;
+  messageFa: string;
+  messageEn: string;
+  retryAfterSec: number;
+  retryPrompt?: string;
+}
 
 export interface ChatAudioInput {
   base64Data: string;

@@ -11,7 +11,3 @@ export {
   ProjectContextDrawer,
   type ProjectContextDrawerProps,
 } from './ProjectContextDrawer';
-export {
-  SkillStoreModal,
-  type SkillStoreModalProps,
-} from './SkillStoreModal';

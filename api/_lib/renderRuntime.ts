@@ -50,9 +50,9 @@ export function normalizeOriginHeader(originHeader?: string | string[] | null): 
 
 const DEFAULT_ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 const DEFAULT_ALLOWED_HEADERS =
-  'Authorization, Content-Type, Accept, Cache-Control, X-Guest-Fingerprint, X-OrcaRouter-Key, X-Requested-With';
+  'Authorization, Content-Type, Accept, Cache-Control, X-Guest-Fingerprint, X-OrcaRouter-Key, X-Requested-With, X-Chat-Job-Id, X-Chat-Resume-Token';
 const DEFAULT_EXPOSED_HEADERS =
-  'Content-Type, Cache-Control, X-Accel-Buffering, X-Fallback-Hint, Retry-After';
+  'Content-Type, Cache-Control, X-Accel-Buffering, X-Fallback-Hint, Retry-After, X-RateLimit-Remaining, X-Public-Cache, X-Chat-Job-Id, X-Chat-Resume-Token';
 
 /**
  * Creates a strict CORS middleware backed by `ALLOWED_ORIGINS`.

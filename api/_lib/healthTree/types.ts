@@ -29,6 +29,8 @@ export interface HealthTreeNode {
   causeFa?: string;
   fixStepsEn?: string[];
   fixStepsFa?: string[];
+  probeType?: 'quick' | 'deep' | 'static';
+  httpStatus?: number | null;
   children?: HealthTreeNode[];
 }
 
@@ -115,6 +117,8 @@ export interface HealthTreeApiResponse {
   overallStatus: HealthTreeStatus;
   score: number;
   summary: HealthTreeSummaryCounts;
+  scanDurationMs?: number;
+  cached?: boolean;
   renderTelemetry?: {
     rssMb: number;
     rssLimitMb: number;
@@ -124,7 +128,7 @@ export interface HealthTreeApiResponse {
     externalMb: number;
     eventLoopLagMs: number;
     uptimeSec: number;
-    state: 'healthy' | 'warning' | 'critical';
+    state: 'healthy' | 'warning' | 'shedding' | 'critical';
     activeAiStreams: number;
     maxAiStreams: number;
     activeCrawls: number;

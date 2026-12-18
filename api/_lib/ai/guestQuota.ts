@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { resolveTrustedClientIp } from '../securityHelpers';
+import { setBoundedMap } from '../boundedMap';
 import { enforceBoundedMap, registerMemoryPruner } from '../resourceGuard';
 
 export const GUEST_AI_QUESTION_LIMIT = 1;
@@ -25,11 +26,19 @@ function loadPersistentGuestQuota(): void {
       if (Array.isArray(parsed)) {
         for (const item of parsed) {
           if (item && typeof item.key === 'string' && typeof item.firstUsedAt === 'number') {
-            guestAiQuotaBuckets.set(item.key, {
-              count: typeof item.count === 'number' ? item.count : 1,
-              inFlight: 0,
-              firstUsedAt: item.firstUsedAt,
-            });
+            setBoundedMap(
+              guestAiQuotaBuckets,
+              item.key,
+              {
+                count: typeof item.count === 'number' ? item.count : 1,
+                inFlight: 0,
+                firstUsedAt: item.firstUsedAt,
+              },
+              {
+                maxEntries: GUEST_AI_QUOTA_MAX_ENTRIES,
+                isExpired: (entry) => entry.inFlight <= 0 && Date.now() - entry.firstUsedAt >= GUEST_AI_QUOTA_WINDOW_MS,
+              }
+            );
           }
         }
       }
@@ -239,7 +248,10 @@ export function reserveGuestQuestionSlot(
     const next: GuestAiQuotaEntry = existing
       ? { ...existing, inFlight: existing.inFlight + 1 }
       : { count: 0, inFlight: 1, firstUsedAt: nowMs };
-    guestAiQuotaBuckets.set(k, next);
+    setBoundedMap(guestAiQuotaBuckets, k, next, {
+      maxEntries: GUEST_AI_QUOTA_MAX_ENTRIES,
+      isExpired: (entry) => entry.inFlight <= 0 && nowMs - entry.firstUsedAt >= GUEST_AI_QUOTA_WINDOW_MS,
+    });
   }
 
   return {
@@ -273,15 +285,31 @@ export function commitGuestQuestionSlot(
   for (const k of keys) {
     const existing = guestAiQuotaBuckets.get(k);
     if (!existing) {
-      guestAiQuotaBuckets.set(k, { count: 1, inFlight: 0, firstUsedAt: nowMs });
+      setBoundedMap(
+        guestAiQuotaBuckets,
+        k,
+        { count: 1, inFlight: 0, firstUsedAt: nowMs },
+        {
+          maxEntries: GUEST_AI_QUOTA_MAX_ENTRIES,
+          isExpired: (entry) => entry.inFlight <= 0 && nowMs - entry.firstUsedAt >= GUEST_AI_QUOTA_WINDOW_MS,
+        }
+      );
     } else {
       const nextCount = existing.count + 1;
       const nextInFlight = Math.max(0, existing.inFlight - 1);
-      guestAiQuotaBuckets.set(k, {
-        count: nextCount,
-        inFlight: nextInFlight,
-        firstUsedAt: existing.count === 0 ? nowMs : existing.firstUsedAt,
-      });
+      setBoundedMap(
+        guestAiQuotaBuckets,
+        k,
+        {
+          count: nextCount,
+          inFlight: nextInFlight,
+          firstUsedAt: existing.count === 0 ? nowMs : existing.firstUsedAt,
+        },
+        {
+          maxEntries: GUEST_AI_QUOTA_MAX_ENTRIES,
+          isExpired: (entry) => entry.inFlight <= 0 && nowMs - entry.firstUsedAt >= GUEST_AI_QUOTA_WINDOW_MS,
+        }
+      );
     }
   }
 

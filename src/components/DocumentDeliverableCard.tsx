@@ -10,11 +10,10 @@ import {
   Presentation,
 } from 'lucide-react';
 import {
-  AgenticDocumentFormat,
-  ParsedDocumentDeliverable,
-  downloadAgenticDocument,
+  type AgenticDocumentFormat,
+  type ParsedDocumentDeliverable,
   parseDocumentBlueprintFromMarkdown,
-} from '../utils/agenticDocumentExport';
+} from '../utils/export/sharedTemplate';
 
 interface DocumentDeliverableCardProps {
   deliverable: ParsedDocumentDeliverable;
@@ -93,6 +92,7 @@ export const DocumentDeliverableCard: React.FC<DocumentDeliverableCardProps> = (
     setBusyFormat(format);
     setErrorMsg(null);
     try {
+      const { downloadAgenticDocument } = await import('../utils/agenticDocumentExport');
       await downloadAgenticDocument({
         format,
         markdown: deliverable.markdown,

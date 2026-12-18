@@ -34,6 +34,8 @@ const VALID_ADMIN_TABS: ReadonlySet<AdminTabId> = new Set([
   'blog',
   'ai_studio',
   'site_health_tree',
+  'traffic_capacity',
+  'model_discovery',
 ]);
 
 test('ADMIN_SETTINGS_CATALOG entries have unique IDs, bilingual labels, and valid tab targets', () => {

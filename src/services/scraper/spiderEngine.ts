@@ -112,6 +112,7 @@ export interface SpiderCrawlProgress {
   compressedContext?: CompressedCrawlContext;
   limitViolation?: StructuredLimitPayload;
   errorMessage?: string;
+  extractionInstruction?: string;
 }
 
 export interface SpiderCrawlOptions {
@@ -123,6 +124,7 @@ export interface SpiderCrawlOptions {
   includePatterns?: string[];
   excludePatterns?: string[];
   goalQuery?: string;
+  extractionInstruction?: string;
   concurrency?: number;
   obeyRobotsTxt?: boolean;
   jsRendering?: boolean;
@@ -168,7 +170,7 @@ export function parseCrawlCommandArgs(
     strategyRaw === 'dfs' ||
     strategyRaw === 'relevance'
       ? strategyRaw
-      : 'relevance';
+      : 'single';
 
   const depthNum = Number(parsed.flags.depth ?? parsed.flags.d);
   const maxNum = Number(parsed.flags.max ?? parsed.flags.pages ?? parsed.flags.m);
@@ -188,12 +190,12 @@ export function parseCrawlCommandArgs(
       ? Math.max(0, Math.min(4, Math.round(depthNum)))
       : strategy === 'single'
         ? 0
-        : 2,
+        : 1,
     maxPages: Number.isFinite(maxNum)
       ? Math.max(1, Math.min(100, Math.round(maxNum)))
       : strategy === 'single'
         ? 1
-        : 15,
+        : 5,
     sameDomain:
       sameDomainFlag === undefined
         ? true
@@ -476,6 +478,9 @@ export class SpiderCrawlEngine {
       startedAt,
       elapsedMs: 0,
       pages: [],
+      ...(options.extractionInstruction?.trim()
+        ? { extractionInstruction: options.extractionInstruction.trim() }
+        : {}),
     };
 
     const emit = () => {

@@ -3,9 +3,19 @@ const HT_SECRET_ENV_KEYS = [
   'NVIDIA_API_KEY',
   'CHATBOTHELPER_API_KEY',
   'ORCAROUTER_API_KEY',
+  'CLOUDFLARE_API_TOKEN',
+  'CLOUDFLARE_ACCOUNT_ID',
+  'GITHUB_MODELS_TOKEN',
+  'GITHUB_TOKEN',
+  'MISTRAL_API_KEY',
+  'OPENROUTER_API_KEY',
+  'CEREBRAS_API_KEY',
+  'SAMBANOVA_API_KEY',
+  'GROQ_API_KEY',
   'SESSION_SECRET',
   'FIREBASE_SERVICE_ACCOUNT_JSON',
   'FIREBASE_SERVICE_ACCOUNT_JSON_BASE64',
+  'ADMIN_USERNAME',
   'ADMIN_PASSWORD',
   'SMTP_PASS',
   'EMAIL_HOST_PASSWORD',
@@ -17,7 +27,7 @@ const HT_SECRET_ENV_KEYS = [
 ] as const;
 
 const HT_SENSITIVE_FIELD_RE =
-  /^(?:password|pass|secret|privateKey|private_key|apiKey|api_key|authorization|authHeader|smtpPass|gmailAppPassword|resendApiKey|telegramBotToken|webhookUrl|serviceAccount|rawKey)$/i;
+  /^(?:password|pass|secret|privateKey|private_key|apiKey|api_key|authorization|authHeader|smtpPass|gmailAppPassword|resendApiKey|telegramBotToken|webhookUrl|serviceAccount|rawKey|cfToken|cloudflareApiToken|cloudflareAccountId|accountId|githubToken)$/i;
 
 export function htMaskSecretsString(input: unknown): string {
   if (input === null || input === undefined) return '';
@@ -27,6 +37,7 @@ export function htMaskSecretsString(input: unknown): string {
       '[REDACTED_PRIVATE_KEY]'
     )
     .replace(/Bearer\s+[^\s,;"']+/gi, 'Bearer [REDACTED]')
+    .replace(/\/accounts\/[a-zA-Z0-9_-]{8,64}\//gi, '/accounts/[REDACTED_ACCOUNT]/')
     .replace(/nvapi-[A-Za-z0-9_-]{8,}/gi, '[REDACTED_NVIDIA_KEY]')
     .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED_GOOGLE_KEY]')
     .replace(/sk-(?:or-v1-)?[A-Za-z0-9_-]{12,}/gi, '[REDACTED_PROVIDER_KEY]')

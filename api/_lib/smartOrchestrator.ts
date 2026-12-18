@@ -17,6 +17,10 @@ import {
   type OrchestrationStepTrace,
 } from './promptEngine';
 import type { ScrapedWebSource } from './webScraper';
+import {
+  buildFinalLanguageReminder,
+  buildLanguageDirective,
+} from './ai/responseLanguage';
 
 export type SmartTaskCategory =
   | 'vision'
@@ -518,6 +522,7 @@ export function buildAggregatorSynthesisPrompt(params: {
     '',
     '[Specialist API Outputs]',
     ...sections,
+    buildFinalLanguageReminder(params.targetLanguage),
   ].join('\n\n');
 }
 
@@ -758,12 +763,19 @@ export async function runSmartMultiModelOrchestrator(params: {
     },
   ];
 
+  const lockedSystemInstruction = [
+    buildLanguageDirective(params.targetLanguage),
+    params.systemInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
   // Prefer Gemini 3.5 Flash aggregator when GEMINI_API_KEY + runner are available
   if (params.geminiApiKey && params.runGeminiAggregator) {
     const aggStart = Date.now();
     try {
       const aggRes = await params.runGeminiAggregator({
-        systemInstruction: params.systemInstruction,
+        systemInstruction: lockedSystemInstruction,
         contents: aggregatorContents,
         onDelta: params.stream ? params.onDelta : undefined,
       });
@@ -820,7 +832,7 @@ export async function runSmartMultiModelOrchestrator(params: {
       fallbackKeyPool: keyPool,
       model: nvidiaAggregatorModel,
       rawPrompt: aggregatorUserText,
-      systemInstruction: params.systemInstruction,
+      systemInstruction: lockedSystemInstruction,
       contents: aggregatorContents,
       stream: params.stream,
       thinkingLevel: params.thinkingLevel,

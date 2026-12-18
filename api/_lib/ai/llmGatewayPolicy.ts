@@ -8,6 +8,7 @@ import {
   GATEWAY_MODEL_CATALOG,
   gatewayTierPolicies,
 } from './llmGatewayCatalog';
+import { setBoundedMap } from '../boundedMap';
 import { enforceBoundedMap, registerMemoryPruner } from '../resourceGuard';
 
 export interface GatewaySubjectLedger {
@@ -51,8 +52,10 @@ export function getGatewaySubjectUsage(
       dailyOutputTokens: 0,
       timestamps: [],
     };
-    gatewayUsageStore.set(subjectId, fresh);
-    enforceBoundedMap(gatewayUsageStore, GATEWAY_USAGE_MAX_SUBJECTS);
+    setBoundedMap(gatewayUsageStore, subjectId, fresh, {
+      maxEntries: GATEWAY_USAGE_MAX_SUBJECTS,
+      isExpired: (ledger) => ledger.timestamps.every((t) => t < cutoff24h) && ledger.dailyMessages === 0,
+    });
     return fresh;
   }
   const sameDay = existing.dayKey === dayKey;

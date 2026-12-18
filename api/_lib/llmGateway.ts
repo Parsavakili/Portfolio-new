@@ -19,4 +19,6 @@ export {
   handleTierQuotaGet,
 } from './ai/llmGatewayPolicy';
 
+export { gatewayTierPolicies } from './ai/llmGatewayCatalog';
+
 export { handleLlmGatewayChat } from './ai/llmGatewayChatHandler';

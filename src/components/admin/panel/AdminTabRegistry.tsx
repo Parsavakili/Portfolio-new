@@ -1,26 +1,10 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { X } from 'lucide-react';
 import type { CmsItemKind } from '../../../cms/cmsTypes';
 import type {
   ProjectCategorySetting,
   SiteSettings,
 } from '../../../store/useSiteSettingsStore';
-import { BlogAdminManager } from '../../BlogAdminManager';
-import { CmsCollectionManager } from '../../CmsCollectionManager';
-import { ContactMessagesAdminManager } from '../../ContactMessagesAdminManager';
-import { GuestbookAdminManager } from '../../GuestbookAdminManager';
-import { OrdersAdminManager } from '../../OrdersAdminManager';
-import { ShopAdminManager } from '../../ShopAdminManager';
-import { ShopAnalyticsCouponsManager } from '../../ShopAnalyticsCouponsManager';
-import { ShopCustomersAdminManager } from '../../ShopCustomersAdminManager';
-import { StoreAlertsPaymentManager } from '../../StoreAlertsPaymentManager';
-import { AdminAiAssistantControls } from '../AdminAiAssistantControls';
-import { AdminDesignControls } from '../AdminDesignControls';
-import { AdminNavigationControls } from '../AdminHeroNavControls';
-import { AdminShopBehaviorControls } from '../AdminProjectsStoreControls';
-import { AdminScene3DControls } from '../AdminScene3DControls';
-import { SiteHealthTreePanel } from '../health-tree/SiteHealthTreePanel';
-import { AiAdminDashboard } from '../modules/AiAdminDashboard';
 import { INPUT_CLASS, type AdminTab, type SliderFieldKey } from './adminTabConfig';
 import { AdminContactTab, AdminProfileTab } from './ProfileAndContactTabs';
 import {
@@ -29,6 +13,91 @@ import {
   type ProjectHideCandidate,
 } from './SectionsAndSeoTabs';
 import { AdminBackupTab, AdminSecurityTab } from './SecurityAndBackupTabs';
+
+const BlogAdminManager = lazy(() =>
+  import('../../BlogAdminManager').then((m) => ({ default: m.BlogAdminManager }))
+);
+const CmsCollectionManager = lazy(() =>
+  import('../../CmsCollectionManager').then((m) => ({ default: m.CmsCollectionManager }))
+);
+const ContactMessagesAdminManager = lazy(() =>
+  import('../../ContactMessagesAdminManager').then((m) => ({
+    default: m.ContactMessagesAdminManager,
+  }))
+);
+const GuestbookAdminManager = lazy(() =>
+  import('../../GuestbookAdminManager').then((m) => ({ default: m.GuestbookAdminManager }))
+);
+const OrdersAdminManager = lazy(() =>
+  import('../../OrdersAdminManager').then((m) => ({ default: m.OrdersAdminManager }))
+);
+const ShopAdminManager = lazy(() =>
+  import('../../ShopAdminManager').then((m) => ({ default: m.ShopAdminManager }))
+);
+const ShopAnalyticsCouponsManager = lazy(() =>
+  import('../../ShopAnalyticsCouponsManager').then((m) => ({
+    default: m.ShopAnalyticsCouponsManager,
+  }))
+);
+const ShopCustomersAdminManager = lazy(() =>
+  import('../../ShopCustomersAdminManager').then((m) => ({
+    default: m.ShopCustomersAdminManager,
+  }))
+);
+const StoreAlertsPaymentManager = lazy(() =>
+  import('../../StoreAlertsPaymentManager').then((m) => ({
+    default: m.StoreAlertsPaymentManager,
+  }))
+);
+const AdminAiAssistantControls = lazy(() =>
+  import('../AdminAiAssistantControls').then((m) => ({ default: m.AdminAiAssistantControls }))
+);
+const AdminDesignControls = lazy(() =>
+  import('../AdminDesignControls').then((m) => ({ default: m.AdminDesignControls }))
+);
+const AdminNavigationControls = lazy(() =>
+  import('../AdminHeroNavControls').then((m) => ({ default: m.AdminNavigationControls }))
+);
+const AdminShopBehaviorControls = lazy(() =>
+  import('../AdminProjectsStoreControls').then((m) => ({
+    default: m.AdminShopBehaviorControls,
+  }))
+);
+const AdminScene3DControls = lazy(() =>
+  import('../AdminScene3DControls').then((m) => ({ default: m.AdminScene3DControls }))
+);
+const SiteHealthTreePanel = lazy(() =>
+  import('../health-tree/SiteHealthTreePanel').then((m) => ({ default: m.SiteHealthTreePanel }))
+);
+const AiAdminDashboard = lazy(() =>
+  import('../modules/AiAdminDashboard').then((m) => ({ default: m.AiAdminDashboard }))
+);
+const AdminTrafficCapacityTab = lazy(() =>
+  import('../traffic/AdminTrafficCapacityTab').then((m) => ({
+    default: m.AdminTrafficCapacityTab,
+  }))
+);
+const AdminDiscoveryPanel = lazy(() =>
+  import('../../../features/modelCatalog/components/AdminDiscoveryPanel').then((m) => ({
+    default: m.AdminDiscoveryPanel,
+  }))
+);
+
+const AdminTabSkeleton: React.FC<{ isFa: boolean }> = ({ isFa }) => (
+  <div
+    role="status"
+    aria-label={isFa ? 'در حال بارگذاری تب...' : 'Loading tab...'}
+    className="space-y-3 py-2"
+  >
+    <div className="h-5 w-48 animate-pulse rounded bg-white/10" />
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="h-20 animate-pulse rounded-xl border border-white/10 bg-white/[0.04]" />
+      <div className="h-20 animate-pulse rounded-xl border border-white/10 bg-white/[0.04]" />
+      <div className="h-20 animate-pulse rounded-xl border border-white/10 bg-white/[0.04]" />
+    </div>
+    <div className="h-44 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]" />
+  </div>
+);
 
 interface AdminTabRegistryProps {
   tab: AdminTab;
@@ -89,7 +158,13 @@ interface AdminTabRegistryProps {
   onResetCms: () => Promise<boolean>;
 }
 
-export const AdminTabRegistry: React.FC<AdminTabRegistryProps> = ({
+export const AdminTabRegistry: React.FC<AdminTabRegistryProps> = (props) => (
+  <Suspense fallback={<AdminTabSkeleton isFa={props.isFa} />}>
+    <AdminTabRegistryContent {...props} />
+  </Suspense>
+);
+
+const AdminTabRegistryContent: React.FC<AdminTabRegistryProps> = ({
   tab,
   isFa,
   draft,
@@ -265,7 +340,9 @@ export const AdminTabRegistry: React.FC<AdminTabRegistryProps> = ({
   }
 
   if (tab === 'ai_studio') return <AiAdminDashboard isRtl={isFa} />;
+  if (tab === 'model_discovery') return <AdminDiscoveryPanel isFa={isFa} />;
   if (tab === 'site_health_tree') return <SiteHealthTreePanel isFa={isFa} />;
+  if (tab === 'traffic_capacity') return <AdminTrafficCapacityTab isFa={isFa} />;
 
   if (tab === 'security') {
     return (

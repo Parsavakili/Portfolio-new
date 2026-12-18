@@ -39,6 +39,22 @@ import {
 } from './geminiClient';
 import { generateStreamWithRetry } from './geminiStreamClient';
 import type { RefinedPromptResult } from './promptRefiner';
+import {
+  canAttemptProviderSlot,
+  isProviderCircuitBreakerFailure,
+  mapNvidiaLabelToBreakerSlot,
+  recordProviderSlotFailure,
+  recordProviderSlotSuccess,
+} from '../traffic/providerBreaker';
+import { recordTrafficFailoverSwitch } from '../traffic/rateLimiter';
+import { findDiscoveredModelById } from './discovery/cache';
+import {
+  resolveDiscoveryProviderEndpoint,
+  runOpenAiCompatDiscoveryChat,
+  tryDiscoveryOpenAiCompatFailover,
+} from './discovery/failoverRunner';
+import type { ModelCategory } from './discovery/types';
+import { normalizeCuoptSkillSelection } from '../nvidiaCuoptSkills';
 
 export interface Stage2ExecutionResult {
   text: string;
@@ -112,12 +128,38 @@ export async function executeStage2ModelRoute(
     sendSse,
     handleSearchToolFallback,
   } = params;
+  const typedCuoptSkills = normalizeCuoptSkillSelection(activeCuoptSkills);
 
   const usingSmartOrchestrator = isSmartOrchestratorModel(activeModel);
   const usingSymphony = isSymphonyOrchestratorModel(activeModel);
   const usingAutonomousAgent = isAutonomousAgentModel(activeModel);
   const usingAcademicWriter = isAcademicWriterModel(activeModel);
   const usingNvidia = isNvidiaModel(activeModel);
+
+  const buildCompatMessages = () => {
+    const msgs: Array<{ role: string; content: string }> = [
+      { role: 'system', content: systemInstructionWithDate },
+    ];
+    for (const msg of stage2Contents) {
+      const textParts = (msg.parts ?? [])
+        .map((p) => ('text' in p && typeof p.text === 'string' ? p.text : ''))
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+      if (!textParts) continue;
+      msgs.push({ role: msg.role === 'model' ? 'assistant' : 'user', content: textParts });
+    }
+    return msgs;
+  };
+
+  const inferFailoverCategory = (): ModelCategory => {
+    const match = findDiscoveredModelById(activeModel);
+    if (match) return match.primaryCategory;
+    if (hasImageAttachments) return 'vision';
+    if (fastDirect) return 'fast';
+    if (refinedResult.intent === 'coding') return 'coding';
+    return 'general';
+  };
 
   const buildSharedGeminiRunner = () =>
     apiKey
@@ -177,7 +219,7 @@ export async function executeStage2ModelRoute(
         needsWebSearch: shouldAttachGeminiGoogleSearch,
         thinkingLevel,
         targetLanguage,
-        activeCuoptSkills,
+        activeCuoptSkills: typedCuoptSkills,
         contextTextForDecision: decisionContextText,
         stream: streamEnabled,
         abortSignal,
@@ -223,7 +265,7 @@ export async function executeStage2ModelRoute(
         needsWebSearch: shouldAttachGeminiGoogleSearch,
         thinkingLevel,
         targetLanguage,
-        activeCuoptSkills,
+        activeCuoptSkills: typedCuoptSkills,
         artifactEnabled,
         documentFormat,
         stream: streamEnabled,
@@ -315,7 +357,7 @@ export async function executeStage2ModelRoute(
         complexity: refinedResult.complexity as PromptComplexity,
         thinkingLevel,
         targetLanguage,
-        activeCuoptSkills,
+        activeCuoptSkills: typedCuoptSkills,
         documentFormat,
         contextTextForDecision: decisionContextText,
         stream: streamEnabled,
@@ -369,8 +411,127 @@ export async function executeStage2ModelRoute(
     }
   }
 
+  const discoveredTarget = findDiscoveredModelById(activeModel);
+  if (
+    !usingNvidia &&
+    discoveredTarget &&
+    discoveredTarget.provider !== 'gemini' &&
+    discoveredTarget.provider !== 'nvidia'
+  ) {
+    const compatMessages = buildCompatMessages();
+    let emittedCompatDelta = false;
+    const attempted: string[] = [activeModel];
+    if (resolveDiscoveryProviderEndpoint(discoveredTarget.provider)) {
+      try {
+        const out = await runOpenAiCompatDiscoveryChat({
+          provider: discoveredTarget.provider,
+          model: discoveredTarget.id,
+          messages: compatMessages,
+          stream: streamEnabled,
+          signal: abortSignal,
+          onDelta: (d) => {
+            if (d.text) {
+              emittedCompatDelta = true;
+              sendSse('delta', { text: d.text });
+            }
+          },
+        });
+        return {
+          text: out.text,
+          reasoningContent: out.reasoning || undefined,
+          latencyMs: out.latencyMs,
+          groundingSources: nvidiaPreSearchSources,
+          modelUsed: discoveredTarget.id,
+          attemptedModels: attempted,
+        };
+      } catch (compatErr) {
+        if (emittedCompatDelta || abortSignal.aborted) {
+          throw new GeminiStageExecutionError(activeModel, attempted, compatErr);
+        }
+      }
+    }
+    const fallbackCompat = await tryDiscoveryOpenAiCompatFailover({
+      category: discoveredTarget.primaryCategory,
+      excludeIds: attempted,
+      messages: compatMessages,
+      stream: streamEnabled,
+      signal: abortSignal,
+      onDelta: (d) => {
+        if (d.text) sendSse('delta', { text: d.text });
+      },
+    });
+    if (fallbackCompat) {
+      return {
+        text: fallbackCompat.text,
+        reasoningContent: fallbackCompat.reasoning || undefined,
+        latencyMs: fallbackCompat.latencyMs,
+        groundingSources: nvidiaPreSearchSources,
+        modelUsed: fallbackCompat.model.id,
+        attemptedModels: Array.from(new Set([...attempted, ...fallbackCompat.attempted])),
+      };
+    }
+    // Fall through cleanly to Gemini/NVIDIA pool if configured
+  }
+
   if (usingNvidia) {
     let emittedNimDelta = false;
+    const primarySlotId = mapNvidiaLabelToBreakerSlot(
+      nvidiaKeyPool[0]?.label ?? 'primary'
+    );
+    const anyNvidiaSlotAvailable =
+      nvidiaKeyPool.length === 0 ||
+      nvidiaKeyPool.some((slot) =>
+        canAttemptProviderSlot(mapNvidiaLabelToBreakerSlot(slot.label))
+      );
+
+    // If all NVIDIA key slots have open circuit breakers and Gemini is healthy, fail over immediately
+    if (
+      !anyNvidiaSlotAvailable &&
+      apiKey &&
+      canAttemptProviderSlot('gemini') &&
+      !abortSignal.aborted
+    ) {
+      recordTrafficFailoverSwitch();
+      const fastFallbackModel: AiModelId = 'gemini-3.5-flash-lite';
+      try {
+        const gemFallback = streamEnabled
+          ? await generateStreamWithRetry({
+              apiKey,
+              model: fastFallbackModel,
+              explicitUserModel: false,
+              systemInstruction: systemInstructionWithDate,
+              contents: stage2Contents,
+              enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+              abortSignal,
+              onDelta: (chunkText) => {
+                sendSse('delta', { text: chunkText });
+              },
+              onSearchToolFallback: handleSearchToolFallback,
+            })
+          : await generateWithRetry({
+              apiKey,
+              model: fastFallbackModel,
+              explicitUserModel: false,
+              systemInstruction: systemInstructionWithDate,
+              contents: stage2Contents,
+              enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+              abortSignal,
+              onSearchToolFallback: handleSearchToolFallback,
+            });
+        recordProviderSlotSuccess('gemini');
+        return {
+          ...gemFallback,
+          attemptedModels: Array.from(
+            new Set([activeModel, ...gemFallback.attemptedModels])
+          ),
+        };
+      } catch (gemErr) {
+        if (isProviderCircuitBreakerFailure(gemErr)) {
+          recordProviderSlotFailure('gemini', gemErr);
+        }
+      }
+    }
+
     try {
       const disableBoltThinking = fastDirect && activeModel === 'nvidia/nemotron-3.5-bolt-e4b';
       const nimResult = await executeNvidiaNimRequest({
@@ -393,6 +554,7 @@ export async function executeStage2ModelRoute(
             }
           : undefined,
       });
+      recordProviderSlotSuccess(primarySlotId);
       return {
         text: nimResult.text,
         reasoningContent: nimResult.reasoningContent,
@@ -403,13 +565,18 @@ export async function executeStage2ModelRoute(
         finishReason: nimResult.finishReason,
       };
     } catch (nimErr) {
+      if (isProviderCircuitBreakerFailure(nimErr)) {
+        recordProviderSlotFailure(primarySlotId, nimErr);
+      }
       if (
         !emittedNimDelta &&
-        fastDirect &&
+        (fastDirect || isProviderCircuitBreakerFailure(nimErr)) &&
         apiKey &&
+        canAttemptProviderSlot('gemini') &&
         !abortSignal.aborted &&
         !/ABORTED_BY_USER/i.test(String(nimErr))
       ) {
+        recordTrafficFailoverSwitch();
         const fastFallbackModel: AiModelId = 'gemini-3.5-flash-lite';
         try {
           const gemFallback = streamEnabled
@@ -436,14 +603,40 @@ export async function executeStage2ModelRoute(
                 abortSignal,
                 onSearchToolFallback: handleSearchToolFallback,
               });
+          recordProviderSlotSuccess('gemini');
           return {
             ...gemFallback,
             attemptedModels: Array.from(
               new Set([activeModel, ...gemFallback.attemptedModels])
             ),
           };
-        } catch {
+        } catch (gemErr) {
+          if (isProviderCircuitBreakerFailure(gemErr)) {
+            recordProviderSlotFailure('gemini', gemErr);
+          }
           // Fall through to surface the primary NVIDIA diagnostic if Gemini failover also fails.
+        }
+      }
+      if (!emittedNimDelta && !abortSignal.aborted && !/ABORTED_BY_USER/i.test(String(nimErr))) {
+        const discFallback = await tryDiscoveryOpenAiCompatFailover({
+          category: inferFailoverCategory(),
+          excludeIds: [activeModel],
+          messages: buildCompatMessages(),
+          stream: streamEnabled,
+          signal: abortSignal,
+          onDelta: (d) => {
+            if (d.text) sendSse('delta', { text: d.text });
+          },
+        });
+        if (discFallback) {
+          return {
+            text: discFallback.text,
+            reasoningContent: discFallback.reasoning || undefined,
+            latencyMs: discFallback.latencyMs,
+            groundingSources: nvidiaPreSearchSources,
+            modelUsed: discFallback.model.id,
+            attemptedModels: Array.from(new Set([activeModel, ...discFallback.attempted])),
+          };
         }
       }
       throw new GeminiStageExecutionError(activeModel, [activeModel], nimErr);
@@ -456,13 +649,19 @@ export async function executeStage2ModelRoute(
     return [...helperSlots, ...primarySlots];
   };
 
-  if (!apiKey && nvidiaKeyPool.length > 0) {
+  // Skip Gemini immediately when its circuit breaker is open and NVIDIA pool is available
+  if (
+    (!apiKey || !canAttemptProviderSlot('gemini')) &&
+    nvidiaKeyPool.length > 0
+  ) {
+    if (apiKey) recordTrafficFailoverSwitch();
+    const failoverPool = buildFailoverPool();
     const failoverModel: NvidiaModelId = hasImageAttachments
       ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
       : 'nvidia/nemotron-3.5-lightning-30b-a3b';
     const nimFailover = await executeNvidiaNimRequest({
-      apiKey: buildFailoverPool()[0].key,
-      fallbackKeyPool: buildFailoverPool(),
+      apiKey: failoverPool[0].key,
+      fallbackKeyPool: failoverPool,
       model: failoverModel,
       rawPrompt: cleanedInput || rawPrompt,
       systemInstruction: systemInstructionWithDate,
@@ -470,12 +669,14 @@ export async function executeStage2ModelRoute(
       stream: streamEnabled,
       thinkingLevel,
       targetLanguage,
+      abortSignal,
       onDelta: streamEnabled
         ? (chunkText) => {
             sendSse('delta', { text: chunkText });
           }
         : undefined,
     });
+    recordProviderSlotSuccess(mapNvidiaLabelToBreakerSlot(failoverPool[0].label));
     return {
       text: nimFailover.text,
       reasoningContent: nimFailover.reasoningContent,
@@ -489,7 +690,7 @@ export async function executeStage2ModelRoute(
 
   let emittedGeminiDelta = false;
   try {
-    return streamEnabled
+    const gemOut = streamEnabled
       ? await generateStreamWithRetry({
           apiKey,
           model: activeModel,
@@ -497,6 +698,7 @@ export async function executeStage2ModelRoute(
           systemInstruction: systemInstructionWithDate,
           contents: stage2Contents,
           enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+          abortSignal,
           onDelta: (chunkText) => {
             emittedGeminiDelta = true;
             sendSse('delta', { text: chunkText });
@@ -510,17 +712,29 @@ export async function executeStage2ModelRoute(
           systemInstruction: systemInstructionWithDate,
           contents: stage2Contents,
           enableGoogleSearch: shouldAttachGeminiGoogleSearch,
+          abortSignal,
           onSearchToolFallback: handleSearchToolFallback,
         });
+    recordProviderSlotSuccess('gemini');
+    return gemOut;
   } catch (geminiErr: unknown) {
+    if (abortSignal.aborted) {
+      throw geminiErr;
+    }
     const geminiDiag = extractGeminiErrorDiagnostics(geminiErr);
     const isQuotaOrLimit =
       geminiDiag.httpStatus === 429 ||
       geminiDiag.httpStatus === 503 ||
       geminiDiag.apiCode === 'RESOURCE_EXHAUSTED' ||
-      isNvidiaRateLimitOrQuotaError(geminiErr);
+      isNvidiaRateLimitOrQuotaError(geminiErr) ||
+      isProviderCircuitBreakerFailure(geminiErr);
+
+    if (isQuotaOrLimit) {
+      recordProviderSlotFailure('gemini', geminiErr);
+    }
 
     if (!emittedGeminiDelta && isQuotaOrLimit && nvidiaKeyPool.length > 0) {
+      recordTrafficFailoverSwitch();
       const failoverPool = buildFailoverPool();
       const failoverModel: NvidiaModelId = hasImageAttachments
         ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
@@ -539,12 +753,14 @@ export async function executeStage2ModelRoute(
         stream: streamEnabled,
         thinkingLevel,
         targetLanguage,
+        abortSignal,
         onDelta: streamEnabled
           ? (chunkText) => {
               sendSse('delta', { text: chunkText });
             }
           : undefined,
       });
+      recordProviderSlotSuccess(mapNvidiaLabelToBreakerSlot(failoverPool[0].label));
       return {
         text: nimFailover.text,
         reasoningContent: nimFailover.reasoningContent,
@@ -556,6 +772,28 @@ export async function executeStage2ModelRoute(
         ),
         finishReason: nimFailover.finishReason,
       };
+    }
+    if (!emittedGeminiDelta && !abortSignal.aborted) {
+      const discFallback = await tryDiscoveryOpenAiCompatFailover({
+        category: inferFailoverCategory(),
+        excludeIds: [activeModel],
+        messages: buildCompatMessages(),
+        stream: streamEnabled,
+        signal: abortSignal,
+        onDelta: (d) => {
+          if (d.text) sendSse('delta', { text: d.text });
+        },
+      });
+      if (discFallback) {
+        return {
+          text: discFallback.text,
+          reasoningContent: discFallback.reasoning || undefined,
+          latencyMs: discFallback.latencyMs,
+          groundingSources: nvidiaPreSearchSources,
+          modelUsed: discFallback.model.id,
+          attemptedModels: Array.from(new Set([activeModel, ...discFallback.attempted])),
+        };
+      }
     }
     throw geminiErr;
   }

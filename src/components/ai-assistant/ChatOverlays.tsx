@@ -1,38 +1,51 @@
 import React, { Suspense, lazy } from 'react';
 import { Loader2, Lock, X } from 'lucide-react';
-import { useCustomerStore } from '../../store/useCustomerStore';
-import type { TierActorContext } from '../../services/tiers';
-import {
-  WebImageLightbox,
-  type LightboxImageState,
-} from '../ChatWebMediaCards';
-import { ProjectContextDrawer, SkillStoreModal } from '../skills';
-import { InlineCanvasDrawer } from '../chat';
-import { AccountModal, HelpCenterModal, PrivacyMemoryModal } from '../user';
+import type { LightboxImageState } from '../ChatWebMediaCards';
 
 const LazyCustomerAccountBar = lazy(() =>
   import('../CustomerAccountBar').then((m) => ({ default: m.CustomerAccountBar }))
+);
+const LazyProjectContextDrawer = lazy(() =>
+  import('../skills/ProjectContextDrawer').then((m) => ({
+    default: m.ProjectContextDrawer,
+  }))
+);
+const LazyPrivacyMemoryModal = lazy(() =>
+  import('../user/PrivacyMemoryModal').then((m) => ({
+    default: m.PrivacyMemoryModal,
+  }))
+);
+const LazyInlineCanvasDrawer = lazy(() =>
+  import('../chat/InlineCanvasDrawer').then((m) => ({
+    default: m.InlineCanvasDrawer,
+  }))
+);
+const LazyWebImageLightbox = lazy(() =>
+  import('../ChatWebMediaCards').then((m) => ({
+    default: m.WebImageLightbox,
+  }))
 );
 
 interface ChatOverlaysProps {
   isRtl: boolean;
   isAuthenticated: boolean;
-  userId: string;
-  userTier: TierActorContext['tier'];
   currentSessionId: string;
   authDialogRef: React.RefObject<HTMLDivElement | null>;
   authModalOpen: boolean;
   setAuthModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   projectContextDrawerOpen: boolean;
   setProjectContextDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  skillStoreModalOpen: boolean;
-  setSkillStoreModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  accountModalOpen: boolean;
-  setAccountModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   privacyModalOpen: boolean;
   setPrivacyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  helpModalOpen: boolean;
-  setHelpModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  messageCount: number;
+  savedSessionCount: number;
+  hasByokKey: boolean;
+  byokProviderLabel?: string;
+  onExportCurrentChatJson: () => string;
+  onClearCurrentChat: () => void;
+  onClearAllHistory: () => void;
+  onClearByokKey: () => void;
+  onResetToolPrefs: () => void;
   canvasOpen: boolean;
   setCanvasOpen: React.Dispatch<React.SetStateAction<boolean>>;
   canvasContent: string;
@@ -45,22 +58,23 @@ interface ChatOverlaysProps {
 export const ChatOverlays: React.FC<ChatOverlaysProps> = ({
   isRtl,
   isAuthenticated,
-  userId,
-  userTier,
   currentSessionId,
   authDialogRef,
   authModalOpen,
   setAuthModalOpen,
   projectContextDrawerOpen,
   setProjectContextDrawerOpen,
-  skillStoreModalOpen,
-  setSkillStoreModalOpen,
-  accountModalOpen,
-  setAccountModalOpen,
   privacyModalOpen,
   setPrivacyModalOpen,
-  helpModalOpen,
-  setHelpModalOpen,
+  messageCount,
+  savedSessionCount,
+  hasByokKey,
+  byokProviderLabel,
+  onExportCurrentChatJson,
+  onClearCurrentChat,
+  onClearAllHistory,
+  onClearByokKey,
+  onResetToolPrefs,
   canvasOpen,
   setCanvasOpen,
   canvasContent,
@@ -71,7 +85,6 @@ export const ChatOverlays: React.FC<ChatOverlaysProps> = ({
 }) => {
   return (
     <>
-      {/* Universal Guest Login / Register Modal (works across 3D, 2D, Blog, Store & Fullscreen) */}
       {authModalOpen && !isAuthenticated && (
         <div
           ref={authDialogRef}
@@ -123,54 +136,60 @@ export const ChatOverlays: React.FC<ChatOverlaysProps> = ({
           </div>
         </div>
       )}
-      <ProjectContextDrawer
-        isOpen={projectContextDrawerOpen}
-        sessionId={currentSessionId}
-        isRtl={isRtl}
-        onClose={() => setProjectContextDrawerOpen(false)}
-        onContextChanged={onRefreshProjectContext}
-      />
-      <SkillStoreModal
-        isOpen={skillStoreModalOpen}
-        isRtl={isRtl}
-        onClose={() => setSkillStoreModalOpen(false)}
-        onStoreChanged={onRefreshProjectContext}
-      />
-      <AccountModal
-        isOpen={accountModalOpen}
-        isRtl={isRtl}
-        isAuthenticated={isAuthenticated}
-        userEmail={userId}
-        userTier={userTier}
-        onClose={() => setAccountModalOpen(false)}
-        onLoginSuccess={() => setAccountModalOpen(false)}
-        onLogout={() => {
-          useCustomerStore.getState().logout?.();
-          setAccountModalOpen(false);
-        }}
-      />
-      <PrivacyMemoryModal
-        isOpen={privacyModalOpen}
-        isRtl={isRtl}
-        onClose={() => setPrivacyModalOpen(false)}
-      />
-      <HelpCenterModal
-        isOpen={helpModalOpen}
-        isRtl={isRtl}
-        onClose={() => setHelpModalOpen(false)}
-      />
-      <InlineCanvasDrawer
-        isOpen={canvasOpen}
-        initialContent={canvasContent}
-        isRtl={isRtl}
-        onClose={() => setCanvasOpen(false)}
-        onSave={(updated) => setCanvasContent(updated)}
-      />
-      <WebImageLightbox
-        image={lightboxImage}
-        isRtl={isRtl}
-        onClose={() => setLightboxImage(null)}
-      />
+
+      {projectContextDrawerOpen && (
+        <Suspense fallback={null}>
+          <LazyProjectContextDrawer
+            isOpen={projectContextDrawerOpen}
+            sessionId={currentSessionId}
+            isRtl={isRtl}
+            onClose={() => setProjectContextDrawerOpen(false)}
+            onContextChanged={onRefreshProjectContext}
+          />
+        </Suspense>
+      )}
+
+      {privacyModalOpen && (
+        <Suspense fallback={null}>
+          <LazyPrivacyMemoryModal
+            isOpen={privacyModalOpen}
+            isRtl={isRtl}
+            isAuthenticated={isAuthenticated}
+            messageCount={messageCount}
+            savedSessionCount={savedSessionCount}
+            hasByokKey={hasByokKey}
+            byokProviderLabel={byokProviderLabel}
+            onExportCurrentChatJson={onExportCurrentChatJson}
+            onClearCurrentChat={onClearCurrentChat}
+            onClearAllHistory={onClearAllHistory}
+            onClearByokKey={onClearByokKey}
+            onResetToolPrefs={onResetToolPrefs}
+            onClose={() => setPrivacyModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {canvasOpen && (
+        <Suspense fallback={null}>
+          <LazyInlineCanvasDrawer
+            isOpen={canvasOpen}
+            initialContent={canvasContent}
+            isRtl={isRtl}
+            onClose={() => setCanvasOpen(false)}
+            onSave={(updated) => setCanvasContent(updated)}
+          />
+        </Suspense>
+      )}
+
+      {lightboxImage && (
+        <Suspense fallback={null}>
+          <LazyWebImageLightbox
+            image={lightboxImage}
+            isRtl={isRtl}
+            onClose={() => setLightboxImage(null)}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

@@ -30,6 +30,7 @@ import {
   STAGE1_REFINER_RESPONSE_SCHEMA,
   STAGE1_REFINER_SYSTEM_INSTRUCTION,
 } from './promptRefinerSchema';
+import { resolveResponseLanguage } from './responseLanguage';
 
 export interface RefinedPromptSpec {
   role: string;
@@ -156,8 +157,12 @@ export async function refineUserPrompt(
   const hasAudio = Boolean(audioInput?.base64Data);
   const stage1Chain = resolveStage1FallbackChain(hasAudio);
   const primaryStage1Model = stage1Chain[0];
-  const isPersianInput = /[\u0600-\u06FF]/.test(userMessage);
-  const fallbackLanguage: 'fa' | 'en' = isPersianInput ? 'fa' : 'en';
+  const recentUserMessages = history.filter((h) => h.role === 'user').map((h) => h.text);
+  const fallbackLanguage: 'fa' | 'en' = resolveResponseLanguage({
+    userText: userMessage,
+    uiLocale: 'en',
+    recentUserMessages,
+  });
   const detectedUrls = extractUrlsFromText(userMessage, 3);
 
   const makeFallback = (latencyMs: number, modelUsed: string): RefinedPromptResult => {
@@ -348,17 +353,14 @@ export async function refineUserPrompt(
           ? parsed.complexity
           : 'medium';
 
-      const containsPersian = /[\u0600-\u06FF]/.test(effectiveText);
-      const explicitlyRequestsEnglish =
-        /\b(?:in english|reply in english|answer in english)\b|به انگلیسی|انگلیسی جواب/i.test(
-          effectiveText
-        );
-      const language: 'fa' | 'en' =
-        containsPersian && !explicitlyRequestsEnglish
-          ? 'fa'
-          : parsed.language === 'fa' || parsed.language === 'en'
+      const language: 'fa' | 'en' = resolveResponseLanguage({
+        userText: effectiveText,
+        uiLocale:
+          parsed.language === 'fa' || parsed.language === 'en'
             ? parsed.language
-            : fallbackLanguage;
+            : fallbackLanguage,
+        recentUserMessages,
+      });
 
       const domain =
         typeof parsed.domain === 'string' && parsed.domain.trim()

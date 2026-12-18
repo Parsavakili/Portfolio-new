@@ -6,22 +6,31 @@ import {
   isAutonomousAgentModel,
 } from '../../services/modelConfig';
 import type { SpecializedModeId } from '../../services/orchestrator';
-import {
-  parseCrawlCommandArgs,
-  type SpiderCrawlOptions,
-} from '../../services/scraper';
-import {
-  buildSystemPrompt,
-  parseSlashSkill,
-  projectContextStore,
-} from '../../skills';
+import type { SpiderCrawlOptions } from '../../services/scraper';
+import { projectContextStore } from '../../skills/projectContext';
 import { offlineSyncEngine } from '../../services/offlineSync';
 import { markGuestQuotaUsedInBrowser } from '../../utils/deviceFingerprint';
 import {
+  getLongAiApiBaseUrl,
   resolveAiBackendTarget,
   type AiBackendReasonCode,
   type AiRoutePath,
 } from '../../utils/aiBackendRouting';
+import {
+  PENDING_CHAT_JOB_POLL_INTERVAL_MS,
+  PENDING_CHAT_JOB_TTL_MS,
+  buildMessagePatchFromJobSnapshot,
+  cancelRemoteChatJob,
+  generateClientJobId,
+  isLikelyBackgroundDisconnectError,
+  isPendingChatJobExpired,
+  loadPendingChatJobs,
+  pollRemoteChatJob,
+  removePendingChatJob,
+  savePendingChatJob,
+  updatePendingChatJob,
+  type PendingChatJobRecord,
+} from './pendingChatJob';
 import {
   type AiChatJsonResponse,
   type AiSseErrorPayload,
@@ -29,11 +38,14 @@ import {
   consumeAiSseStream,
   postAiChatRequest,
 } from './aiApiClient';
-import { runSpecializedOrchestrationMode } from './chatOrchestrationRunner';
+
 import type {
   ChatLoadingStep,
   ChatMessage,
+  ChatQueueState,
+  ChatTrafficNotice,
   ChatVoicePayload,
+  TrafficNoticeCode,
 } from './types';
 import {
   type UseAiChatStreamArgs,
@@ -53,8 +65,95 @@ import {
   executeJsonFallbackRequest,
   buildNonStreamingErrorDebugMeta,
 } from './stream';
+import { isByokActive } from '../../features/byok/storage';
+import { BYOK_PROVIDER_META, type ByokNoticeState } from '../../features/byok/types';
 
 export type { UseAiChatStreamArgs, ExecuteChatRequestOpts };
+
+function classifyTrafficNotice(params: {
+  httpStatus?: number;
+  code?: string;
+  messageFa?: string;
+  messageEn?: string;
+  error?: string;
+  retryAfterSec?: number;
+  retryPrompt?: string;
+}): ChatTrafficNotice | null {
+  const code = (params.code || '').trim().toUpperCase();
+  const status = params.httpStatus;
+
+  let normalizedCode: TrafficNoticeCode | null = null;
+  if (code === 'AI_MAINTENANCE') {
+    normalizedCode = 'AI_MAINTENANCE';
+  } else if (code === 'CLIENT_BLOCKED' || (status === 403 && code === 'BLOCKED')) {
+    normalizedCode = 'CLIENT_BLOCKED';
+  } else if (code === 'MEMORY_PRESSURE' || code === 'RENDER_MEMORY_GUARD') {
+    normalizedCode = 'MEMORY_PRESSURE';
+  } else if (code === 'SERVER_BUSY' || status === 503) {
+    normalizedCode = 'SERVER_BUSY';
+  } else if (
+    status === 429 ||
+    code === 'RATE_LIMITED' ||
+    code === 'AI_RATE_LIMITED' ||
+    code === 'GEMINI_QUOTA_EXCEEDED'
+  ) {
+    normalizedCode = 'RATE_LIMITED';
+  }
+
+  if (!normalizedCode) return null;
+
+  const fallbackByCode: Record<TrafficNoticeCode, { fa: string; en: string; sec: number }> = {
+    AI_MAINTENANCE: {
+      fa: 'سرویس هوش مصنوعی به‌صورت موقت در حالت نگهداری قرار دارد. لطفاً کمی بعد دوباره تلاش کنید.',
+      en: 'AI service is temporarily in maintenance mode. Please try again shortly.',
+      sec: 60,
+    },
+    CLIENT_BLOCKED: {
+      fa: 'دسترسی موقت شما به دلیل محدودیت ترافیکی مسدود شده است.',
+      en: 'Your access is temporarily restricted due to traffic policy.',
+      sec: 60,
+    },
+    MEMORY_PRESSURE: {
+      fa: 'سرور هوش مصنوعی موقتاً تحت فشار حافظه است. لطفاً چند ثانیه بعد دوباره تلاش کنید.',
+      en: 'The AI server is briefly under high memory load. Please retry in a few seconds.',
+      sec: 15,
+    },
+    SERVER_BUSY: {
+      fa: 'صف پردازش هوش مصنوعی هم‌اکنون شلوغ است. لطفاً چند ثانیه بعد دوباره تلاش کنید.',
+      en: 'AI processing queue is currently busy. Please retry in a few seconds.',
+      sec: 10,
+    },
+    RATE_LIMITED: {
+      fa: 'تعداد درخواست‌های شما به سقف مجاز رسید. لطفاً تا پایان شمارش معکوس صبر کنید.',
+      en: 'You have reached the temporary request limit. Please wait for the cooldown to finish.',
+      sec: 20,
+    },
+  };
+
+  const defaults = fallbackByCode[normalizedCode];
+  const rawRetry = Number(params.retryAfterSec);
+  const retryAfterSec =
+    Number.isFinite(rawRetry) && rawRetry > 0
+      ? Math.min(3600, Math.ceil(rawRetry))
+      : defaults.sec;
+
+  const safeMsg = (val?: string) => {
+    if (!val || typeof val !== 'string') return '';
+    const trimmed = val.trim();
+    if (!trimmed || trimmed.startsWith('{') || trimmed.startsWith('[')) return '';
+    return trimmed;
+  };
+
+  return {
+    code: normalizedCode,
+    messageFa: safeMsg(params.messageFa) || defaults.fa,
+    messageEn: safeMsg(params.messageEn) || safeMsg(params.error) || defaults.en,
+    retryAfterSec,
+    ...(params.retryPrompt && params.retryPrompt.trim()
+      ? { retryPrompt: params.retryPrompt.trim() }
+      : {}),
+  };
+}
 
 export function useAiChatStream(args: UseAiChatStreamArgs) {
   const {
@@ -63,11 +162,11 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     aiMaxHistoryTurns,
     aiRoutingMode = 'smart-split',
     aiThinkingLevel = 'minimal',
+    byokConfig,
     siteAiModel,
     selectedModel,
     webScrapeEnabled,
     artifactModeEnabled,
-    activeCuoptSkills,
     documentFormat,
     academicConfig,
     activeSkill,
@@ -106,10 +205,24 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
   const [scrapingDomains, setScrapingDomains] = useState<string[]>([]);
   const [orchestratingSpecialists, setOrchestratingSpecialists] = useState<string[]>([]);
   const [quotaCooldownSec, setQuotaCooldownSec] = useState(0);
+  const [queueState, setQueueState] = useState<ChatQueueState | null>(null);
+  const [trafficNotice, setTrafficNotice] = useState<ChatTrafficNotice | null>(null);
+  const [byokNotice, setByokNotice] = useState<ByokNoticeState | null>(null);
 
+  const isSubmittingRef = useRef<boolean>(false);
   const activeRequestAbortRef = useRef<AbortController | null>(null);
+  const recoveryAbortRef = useRef<AbortController | null>(null);
+  const isRecoveringRef = useRef<boolean>(false);
   const userAbortedAgentRef = useRef<boolean>(false);
   const agentConfirmResolverRef = useRef<((approved: boolean) => void) | null>(null);
+  const activeJobRef = useRef<{
+    jobId: string;
+    resumeToken?: string;
+    backendBaseUrl: string;
+    assistantMessageId: string;
+    liveStreamActive: boolean;
+  } | null>(null);
+  const recoverPendingChatJobsRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     if (quotaCooldownSec <= 0) return;
@@ -118,6 +231,35 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [quotaCooldownSec]);
+
+  useEffect(() => {
+    if (!trafficNotice || trafficNotice.retryAfterSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setTrafficNotice((prev) =>
+        prev
+          ? {
+              ...prev,
+              retryAfterSec: prev.retryAfterSec <= 1 ? 0 : prev.retryAfterSec - 1,
+            }
+          : null
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [trafficNotice?.code, trafficNotice?.retryAfterSec ? 1 : 0]);
+
+  useEffect(() => {
+    return () => {
+      recoveryAbortRef.current?.abort();
+    };
+  }, []);
+
+  const dismissTrafficNotice = useCallback(() => {
+    setTrafficNotice(null);
+  }, []);
+
+  const dismissByokNotice = useCallback(() => {
+    setByokNotice(null);
+  }, []);
 
   const handleResolveAgentConfirmation = useCallback((approved: boolean) => {
     const resolver = agentConfirmResolverRef.current;
@@ -132,12 +274,42 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       agentConfirmResolverRef.current = null;
     }
     activeRequestAbortRef.current?.abort();
+    recoveryAbortRef.current?.abort();
+    recoveryAbortRef.current = null;
+
+    const currentJob = activeJobRef.current;
+    activeJobRef.current = null;
+    if (currentJob) {
+      removePendingChatJob(currentJob.jobId);
+      removePendingChatJob(currentJob.assistantMessageId);
+      if (currentJob.resumeToken) {
+        void cancelRemoteChatJob({
+          backendBaseUrl: currentJob.backendBaseUrl,
+          jobId: currentJob.jobId,
+          resumeToken: currentJob.resumeToken,
+        });
+      }
+    } else {
+      const { active } = loadPendingChatJobs();
+      for (const pending of active) {
+        removePendingChatJob(pending.jobId);
+        if (pending.resumeToken) {
+          void cancelRemoteChatJob({
+            backendBaseUrl: pending.backendBaseUrl,
+            jobId: pending.jobId,
+            resumeToken: pending.resumeToken,
+          });
+        }
+      }
+    }
+
     setMessages((prev) =>
       prev.map((m) =>
-        m.isStreaming
+        m.isStreaming || m.isSyncing
           ? {
               ...m,
               isStreaming: false,
+              isSyncing: false,
               orchestrationData: m.orchestrationData
                 ? {
                     ...m.orchestrationData,
@@ -163,10 +335,19 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           : m
       )
     );
+    isSubmittingRef.current = false;
+    setQueueState(null);
     setLoading(false);
+    setLoadingStep('answering');
   }, [setMessages]);
 
   const executeChatRequest = async (opts: ExecuteChatRequestOpts) => {
+    if (isSubmittingRef.current && !opts.isSilentRecoveryRetry) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setTrafficNotice(null);
+    setQueueState(null);
     const {
       rawPrompt,
       baseMessages,
@@ -175,12 +356,13 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       audioInput,
       resumeJobId,
       overrideMode,
+      existingAssistantMsgId,
+      isSilentRecoveryRetry,
     } = opts;
     const targetSessionId = activeSessionIdRef.current;
     const originAuth = { ...authStateRef.current };
     const useWebScrape = webScrapeEnabled;
     const useArtifactMode = artifactModeEnabled;
-    const useCuoptSkills = [...activeCuoptSkills];
     const useDocumentFormat = documentFormat;
 
     const historySnapshot = buildHistorySnapshot(baseMessages, aiMaxHistoryTurns);
@@ -204,11 +386,15 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     setLoading(true);
     setScrapingDomains([]);
     setLoadingStep(
-      audioInput || (useWebScrape && !isFastDirectRequest) ? 'refining' : 'answering'
+      isSilentRecoveryRetry
+        ? 'syncing'
+        : audioInput || (useWebScrape && !isFastDirectRequest)
+          ? 'refining'
+          : 'answering'
     );
 
     const apiAttachments = buildApiAttachments(attachmentsToSend);
-    const streamingMsgId = `ai-${Date.now()}`;
+    const streamingMsgId = existingAssistantMsgId || `ai-${Date.now()}`;
     let streamMessageCreated = false;
 
     const sseAcc: SseStreamAccumulator = {
@@ -284,17 +470,28 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     };
 
     // Create the pending assistant bubble immediately so live stage status appears inline
-    upsertStreamingAssistantMessage({ text: '', isStreaming: true });
+    upsertStreamingAssistantMessage({
+      text: '',
+      isStreaming: true,
+      isSyncing: Boolean(isSilentRecoveryRetry),
+      isError: false,
+    });
 
     if (activeRequestAbortRef.current) {
       activeRequestAbortRef.current.abort();
+    }
+    if (recoveryAbortRef.current) {
+      recoveryAbortRef.current.abort();
+      recoveryAbortRef.current = null;
     }
     const requestAbortController = new AbortController();
     activeRequestAbortRef.current = requestAbortController;
     userAbortedAgentRef.current = false;
 
     // Phase 4 Slash Skill Parsing & 6-Layer System Prompt Composition
-    const parsedSkill = parseSlashSkill(rawPrompt);
+    const parsedSkill = rawPrompt.startsWith('/')
+      ? (await import('../../skills/registry')).parseSlashSkill(rawPrompt)
+      : null;
     if (parsedSkill) {
       setActiveSkill(parsedSkill.skill);
     }
@@ -311,18 +508,22 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
         isStreaming: false,
       });
       setLoading(false);
+      isSubmittingRef.current = false;
       return;
     }
 
-    const projectCtx = projectContextStore.getContext(curSessionId);
-    const composedSystemPrompt = buildSystemPrompt({
-      userTier: spiderActor.tier,
-      language: isRtl ? 'fa' : 'en',
-      projectContext: projectCtx.enabled ? projectCtx : null,
-      activeSkillId: activeSkill?.id || parsedSkill?.skill.id,
-      autoEngineeringDisciplines: autoDisciplinesEnabled,
-      promptText: rawPrompt,
-    });
+    const getFullComposedSystemPrompt = async () => {
+      const projectCtx = projectContextStore.getContext(curSessionId);
+      const { buildSystemPrompt } = await import('../../skills/systemPromptComposer');
+      return buildSystemPrompt({
+        userTier: spiderActor.tier,
+        language: isRtl ? 'fa' : 'en',
+        projectContext: projectCtx.enabled ? projectCtx : null,
+        activeSkillId: activeSkill?.id || parsedSkill?.skill.id,
+        autoEngineeringDisciplines: autoDisciplinesEnabled,
+        promptText: rawPrompt,
+      });
+    };
 
     // Phase 3 Modular Zero-Timeout Orchestration Modes
     const activeSpecializedMode: SpecializedModeId | null =
@@ -335,36 +536,195 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
         : null);
 
     if (activeSpecializedMode) {
-      await runSpecializedOrchestrationMode({
-        mode: activeSpecializedMode,
-        rawPrompt,
-        composedSystemPrompt,
-        historySnapshot,
-        attachmentsToSend,
-        spiderActor,
-        originAuth,
-        isRtl,
-        language,
-        routingMode: aiRoutingMode,
-        pageContext: buildPageContext(),
-        academicConfig,
-        resumeJobId,
-        requestAbortController,
-        activeRequestAbortRef,
-        agentConfirmResolverRef,
-        orchestrationJobPromptsRef,
-        streamingMsgId,
-        targetSessionId,
-        messagesWithUser,
-        initialOrchestrationData: sseAcc.streamedOrchestrationData,
-        canUpdateLiveView,
-        upsertStreamingAssistantMessage,
-        setMessages,
-        setLoading,
-        persistSessionMessages,
-        maybeAutoOpenArtifactsFromMessage,
-        openGuestAuthModal,
-      });
+      try {
+        const [{ runSpecializedOrchestrationMode }, composedSystemPrompt] =
+          await Promise.all([
+            import('./chatOrchestrationRunner'),
+            getFullComposedSystemPrompt(),
+          ]);
+        await runSpecializedOrchestrationMode({
+          mode: activeSpecializedMode,
+          rawPrompt,
+          composedSystemPrompt,
+          historySnapshot,
+          attachmentsToSend,
+          spiderActor,
+          originAuth,
+          isRtl,
+          language,
+          routingMode: aiRoutingMode,
+          pageContext: buildPageContext(),
+          academicConfig,
+          resumeJobId,
+          requestAbortController,
+          activeRequestAbortRef,
+          agentConfirmResolverRef,
+          orchestrationJobPromptsRef,
+          streamingMsgId,
+          targetSessionId,
+          messagesWithUser,
+          initialOrchestrationData: sseAcc.streamedOrchestrationData,
+          canUpdateLiveView,
+          upsertStreamingAssistantMessage,
+          setMessages,
+          setLoading,
+          persistSessionMessages,
+          maybeAutoOpenArtifactsFromMessage,
+          openGuestAuthModal,
+        });
+      } finally {
+        isSubmittingRef.current = false;
+      }
+      return;
+    }
+
+    const canUseByokDirect =
+      isByokActive(byokConfig) &&
+      !activeSpecializedMode &&
+      !isAnyOrchestrationMode(resolvedChatModel) &&
+      !useWebScrape &&
+      !audioInput &&
+      !attachmentsToSend.length &&
+      !useDocumentFormat;
+
+    if (canUseByokDirect && byokConfig) {
+      setByokNotice(null);
+      setTrafficNotice(null);
+      const providerMeta = BYOK_PROVIDER_META[byokConfig.provider];
+      const byokMessages = [
+        ...historySnapshot.map((h) => ({
+          role: (h.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+          content: h.text,
+        })),
+        { role: 'user' as const, content: rawPrompt },
+      ];
+      const projectCtx = projectContextStore.getContext(curSessionId);
+      const hasCustomContextOrSkill =
+        Boolean(activeSkill?.id || parsedSkill?.skill.id) ||
+        autoDisciplinesEnabled ||
+        (projectCtx.enabled &&
+          (projectCtx.glossary.length > 0 || projectCtx.adrs.length > 0));
+      const byokSystemPrompt =
+        isFastDirectRequest && !hasCustomContextOrSkill
+          ? isRtl
+            ? 'تو دستیار هوشمند وب‌سایت پارسا وکیلی هستی. مستقیم، دقیق و به زبان پیام کاربر (فارسی یا انگلیسی) پاسخ بده.'
+            : "You are the AI assistant for Parsa Vakili's website. Reply directly, accurately, and in the user's active language (English or Persian)."
+          : await getFullComposedSystemPrompt();
+      let byokAccumulated = '';
+      try {
+        const { streamByokChat } = await import('../../features/byok/streamClient');
+        const result = await streamByokChat({
+          config: byokConfig,
+          messages: byokMessages,
+          systemPrompt: byokSystemPrompt,
+          uiLocale: language,
+          signal: requestAbortController.signal,
+          onDelta: (chunk) => {
+            byokAccumulated += chunk;
+            if (canUpdateLiveView()) {
+              upsertStreamingAssistantMessage({
+                text: byokAccumulated,
+                isStreaming: true,
+                isSyncing: false,
+                isError: false,
+              });
+            }
+          },
+        });
+        const finalText = (result.text || byokAccumulated).trim();
+        const finalMsg: ChatMessage = {
+          id: streamingMsgId,
+          role: 'assistant',
+          text:
+            finalText ||
+            (isRtl
+              ? 'پاسخی از مدل دریافت نشد. لطفاً دوباره تلاش کنید.'
+              : 'No response text received from the provider. Please try again.'),
+          isStreaming: false,
+          isSyncing: false,
+          isError: !finalText,
+        };
+        const messagesWithReply = [...messagesWithUser, finalMsg];
+        if (canUpdateLiveView()) {
+          setMessages(messagesWithReply);
+          if (finalText) {
+            maybeAutoOpenArtifactsFromMessage(finalMsg.id, finalMsg.text);
+          }
+        }
+        const stillSameUser =
+          authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
+          authStateRef.current.userId === originAuth.userId;
+        if (stillSameUser && originAuth.isAuthenticated && originAuth.userId) {
+          persistSessionMessages(
+            targetSessionId,
+            messagesWithReply,
+            true,
+            originAuth.userId
+          );
+        }
+      } catch (err) {
+        const wasAborted =
+          userAbortedAgentRef.current ||
+          requestAbortController.signal.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError');
+        if (wasAborted) {
+          if (canUpdateLiveView()) {
+            if (byokAccumulated.trim()) {
+              upsertStreamingAssistantMessage({
+                text: byokAccumulated.trim(),
+                isStreaming: false,
+                isSyncing: false,
+              });
+            } else {
+              setMessages(messagesWithUser);
+            }
+          }
+        } else if (
+          err instanceof Error &&
+          err.name === 'ByokStreamError' &&
+          (err as Error & { isKeyOrQuotaError?: boolean }).isKeyOrQuotaError
+        ) {
+          const byokErr = err as Error & {
+            status: number;
+            provider: keyof typeof BYOK_PROVIDER_META;
+          };
+          const isAuthErr = byokErr.status === 401 || byokErr.status === 403;
+          setByokNotice({
+            status: byokErr.status,
+            provider: byokErr.provider,
+            messageFa: isAuthErr
+              ? `کلید شخصی ${providerMeta.nameFa} نامعتبر است یا دسترسی ندارد (HTTP ${byokErr.status}). کلید را بررسی کنید یا به سرور سایت برگردید.`
+              : `سهمیه یا محدودیت نرخ کلید شخصی ${providerMeta.nameFa} پر شده است (HTTP 429). کمی صبر کنید یا به سرور سایت برگردید.`,
+            messageEn: isAuthErr
+              ? `Your personal ${providerMeta.nameEn} API key was rejected (HTTP ${byokErr.status}). Verify the key or switch back to the site pool.`
+              : `Your personal ${providerMeta.nameEn} API key hit its rate/quota limit (HTTP 429). Wait briefly or switch back to the site pool.`,
+          });
+          if (canUpdateLiveView()) {
+            setMessages(messagesWithUser);
+          }
+        } else {
+          const detail = err instanceof Error ? err.message : String(err);
+          const errMsg: ChatMessage = {
+            id: streamingMsgId,
+            role: 'assistant',
+            text: isRtl
+              ? `خطا در اتصال مستقیم با کلید شخصی (${providerMeta.nameFa}): ${detail}`
+              : `Direct BYOK connection error (${providerMeta.nameEn}): ${detail}`,
+            isStreaming: false,
+            isError: true,
+          };
+          if (canUpdateLiveView()) {
+            setMessages([...messagesWithUser, errMsg]);
+          }
+        }
+      } finally {
+        if (activeRequestAbortRef.current === requestAbortController) {
+          activeRequestAbortRef.current = null;
+        }
+        setLoading(false);
+        setLoadingStep('answering');
+        isSubmittingRef.current = false;
+      }
       return;
     }
 
@@ -386,7 +746,6 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       pageContext: buildPageContext(),
       useWebScrape,
       useArtifactMode,
-      useCuoptSkills,
       useDocumentFormat,
       isAcademicMode,
       academicConfig,
@@ -398,6 +757,10 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       useWebScrape ||
       isAnyOrchestrationMode(resolvedChatModel) ||
       Boolean(audioInput);
+    const composedSystemPrompt =
+      isFastDirectRequest && !activeSkill && !parsedSkill
+        ? ''
+        : await getFullComposedSystemPrompt();
     const initialRouteDecision = resolveAiBackendTarget({
       apiPath: '/api/ai/chat',
       routingMode: aiRoutingMode,
@@ -406,7 +769,6 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       isPipeline: isPipelineRequest,
       thinkingLevel: aiThinkingLevel,
       webScrape: useWebScrape,
-      cuoptSkills: useCuoptSkills,
       hasAudio: Boolean(audioInput),
       historyCount: historySnapshot.length,
       attachmentCount: apiAttachments.length,
@@ -418,6 +780,152 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       ? initialRouteDecision.labelFa
       : initialRouteDecision.labelEn;
     let routeFailoverNotice: string | undefined;
+
+    let activeJobId = generateClientJobId();
+    let activeResumeToken: string | undefined;
+    let activeBackendBaseUrl =
+      initialRouteDecision.primary === 'render' ? getLongAiApiBaseUrl() : '';
+    let enteredBackgroundSync = false;
+
+    const persistPendingJobNow = () => {
+      const nowMs = Date.now();
+      savePendingChatJob({
+        jobId: activeJobId,
+        resumeToken: activeResumeToken,
+        conversationId: targetSessionId,
+        userMessageId: activeUserMsg.id,
+        userMessageText: activeUserMsg.text,
+        assistantMessageId: streamingMsgId,
+        backendBaseUrl: activeBackendBaseUrl,
+        promptPayload: !audioInput
+          ? {
+              rawPrompt,
+              language,
+              selectedModel,
+              webScrape: useWebScrape,
+              artifactMode: useArtifactMode,
+              history: historySnapshot,
+            }
+          : undefined,
+        startedAt: nowMs,
+        updatedAt: nowMs,
+        retriedOnce: Boolean(isSilentRecoveryRetry),
+      });
+    };
+
+    const syncJobIdentity = (nextJobId?: string | null, nextResumeToken?: string | null) => {
+      const cleanId = typeof nextJobId === 'string' && nextJobId.trim() ? nextJobId.trim() : '';
+      const cleanToken =
+        typeof nextResumeToken === 'string' && nextResumeToken.trim()
+          ? nextResumeToken.trim()
+          : '';
+      if (!cleanId && !cleanToken) return;
+      const prevJobId = activeJobId;
+      if (cleanId) activeJobId = cleanId;
+      if (cleanToken) activeResumeToken = cleanToken;
+      if (activeJobRef.current && activeJobRef.current.assistantMessageId === streamingMsgId) {
+        activeJobRef.current = {
+          ...activeJobRef.current,
+          jobId: activeJobId,
+          resumeToken: activeResumeToken,
+          backendBaseUrl: activeBackendBaseUrl,
+        };
+      }
+      updatePendingChatJob(prevJobId, {
+        ...(cleanId ? { nextJobId: cleanId } : {}),
+        ...(cleanToken ? { resumeToken: cleanToken } : {}),
+        backendBaseUrl: activeBackendBaseUrl,
+      });
+    };
+
+    const clearActivePendingJob = () => {
+      removePendingChatJob(activeJobId);
+      removePendingChatJob(streamingMsgId);
+      if (activeJobRef.current?.assistantMessageId === streamingMsgId) {
+        activeJobRef.current = null;
+      }
+    };
+
+    const transitionToBackgroundSync = () => {
+      enteredBackgroundSync = true;
+      if (activeJobRef.current && activeJobRef.current.assistantMessageId === streamingMsgId) {
+        activeJobRef.current = {
+          ...activeJobRef.current,
+          liveStreamActive: false,
+        };
+      } else {
+        activeJobRef.current = {
+          jobId: activeJobId,
+          resumeToken: activeResumeToken,
+          backendBaseUrl: activeBackendBaseUrl,
+          assistantMessageId: streamingMsgId,
+          liveStreamActive: false,
+        };
+      }
+      updatePendingChatJob(activeJobId, {
+        resumeToken: activeResumeToken,
+        backendBaseUrl: activeBackendBaseUrl,
+      });
+      if (canUpdateLiveView()) {
+        setLoadingStep('syncing');
+        upsertStreamingAssistantMessage({
+          text: sseAcc.accumulatedText,
+          isStreaming: true,
+          isSyncing: true,
+          isError: false,
+          chatJobId: activeJobId,
+        });
+      }
+      if (
+        authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
+        authStateRef.current.userId === originAuth.userId &&
+        originAuth.isAuthenticated &&
+        originAuth.userId
+      ) {
+        const syncingPlaceholder: ChatMessage = {
+          id: streamingMsgId,
+          role: 'assistant',
+          text: sseAcc.accumulatedText,
+          isStreaming: true,
+          isSyncing: true,
+          isError: false,
+          chatJobId: activeJobId,
+          webScrapeUsed: useWebScrape,
+          ...(sseAcc.streamedIntent ? { intent: sseAcc.streamedIntent } : {}),
+          ...(sseAcc.streamedRefinedPrompt
+            ? { refinedPrompt: sseAcc.streamedRefinedPrompt }
+            : {}),
+          ...(sseAcc.streamedDebugMeta ? { debugMeta: sseAcc.streamedDebugMeta } : {}),
+          ...(sseAcc.streamedWebMedia ? { webMedia: sseAcc.streamedWebMedia } : {}),
+          ...(sseAcc.streamedOrchestrationData
+            ? { orchestrationData: sseAcc.streamedOrchestrationData }
+            : {}),
+        };
+        persistSessionMessages(
+          targetSessionId,
+          [...messagesWithUser, syncingPlaceholder],
+          false,
+          originAuth.userId
+        );
+      }
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState !== 'hidden' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        window.setTimeout(() => {
+          void recoverPendingChatJobsRef.current();
+        }, 350);
+      }
+    };
+
+    activeJobRef.current = {
+      jobId: activeJobId,
+      backendBaseUrl: activeBackendBaseUrl,
+      assistantMessageId: streamingMsgId,
+      liveStreamActive: true,
+    };
+    persistPendingJobNow();
 
     const tryApplyGeminiFailover = async (): Promise<boolean> => {
       if (
@@ -431,7 +939,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       }
       return executeClientGeminiFailover({
         rawPrompt,
-        composedSystemPrompt,
+        composedSystemPrompt: composedSystemPrompt || (await getFullComposedSystemPrompt()),
         historySnapshot,
         language,
         pageContext: baseRequestPayload.pageContext,
@@ -472,6 +980,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           ...baseRequestPayload,
           systemPrompt: composedSystemPrompt,
           stream: true,
+          clientJobId: activeJobId,
         },
         authToken: originAuth.authToken ?? undefined,
         accept: 'text/event-stream, application/json',
@@ -483,8 +992,13 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
         historyCount: historySnapshot.length,
         attachmentCount: apiAttachments.length,
         promptChars: rawPrompt.length + composedSystemPrompt.length,
-        onRouteResolved: (nextRoutePath, _target, decision) => {
+        onRouteResolved: (nextRoutePath, target, decision) => {
           activeRoutePath = nextRoutePath;
+          activeBackendBaseUrl = target === 'render' ? getLongAiApiBaseUrl() : '';
+          if (activeJobRef.current && activeJobRef.current.assistantMessageId === streamingMsgId) {
+            activeJobRef.current.backendBaseUrl = activeBackendBaseUrl;
+          }
+          updatePendingChatJob(activeJobId, { backendBaseUrl: activeBackendBaseUrl });
           if (decision) {
             activeRouteReasonCode = decision.reasonCode;
             activeRouteReasonLabel = isRtl ? decision.labelFa : decision.labelEn;
@@ -496,6 +1010,11 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           }
         },
       });
+
+      syncJobIdentity(
+        res.headers.get('x-chat-job-id'),
+        res.headers.get('x-chat-resume-token')
+      );
 
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       const stillSameUser =
@@ -514,6 +1033,14 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
             setScrapingDomains,
             applyTranscribedVoiceText,
             upsertStreamingAssistantMessage,
+            onJobMeta: ({ jobId, resumeToken }) => {
+              syncJobIdentity(jobId, resumeToken);
+            },
+            onQueueUpdate: (nextQueue) => {
+              if (canUpdateLiveView()) {
+                setQueueState(nextQueue);
+              }
+            },
             streamMessageCreated,
             resolvedChatModel,
           });
@@ -528,6 +1055,26 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
 
         const streamError = receivedError as AiSseErrorPayload | null;
         if (streamError) {
+          clearActivePendingJob();
+          setQueueState(null);
+          const trafficErr = classifyTrafficNotice({
+            code: streamError.code,
+            messageFa: streamError.messageFa,
+            messageEn: streamError.messageEn,
+            error: streamError.error,
+            retryAfterSec: streamError.retryAfterSec,
+            retryPrompt: rawPrompt,
+          });
+          if (trafficErr) {
+            setTrafficNotice(trafficErr);
+            if (trafficErr.code !== 'CLIENT_BLOCKED') {
+              setQuotaCooldownSec(trafficErr.retryAfterSec);
+            }
+            if (canUpdateLiveView()) {
+              setMessages(messagesWithUser);
+            }
+            return;
+          }
           if (
             streamError.code !== 'GUEST_LIMIT_REACHED' &&
             streamError.code !== 'PAYLOAD_TOO_LARGE_VERCEL' &&
@@ -558,6 +1105,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
             setMessages([...messagesWithUser, errChatMessage]);
           }
         } else if (receivedDone && receivedDonePayload) {
+          clearActivePendingJob();
           const finalMsg = buildFinalAssistantMessage({
             streamingMsgId,
             payload: receivedDonePayload,
@@ -588,13 +1136,23 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
               originAuth.userId
             );
           }
+        } else if (
+          !receivedDone &&
+          !userAbortedAgentRef.current &&
+          (Boolean(activeResumeToken) ||
+            (typeof document !== 'undefined' && document.visibilityState === 'hidden'))
+        ) {
+          // Stream closed before `done` while server job is still running or finished in background.
+          transitionToBackgroundSync();
         } else if (!receivedDone && sseAcc.accumulatedText.trim()) {
-          // Graceful finalization if stream closed right after last delta
+          clearActivePendingJob();
+          // Graceful finalization if stream closed right after last delta without a resumable token
           const fallbackMsg: ChatMessage = {
             id: streamingMsgId,
             role: 'assistant',
             text: sseAcc.accumulatedText.trim(),
             isStreaming: false,
+            isSyncing: false,
             intent: sseAcc.streamedIntent,
             refinedPrompt: sseAcc.streamedRefinedPrompt,
             webScrapeUsed: useWebScrape,
@@ -621,6 +1179,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           !sseAcc.accumulatedText.trim() &&
           !userAbortedAgentRef.current
         ) {
+          clearActivePendingJob();
           // SSE connection dropped before producing any text — retry once via standard JSON
           await executeJsonFallbackRequest({
             baseRequestPayload,
@@ -673,6 +1232,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           });
         }
       } else {
+        clearActivePendingJob();
         const dataJson = (await res
           .json()
           .catch(() => null)) as AiChatJsonResponse | null;
@@ -685,6 +1245,28 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
               setMessages(baseMessages);
             }
             openGuestAuthModal();
+            return;
+          }
+          const headerRetry = Number(res.headers.get('retry-after') || '');
+          const trafficErr = classifyTrafficNotice({
+            httpStatus: res.status,
+            code: dataJson?.code,
+            messageFa: dataJson?.messageFa,
+            messageEn: dataJson?.messageEn,
+            error: dataJson?.error,
+            retryAfterSec:
+              dataJson?.retryAfterSec ??
+              (Number.isFinite(headerRetry) && headerRetry > 0 ? headerRetry : undefined),
+            retryPrompt: rawPrompt,
+          });
+          if (trafficErr) {
+            setTrafficNotice(trafficErr);
+            if (trafficErr.code !== 'CLIENT_BLOCKED') {
+              setQuotaCooldownSec(trafficErr.retryAfterSec);
+            }
+            if (stillSameUser && activeSessionIdRef.current === targetSessionId) {
+              setMessages(messagesWithUser);
+            }
             return;
           }
           if (
@@ -754,6 +1336,8 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
             text:
               dataJson?.reply ||
               (isRtl ? 'پاسخی دریافت نشد.' : 'No response received.'),
+            isStreaming: false,
+            isSyncing: false,
             intent: dataJson?.intent,
             refinedPrompt: dataJson?.refinedPrompt,
             ...(dataJson?.debugMeta ? { debugMeta: dataJson.debugMeta } : {}),
@@ -777,7 +1361,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
           }
         }
       }
-    } catch {
+    } catch (streamErr: unknown) {
       const stillSameUser =
         authStateRef.current.isAuthenticated === originAuth.isAuthenticated &&
         authStateRef.current.userId === originAuth.userId;
@@ -787,6 +1371,23 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       if (isSuperseded) {
         return;
       }
+
+      const isDocHidden =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      const isBackgroundDisconnect = isLikelyBackgroundDisconnectError(
+        streamErr,
+        userAbortedAgentRef.current,
+        isDocHidden
+      );
+
+      if (isBackgroundDisconnect) {
+        // Suppress false network/abort errors when backgrounded, screen-locked, or switching apps.
+        // Keep the pending job saved for up to 10 minutes and sync automatically on return.
+        transitionToBackgroundSync();
+        return;
+      }
+
+      clearActivePendingJob();
       if (!userAbortedAgentRef.current && (await tryApplyGeminiFailover().catch(() => false))) {
         return;
       }
@@ -798,6 +1399,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
                 ? {
                     ...m,
                     isStreaming: false,
+                    isSyncing: false,
                     orchestrationData: {
                       ...(m.orchestrationData ?? { mode: 'autonomous-agent' }),
                       mode: 'autonomous-agent',
@@ -833,14 +1435,397 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
         }
       }
     } finally {
+      isSubmittingRef.current = false;
       if (activeRequestAbortRef.current === requestAbortController) {
         activeRequestAbortRef.current = null;
-        setLoading(false);
-        setLoadingStep('answering');
-        setScrapingDomains([]);
+        if (!enteredBackgroundSync) {
+          setQueueState(null);
+          setLoading(false);
+          setLoadingStep('answering');
+          setScrapingDomains([]);
+        }
       }
     }
   };
+
+  const recoverPendingChatJobs = useCallback(async () => {
+    if (isRecoveringRef.current) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+
+    const { active, expired } = loadPendingChatJobs();
+
+    // Clear any stale syncing spinners for jobs older than 10 minutes (600,000 ms)
+    if (expired.length > 0) {
+      const expiredIds = new Set(expired.map((j) => j.assistantMessageId));
+      setMessages((prev) =>
+        prev
+          .map((m) => {
+            if (!expiredIds.has(m.id)) return m;
+            if (!m.text.trim()) return null;
+            return { ...m, isStreaming: false, isSyncing: false };
+          })
+          .filter((m): m is ChatMessage => m !== null)
+      );
+      if (active.length === 0 && !activeRequestAbortRef.current) {
+        setLoading(false);
+        setLoadingStep('answering');
+      }
+    }
+
+    if (active.length === 0) return;
+
+    const currentSessionId = activeSessionIdRef.current;
+    const job: PendingChatJobRecord | undefined =
+      active.find((entry) => entry.conversationId === currentSessionId) ??
+      (currentSessionId === 'guest-session' ? active[0] : undefined);
+    if (!job) return;
+
+    // Skip polling if a live foreground stream for this exact job is still connected
+    if (
+      activeJobRef.current &&
+      activeJobRef.current.jobId === job.jobId &&
+      activeJobRef.current.liveStreamActive
+    ) {
+      return;
+    }
+
+    isRecoveringRef.current = true;
+    userAbortedAgentRef.current = false;
+    const pollAbortController = new AbortController();
+    recoveryAbortRef.current = pollAbortController;
+
+    activeJobRef.current = {
+      jobId: job.jobId,
+      resumeToken: job.resumeToken,
+      backendBaseUrl: job.backendBaseUrl,
+      assistantMessageId: job.assistantMessageId,
+      liveStreamActive: false,
+    };
+
+    const ensureSyncingPlaceholderVisible = () => {
+      setMessages((prev) => {
+        const hasAssistant = prev.some((m) => m.id === job.assistantMessageId);
+        const hasUser = job.userMessageId
+          ? prev.some((m) => m.id === job.userMessageId)
+          : true;
+        let next = [...prev];
+        if (!hasUser && job.userMessageId && job.userMessageText) {
+          next.push({
+            id: job.userMessageId,
+            role: 'user',
+            text: job.userMessageText,
+          });
+        }
+        if (hasAssistant) {
+          next = next.map((m) =>
+            m.id === job.assistantMessageId
+              ? { ...m, isStreaming: true, isSyncing: true, isError: false, chatJobId: job.jobId }
+              : m
+          );
+        } else {
+          next.push({
+            id: job.assistantMessageId,
+            role: 'assistant',
+            text: '',
+            isStreaming: true,
+            isSyncing: true,
+            isError: false,
+            chatJobId: job.jobId,
+          });
+        }
+        return next;
+      });
+    };
+
+    const triggerSilentFallbackRetry = async (): Promise<boolean> => {
+      if (job.retriedOnce || !job.promptPayload?.rawPrompt) {
+        return false;
+      }
+      removePendingChatJob(job.jobId);
+      removePendingChatJob(job.assistantMessageId);
+      if (activeJobRef.current?.jobId === job.jobId) {
+        activeJobRef.current = null;
+      }
+
+      const currentMsgs = messagesRef.current;
+      const userIdx = job.userMessageId
+        ? currentMsgs.findIndex((m) => m.id === job.userMessageId)
+        : -1;
+      const baseMsgs =
+        userIdx >= 0
+          ? currentMsgs.slice(0, userIdx)
+          : currentMsgs.filter((m) => m.id !== job.assistantMessageId);
+      const userMessage: ChatMessage =
+        userIdx >= 0
+          ? currentMsgs[userIdx]
+          : {
+              id: job.userMessageId || `user-${Date.now()}`,
+              role: 'user',
+              text: job.userMessageText || job.promptPayload.rawPrompt,
+            };
+
+      isRecoveringRef.current = false;
+      recoveryAbortRef.current = null;
+
+      await executeChatRequest({
+        rawPrompt: job.promptPayload.rawPrompt,
+        baseMessages: baseMsgs,
+        userMsg: userMessage,
+        attachmentsToSend: [],
+        existingAssistantMsgId: job.assistantMessageId,
+        isSilentRecoveryRetry: true,
+      });
+      return true;
+    };
+
+    try {
+      ensureSyncingPlaceholderVisible();
+      setLoading(true);
+      setLoadingStep('syncing');
+
+      if (!job.resumeToken) {
+        const retried = await triggerSilentFallbackRetry();
+        if (!retried) {
+          removePendingChatJob(job.jobId);
+          setMessages((prev) =>
+            prev
+              .map((m) =>
+                m.id === job.assistantMessageId
+                  ? m.text.trim()
+                    ? { ...m, isStreaming: false, isSyncing: false }
+                    : null
+                  : m
+              )
+              .filter((m): m is ChatMessage => m !== null)
+          );
+          setLoading(false);
+          setLoadingStep('answering');
+        }
+        return;
+      }
+
+      while (!pollAbortController.signal.aborted && !userAbortedAgentRef.current) {
+        if (isPendingChatJobExpired(job, Date.now())) {
+          removePendingChatJob(job.jobId);
+          activeJobRef.current = null;
+          setMessages((prev) =>
+            prev
+              .map((m) =>
+                m.id === job.assistantMessageId
+                  ? m.text.trim()
+                    ? { ...m, isStreaming: false, isSyncing: false }
+                    : null
+                  : m
+              )
+              .filter((m): m is ChatMessage => m !== null)
+          );
+          setLoading(false);
+          setLoadingStep('answering');
+          return;
+        }
+
+        if (
+          (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)
+        ) {
+          // Pause silently while hidden/offline; next visibility/online event resumes polling.
+          return;
+        }
+
+        const pollRes = await pollRemoteChatJob({
+          backendBaseUrl: job.backendBaseUrl,
+          jobId: job.jobId,
+          resumeToken: job.resumeToken,
+          signal: pollAbortController.signal,
+        });
+
+        if (pollAbortController.signal.aborted || userAbortedAgentRef.current) {
+          return;
+        }
+
+        if (!pollRes.ok) {
+          if (pollRes.networkError) {
+            // Keep pending job & calm syncing state; next online/focus event retries.
+            return;
+          }
+          if (pollRes.notFound) {
+            const existingMsg = messagesRef.current.find(
+              (m) => m.id === job.assistantMessageId
+            );
+            if (!existingMsg?.text?.trim()) {
+              const retried = await triggerSilentFallbackRetry();
+              if (retried) return;
+            }
+          }
+          removePendingChatJob(job.jobId);
+          activeJobRef.current = null;
+          setMessages((prev) =>
+            prev
+              .map((m) =>
+                m.id === job.assistantMessageId
+                  ? m.text.trim()
+                    ? { ...m, isStreaming: false, isSyncing: false }
+                    : null
+                  : m
+              )
+              .filter((m): m is ChatMessage => m !== null)
+          );
+          setLoading(false);
+          setLoadingStep('answering');
+          return;
+        }
+
+        const { snapshot } = pollRes;
+        const patch = buildMessagePatchFromJobSnapshot(snapshot, isRtl);
+
+        let updatedMessagesSnapshot: ChatMessage[] | null = null;
+        setMessages((prev) => {
+          const exists = prev.some((m) => m.id === job.assistantMessageId);
+          const next = exists
+            ? prev.map((m) =>
+                m.id === job.assistantMessageId ? { ...m, ...patch } : m
+              )
+            : [
+                ...prev,
+                {
+                  id: job.assistantMessageId,
+                  role: 'assistant' as const,
+                  text: patch.text ?? '',
+                  ...patch,
+                },
+              ];
+          updatedMessagesSnapshot = next;
+          return next;
+        });
+
+        if (snapshot.status === 'queued' || snapshot.status === 'running') {
+          if (snapshot.status === 'queued') {
+            setLoadingStep('queued');
+            setQueueState({
+              jobId: snapshot.jobId,
+              position: snapshot.queuePosition ?? 1,
+              estimatedWaitSec: snapshot.estimatedWaitSec ?? 5,
+            });
+          } else {
+            setQueueState(null);
+            setLoadingStep('syncing');
+          }
+          updatePendingChatJob(job.jobId, { updatedAt: Date.now() });
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(resolve, PENDING_CHAT_JOB_POLL_INTERVAL_MS);
+            pollAbortController.signal.addEventListener(
+              'abort',
+              () => {
+                window.clearTimeout(timer);
+                resolve();
+              },
+              { once: true }
+            );
+          });
+          continue;
+        }
+
+        // Terminal status: done | error | cancelled
+        setQueueState(null);
+        removePendingChatJob(job.jobId);
+        removePendingChatJob(job.assistantMessageId);
+        activeJobRef.current = null;
+        setLoading(false);
+        setLoadingStep('answering');
+
+        if (snapshot.status === 'done') {
+          if (patch.text) {
+            maybeAutoOpenArtifactsFromMessage(job.assistantMessageId, patch.text);
+          }
+          const guestRem = snapshot.metadata?.guestRemaining;
+          if (!authStateRef.current.isAuthenticated && typeof guestRem === 'number') {
+            setGuestRemaining(Math.max(0, guestRem));
+            if (guestRem <= 0) {
+              markGuestQuotaUsedInBrowser();
+            }
+          }
+          if (
+            authStateRef.current.isAuthenticated &&
+            authStateRef.current.userId &&
+            updatedMessagesSnapshot
+          ) {
+            persistSessionMessages(
+              job.conversationId,
+              updatedMessagesSnapshot,
+              true,
+              authStateRef.current.userId
+            );
+          }
+        }
+        return;
+      }
+    } finally {
+      if (recoveryAbortRef.current === pollAbortController) {
+        recoveryAbortRef.current = null;
+      }
+      isRecoveringRef.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRtl, persistSessionMessages, setGuestRemaining, setMessages]);
+
+  recoverPendingChatJobsRef.current = recoverPendingChatJobs;
+
+  // Trigger auto-recovery on mount, visibilitychange (visible), window focus, and network online
+  useEffect(() => {
+    void recoverPendingChatJobsRef.current();
+
+    const handleResumeTrigger = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      void recoverPendingChatJobsRef.current();
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleResumeTrigger);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleResumeTrigger);
+      window.addEventListener('online', handleResumeTrigger);
+    }
+
+    // Periodic expiration guard while open so stale spinners never persist past 10 minutes
+    const expiryGuardTimer =
+      typeof window !== 'undefined'
+        ? window.setInterval(() => {
+            const { expired } = loadPendingChatJobs();
+            if (expired.length > 0) {
+              void recoverPendingChatJobsRef.current();
+            }
+          }, Math.min(30_000, PENDING_CHAT_JOB_TTL_MS))
+        : null;
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleResumeTrigger);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleResumeTrigger);
+        window.removeEventListener('online', handleResumeTrigger);
+        if (expiryGuardTimer !== null) {
+          window.clearInterval(expiryGuardTimer);
+        }
+      }
+    };
+  }, []);
+
+  // Re-check pending jobs whenever session hydration restores messages on reload/PWA reopen
+  useEffect(() => {
+    const { active } = loadPendingChatJobs();
+    if (active.length > 0 && !isRecoveringRef.current) {
+      void recoverPendingChatJobsRef.current();
+    }
+  }, [messages.length]);
 
   const sendVoiceMessage = async (voicePayload: ChatVoicePayload) => {
     if (guestLimitReached) {
@@ -862,7 +1847,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
 
   const handleRetryErrorMessage = async (errorIndex: number) => {
     if (loading || quotaCooldownSec > 0) return;
-    if (guestLimitReached) {
+    if (guestLimitReached && !isByokActive(byokConfig)) {
       openGuestAuthModal();
       return;
     }
@@ -890,6 +1875,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
 
     // Deterministic zero-token `/crawl <url> --depth=2 --max=15 --strategy=relevance`
     if (/^\/crawl(?:\s|$)/i.test(rawText)) {
+      const { parseCrawlCommandArgs } = await import('../../services/scraper');
       const parsedCrawl = parseCrawlCommandArgs(rawText);
       setToolsMenuOpen(false);
       setSpiderPopoverOpen(false);
@@ -902,12 +1888,14 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       return;
     }
 
-    if (guestLimitReached) {
+    if (guestLimitReached && !isByokActive(byokConfig)) {
       openGuestAuthModal();
       return;
     }
     const attachmentsToSend = textToSend ? [] : pendingAttachments;
-    if ((!rawText && attachmentsToSend.length === 0) || loading) return;
+    if ((!rawText && attachmentsToSend.length === 0) || loading || isSubmittingRef.current) {
+      return;
+    }
 
     setToolsMenuOpen(false);
     setSpiderPopoverOpen(false);
@@ -944,7 +1932,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
 
   const handleSaveEditedMessage = async (messageId: string) => {
     if (loading) return;
-    if (guestLimitReached) {
+    if (guestLimitReached && !isByokActive(byokConfig)) {
       cancelEditingMessage();
       openGuestAuthModal();
       return;
@@ -1028,6 +2016,19 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     [isRtl, loading]
   );
 
+  const retryAfterTrafficNotice = useCallback(() => {
+    if (!trafficNotice || trafficNotice.retryAfterSec > 0 || loading || isSubmittingRef.current) {
+      return;
+    }
+    const prompt = trafficNotice.retryPrompt;
+    setTrafficNotice(null);
+    setQuotaCooldownSec(0);
+    if (prompt) {
+      void sendMessage(prompt);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trafficNotice, loading]);
+
   return {
     loading,
     loadingStep,
@@ -1035,6 +2036,12 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     orchestratingSpecialists,
     quotaCooldownSec,
     setQuotaCooldownSec,
+    queueState,
+    trafficNotice,
+    dismissTrafficNotice,
+    retryAfterTrafficNotice,
+    byokNotice,
+    dismissByokNotice,
     handleResolveAgentConfirmation,
     handleStopActiveOrchestration,
     executeChatRequest,

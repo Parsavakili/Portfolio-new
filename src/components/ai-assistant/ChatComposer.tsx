@@ -1,19 +1,17 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import {
-  BookOpen,
-  Bot,
   Bug,
-  Cpu,
+  Clock,
   FileText,
   Globe,
-  GraduationCap,
   Layers,
-  Link,
   Lock,
   Mic,
   Paperclip,
+  RotateCw,
   Send,
   Settings,
+  ShieldAlert,
   Sparkles,
   Square,
   X,
@@ -28,28 +26,32 @@ import {
   MAX_CHAT_ATTACHMENTS,
   type PendingChatAttachment,
 } from '../../utils/chatAttachmentUtils';
-import { isAcademicWriterModel } from '../../services/modelConfig';
+import { isAcademicWriterModel, isAnyOrchestrationMode } from '../../services/modelConfig';
 import type { AcademicPaperConfig } from '../../services/promptEngine';
-import type { AgenticDocumentFormat } from '../../utils/agenticDocumentExport';
-import type { NvidiaCuoptSkillId } from '../../services/nvidiaCuoptSkills';
-import type { ExtensionPreferences } from '../../services/extensions/extensionStore';
-import {
-  wrapUntrustedWebData,
-  type SpiderCrawlOptions,
-  type SpiderCrawlProgress,
-} from '../../services/scraper';
-import {
-  projectContextStore,
-  type ExternalSkillManifest,
-  type SkillDefinition,
-} from '../../skills';
-import { AcademicConfigBar } from '../AiOrchestrationPanels';
-import {
-  SpiderCrawlPanel,
-  SpiderQuickConfigPopover,
-} from '../chat/SpiderCrawlPanel';
-import { SlashCommandMenu, type SlashMenuItem } from '../skills';
+import type { AgenticDocumentFormat } from '../../utils/export/sharedTemplate';
+import { isByokActive } from '../../features/byok/storage';
+import type { ByokConfig, ByokNoticeState } from '../../features/byok/types';
+import type { SpiderCrawlOptions, SpiderCrawlProgress } from '../../services/scraper';
+import { projectContextStore } from '../../skills/projectContext';
+import type { SkillDefinition } from '../../skills/registry';
+import type { ExternalSkillManifest } from '../../skills/externalCatalog';
+import type { SlashMenuItem } from '../skills/SlashCommandMenu';
+import { resolveResponseLanguage } from '../../features/byok/responseLanguage';
 import { ToolsControlPopover } from './ToolsControlPopover';
+import type { ChatQueueState, ChatTrafficNotice } from './types';
+
+const LazyAcademicConfigBar = lazy(() =>
+  import('../AiOrchestrationPanels').then((m) => ({ default: m.AcademicConfigBar }))
+);
+const LazySpiderCrawlPanel = lazy(() =>
+  import('../chat/SpiderCrawlPanel').then((m) => ({ default: m.SpiderCrawlPanel }))
+);
+const LazySpiderQuickConfigPopover = lazy(() =>
+  import('../chat/SpiderCrawlPanel').then((m) => ({ default: m.SpiderQuickConfigPopover }))
+);
+const LazySlashCommandMenu = lazy(() =>
+  import('../skills/SlashCommandMenu').then((m) => ({ default: m.SlashCommandMenu }))
+);
 
 interface ChatComposerProps {
   isRtl: boolean;
@@ -57,6 +59,10 @@ interface ChatComposerProps {
   isDesktopViewport: boolean;
   loading: boolean;
   quotaCooldownSec: number;
+  queueState?: ChatQueueState | null;
+  trafficNotice?: ChatTrafficNotice | null;
+  onDismissTrafficNotice?: () => void;
+  onRetryTrafficNotice?: () => void;
   guestLimitReached: boolean;
   onOpenGuestAuthModal: () => void;
   input: string;
@@ -98,10 +104,8 @@ interface ChatComposerProps {
   toolsMenuRef: React.RefObject<HTMLDivElement | null>;
   toolsMenuOpen: boolean;
   setToolsMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  toolsPopoverTab: 'tools' | 'skills' | 'settings';
-  setToolsPopoverTab: React.Dispatch<
-    React.SetStateAction<'tools' | 'skills' | 'settings'>
-  >;
+  toolsPopoverTab: 'tools' | 'settings';
+  setToolsPopoverTab: React.Dispatch<React.SetStateAction<'tools' | 'settings'>>;
   webScrapeEnabled: boolean;
   setWebScrapeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   artifactModeEnabled: boolean;
@@ -110,27 +114,20 @@ interface ChatComposerProps {
   setInspectRefinedPrompt: React.Dispatch<React.SetStateAction<boolean>>;
   documentFormat: AgenticDocumentFormat | null;
   setDocumentFormat: React.Dispatch<React.SetStateAction<AgenticDocumentFormat | null>>;
-  activeCuoptSkills: NvidiaCuoptSkillId[];
-  setActiveCuoptSkills: React.Dispatch<React.SetStateAction<NvidiaCuoptSkillId[]>>;
-  onToggleCuoptSkill: (skillId: NvidiaCuoptSkillId) => void;
   activeSkill: SkillDefinition | ExternalSkillManifest | null;
   setActiveSkill: React.Dispatch<
     React.SetStateAction<SkillDefinition | ExternalSkillManifest | null>
   >;
-  autoDisciplinesEnabled: boolean;
-  onToggleAutoDisciplines: () => void;
   currentSessionId: string;
   projectContextCount: { glossary: number; adrs: number };
   projectContextEnabled: boolean;
   onRefreshProjectContext: () => void;
-  extensionPreferences: ExtensionPreferences;
-  onSyncExtensionPreferences: (preferences: ExtensionPreferences) => void;
-  onUpdateExtensionPreferences: (patch: Partial<ExtensionPreferences>) => void;
-  onOpenProjectContext: () => void;
-  onOpenSkillStore: () => void;
-  onOpenAccountModal: () => void;
   onOpenPrivacyModal: () => void;
-  onOpenHelpModal: () => void;
+  byokConfig: ByokConfig;
+  onUpdateByokConfig: (next: ByokConfig) => void;
+  byokNotice?: ByokNoticeState | null;
+  onDismissByokNotice?: () => void;
+  onDisableByok?: () => void;
 }
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({
@@ -139,6 +136,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   isDesktopViewport,
   loading,
   quotaCooldownSec,
+  queueState,
+  trafficNotice,
+  onDismissTrafficNotice,
+  onRetryTrafficNotice,
   guestLimitReached,
   onOpenGuestAuthModal,
   input,
@@ -190,38 +191,34 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   setInspectRefinedPrompt,
   documentFormat,
   setDocumentFormat,
-  activeCuoptSkills,
-  setActiveCuoptSkills,
-  onToggleCuoptSkill,
   activeSkill,
   setActiveSkill,
-  autoDisciplinesEnabled,
-  onToggleAutoDisciplines,
   currentSessionId,
   projectContextCount,
   projectContextEnabled,
   onRefreshProjectContext,
-  extensionPreferences,
-  onSyncExtensionPreferences,
-  onUpdateExtensionPreferences,
-  onOpenProjectContext,
-  onOpenSkillStore,
-  onOpenAccountModal,
   onOpenPrivacyModal,
-  onOpenHelpModal,
+  byokConfig,
+  onUpdateByokConfig,
+  byokNotice,
+  onDismissByokNotice,
+  onDisableByok,
 }) => {
+  const byokActive = isByokActive(byokConfig);
+  const resolvedModelId = selectedModel === 'auto' ? siteAiModel : selectedModel;
+  const effectiveGuestLimitReached = guestLimitReached && !byokActive;
+  const showByokServerToolNote =
+    byokActive &&
+    (webScrapeEnabled ||
+      isAnyOrchestrationMode(resolvedModelId) ||
+      Boolean(spiderProgress) ||
+      Boolean(documentFormat));
   const hasActiveTools =
     webScrapeEnabled ||
     artifactModeEnabled ||
     Boolean(documentFormat) ||
-    activeCuoptSkills.length > 0 ||
     inspectRefinedPrompt ||
     Boolean(activeSkill) ||
-    autoDisciplinesEnabled ||
-    extensionPreferences.tutorModeEnabled ||
-    extensionPreferences.practiceModeEnabled ||
-    extensionPreferences.citationVerifierEnabled ||
-    Boolean(extensionPreferences.activeAssistantId) ||
     (projectContextEnabled &&
       projectContextCount.glossary + projectContextCount.adrs > 0);
 
@@ -240,21 +237,17 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               : 'پاورپوینت'
         } که می‌خوای ایجنت برات بسازه رو بنویس...`
       : `Describe the ${documentFormat.toUpperCase()} document you want the AI agent to generate...`
-    : activeCuoptSkills.length > 0
+    : webScrapeEnabled
       ? isRtl
-        ? 'مسئله بهینه‌سازی (LP/MILP/VRP، پورتفولیو یا چندهدفه) را برای حل با NVIDIA cuOpt بنویس...'
-        : 'Describe your LP/MILP/VRP, portfolio, or multi-objective problem for NVIDIA cuOpt...'
-      : webScrapeEnabled
+        ? 'لینک سایت یا سوالت رو برای اسکرپ و جستجوی زنده اینترنت بنویس...'
+        : 'Paste a website URL or ask to scrape & search the live web...'
+      : artifactModeEnabled
         ? isRtl
-          ? 'لینک سایت یا سوالت رو برای اسکرپ و جستجوی زنده اینترنت بنویس...'
-          : 'Paste a website URL or ask to scrape & search the live web...'
-        : artifactModeEnabled
-          ? isRtl
-            ? 'نمودار، فلوچارت، شماتیک مدار یا وب‌ویو تعاملی که می‌خوای بکشه رو بنویس...'
-            : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
-          : isRtl
-            ? 'پیامتان را بنویسید...'
-            : composerPlaceholder || 'Write a message...';
+          ? 'نمودار، فلوچارت، شماتیک مدار یا وب‌ویو تعاملی که می‌خوای بکشه رو بنویس...'
+          : 'Describe the interactive chart, diagram, schematic, or WebView to build...'
+        : isRtl
+          ? 'پیامتان را بنویسید...'
+          : composerPlaceholder || 'Write a message...';
 
   return (
     <>
@@ -305,18 +298,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
             </button>
           )}
-          {activeCuoptSkills.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveCuoptSkills([])}
-              aria-label={isRtl ? 'پاک کردن مهارت‌های cuOpt' : 'Clear cuOpt skills'}
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <Cpu className="h-3 w-3 text-[#22C55E]" />
-              <span className="typo-code magma-mono">cuOpt {activeCuoptSkills.length}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
           {inspectRefinedPrompt && (
             <button
               type="button"
@@ -347,20 +328,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <X className="h-2.5 w-2.5 shrink-0 text-[#8E8E9E]" />
             </button>
           )}
-          {autoDisciplinesEnabled && (
-            <button
-              type="button"
-              onClick={onToggleAutoDisciplines}
-              aria-label={
-                isRtl ? 'خاموش کردن انضباط خودکار' : 'Turn off auto disciplines'
-              }
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <Cpu className="h-3 w-3 text-[#FF5A36]" />
-              <span>{isRtl ? 'انضباط خودکار' : 'Auto-discipline'}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
           {projectContextEnabled &&
             projectContextCount.glossary + projectContextCount.adrs > 0 && (
               <button
@@ -379,104 +346,207 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
               </button>
             )}
-          {extensionPreferences.activeAssistantId && (
-            <button
-              type="button"
-              onClick={() => onUpdateExtensionPreferences({ activeAssistantId: null })}
-              aria-label={
-                isRtl ? 'حذف دستیار انتخاب‌شده' : 'Clear selected assistant'
-              }
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <Bot className="h-3 w-3 text-[#FF5A36]" />
-              <span>{isRtl ? 'دستیار سفارشی' : 'Custom assistant'}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
-          {extensionPreferences.tutorModeEnabled && (
-            <button
-              type="button"
-              onClick={() => onUpdateExtensionPreferences({ tutorModeEnabled: false })}
-              aria-label={isRtl ? 'خاموش کردن حالت تدریس' : 'Turn off tutor mode'}
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <GraduationCap className="h-3 w-3 text-[#FF5A36]" />
-              <span>{isRtl ? 'تدریس' : 'Tutor'}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
-          {extensionPreferences.practiceModeEnabled && (
-            <button
-              type="button"
-              onClick={() => onUpdateExtensionPreferences({ practiceModeEnabled: false })}
-              aria-label={isRtl ? 'خاموش کردن حالت تمرین' : 'Turn off practice mode'}
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <BookOpen className="h-3 w-3 text-[#FF5A36]" />
-              <span>{isRtl ? 'تمرین' : 'Practice'}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
-          {extensionPreferences.citationVerifierEnabled && (
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateExtensionPreferences({ citationVerifierEnabled: false })
-              }
-              aria-label={
-                isRtl ? 'خاموش کردن بررسی ارجاعات' : 'Turn off citation checks'
-              }
-              className="magma-pill-3d inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] text-[#EAEAEE]"
-            >
-              <Link className="h-3 w-3 text-[#FF5A36]" />
-              <span>{isRtl ? 'ارجاع' : 'Citations'}</span>
-              <X className="h-2.5 w-2.5 text-[#8E8E9E]" />
-            </button>
-          )}
         </div>
       )}
 
-      {!guestLimitReached &&
-        isAcademicWriterModel(
-          selectedModel === 'auto' ? siteAiModel : selectedModel
-        ) && (
-          <AcademicConfigBar
-            config={academicConfig}
-            isRtl={isRtl}
-            disabled={loading}
-            onChange={setAcademicConfig}
-          />
+      {!effectiveGuestLimitReached &&
+        isAcademicWriterModel(resolvedModelId) && (
+          <Suspense fallback={null}>
+            <LazyAcademicConfigBar
+              config={academicConfig}
+              isRtl={isRtl}
+              disabled={loading}
+              onChange={setAcademicConfig}
+            />
+          </Suspense>
         )}
 
       {spiderProgress && (
-        <SpiderCrawlPanel
-          progress={spiderProgress}
-          isRtl={isRtl}
-          onPause={onPauseSpiderCrawl}
-          onResume={onResumeSpiderCrawl}
-          onStop={onStopSpiderCrawl}
-          onDismiss={onDismissSpiderCrawl}
-          onOpenAuth={onOpenGuestAuthModal}
-          onSynthesizeWithAi={(prog) => {
-            const contextBody =
-              prog.compressedContext?.markdownContext ||
-              prog.pages
-                .filter((p) => p.status === 'crawled')
-                .map((p) => `## ${p.title}\nSource: ${p.canonicalUrl}\n${p.markdown}`)
-                .join('\n\n')
-                .slice(0, 12_000);
-            if (!contextBody.trim()) return;
-            const safeBlock = wrapUntrustedWebData(prog.seedUrl, contextBody);
-            const promptText = isRtl
-              ? `لطفاً داده‌های استخراج‌شده از خزش وب (${prog.crawledCount} صفحه از ${prog.seedUrl}) را تحلیل، جمع‌بندی و نکات کلیدی آن را با ارجاع به آدرس صفحات ارائه بده:\n\n${safeBlock}`
-              : `Please analyze and synthesize the following crawled web dataset (${prog.crawledCount} pages from ${prog.seedUrl}), highlighting key findings and citing source URLs:\n\n${safeBlock}`;
-            void onSendMessage(promptText);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazySpiderCrawlPanel
+            progress={spiderProgress}
+            isRtl={isRtl}
+            onPause={onPauseSpiderCrawl}
+            onResume={onResumeSpiderCrawl}
+            onStop={onStopSpiderCrawl}
+            onDismiss={onDismissSpiderCrawl}
+            onOpenAuth={onOpenGuestAuthModal}
+            onSynthesizeWithAi={async (prog) => {
+              const contextBody =
+                prog.compressedContext?.markdownContext ||
+                prog.pages
+                  .filter((p) => p.status === 'crawled')
+                  .map((p) => `## ${p.title}\nSource: ${p.canonicalUrl}\n${p.markdown}`)
+                  .join('\n\n')
+                  .slice(0, 12_000);
+              if (!contextBody.trim()) return;
+              const { wrapUntrustedWebData } = await import('../../services/scraper');
+              const safeBlock = wrapUntrustedWebData(prog.seedUrl, contextBody);
+              const instruction = prog.extractionInstruction?.trim();
+              const synthLang = instruction
+                ? resolveResponseLanguage({
+                    userText: instruction,
+                    uiLocale: isRtl ? 'fa' : 'en',
+                  })
+                : isRtl
+                  ? 'fa'
+                  : 'en';
+              const promptText = instruction
+                ? synthLang === 'fa'
+                  ? `بر اساس داده‌های استخراج‌شده از ${prog.seedUrl} (${prog.crawledCount} صفحه)، دقیقاً این درخواست را اجرا کن:\n${instruction}\n\n${safeBlock}`
+                  : `Using the crawled web data from ${prog.seedUrl} (${prog.crawledCount} pages), fulfill this exact request:\n${instruction}\n\n${safeBlock}`
+                : synthLang === 'fa'
+                  ? `لطفاً داده‌های استخراج‌شده از خزش وب (${prog.crawledCount} صفحه از ${prog.seedUrl}) را با ارجاع به آدرس صفحات گزارش بده:\n\n${safeBlock}`
+                  : `Please report the key extracted findings from the following crawled web dataset (${prog.crawledCount} pages from ${prog.seedUrl}), citing source URLs:\n\n${safeBlock}`;
+              void onSendMessage(promptText);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {queueState && (
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          data-testid="ai-live-queue-banner"
+          className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-2.5 rounded-2xl border border-cyan-500/35 bg-[#0A1322] px-3 py-2 text-xs text-slate-100"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <span className="truncate font-medium tabular-nums">
+              {isRtl
+                ? `در صف پردازش هوشمند — نفر ${queueState.position} (زمان تقریبی: ${queueState.estimatedWaitSec} ثانیه)`
+                : `Queued for AI processing — #${queueState.position} (~${queueState.estimatedWaitSec}s wait)`}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="ai-queue-cancel-btn"
+            onClick={onStopActiveOrchestration}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-rose-400/50 hover:text-rose-200"
+          >
+            <X className="h-3 w-3" />
+            <span>{isRtl ? 'لغو' : 'Cancel'}</span>
+          </button>
+        </div>
+      )}
+
+      {trafficNotice && (
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          data-testid="ai-traffic-notice-banner"
+          className={`mx-3 mb-2 flex shrink-0 flex-col gap-2 rounded-2xl border px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+            trafficNotice.code === 'AI_MAINTENANCE' || trafficNotice.code === 'CLIENT_BLOCKED'
+              ? 'border-rose-500/40 bg-[#1B0D14] text-rose-100'
+              : 'border-amber-500/40 bg-[#1A140A] text-amber-100'
+          }`}
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <ShieldAlert
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                trafficNotice.code === 'AI_MAINTENANCE' || trafficNotice.code === 'CLIENT_BLOCKED'
+                  ? 'text-rose-400'
+                  : 'text-amber-400'
+              }`}
+            />
+            <div className="min-w-0 space-y-0.5">
+              <p className="leading-relaxed">
+                {isRtl ? trafficNotice.messageFa : trafficNotice.messageEn}
+              </p>
+              {trafficNotice.retryAfterSec > 0 && (
+                <p className="font-mono text-[11px] tabular-nums opacity-85">
+                  {isRtl
+                    ? `امکان تلاش مجدد تا ${trafficNotice.retryAfterSec} ثانیه دیگر`
+                    : `Retry available in ${trafficNotice.retryAfterSec}s`}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {trafficNotice.code !== 'CLIENT_BLOCKED' && onRetryTrafficNotice && (
+              <button
+                type="button"
+                data-testid="ai-traffic-retry-btn"
+                disabled={trafficNotice.retryAfterSec > 0 || loading}
+                onClick={onRetryTrafficNotice}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-white/[0.15] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RotateCw className="h-3 w-3" />
+                <span>
+                  {trafficNotice.retryAfterSec > 0
+                    ? `${trafficNotice.retryAfterSec}s`
+                    : isRtl
+                      ? 'تلاش مجدد'
+                      : 'Retry'}
+                </span>
+              </button>
+            )}
+            {onDismissTrafficNotice && (
+              <button
+                type="button"
+                onClick={onDismissTrafficNotice}
+                aria-label={isRtl ? 'بستن اعلان' : 'Dismiss notice'}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 text-slate-300 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {byokNotice && (
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          data-testid="ai-byok-notice-banner"
+          className="mx-3 mb-2 flex shrink-0 flex-col gap-2 rounded-2xl border border-amber-500/45 bg-[#1B130A] px-3 py-2.5 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <p className="min-w-0 leading-relaxed">
+              {isRtl ? byokNotice.messageFa : byokNotice.messageEn}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onDisableByok && (
+              <button
+                type="button"
+                data-testid="ai-byok-switch-back-btn"
+                onClick={onDisableByok}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25"
+              >
+                <span>
+                  {isRtl ? 'بازگشت به سرور سایت' : 'Switch back to site pool'}
+                </span>
+              </button>
+            )}
+            {onDismissByokNotice && (
+              <button
+                type="button"
+                onClick={onDismissByokNotice}
+                aria-label={isRtl ? 'بستن اعلان کلید شخصی' : 'Dismiss BYOK notice'}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 text-slate-300 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showByokServerToolNote && (
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          data-testid="ai-byok-server-tool-note"
+          className="mx-3 mb-1.5 rounded-xl border border-white/[0.08] bg-[#101018] px-3 py-1.5 text-[10.5px] text-[#B8B8C8]"
+        >
+          {isRtl
+            ? 'نکته: ابزارهای سروری (خزنده وب، ارکستراسیون، تولید سند و جستجوی وب) از مسیر سرور سایت اجرا می‌شوند و چت عادی مستقیم با کلید شخصی شما استریم می‌شود.'
+            : 'Note: Server-only tools (Spider crawl, Orchestration, Document gen, Web search) use the site backend; standard chat streams directly via your personal API key.'}
+        </div>
       )}
 
       {/* Input Composer (or Guest 1-Question Limit Gate) */}
-      {guestLimitReached ? (
+      {effectiveGuestLimitReached ? (
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
           data-testid="ai-guest-limit-gate"
@@ -606,20 +676,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             />
             <div className="relative w-full min-w-0">
               {slashMenuOpen && (
-                <SlashCommandMenu
-                  filter={slashFilter}
-                  selectedIndex={slashSelectedIndex}
-                  isRtl={isRtl}
-                  onSelect={onSelectSlashMenuItem}
-                  onMoveSelection={(direction, itemCount) => {
-                    setSlashSelectedIndex((prev) =>
-                      direction === 'down'
-                        ? (prev + 1) % itemCount
-                        : (prev - 1 + itemCount) % itemCount
-                    );
-                  }}
-                  onClose={() => setSlashMenuOpen(false)}
-                />
+                <Suspense fallback={null}>
+                  <LazySlashCommandMenu
+                    filter={slashFilter}
+                    selectedIndex={slashSelectedIndex}
+                    isRtl={isRtl}
+                    onSelect={onSelectSlashMenuItem}
+                    onMoveSelection={(direction, itemCount) => {
+                      setSlashSelectedIndex((prev) =>
+                        direction === 'down'
+                          ? (prev + 1) % itemCount
+                          : (prev - 1 + itemCount) % itemCount
+                      );
+                    }}
+                    onClose={() => setSlashMenuOpen(false)}
+                  />
+                </Suspense>
               )}
               <textarea
                 ref={inputRef}
@@ -698,22 +770,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   inspectRefinedPrompt={inspectRefinedPrompt}
                   documentFormat={documentFormat}
                   setDocumentFormat={setDocumentFormat}
-                  activeCuoptSkills={activeCuoptSkills}
-                  onToggleCuoptSkill={onToggleCuoptSkill}
                   pendingAttachmentsCount={pendingAttachments.length}
-                  activeSkill={activeSkill}
-                  setActiveSkill={setActiveSkill}
-                  autoDisciplinesEnabled={autoDisciplinesEnabled}
-                  onToggleAutoDisciplines={onToggleAutoDisciplines}
-                  projectContextCount={projectContextCount}
-                  projectContextEnabled={projectContextEnabled}
-                  extensionPreferences={extensionPreferences}
-                  onSyncExtensionPreferences={onSyncExtensionPreferences}
-                  onOpenProjectContext={onOpenProjectContext}
-                  onOpenSkillStore={onOpenSkillStore}
-                  onOpenAccountModal={onOpenAccountModal}
                   onOpenPrivacyModal={onOpenPrivacyModal}
-                  onOpenHelpModal={onOpenHelpModal}
+                  byokConfig={byokConfig}
+                  onUpdateByokConfig={onUpdateByokConfig}
                 />
                 <button
                   type="button"
@@ -753,13 +813,17 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   >
                     <Bug className="h-4 w-4" />
                   </button>
-                  <SpiderQuickConfigPopover
-                    open={spiderPopoverOpen}
-                    isRtl={isRtl}
-                    disabled={loading}
-                    onClose={() => setSpiderPopoverOpen(false)}
-                    onStartCrawl={onStartSpiderCrawl}
-                  />
+                  {spiderPopoverOpen && (
+                    <Suspense fallback={null}>
+                      <LazySpiderQuickConfigPopover
+                        open={spiderPopoverOpen}
+                        isRtl={isRtl}
+                        disabled={loading}
+                        onClose={() => setSpiderPopoverOpen(false)}
+                        onStartCrawl={onStartSpiderCrawl}
+                      />
+                    </Suspense>
+                  )}
                 </div>
               </div>
               <div className="flex shrink-0 flex-row items-center gap-2">

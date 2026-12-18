@@ -50,6 +50,42 @@ function ArtifactTypeIcon({ type }: { type: ChatArtifact['type'] }) {
   return <Globe className="h-4 w-4 shrink-0 text-cyan-400" />;
 }
 
+interface SafeSvgPreviewProps {
+  svg: string;
+  alt: string;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+const SafeSvgPreview: React.FC<SafeSvgPreviewProps> = ({ svg, alt, className, style }) => {
+  const [blobUrl, setBlobUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!svg || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setBlobUrl('');
+      return;
+    }
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    setBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [svg]);
+
+  if (!blobUrl) return null;
+  return (
+    <img
+      src={blobUrl}
+      alt={alt}
+      draggable={false}
+      referrerPolicy="no-referrer"
+      style={style}
+      className={className}
+    />
+  );
+};
+
 export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
   artifact,
   isActive,
@@ -163,9 +199,10 @@ export const ArtifactInlineCard: React.FC<ArtifactInlineCardProps> = ({
           className="group/svg relative my-1 flex max-h-[380px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#3E4451] bg-[#0D1117] p-3 text-slate-100 transition-colors hover:border-cyan-400/60"
           title={isRtl ? 'برای باز کردن و کنترل بزرگ‌نمایی در پنل کلیک کنید' : 'Click to inspect in Artifact Workbench'}
         >
-          <div
-            className="flex max-h-[340px] w-full items-center justify-center transition-transform group-hover/svg:scale-[1.01] [&>svg]:max-h-[340px] [&>svg]:w-auto [&>svg]:max-w-full"
-            dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
+          <SafeSvgPreview
+            svg={sanitizedSvg}
+            alt={artifact.title}
+            className="block max-h-[340px] w-auto max-w-full object-contain transition-transform group-hover/svg:scale-[1.01]"
           />
         </div>
       )}
@@ -523,13 +560,14 @@ export const ArtifactWorkbenchPane: React.FC<ArtifactWorkbenchPaneProps> = ({
               }`}
             >
               {sanitizedSvg ? (
-                <div
+                <SafeSvgPreview
+                  svg={sanitizedSvg}
+                  alt={artifact.title}
                   style={{
                     transform: `scale(${zoom})`,
                     transformOrigin: 'center center',
                   }}
-                  className="max-w-full transition-transform duration-150 [&>svg]:max-h-[75vh] [&>svg]:w-auto [&>svg]:max-w-full"
-                  dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
+                  className="block max-h-[75vh] w-auto max-w-full object-contain transition-transform duration-150"
                 />
               ) : (
                 <p className="text-xs text-slate-400">

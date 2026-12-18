@@ -17,7 +17,8 @@ export type HealthTreeBranch =
   | 'comms'
   | 'render';
 
-export type HealthTreeFilter = 'all' | 'issues' | 'errors';
+export type HealthTreeFilter = 'all' | 'issues' | 'healthy' | 'unconfigured' | 'errors';
+export type HealthTreeViewMode = 'explorer' | 'map';
 
 export interface HealthTreeNode {
   id: string;
@@ -33,6 +34,8 @@ export interface HealthTreeNode {
   causeFa?: string;
   fixStepsEn?: string[];
   fixStepsFa?: string[];
+  probeType?: 'quick' | 'deep' | 'static';
+  httpStatus?: number | null;
   children?: HealthTreeNode[];
 }
 
@@ -54,7 +57,7 @@ export interface HealthTreeRenderTelemetry {
   externalMb: number;
   eventLoopLagMs: number;
   uptimeSec: number;
-  state: 'healthy' | 'warning' | 'critical';
+  state: 'healthy' | 'warning' | 'shedding' | 'critical';
   activeAiStreams: number;
   maxAiStreams: number;
   activeCrawls: number;
@@ -69,6 +72,8 @@ export interface HealthTreeApiResponse {
   mode: HealthTreeMode;
   overallStatus: HealthTreeStatus;
   score: number;
+  scanDurationMs?: number;
+  cached?: boolean;
   summary: HealthTreeSummaryCounts;
   renderTelemetry?: HealthTreeRenderTelemetry;
   nodes: HealthTreeNode[];
@@ -179,10 +184,11 @@ export function maskSecretsClientDeep<T>(value: T): T {
 }
 
 export function worstHealthStatus(statuses: readonly HealthTreeStatus[]): HealthTreeStatus {
-  if (statuses.includes('error')) return 'error';
-  if (statuses.includes('degraded')) return 'degraded';
-  if (statuses.includes('warning')) return 'warning';
-  if (statuses.includes('unconfigured')) return 'unconfigured';
+  const active = statuses.filter((s) => s !== 'unconfigured');
+  if (active.length === 0) return 'unconfigured';
+  if (active.includes('error')) return 'error';
+  if (active.includes('degraded')) return 'degraded';
+  if (active.includes('warning')) return 'warning';
   return 'healthy';
 }
 

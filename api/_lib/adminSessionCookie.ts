@@ -241,7 +241,7 @@ function appendSetCookieHeader(res: Response, cookieValue: string): void {
   }
 }
 
-function isCookieMutationOriginAllowed(req: Request): boolean {
+export function isCookieMutationOriginAllowed(req: Request): boolean {
   const method = (req.method || 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return true;
@@ -250,8 +250,12 @@ function isCookieMutationOriginAllowed(req: Request): boolean {
   const rawOrigin = Array.isArray(headers.origin) ? headers.origin[0] : headers.origin;
   const rawReferer = Array.isArray(headers.referer) ? headers.referer[0] : headers.referer;
   const candidate = rawOrigin || rawReferer;
-  // Non-browser or same-origin callers that omit Origin/Referer are permitted
-  if (!candidate) return true;
+  if (!candidate) {
+    const rawFetchSite = Array.isArray(headers['sec-fetch-site'])
+      ? headers['sec-fetch-site'][0]
+      : headers['sec-fetch-site'];
+    return typeof rawFetchSite === 'string' && rawFetchSite.trim().toLowerCase() === 'same-origin';
+  }
 
   let candidateHost = '';
   let candidateOrigin = '';
@@ -306,10 +310,10 @@ function normalizeReqPath(req: Request): string {
  * for all backend routes, issues 30-day signed HttpOnly cookies on auth sign-in,
  * performs sliding refresh when <50% TTL remains, and clears the cookie on logout.
  */
-export function applyAdminSessionCookieMiddleware(req: Request, res: Response): void {
-  if (!req || !res) return;
+export function applyAdminSessionCookieMiddleware(req: Request, res: Response): boolean {
+  if (!req || !res) return false;
   const flaggedRes = res as unknown as Record<symbol, boolean>;
-  if (flaggedRes[ADMIN_COOKIE_HOOK_SYMBOL]) return;
+  if (flaggedRes[ADMIN_COOKIE_HOOK_SYMBOL]) return false;
   flaggedRes[ADMIN_COOKIE_HOOK_SYMBOL] = true;
 
   const headers = req.headers;
@@ -323,16 +327,32 @@ export function applyAdminSessionCookieMiddleware(req: Request, res: Response): 
     typeof existingAuth === 'string' && existingAuth.trim().toLowerCase().startsWith('bearer ')
   );
 
-  // Hydrate Authorization header from persistent HttpOnly cookie when no explicit Bearer is sent
-  if (!hasExplicitBearer && cookieToken && headers && isCookieMutationOriginAllowed(req)) {
+  const method = (req.method || 'GET').toUpperCase();
+  const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+
+  // Enforce CSRF same-origin verification on cookie-authenticated mutations (no explicit Bearer)
+  if (!hasExplicitBearer && cookieToken && headers) {
+    if (isMutation && !isCookieMutationOriginAllowed(req)) {
+      if (typeof res.setHeader === 'function') {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+      if (typeof res.status === 'function' && typeof res.json === 'function') {
+        res.status(403).json({
+          ok: false,
+          error: 'Cross-origin or unverified cookie mutation blocked by CSRF guard.',
+          code: 'CSRF_ORIGIN_REQUIRED',
+        });
+      }
+      return true;
+    }
     headers.authorization = `Bearer ${cookieToken}`;
   }
 
-  if (typeof res.json !== 'function') return;
+  if (typeof res.json !== 'function') return false;
 
   const path = normalizeReqPath(req);
   const isAuthPath = path.startsWith('/api/auth/');
-  if (!isAuthPath) return;
+  if (!isAuthPath) return false;
 
   const originalJson = res.json.bind(res);
   res.json = ((body: unknown) => {
@@ -422,4 +442,5 @@ export function applyAdminSessionCookieMiddleware(req: Request, res: Response): 
     }
     return originalJson(body);
   }) as typeof res.json;
+  return false;
 }

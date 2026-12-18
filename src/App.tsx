@@ -972,20 +972,7 @@ export function App() {
 
       <AiAssistantLauncher />
       {(aiChatOpen || aiWidgetLoaded) && (
-        <Suspense
-          fallback={
-            aiChatOpen ? (
-              <div
-                role="status"
-                aria-live="polite"
-                dir={isRtl ? 'rtl' : 'ltr'}
-                className="fixed bottom-5 end-5 z-[80] rounded-full border border-cyan-400/35 bg-slate-950/95 px-4 py-2.5 text-xs font-semibold text-cyan-100 shadow-xl shadow-cyan-950/30 backdrop-blur"
-              >
-                {isRtl ? 'در حال آماده‌سازی دستیار…' : 'Loading AI assistant…'}
-              </div>
-            ) : null
-          }
-        >
+        <Suspense fallback={null}>
           <LazyAiAssistantWidget hideLauncher />
         </Suspense>
       )}

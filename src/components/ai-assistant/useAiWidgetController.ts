@@ -6,10 +6,7 @@ import { useBlogStore } from '../../store/useBlogStore';
 import { useCustomerStore } from '../../store/useCustomerStore';
 import { useSiteSettingsStore } from '../../store/useSiteSettingsStore';
 import { buildAiEndpointUrl } from '../../utils/aiBackendRouting';
-import {
-  downloadAgenticDocument,
-  type AgenticDocumentFormat,
-} from '../../utils/agenticDocumentExport';
+import type { AgenticDocumentFormat } from '../../utils/export/sharedTemplate';
 import {
   parseArtifactsFromMarkdown,
   type ChatArtifact,
@@ -19,28 +16,20 @@ import {
   CHAT_MODEL_CATALOG,
   DEFAULT_FAST_CHAT_MODEL_ID,
 } from '../../services/modelConfig';
-import type { NvidiaCuoptSkillId } from '../../services/nvidiaCuoptSkills';
 import type { AcademicPaperConfig } from '../../services/promptEngine';
-import {
-  extensionStore,
-  type ExtensionPreferences,
-} from '../../services/extensions/extensionStore';
 import { offlineSyncEngine } from '../../services/offlineSync';
-import {
-  spiderCrawlEngine,
-  type SpiderCrawlController,
-  type SpiderCrawlOptions,
-  type SpiderCrawlProgress,
+import type {
+  SpiderCrawlController,
+  SpiderCrawlOptions,
+  SpiderCrawlProgress,
 } from '../../services/scraper';
 import type { TierActorContext } from '../../services/tiers';
-import {
-  projectContextStore,
-  type ExternalSkillManifest,
-  type SkillDefinition,
-} from '../../skills';
-import type { LightboxImageState } from '../ChatWebMediaCards';
+import { projectContextStore } from '../../skills/projectContext';
+import type { SkillDefinition } from '../../skills/registry';
+import type { ExternalSkillManifest } from '../../skills/externalCatalog';
+import type { LightboxImageState } from './markdownSafeMedia';
 import { resolveMagmaAssistantName } from '../chat/MagmaMascot';
-import type { SlashMenuItem } from '../skills';
+import type { SlashMenuItem } from '../skills/SlashCommandMenu';
 import {
   INTENT_LABELS_EN,
   INTENT_LABELS_FA,
@@ -58,6 +47,20 @@ import {
   computeWidgetLayoutClasses,
   resolveModelDisplayMeta,
 } from './dialogLayout';
+import {
+  AI_SELECTED_MODEL_STORAGE_KEY,
+  AUTO_DISCIPLINES_STORAGE_KEY,
+  migrateLegacyAiPrefs,
+  resetAiToolPreferences,
+} from './defaultPrefs';
+import {
+  clearByokKey,
+  isByokActive,
+  loadByokConfig,
+  saveByokConfig,
+} from '../../features/byok/storage';
+import { BYOK_PROVIDER_META, type ByokConfig } from '../../features/byok/types';
+import { FRONTEND_LLAMA_EXCLUDE_RE } from '../../features/modelCatalog/types';
 
 export function useAiWidgetController() {
   const { language, isRtl, siteSettings, data } = usePortfolioI18n();
@@ -116,7 +119,6 @@ export function useAiWidgetController() {
   const [inspectRefinedPrompt, setInspectRefinedPrompt] = useState(false);
   const [webScrapeEnabled, setWebScrapeEnabled] = useState(false);
   const [artifactModeEnabled, setArtifactModeEnabled] = useState(false);
-  const [activeCuoptSkills, setActiveCuoptSkills] = useState<NvidiaCuoptSkillId[]>([]);
   const [documentFormat, setDocumentFormat] = useState<AgenticDocumentFormat | null>(null);
   const [academicConfig, setAcademicConfig] = useState<AcademicPaperConfig>({
     format: 'ieee',
@@ -126,40 +128,42 @@ export function useAiWidgetController() {
   const [activeArtifact, setActiveArtifact] = useState<ChatArtifact | null>(null);
   const [artifactTab, setArtifactTab] = useState<'preview' | 'code'>('preview');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
-  const [toolsPopoverTab, setToolsPopoverTab] = useState<'tools' | 'skills' | 'settings'>('tools');
-  const [extensionPreferences, setExtensionPreferences] = useState<ExtensionPreferences>(() =>
-    extensionStore.getPreferences()
-  );
+  const [toolsPopoverTab, setToolsPopoverTab] = useState<'tools' | 'settings'>('tools');
   const [activeSkill, setActiveSkill] = useState<SkillDefinition | ExternalSkillManifest | null>(
     null
   );
   const [autoDisciplinesEnabled, setAutoDisciplinesEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
+    if (typeof window === 'undefined') return false;
+    migrateLegacyAiPrefs();
     try {
-      const v = window.localStorage.getItem('parsa_auto_disciplines_enabled');
-      return v === null ? true : v === 'true';
+      return window.localStorage.getItem(AUTO_DISCIPLINES_STORAGE_KEY) === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [projectContextDrawerOpen, setProjectContextDrawerOpen] = useState(false);
-  const [skillStoreModalOpen, setSkillStoreModalOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [slashFilter, setSlashFilter] = useState('');
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
   const [acceptedProposalKeys, setAcceptedProposalKeys] = useState<Set<string>>(new Set());
   const [projectContextVersion, setProjectContextVersion] = useState(0);
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
   const [canvasContent, setCanvasContent] = useState('');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     if (typeof window === 'undefined') return DEFAULT_FAST_CHAT_MODEL_ID;
+    migrateLegacyAiPrefs();
     try {
-      const saved = window.localStorage.getItem('pv_ai_selected_model_v2');
-      if (saved && (saved === 'auto' || CHAT_MODEL_CATALOG.some((m) => m.id === saved))) {
+      const saved = window.localStorage.getItem(AI_SELECTED_MODEL_STORAGE_KEY);
+      if (
+        saved &&
+        !FRONTEND_LLAMA_EXCLUDE_RE.test(saved) &&
+        (saved === 'auto' ||
+          saved.startsWith('auto:') ||
+          CHAT_MODEL_CATALOG.some((m) => m.id === saved) ||
+          saved.length <= 120)
+      ) {
         return saved;
       }
     } catch {
@@ -167,6 +171,7 @@ export function useAiWidgetController() {
     }
     return DEFAULT_FAST_CHAT_MODEL_ID;
   });
+  const [byokConfig, setByokConfigState] = useState<ByokConfig>(() => loadByokConfig());
   const [lightboxImage, setLightboxImage] = useState<LightboxImageState | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const [dialogSize, setDialogSize] = useState<{ width: number; height: number } | null>(null);
@@ -267,13 +272,15 @@ export function useAiWidgetController() {
       spiderControllerRef.current?.stop();
       setSpiderPopoverOpen(false);
       setToolsMenuOpen(false);
-      spiderControllerRef.current = spiderCrawlEngine.start({
-        ...opts,
-        useBackendProxy: true,
-        proxyEndpoint: buildAiEndpointUrl('/api/scraper/crawl'),
-        actor: spiderActor,
-        authBearerToken: authToken || undefined,
-        onProgress: (nextProgress) => setSpiderProgress(nextProgress),
+      void import('../../services/scraper').then(({ spiderCrawlEngine }) => {
+        spiderControllerRef.current = spiderCrawlEngine.start({
+          ...opts,
+          useBackendProxy: true,
+          proxyEndpoint: buildAiEndpointUrl('/api/scraper/crawl'),
+          actor: spiderActor,
+          authBearerToken: authToken || undefined,
+          onProgress: (nextProgress) => setSpiderProgress(nextProgress),
+        });
       });
     },
     [spiderActor, authToken]
@@ -328,11 +335,11 @@ export function useAiWidgetController() {
     aiMaxHistoryTurns: siteSettings.aiMaxHistoryTurns ?? 8,
     aiRoutingMode: siteSettings.aiRoutingMode ?? 'smart-split',
     aiThinkingLevel: siteSettings.aiThinkingLevel ?? 'minimal',
+    byokConfig,
     siteAiModel: siteSettings.aiModel,
     selectedModel,
     webScrapeEnabled,
     artifactModeEnabled,
-    activeCuoptSkills,
     documentFormat,
     academicConfig,
     activeSkill,
@@ -369,9 +376,24 @@ export function useAiWidgetController() {
   streamGuardRef.current = {
     loading: chatStream.loading,
     quotaCooldownSec: chatStream.quotaCooldownSec,
-    guestLimitReached: checkpoints.guestLimitReached,
+    guestLimitReached: checkpoints.guestLimitReached && !isByokActive(byokConfig),
   };
   sendVoiceMessageRef.current = chatStream.sendVoiceMessage;
+
+  const handleUpdateByokConfig = useCallback((next: ByokConfig) => {
+    const saved = saveByokConfig(next);
+    setByokConfigState(saved);
+  }, []);
+
+  const handleDisableByok = useCallback(() => {
+    setByokConfigState((prev) => saveByokConfig({ ...prev, enabled: false }));
+    chatStream.dismissByokNotice();
+  }, [chatStream]);
+
+  const openByokSettings = useCallback(() => {
+    setToolsPopoverTab('settings');
+    setToolsMenuOpen(true);
+  }, []);
 
   const currentSessionId = checkpoints.activeSessionId || 'default';
   const projectContextData = useMemo(() => {
@@ -380,25 +402,42 @@ export function useAiWidgetController() {
   }, [currentSessionId, projectContextVersion]);
 
   const refreshProjectContext = useCallback(() => setProjectContextVersion((v) => v + 1), []);
-  const syncExtensionPreferences = useCallback(
-    (preferences: ExtensionPreferences) => setExtensionPreferences(preferences),
-    []
-  );
-  const updateExtensionPreferences = useCallback(
-    (patch: Partial<ExtensionPreferences>) =>
-      setExtensionPreferences(extensionStore.updatePreferences(patch)),
-    []
-  );
-  const toggleAutoDisciplines = useCallback(() => {
-    setAutoDisciplinesEnabled((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('parsa_auto_disciplines_enabled', String(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
+
+  const exportCurrentChatJson = useCallback(() => {
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        sessionId: currentSessionId,
+        messageCount: messagesRef.current.length,
+        messages: messagesRef.current.map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: m.text,
+          intent: m.intent,
+          routePath: m.routePath,
+          routeReasonLabel: m.routeReasonLabel,
+        })),
+      },
+      null,
+      2
+    );
+  }, [currentSessionId]);
+
+  const handleClearByokKey = useCallback(() => {
+    const cleared = clearByokKey();
+    setByokConfigState(cleared);
+    chatStream.dismissByokNotice();
+  }, [chatStream]);
+
+  const handleResetToolPrefs = useCallback(() => {
+    resetAiToolPreferences();
+    setSelectedModel(DEFAULT_FAST_CHAT_MODEL_ID);
+    setWebScrapeEnabled(false);
+    setArtifactModeEnabled(false);
+    setDocumentFormat(null);
+    setAutoDisciplinesEnabled(false);
+    setInspectRefinedPrompt(false);
+    setActiveSkill(null);
   }, []);
 
   const handleInputChange = useCallback(
@@ -438,18 +477,13 @@ export function useAiWidgetController() {
     inputRef.current?.focus();
   }, []);
 
-  const toggleCuoptSkill = useCallback((skillId: NvidiaCuoptSkillId) => {
-    setActiveCuoptSkills((prev) =>
-      prev.includes(skillId) ? prev.filter((id) => id !== skillId) : [...prev, skillId]
-    );
-  }, []);
-
   const handleExportMessageAsDocument = useCallback(
     async (msgId: string, format: AgenticDocumentFormat, markdownText: string) => {
       const key = `${msgId}:${format}`;
       if (exportingDocKey) return;
       setExportingDocKey(key);
       try {
+        const { downloadAgenticDocument } = await import('../../utils/agenticDocumentExport');
         await downloadAgenticDocument({ format, markdown: markdownText });
       } catch (err) {
         console.error('Document export failed:', err);
@@ -463,7 +497,7 @@ export function useAiWidgetController() {
   const handleSelectChatModel = useCallback((modelId: string) => {
     setSelectedModel(modelId);
     try {
-      window.localStorage.setItem('pv_ai_selected_model_v2', modelId);
+      window.localStorage.setItem(AI_SELECTED_MODEL_STORAGE_KEY, modelId);
     } catch {
       // Ignore storage write errors
     }
@@ -506,14 +540,14 @@ export function useAiWidgetController() {
   const startEditingMessage = useCallback(
     (msg: ChatMessage) => {
       if (chatStream.loading || msg.role !== 'user') return;
-      if (checkpoints.guestLimitReached) {
+      if (checkpoints.guestLimitReached && !isByokActive(byokConfig)) {
         openGuestAuthModal();
         return;
       }
       setEditingMessageId(msg.id);
       setEditingDraft(msg.text);
     },
-    [chatStream.loading, checkpoints.guestLimitReached, openGuestAuthModal]
+    [byokConfig, chatStream.loading, checkpoints.guestLimitReached, openGuestAuthModal]
   );
 
   const handleCopy = useCallback(async (id: string, text: string) => {
@@ -830,8 +864,6 @@ export function useAiWidgetController() {
     setWebScrapeEnabled,
     artifactModeEnabled,
     setArtifactModeEnabled,
-    activeCuoptSkills,
-    setActiveCuoptSkills,
     documentFormat,
     setDocumentFormat,
     academicConfig,
@@ -845,14 +877,11 @@ export function useAiWidgetController() {
     setToolsMenuOpen,
     toolsPopoverTab,
     setToolsPopoverTab,
-    extensionPreferences,
     activeSkill,
     setActiveSkill,
     autoDisciplinesEnabled,
     projectContextDrawerOpen,
     setProjectContextDrawerOpen,
-    skillStoreModalOpen,
-    setSkillStoreModalOpen,
     slashMenuOpen,
     setSlashMenuOpen,
     slashFilter,
@@ -860,12 +889,8 @@ export function useAiWidgetController() {
     setSlashSelectedIndex,
     acceptedProposalKeys,
     setAcceptedProposalKeys,
-    accountModalOpen,
-    setAccountModalOpen,
     privacyModalOpen,
     setPrivacyModalOpen,
-    helpModalOpen,
-    setHelpModalOpen,
     canvasOpen,
     setCanvasOpen,
     canvasContent,
@@ -923,13 +948,12 @@ export function useAiWidgetController() {
     cancelEditingMessage,
     startSpiderCrawl,
     refreshProjectContext,
-    syncExtensionPreferences,
-    updateExtensionPreferences,
-    toggleAutoDisciplines,
+    exportCurrentChatJson,
+    handleClearByokKey,
+    handleResetToolPrefs,
     handleInputChange,
     handleInputKeyDown,
     handleSelectSlashMenuItem,
-    toggleCuoptSkill,
     handleExportMessageAsDocument,
     handleSelectChatModel,
     handleOpenArtifact,
@@ -940,5 +964,13 @@ export function useAiWidgetController() {
     handleCloseChat,
     handleChatResizePointerDown,
     handleChatResizeKeyDown,
+    byokConfig,
+    hasByokKey: byokConfig.apiKey.trim().length > 0,
+    byokProviderLabel: isRtl
+      ? BYOK_PROVIDER_META[byokConfig.provider].nameFa
+      : BYOK_PROVIDER_META[byokConfig.provider].nameEn,
+    handleUpdateByokConfig,
+    handleDisableByok,
+    openByokSettings,
   };
 }

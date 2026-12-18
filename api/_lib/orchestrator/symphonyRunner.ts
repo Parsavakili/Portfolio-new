@@ -29,6 +29,10 @@ import {
   type MultiModeOrchestratorResult,
   type OrchestratorGeminiRunner,
 } from './types';
+import {
+  buildFinalLanguageReminder,
+  buildLanguageDirective,
+} from '../ai/responseLanguage';
 
 export async function runSymphonyOrchestrator(params: {
   nvidiaApiKey: string;
@@ -383,11 +387,24 @@ export async function runSymphonyOrchestrator(params: {
 
   const preservedImages =
     lastTurn?.role === 'user' ? lastTurn.parts.filter((p) => 'inlineData' in p) : [];
+  const lockedSystemInstruction = [
+    buildLanguageDirective(params.targetLanguage),
+    params.systemInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const synthesisText = [
+    webSearchContext,
+    synthesisPrompt,
+    buildFinalLanguageReminder(params.targetLanguage),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   const synthesisContents: GeminiContentMessage[] = [
     ...params.contents.slice(0, -1),
     {
       role: 'user',
-      parts: [...preservedImages, { text: [webSearchContext, synthesisPrompt].filter(Boolean).join('\n\n') }],
+      parts: [...preservedImages, { text: synthesisText }],
     },
   ];
 
@@ -396,7 +413,7 @@ export async function runSymphonyOrchestrator(params: {
     try {
       throwIfOrchestratorAborted(params.abortSignal);
       const synthRes = await params.runGeminiRunner({
-        systemInstruction: params.systemInstruction,
+        systemInstruction: lockedSystemInstruction,
         contents: synthesisContents,
         enableGoogleSearch: plan.requiredTools.includes('web_search'),
         abortSignal: params.abortSignal,
@@ -451,7 +468,7 @@ export async function runSymphonyOrchestrator(params: {
       fallbackKeyPool: keyPool,
       model: nimModel,
       rawPrompt: synthesisPrompt,
-      systemInstruction: params.systemInstruction,
+      systemInstruction: lockedSystemInstruction,
       contents: synthesisContents,
       stream: params.stream,
       thinkingLevel: params.thinkingLevel,

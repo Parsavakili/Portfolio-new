@@ -17,10 +17,11 @@ import type {
 import { htMaskSecretsString } from './masking';
 
 export function htWorstStatus(statuses: readonly HealthTreeStatus[]): HealthTreeStatus {
-  if (statuses.includes('error')) return 'error';
-  if (statuses.includes('degraded')) return 'degraded';
-  if (statuses.includes('warning')) return 'warning';
-  if (statuses.includes('unconfigured')) return 'unconfigured';
+  const active = statuses.filter((s) => s !== 'unconfigured');
+  if (active.length === 0) return 'unconfigured';
+  if (active.includes('error')) return 'error';
+  if (active.includes('degraded')) return 'degraded';
+  if (active.includes('warning')) return 'warning';
   return 'healthy';
 }
 

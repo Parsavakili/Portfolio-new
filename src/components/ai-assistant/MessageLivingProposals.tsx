@@ -1,5 +1,5 @@
 import React from 'react';
-import { parseProposalBlocks, projectContextStore } from '../../skills';
+import { parseProposalBlocks, projectContextStore } from '../../skills/projectContext';
 
 interface MessageLivingProposalsProps {
   messageId: string;

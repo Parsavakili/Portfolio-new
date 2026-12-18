@@ -22,6 +22,16 @@ import {
   type SiteSettingsRow,
   type StoreCollections,
 } from './firestoreStore.ts';
+import {
+  hydrateTrafficPolicyFromRawJson,
+  registerTrafficPolicyPersistence,
+  registerTrafficSessionSecretProvider,
+} from './traffic/trafficPolicy';
+import { invalidatePublicCacheByTag } from './traffic/publicCache';
+import {
+  hydrateModelCatalogFromRawJson,
+  registerModelCatalogPersistence,
+} from './ai/discovery/cache';
 
 function coerceFirestoreIsoDate(value: unknown, fallback = ''): string {
   if (typeof value === 'string') {
@@ -229,6 +239,8 @@ export function createFirestoreAdapter<
     async hydrate(): Promise<void> {
       state = await docStore.hydrate();
       lastHydratedAt = Date.now();
+      hydrateTrafficPolicyFromRawJson(state.sessionMeta['traffic_policy_v1']);
+      hydrateModelCatalogFromRawJson(state.sessionMeta['model_catalog_meta_v1']);
     },
 
     /**
@@ -250,6 +262,8 @@ export function createFirestoreAdapter<
           const fresh = await docStore.hydrate();
           state = fresh;
           lastHydratedAt = Date.now();
+          hydrateTrafficPolicyFromRawJson(state.sessionMeta['traffic_policy_v1']);
+          hydrateModelCatalogFromRawJson(state.sessionMeta['model_catalog_meta_v1']);
         } finally {
           inflightRefresh = null;
         }
@@ -404,11 +418,13 @@ export function createFirestoreAdapter<
         updated_by: updatedBy,
       };
       persistDoc(COLLECTIONS.siteSettings, 'main', { ...state.siteSettings });
+      invalidatePublicCacheByTag('settings');
     },
 
     deleteSiteSettings(): void {
       state.siteSettings = null;
       persistDoc(COLLECTIONS.siteSettings, 'main', null);
+      invalidatePublicCacheByTag('settings');
     },
 
     // -- CMS ----------------------------------------------------------------
@@ -427,11 +443,13 @@ export function createFirestoreAdapter<
     upsertCmsItem(row: CmsItemRow): void {
       state.cmsItems[row.id] = row;
       persistDoc(COLLECTIONS.cmsItems, row.id, { ...row });
+      invalidatePublicCacheByTag('cms');
     },
 
     deleteCmsItem(id: string): void {
       delete state.cmsItems[id];
       persistDoc(COLLECTIONS.cmsItems, id, null);
+      invalidatePublicCacheByTag('cms');
     },
 
     clearAllCmsItems(): void {
@@ -439,6 +457,7 @@ export function createFirestoreAdapter<
         persistDoc(COLLECTIONS.cmsItems, id, null);
       }
       state.cmsItems = {};
+      invalidatePublicCacheByTag('cms');
     },
 
     // -- shop products ------------------------------------------------------
@@ -460,6 +479,7 @@ export function createFirestoreAdapter<
       state.shopProducts[row.id] = row;
       persistDoc(COLLECTIONS.shopProducts, row.id, { ...row });
       saveSessionMeta('shop_seeded');
+      invalidatePublicCacheByTag('shop');
     },
 
     deleteShopProduct(id: string): void {
@@ -467,6 +487,7 @@ export function createFirestoreAdapter<
       delete state.shopProducts[id];
       persistDoc(COLLECTIONS.shopProducts, id, null);
       saveSessionMeta('shop_seeded');
+      invalidatePublicCacheByTag('shop');
     },
 
     resetShopProducts(): void {
@@ -490,6 +511,7 @@ export function createFirestoreAdapter<
       }
       state.sessionMeta.shop_seeded = 1;
       saveSessionMeta('shop_seeded');
+      invalidatePublicCacheByTag('shop');
     },
 
     // -- orders -------------------------------------------------------------
@@ -1214,6 +1236,7 @@ export function createFirestoreAdapter<
       if (!state.blogPosts) state.blogPosts = {};
       state.blogPosts[post.id] = post;
       persistDoc(COLLECTIONS.blogPosts, post.id, { ...post });
+      invalidatePublicCacheByTag('blog');
     },
 
     deleteBlogPost(id: string): void {
@@ -1228,6 +1251,7 @@ export function createFirestoreAdapter<
           persistDoc(COLLECTIONS.blogComments, cid, null);
         }
       }
+      invalidatePublicCacheByTag('blog');
     },
 
     listBlogComments(filter?: {
@@ -1280,6 +1304,34 @@ export function createFirestoreAdapter<
       persistDoc(COLLECTIONS.blogComments, id, null);
     },
   };
+
+  registerTrafficSessionSecretProvider(() => adapter.getSessionSecret());
+  registerTrafficPolicyPersistence({
+    savePolicy: async (policy) => {
+      state.sessionMeta['traffic_policy_v1'] = JSON.stringify(policy);
+      saveSessionMeta('traffic_policy_v1');
+      const flushRes = await queue.flush();
+      return {
+        ok: flushRes.ok,
+        ...(flushRes.failures.length > 0
+          ? { error: flushRes.failures.join('; ') }
+          : {}),
+      };
+    },
+  });
+  registerModelCatalogPersistence({
+    saveMeta: async (meta) => {
+      state.sessionMeta['model_catalog_meta_v1'] = JSON.stringify(meta);
+      saveSessionMeta('model_catalog_meta_v1');
+      const flushRes = await queue.flush();
+      return {
+        ok: flushRes.ok,
+        ...(flushRes.failures.length > 0
+          ? { error: flushRes.failures.join('; ') }
+          : {}),
+      };
+    },
+  });
 
   return adapter;
 }

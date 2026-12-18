@@ -51,18 +51,6 @@ const STORAGE_KEYS = {
 
 const DEFAULT_ASSISTANTS: CustomAssistantProfile[] = [
   {
-    id: 'asst-cuopt-specialist',
-    name: 'cuOpt Math & Operations Research Scientist',
-    nameFa: 'متخصص تحقیق در عملیات و حل مسائل بهینه‌سازی',
-    avatarIcon: 'Cpu',
-    systemPrompt:
-      'You are a senior operations research scientist specializing in linear programming (LP), mixed-integer linear programming (MILP), and vehicle routing (VRP) using NVIDIA cuOpt. Always explain shadow prices and formulation constraints rigorously.',
-    defaultModelId: 'nemotron-ultra-550b',
-    temperature: 0.1,
-    tags: ['Optimization', 'Math', 'NVIDIA cuOpt'],
-    isDefault: true,
-  },
-  {
     id: 'asst-fullstack-architect',
     name: 'Distributed Systems & React Architect',
     nameFa: 'معمار ارشد سیستم‌های توزیع‌شده و فرانت‌اند',
@@ -72,6 +60,7 @@ const DEFAULT_ASSISTANTS: CustomAssistantProfile[] = [
     defaultModelId: 'kimi-k3-pro',
     temperature: 0.2,
     tags: ['Coding', 'Architecture', 'TypeScript'],
+    isDefault: true,
   },
 ];
 
@@ -172,7 +161,7 @@ export class ExtensionStore {
       activeAssistantId: null,
       tutorModeEnabled: false,
       practiceModeEnabled: false,
-      citationVerifierEnabled: true,
+      citationVerifierEnabled: false,
       activeWorkspaceId: null,
     };
   }

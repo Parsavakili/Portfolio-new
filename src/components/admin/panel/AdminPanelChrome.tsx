@@ -22,7 +22,7 @@ export const AdminSignInModal: React.FC<{
   errorMessage: string | null;
   onClearError: () => void;
   onClose: () => void;
-}> = ({
+}> = React.memo(({
   signInDialogRef,
   isFa,
   isRtl,
@@ -81,7 +81,7 @@ export const AdminSignInModal: React.FC<{
       )}
     </div>
   </div>
-);
+));
 
 export const AdminPanelHeader: React.FC<{
   isFa: boolean;
@@ -95,7 +95,7 @@ export const AdminPanelHeader: React.FC<{
   onSignOut: () => void;
   onRequestClose: () => void;
   onClearError: () => void;
-}> = ({
+}> = React.memo(({
   isFa,
   activeGroupMeta,
   activeTabMeta,
@@ -193,7 +193,7 @@ export const AdminPanelHeader: React.FC<{
       </div>
     )}
   </>
-);
+));
 
 export const AdminStatusBanners: React.FC<{
   isFa: boolean;
@@ -203,7 +203,7 @@ export const AdminStatusBanners: React.FC<{
   showAdjustmentsBanner: boolean;
   lastAdjustments: AdjustmentNote[];
   onDismissAdjustments: () => void;
-}> = ({
+}> = React.memo(({
   isFa,
   savedNotice,
   onDismissSavedNotice,
@@ -277,7 +277,7 @@ export const AdminStatusBanners: React.FC<{
       </div>
     )}
   </>
-);
+));
 
 export const AdminStickyFooter: React.FC<{
   isFa: boolean;
@@ -288,7 +288,7 @@ export const AdminStickyFooter: React.FC<{
   onResetTab: () => void;
   onDiscard: () => void;
   onSave: () => void;
-}> = ({
+}> = React.memo(({
   isFa,
   tab,
   hasUnsavedChanges,
@@ -351,7 +351,7 @@ export const AdminStickyFooter: React.FC<{
       </button>
     </div>
   </footer>
-);
+));
 
 export const AdminUnsavedCloseDialog: React.FC<{
   confirmCloseDialogRef: React.RefObject<HTMLDivElement | null>;
@@ -360,7 +360,7 @@ export const AdminUnsavedCloseDialog: React.FC<{
   onKeepEditing: () => void;
   onDiscardAndClose: () => void;
   onSaveAndClose: () => void;
-}> = ({
+}> = React.memo(({
   confirmCloseDialogRef,
   isFa,
   saveBusy,
@@ -430,4 +430,4 @@ export const AdminUnsavedCloseDialog: React.FC<{
       </div>
     </div>
   </div>
-);
+));

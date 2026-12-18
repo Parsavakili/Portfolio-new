@@ -14,7 +14,7 @@ export const AdminMobileNavigation: React.FC<{
   setMobileNavOpen: React.Dispatch<React.SetStateAction<boolean>>;
   tabHasDirtyChanges: (tabId: AdminTab) => boolean;
   onSelectTab: (tabId: AdminTab) => void;
-}> = ({
+}> = React.memo(({
   isFa,
   tab,
   activeTabMeta,
@@ -103,7 +103,7 @@ export const AdminMobileNavigation: React.FC<{
       </div>
     )}
   </div>
-);
+));
 
 export const AdminDesktopSidebar: React.FC<{
   isFa: boolean;
@@ -115,7 +115,7 @@ export const AdminDesktopSidebar: React.FC<{
   settingsSearchResults: AdminSettingSearchEntry[];
   tabHasDirtyChanges: (tabId: AdminTab) => boolean;
   onSelectTab: (tabId: AdminTab) => void;
-}> = ({
+}> = React.memo(({
   isFa,
   tab,
   tabGroups,
@@ -241,4 +241,4 @@ export const AdminDesktopSidebar: React.FC<{
       ))}
     </div>
   </aside>
-);
+));

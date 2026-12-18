@@ -46,11 +46,14 @@ export interface AiChatRequestPayload {
   guestFingerprint: string;
   attachments?: AiChatApiAttachment[];
   audioInput?: ChatAudioInput;
+  clientJobId?: string;
 }
 
 export interface AiChatJsonResponse {
   reply?: string;
   error?: string;
+  messageFa?: string;
+  messageEn?: string;
   code?: string;
   model?: string;
   detail?: string;
@@ -64,10 +67,14 @@ export interface AiChatJsonResponse {
   transcribedText?: string;
   webScrapeUsed?: boolean;
   webMedia?: ChatWebMedia;
+  jobId?: string;
+  resumeToken?: string;
 }
 
 export interface AiSseErrorPayload {
   error?: string;
+  messageFa?: string;
+  messageEn?: string;
   code?: string;
   retryAfterSec?: number;
   model?: string;
@@ -114,11 +121,15 @@ export async function postAiChatRequest(opts: {
     decision?: AiRouteResolution
   ) => void;
 }): Promise<Response> {
+  const headers = buildAiChatHeaders(opts.authToken, opts.accept);
+  if (opts.payload.clientJobId) {
+    headers['X-Chat-Job-Id'] = opts.payload.clientJobId;
+  }
   return fetchAiWithVercelFallback(
     '/api/ai/chat',
     {
       method: 'POST',
-      headers: buildAiChatHeaders(opts.authToken, opts.accept),
+      headers,
       signal: opts.signal,
       body: JSON.stringify(opts.payload),
     },

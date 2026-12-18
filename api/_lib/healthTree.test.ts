@@ -2,10 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Request, Response } from 'express';
 import nodemailer from 'nodemailer';
-import { handleHealthTreeRequest, htComputeOverallScore } from './healthTree/handler';
+import {
+  handleHealthTreeRequest,
+  htComputeOverallScore,
+  resetHealthTreeQuickCacheForTests,
+} from './healthTree/handler';
 import { htMaskSecretsDeep, htMaskSecretsString } from './healthTree/masking';
-import { htRollupRenderModelCatalogStatus } from './healthTree/renderProbes';
-import { htModelStatusForPing, htProbeCommsBranch } from './healthTree/vercelProbes';
+import { htProbeRenderBranch, htRollupRenderModelCatalogStatus } from './healthTree/renderProbes';
+import {
+  htBuildBridgeAdminSyncNode,
+  htBuildChatJobsNode,
+  htBuildModelDiscoveryNode,
+  htBuildScrapeEngineNode,
+  htBuildTrafficEngineNode,
+} from './healthTree/subsystemProbes';
+import {
+  htModelStatusForPing,
+  htProbeCommsBranch,
+  htWorstStatus,
+} from './healthTree/vercelProbes';
+import { sampleResourceTelemetry } from './resourceGuard';
 import type { HealthTreeApiResponse, HealthTreeNode, HealthTreeRuntimeContext } from './healthTree/types';
 
 function createRuntimeContext(
@@ -255,10 +271,202 @@ test('htRollupRenderModelCatalogStatus returns healthy when 0 errors and primary
   ];
   assert.equal(htRollupRenderModelCatalogStatus(healthyWithWarningsAndSlow), 'healthy');
 
+  const slowPrimaryOnly = [
+    mkNode('model:gemini-3.5-flash-lite', 'degraded'),
+    mkNode('model:gemini-3.5-flash', 'degraded'),
+    mkNode('model:z-ai/glm-5.3-flash-free', 'warning'),
+  ];
+  assert.equal(htRollupRenderModelCatalogStatus(slowPrimaryOnly), 'healthy');
+
   const withError = [
     ...healthyWithWarningsAndSlow,
     mkNode('model:kumo-relational', 'error'),
   ];
   assert.equal(htRollupRenderModelCatalogStatus(withError), 'error');
 });
+
+test('htWorstStatus ignores optional unconfigured providers unless every input is unconfigured', () => {
+  assert.equal(htWorstStatus(['healthy', 'unconfigured']), 'healthy');
+  assert.equal(htWorstStatus(['unconfigured', 'healthy', 'unconfigured']), 'healthy');
+  assert.equal(htWorstStatus(['unconfigured', 'unconfigured']), 'unconfigured');
+  assert.equal(htWorstStatus([]), 'unconfigured');
+  assert.equal(htWorstStatus(['healthy', 'unconfigured', 'warning']), 'warning');
+  assert.equal(htWorstStatus(['healthy', 'unconfigured', 'error']), 'error');
+});
+
+test('handleHealthTreeRequest caches Quick Scan for 10s and bypasses cache with refresh=1', async () => {
+  resetHealthTreeQuickCacheForTests();
+  let pingCalls = 0;
+  const ctx = createRuntimeContext({
+    testFirestorePing: async () => {
+      pingCalls += 1;
+      return { ok: true, latencyMs: 5 };
+    },
+  });
+
+  const invoke = async (query: Record<string, string>) => {
+    let out: HealthTreeApiResponse | null = null;
+    await handleHealthTreeRequest(
+      { query, body: {} } as unknown as Request,
+      {
+        json(data: HealthTreeApiResponse) {
+          out = data;
+          return this;
+        },
+      } as unknown as Response,
+      ctx
+    );
+    assert.ok(out);
+    return out as HealthTreeApiResponse;
+  };
+
+  const first = await invoke({ scope: 'vercel', mode: 'quick' });
+  assert.equal(first.cached, false);
+  assert.equal(typeof first.scanDurationMs, 'number');
+  assert.equal(pingCalls, 1);
+
+  const second = await invoke({ scope: 'vercel', mode: 'quick' });
+  assert.equal(second.cached, true);
+  assert.equal(pingCalls, 1);
+
+  const refreshed = await invoke({ scope: 'vercel', mode: 'quick', refresh: '1' });
+  assert.equal(refreshed.cached, false);
+  assert.equal(pingCalls, 2);
+});
+
+test('handleHealthTreeRequest isolates a slow branch timeout without hanging healthy branches', async () => {
+  resetHealthTreeQuickCacheForTests();
+  const ctx = createRuntimeContext({
+    testFirestorePing: () => new Promise(() => {}),
+  });
+  let out: HealthTreeApiResponse | null = null;
+  await handleHealthTreeRequest(
+    { query: { scope: 'vercel', mode: 'quick', refresh: '1' }, body: {} } as unknown as Request,
+    {
+      json(data: HealthTreeApiResponse) {
+        out = data;
+        return this;
+      },
+    } as unknown as Response,
+    ctx
+  );
+  assert.ok(out);
+  const data = out as HealthTreeApiResponse;
+  const db = data.nodes.find((n) => n.id === 'database-branch');
+  const vercel = data.nodes.find((n) => n.id === 'vercel-branch');
+  assert.equal(db?.status, 'warning');
+  assert.match(db?.summaryEn ?? '', /timed out/i);
+  assert.ok(vercel);
+});
+
+test('htMaskSecretsDeep scrubs Cloudflare account paths, cfToken, accountId, and extended provider env secrets', () => {
+  const prevCf = process.env.CLOUDFLARE_API_TOKEN;
+  const prevAcc = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const prevGh = process.env.GITHUB_MODELS_TOKEN;
+  process.env.CLOUDFLARE_API_TOKEN = 'cf-super-secret-token-xyz123';
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'acct9876543210abcdef';
+  process.env.GITHUB_MODELS_TOKEN = 'ghp_TestSecretModelsToken12345';
+  try {
+    const masked = htMaskSecretsDeep({
+      url: 'https://api.cloudflare.com/client/v4/accounts/acct9876543210abcdef/ai/run/test',
+      cfToken: 'raw-cf-token',
+      accountId: 'raw-account-id',
+      detail: 'leaked cf-super-secret-token-xyz123 and ghp_TestSecretModelsToken12345',
+    });
+    const text = JSON.stringify(masked);
+    assert.equal(text.includes('cf-super-secret-token-xyz123'), false);
+    assert.equal(text.includes('acct9876543210abcdef'), false);
+    assert.equal(text.includes('ghp_TestSecretModelsToken12345'), false);
+    assert.equal(masked.cfToken, '[REDACTED]');
+    assert.equal(masked.accountId, '[REDACTED]');
+    assert.match(masked.url, /\/accounts\/\[REDACTED_ACCOUNT\]\//);
+  } finally {
+    if (prevCf === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = prevCf;
+    if (prevAcc === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = prevAcc;
+    if (prevGh === undefined) delete process.env.GITHUB_MODELS_TOKEN;
+    else process.env.GITHUB_MODELS_TOKEN = prevGh;
+  }
+});
+
+test('all 5 new zero-token subsystem probes report structured diagnostics and verify SSRF guard', () => {
+  const telemetry = sampleResourceTelemetry(180, 12);
+  const discovery = htBuildModelDiscoveryNode();
+  const traffic = htBuildTrafficEngineNode(telemetry);
+  const chatJobs = htBuildChatJobsNode();
+  const scrape = htBuildScrapeEngineNode(telemetry);
+  const bridge = htBuildBridgeAdminSyncNode({ remoteReachable: true, remoteLatencyMs: 42 });
+
+  assert.equal(discovery.id, 'render-model-discovery');
+  assert.equal(traffic.id, 'render-traffic-engine');
+  assert.equal(chatJobs.id, 'render-chat-jobs');
+  assert.equal(chatJobs.metrics?.ttlMinutes, 10);
+  assert.equal(scrape.id, 'render-scrape-engine');
+  assert.equal(scrape.metrics?.ssrfGuardActive, true);
+  assert.equal(scrape.metrics?.ssrfLoopbackBlocked, true);
+  assert.equal(scrape.metrics?.ssrfMetadataBlocked, true);
+  assert.equal(bridge.id, 'bridge-admin-sync');
+  assert.equal(bridge.metrics?.remoteReachable, true);
+  assert.equal(bridge.metrics?.persistentAdminDays, 30);
+});
+
+test('htBuildChatJobsNode reports real counts with no undefined/NaN and marks degraded at >= 90% capacity', () => {
+  const normal = htBuildChatJobsNode();
+  assert.equal(normal.status, 'healthy');
+  assert.ok(!normal.summaryEn.includes('undefined'), `Got: ${normal.summaryEn}`);
+  assert.ok(!normal.summaryFa.includes('undefined'), `Got: ${normal.summaryFa}`);
+  assert.ok(!normal.summaryEn.includes('NaN'), `Got: ${normal.summaryEn}`);
+  assert.equal(Number.isFinite(normal.metrics?.utilization), true);
+  assert.match(normal.summaryEn, /^\d+\/40 jobs \(\d+ running, \d+ queued\), TTL 10m\.$/);
+
+  const highLoad = htBuildChatJobsNode({
+    total: 36,
+    running: 4,
+    queued: 3,
+    maxEntries: 40,
+    ttlMs: 10 * 60 * 1000,
+  });
+  assert.equal(highLoad.status, 'degraded');
+  assert.equal(highLoad.metrics?.utilization, 0.9);
+  assert.equal(highLoad.summaryEn, '36/40 jobs (4 running, 3 queued), TTL 10m.');
+  assert.equal(highLoad.metrics?.storedJobs, 36);
+  assert.equal(highLoad.metrics?.runningJobs, 4);
+  assert.equal(highLoad.metrics?.queuedJobs, 3);
+});
+
+test('handleHealthTreeRequest and htProbeRenderBranch populate render children when ctx.aiOnly is true without RENDER_AI_ONLY env', async () => {
+  const prevEnv = process.env.RENDER_AI_ONLY;
+  delete process.env.RENDER_AI_ONLY;
+  resetHealthTreeQuickCacheForTests();
+  try {
+    const direct = await htProbeRenderBranch('quick', undefined, true);
+    assert.ok((direct.branchNode.children?.length ?? 0) > 0);
+    const chatJobsChild = direct.branchNode.children?.find((c) => c.id === 'render-chat-jobs');
+    assert.ok(chatJobsChild);
+    assert.ok(!chatJobsChild.summaryEn.includes('undefined'));
+
+    let payload: HealthTreeApiResponse | null = null;
+    await handleHealthTreeRequest(
+      { query: { scope: 'render', mode: 'quick', refresh: '1' }, body: {} } as unknown as Request,
+      {
+        json(data: HealthTreeApiResponse) {
+          payload = data;
+          return this;
+        },
+      } as unknown as Response,
+      createRuntimeContext({ aiOnly: true })
+    );
+    assert.ok(payload);
+    const data = payload as HealthTreeApiResponse;
+    const renderBranch = data.nodes.find((n) => n.id === 'render-branch');
+    assert.ok(renderBranch);
+    assert.ok((renderBranch.children?.length ?? 0) >= 8);
+    assert.notEqual(renderBranch.status, 'unconfigured');
+  } finally {
+    if (prevEnv === undefined) delete process.env.RENDER_AI_ONLY;
+    else process.env.RENDER_AI_ONLY = prevEnv;
+  }
+});
+
 

@@ -10,7 +10,6 @@ import {
 import type { SpecializedModeId } from '../../../services/orchestrator';
 import type { AcademicPaperConfig } from '../../../services/promptEngine';
 import type { AgenticDocumentFormat } from '../../../utils/agenticDocumentExport';
-import type { NvidiaCuoptSkillId } from '../../../services/nvidiaCuoptSkills';
 import type {
   ChatAudioInput,
   ChatMessage,
@@ -60,7 +59,6 @@ export interface BaseRequestPayloadOptions {
   pageContext: ChatPageContext;
   useWebScrape: boolean;
   useArtifactMode: boolean;
-  useCuoptSkills: NvidiaCuoptSkillId[];
   useDocumentFormat: AgenticDocumentFormat | null;
   isAcademicMode: boolean;
   academicConfig: AcademicPaperConfig;
@@ -78,7 +76,6 @@ export function buildBaseRequestPayload(opts: BaseRequestPayloadOptions) {
     pageContext: opts.pageContext,
     webScrape: opts.useWebScrape,
     artifactMode: opts.useArtifactMode,
-    ...(opts.useCuoptSkills.length > 0 ? { cuoptSkills: opts.useCuoptSkills } : {}),
     ...(opts.useDocumentFormat ? { documentFormat: opts.useDocumentFormat } : {}),
     ...(opts.isAcademicMode ? { academicConfig: opts.academicConfig } : {}),
     guestFingerprint: getOrComputeDeviceFingerprint(),

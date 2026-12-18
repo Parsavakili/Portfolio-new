@@ -18,11 +18,41 @@ async function startServer() {
     ? createRenderCorsMiddleware(process.env.ALLOWED_ORIGINS)
     : undefined;
 
-  const app = createApiApp({
+  const apiApp = createApiApp({
     aiOnly: isRenderAiOnly,
     corsMiddleware,
   });
+  const app = express();
   app.disable('x-powered-by');
+  app.set('aiOnly', isRenderAiOnly);
+
+  // Disable per-socket timeouts ONLY for long-lived AI streaming, SSE, and crawl routes
+  app.use((req, res, next) => {
+    const pathname = (req.path || req.originalUrl || '').split('?')[0] || '';
+    const isLongStreamPath =
+      pathname !== '/api/chat/jobs' &&
+      !pathname.startsWith('/api/chat/jobs/') &&
+      (pathname === '/api/chat' ||
+        pathname.startsWith('/api/chat/') ||
+        pathname === '/api/ai' ||
+        pathname.startsWith('/api/ai/') ||
+        pathname === '/api/llm/chat' ||
+        pathname.startsWith('/api/llm/') ||
+        pathname === '/api/scraper/crawl' ||
+        pathname.startsWith('/api/scraper/') ||
+        pathname === '/api/shop/live' ||
+        pathname.startsWith('/api/shop/live/'));
+    const acceptsSse = String(req.headers.accept || '')
+      .toLowerCase()
+      .includes('text/event-stream');
+    if (isLongStreamPath || acceptsSse) {
+      req.setTimeout(0);
+      res.setTimeout(0);
+    }
+    next();
+  });
+
+  app.use(apiApp);
 
   if (isRenderAiOnly) {
     // Lean Render AI-only backend: never load Vite or serve dist/ frontend assets.
@@ -117,11 +147,11 @@ async function startServer() {
       `Server listening on http://${host}:${port}${isRenderAiOnly ? ' (render-ai-only)' : ''}`
     );
   });
-  // Universal Zero-Timeout Runtime: disable Node HTTP timeouts for long-thinking streams
-  httpServer.requestTimeout = 0;
-  httpServer.timeout = 0;
-  httpServer.headersTimeout = 0;
-  httpServer.keepAliveTimeout = 0;
+  // Safe global HTTP timeouts with Slowloris/idle protection; streaming routes opt out above
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  httpServer.requestTimeout = 120_000;
+  httpServer.timeout = 120_000;
 }
 
 void startServer();

@@ -7,17 +7,26 @@ import {
   gatewayTierPolicies,
   type GatewayActorIdentity,
 } from './llmGateway';
+import { setBoundedMap } from './boundedMap';
 import {
   RENDER_MAX_CRAWL_PAGES,
   RENDER_MAX_HTML_BYTES,
-  crawlJobSemaphore,
   enforceBoundedMap,
+  evaluateAdaptiveLoadShedding,
   isRenderAiOnlyRuntime,
   readStreamedTextBounded,
   registerMemoryPruner,
-  sendRenderFallback503,
-  type SemaphorePermit,
 } from './resourceGuard';
+import {
+  crawlPriorityQueue,
+  TrafficQueueError,
+  type PriorityQueuePermit,
+} from './traffic/priorityQueue';
+import {
+  evaluateTrafficAdmission,
+  recordTrafficBusyShed503,
+  resolveTrafficClientIdentity,
+} from './traffic/rateLimiter';
 
 /**
  * Zero-Token Backend Spider Crawler Proxy (`/api/scraper/crawl`)
@@ -46,6 +55,16 @@ registerMemoryPruner('spiderDailyCrawlCounts', () => {
     (entry) => entry.dayKey !== today
   );
 });
+
+export function resetSpiderDailyQuotaForTests(): void {
+  spiderDailyCrawlCounts.clear();
+}
+
+export function getSpiderDailyQuotaCountForTests(subjectId: string): number {
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const ledger = spiderDailyCrawlCounts.get(subjectId);
+  return ledger && ledger.dayKey === dayKey ? ledger.count : 0;
+}
 
 const SPIDER_LOW_VALUE_RX: RegExp[] = [
   /\/(?:login|log-in|signin|sign-in|signup|sign-up|register|logout|auth|oauth|forgot-password)(?:\/|$|\?)/i,
@@ -497,14 +516,14 @@ export async function handleSpiderCrawlProxy(
     return;
   }
 
-  const strategyRaw = String(body.strategy ?? 'relevance').toLowerCase();
+  const strategyRaw = String(body.strategy ?? 'single').toLowerCase();
   const strategy: 'single' | 'bfs' | 'dfs' | 'relevance' =
     strategyRaw === 'single' ||
     strategyRaw === 'bfs' ||
     strategyRaw === 'dfs' ||
     strategyRaw === 'relevance'
       ? strategyRaw
-      : 'relevance';
+      : 'single';
 
   const requestedDepth =
     strategy === 'single'
@@ -513,11 +532,10 @@ export async function handleSpiderCrawlProxy(
   const rawRequestedPages =
     strategy === 'single'
       ? 1
-      : Math.max(1, Math.min(100, Number(body.maxPages) || 10));
+      : Math.max(1, Math.min(100, Number(body.maxPages) || 5));
   const requestedPages = isRenderAiOnlyRuntime()
     ? Math.min(rawRequestedPages, RENDER_MAX_CRAWL_PAGES)
     : rawRequestedPages;
-  const wantJs = body.jsRendering === true;
 
   const cta: 'signin' | 'upgrade' = actor.tier === 'guest' ? 'signin' : 'upgrade';
 
@@ -554,18 +572,78 @@ export async function handleSpiderCrawlProxy(
       });
       return;
     }
-    if (wantJs && !policy.jsRendering) {
-      res.status(403).json({
-        error: 'JS-rendered crawling requires a VIP plan.',
-        code: 'CRAWL_JS_NOT_ALLOWED',
-        actionCta: cta,
+    // Note: No headless browser runs on Render; optional jsRendering flags are safely ignored unless external keys exist.
+  }
+
+  const trafficIdentity = resolveTrafficClientIdentity(req, {
+    isAdmin: actor.tier === 'admin',
+    isAuthenticated: actor.tier !== 'guest',
+    userId: actor.tier !== 'guest' && actor.tier !== 'admin' ? actor.subjectId : undefined,
+  });
+
+  const admission = evaluateTrafficAdmission(trafficIdentity, 'crawl');
+  if (typeof admission.remaining === 'number' && !res.headersSent) {
+    res.setHeader('X-RateLimit-Remaining', String(admission.remaining));
+  }
+  if (!admission.allowed) {
+    if (admission.retryAfterSec && !res.headersSent) {
+      res.setHeader('Retry-After', String(admission.retryAfterSec));
+    }
+    res.status(admission.status ?? 429).json({
+      ok: false,
+      error: admission.messageEn || 'Spider crawl temporarily limited.',
+      code: admission.code ?? 'RATE_LIMITED',
+      tier: admission.tier,
+      ...(admission.retryAfterSec ? { retryAfterSec: admission.retryAfterSec } : {}),
+      ...(admission.expiresAt ? { expiresAt: admission.expiresAt } : {}),
+      messageFa: admission.messageFa,
+      messageEn: admission.messageEn,
+    });
+    return;
+  }
+
+  const releaseTrafficStream = () => {
+    admission.releaseStream?.();
+  };
+
+  if (isRenderAiOnlyRuntime()) {
+    const shed = evaluateAdaptiveLoadShedding({
+      tier: trafficIdentity.tier,
+      isHeavyOrCrawl: true,
+    });
+    if (shed.shed) {
+      releaseTrafficStream();
+      if (!res.headersSent) {
+        res.setHeader('Retry-After', String(shed.retryAfterSec));
+      }
+      res.status(503).json({
+        ok: false,
+        error: shed.messageEn || 'Crawler under memory pressure.',
+        code: 'MEMORY_PRESSURE',
+        retryAfterSec: shed.retryAfterSec,
+        rssMb: shed.rssMb,
+        rssPercent: shed.rssPercent,
+        messageFa: shed.messageFa,
+        messageEn: shed.messageEn,
       });
       return;
     }
+  }
+
+  const seedCheck = await spiderVerifyPublicUrlDns(body.seedUrl);
+  if (!seedCheck.ok) {
+    releaseTrafficStream();
+    res.status(400).json({ error: seedCheck.reason });
+    return;
+  }
+
+  // Only consume daily crawl quota after URL syntax and SSRF validation pass
+  if (actor.tier !== 'admin') {
     const dayKey = new Date().toISOString().slice(0, 10);
     const ledger = spiderDailyCrawlCounts.get(actor.subjectId);
     const todayCount = ledger && ledger.dayKey === dayKey ? ledger.count : 0;
     if (policy.dailyCrawls !== null && todayCount >= policy.dailyCrawls) {
+      releaseTrafficStream();
       res.status(429).json({
         error: `Daily crawl quota reached (${policy.dailyCrawls}/day).`,
         code: 'CRAWL_DAILY_CAP',
@@ -573,31 +651,12 @@ export async function handleSpiderCrawlProxy(
       });
       return;
     }
-    spiderDailyCrawlCounts.set(actor.subjectId, { dayKey, count: todayCount + 1 });
-    enforceBoundedMap(spiderDailyCrawlCounts, SPIDER_DAILY_MAX_ENTRIES, (entry) => entry.dayKey !== dayKey);
-  }
-
-  const seedCheck = await spiderVerifyPublicUrlDns(body.seedUrl);
-  if (!seedCheck.ok) {
-    res.status(400).json({ error: seedCheck.reason });
-    return;
-  }
-
-  let crawlPermit: SemaphorePermit | null = null;
-  if (isRenderAiOnlyRuntime()) {
-    crawlPermit = crawlJobSemaphore.tryAcquire();
-    if (!crawlPermit) {
-      sendRenderFallback503(
-        res,
-        'RENDER_CAPACITY_LIMIT',
-        'Render crawl slot is currently busy (max concurrent crawls reached).',
-        {
-          activeCrawls: crawlJobSemaphore.activeCount(),
-          maxCrawls: crawlJobSemaphore.maxCount(),
-        }
-      );
-      return;
-    }
+    setBoundedMap(
+      spiderDailyCrawlCounts,
+      actor.subjectId,
+      { dayKey, count: todayCount + 1 },
+      { maxEntries: SPIDER_DAILY_MAX_ENTRIES, isExpired: (entry) => entry.dayKey !== dayKey }
+    );
   }
 
   const sameDomain = body.sameDomain !== false;
@@ -634,12 +693,85 @@ export async function handleSpiderCrawlProxy(
   };
   req.on('close', onClose);
 
+  let crawlPermit: PriorityQueuePermit | null = null;
+  let sseHeadersSent = false;
+  const ensureSpiderSseHeaders = () => {
+    if (sseHeadersSent || res.headersSent) return;
+    sseHeadersSent = true;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  };
+
+  try {
+    crawlPermit = await crawlPriorityQueue.enqueue({
+      jobId,
+      tier: trafficIdentity.tier,
+      maskedClient: trafficIdentity.maskedClient,
+      modelOrMode: `spider:${strategy}`,
+      preAcquireAbortSignal: abortController.signal,
+      onActiveCancel: () => {
+        abortController.abort();
+      },
+      onPositionChange: (queuePosition, estimatedWaitSec) => {
+        if (res.writableEnded || res.destroyed) return;
+        ensureSpiderSseHeaders();
+        try {
+          res.write(
+            spiderSseFrame('queue', {
+              status: 'queued',
+              jobId,
+              queuePosition,
+              estimatedWaitSec,
+            })
+          );
+        } catch {
+          // ignore closed socket
+        }
+      },
+    });
+  } catch (queueErr) {
+    releaseTrafficStream();
+    req.off('close', onClose);
+    if (queueErr instanceof TrafficQueueError) {
+      if (queueErr.code === 'QUEUE_ABORTED') {
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      recordTrafficBusyShed503();
+      if (sseHeadersSent && !res.writableEnded) {
+        res.write(
+          spiderSseFrame('error', {
+            error: queueErr.messageEn,
+            code: 'SERVER_BUSY',
+            retryAfterSec: queueErr.retryAfterSec,
+            queueLength: queueErr.queueLength,
+            messageFa: queueErr.messageFa,
+            messageEn: queueErr.messageEn,
+          })
+        );
+        res.end();
+      } else if (!res.headersSent) {
+        res.setHeader('Retry-After', String(queueErr.retryAfterSec));
+        res.status(503).json({
+          ok: false,
+          error: queueErr.messageEn,
+          code: 'SERVER_BUSY',
+          retryAfterSec: queueErr.retryAfterSec,
+          queueLength: queueErr.queueLength,
+          messageFa: queueErr.messageFa,
+          messageEn: queueErr.messageEn,
+        });
+      }
+      return;
+    }
+    throw queueErr;
+  }
+
   // Proxy-safe zero-timeout SSE headers + immediate & 10s heartbeat
-  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  ensureSpiderSseHeaders();
 
   let activeUrl = seedCheck.url;
   let activeStage = 'crawling';
@@ -845,6 +977,7 @@ export async function handleSpiderCrawlProxy(
         let renderedViaJs = false;
 
         // Optional JS rendering ONLY when deterministic empty-SPA check triggers
+        const wantJs = body.jsRendering === true && (actor.tier === 'admin' || policy.jsRendering);
         if (wantJs && spiderDetectEmptySpa(html)) {
           const firecrawlKey = (process.env.FIRECRAWL_API_KEY ?? '').trim();
           const jinaKey = (process.env.JINA_API_KEY ?? '').trim();
@@ -1069,6 +1202,7 @@ export async function handleSpiderCrawlProxy(
     }
   } finally {
     crawlPermit?.release();
+    releaseTrafficStream();
     clearInterval(heartbeat);
     req.off('close', onClose);
   }

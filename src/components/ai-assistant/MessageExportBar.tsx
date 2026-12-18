@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Copy, Download, Globe, Loader2 } from 'lucide-react';
-import type { AgenticDocumentFormat } from '../../utils/agenticDocumentExport';
+import type { AgenticDocumentFormat } from '../../utils/export/sharedTemplate';
 import {
   extractJsonBlocks,
   extractMarkdownTables,

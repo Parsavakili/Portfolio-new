@@ -265,7 +265,7 @@ test('end-to-end admin auth cookie persistence, sliding refresh, CSRF guard, and
       SHORT_ADMIN_SESSION_TTL_SEC
     );
 
-    // 5. Cross-origin CSRF POST /api/auth/logout with only Cookie should NOT clear cookie
+    // 5. Cross-origin CSRF POST /api/auth/logout with only Cookie is blocked (403) and does NOT clear cookie
     const csrfLogoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
@@ -273,14 +273,64 @@ test('end-to-end admin auth cookie persistence, sliding refresh, CSRF guard, and
         Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(refreshedToken!)}`,
       },
     });
+    assert.equal(csrfLogoutRes.status, 403);
+    assert.equal(csrfLogoutRes.headers.get('cache-control'), 'no-store');
     assert.equal(csrfLogoutRes.headers.getSetCookie().length, 0);
+    const csrfLogoutJson = (await csrfLogoutRes.json()) as { code?: string };
+    assert.equal(csrfLogoutJson.code, 'CSRF_ORIGIN_REQUIRED');
 
-    // 6. Legitimate POST /api/auth/logout clears cookie with Max-Age=0 and epoch Expires
+    // 5b. Cookie-authenticated POST missing Origin, Referer, and Sec-Fetch-Site is blocked (403)
+    const missingOriginPostRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(refreshedToken!)}`,
+      },
+    });
+    assert.equal(missingOriginPostRes.status, 403);
+    assert.equal(missingOriginPostRes.headers.getSetCookie().length, 0);
+    const missingOriginPostJson = (await missingOriginPostRes.json()) as { code?: string };
+    assert.equal(missingOriginPostJson.code, 'CSRF_ORIGIN_REQUIRED');
+
+    // 5c. Cookie-authenticated GET missing Origin/Referer/Sec-Fetch-Site remains allowed
+    const missingOriginGetRes = await fetch(`${baseUrl}/api/auth/status`, {
+      method: 'GET',
+      headers: {
+        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(refreshedToken!)}`,
+      },
+    });
+    assert.equal(missingOriginGetRes.status, 200);
+    const missingOriginGetJson = (await missingOriginGetRes.json()) as { authenticated?: boolean };
+    assert.equal(missingOriginGetJson.authenticated, true);
+
+    // 5d. Cookie-authenticated POST without Origin/Referer but with Sec-Fetch-Site: same-origin is allowed
+    const sameOriginFetchSitePostRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        'Sec-Fetch-Site': 'same-origin',
+        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(shortToken!)}`,
+      },
+    });
+    assert.equal(sameOriginFetchSitePostRes.status, 200);
+    assert.ok(sameOriginFetchSitePostRes.headers.getSetCookie().length >= 1);
+
+    // 6. Legitimate same-origin POST /api/auth/logout (Origin header) clears cookie with Max-Age=0 and epoch Expires
+    const reloginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'testadmin',
+        password: 'TestAdmin!Pass2026#Strong',
+      }),
+    });
+    assert.equal(reloginRes.status, 200);
+    const reloginToken = extractCookieTokenFromSetCookie(reloginRes.headers.getSetCookie());
+    assert.ok(reloginToken);
+
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {
         Origin: baseUrl,
-        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(refreshedToken!)}`,
+        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(reloginToken)}`,
       },
     });
     assert.equal(logoutRes.status, 200);

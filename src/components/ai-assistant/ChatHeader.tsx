@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import type { getOrchestrationModeUiMeta } from '../../services/orchestrationModes';
 import type { TierActorContext } from '../../services/tiers';
-import type { ExtensionPreferences } from '../../services/extensions/extensionStore';
+import type { ByokConfig } from '../../features/byok/types';
+import { ByokStatusBadge } from '../../features/byok/components/ByokStatusBadge';
 import { ModelSelectorModal } from './ModelSelectorModal';
 
 interface ChatHeaderProps {
@@ -38,10 +39,10 @@ interface ChatHeaderProps {
   activeOrchMeta: ReturnType<typeof getOrchestrationModeUiMeta>;
   loading: boolean;
   actorTier: TierActorContext['tier'];
-  extensionPreferences: ExtensionPreferences;
-  onSyncExtensionPreferences: (preferences: ExtensionPreferences) => void;
   onSelectChatModel: (modelId: string) => void;
   onOpenGuestAuthModal: () => void;
+  byokConfig: ByokConfig;
+  onOpenByokSettings: () => void;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
@@ -69,10 +70,10 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   activeOrchMeta,
   loading,
   actorTier,
-  extensionPreferences,
-  onSyncExtensionPreferences,
   onSelectChatModel,
   onOpenGuestAuthModal,
+  byokConfig,
+  onOpenByokSettings,
 }) => {
   return (
     <div className="magma-header-bar relative flex shrink-0 items-center justify-between gap-2 px-3.5 pt-[max(0.7rem,env(safe-area-inset-top))] pb-2.5 md:px-4 md:py-3">
@@ -101,6 +102,11 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 {isRtl ? 'کم‌مصرف • Eco-Mode' : 'Eco-Mode'}
               </span>
             </span>
+            <ByokStatusBadge
+              config={byokConfig}
+              isRtl={isRtl}
+              onClick={onOpenByokSettings}
+            />
           </div>
           <ModelSelectorModal
             modelMenuRef={modelMenuRef}
@@ -115,8 +121,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             isMaximized={isMaximized}
             loading={loading}
             actorTier={actorTier}
-            extensionPreferences={extensionPreferences}
-            onSyncExtensionPreferences={onSyncExtensionPreferences}
             onSelectChatModel={onSelectChatModel}
             onOpenGuestAuthModal={onOpenGuestAuthModal}
           />

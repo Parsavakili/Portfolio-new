@@ -175,13 +175,14 @@ export async function runAcademicPaperOrchestrator(params: {
       })()
     : Promise.resolve('');
 
+  const runGeminiRunner = params.runGeminiRunner;
   const prosePromise =
-    params.geminiApiKey && params.runGeminiRunner
+    params.geminiApiKey && runGeminiRunner
       ? (async () => {
           const t0 = Date.now();
           try {
             throwIfOrchestratorAborted(params.abortSignal);
-            const res = await params.runGeminiRunner({
+            const res = await runGeminiRunner({
               systemInstruction: academicDirective,
               contents: [
                 {

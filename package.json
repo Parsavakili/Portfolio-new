@@ -12,7 +12,9 @@
     "build": "node scripts/build-api.mjs --check && NODE_OPTIONS='--max-old-space-size=2048' vite build",
     "build:render": "node scripts/build-api.mjs && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs",
     "start:render": "node --max-old-space-size=320 dist-server/server.mjs",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && tsc -p tsconfig.api.json --noEmit",
+    "typecheck:api": "tsc -p tsconfig.api.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.api.json --noEmit",
     "api:build": "node scripts/build-api.mjs",
     "test": "tsx --test 'src/**/*.test.ts' 'api/**/*.test.ts'"
   },

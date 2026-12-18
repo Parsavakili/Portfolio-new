@@ -24,20 +24,37 @@ import type {
   ParsedTextAttachment,
 } from './attachments';
 import type { RefinedPromptResult } from './promptRefiner';
+import {
+  buildFinalLanguageReminder,
+  buildLanguageDirective,
+} from './responseLanguage';
+
+export interface ChatSseSessionOptions {
+  abortController?: AbortController;
+  detachedOnClientDisconnect?: boolean;
+  jobId?: string;
+  resumeToken?: string;
+  onEvent?: (event: string, payload: unknown) => void;
+}
 
 export interface ChatSseSession {
   sendSse: (event: string, payload: unknown) => void;
   stopSseKeepAlive: () => void;
+  endSse: () => void;
+  cleanup: () => void;
   isSseStarted: () => boolean;
+  isClientDisconnected: () => boolean;
   abortController: AbortController;
 }
 
 export function createChatSseSession(
   req: Request,
   res: Response,
-  streamEnabled: boolean
+  streamEnabled: boolean,
+  options?: ChatSseSessionOptions
 ): ChatSseSession {
   let sseStarted = false;
+  let clientDisconnected = false;
   const sseStartedAt = Date.now();
   let sseKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -48,8 +65,23 @@ export function createChatSseSession(
     }
   };
 
+  const safeWriteSse = (frame: string) => {
+    if (clientDisconnected || res.writableEnded || res.destroyed) return;
+    try {
+      res.write(frame);
+    } catch {
+      clientDisconnected = true;
+      stopSseKeepAlive();
+    }
+  };
+
   const sendSse = (event: string, payload: unknown) => {
-    if (!streamEnabled || res.writableEnded) return;
+    try {
+      options?.onEvent?.(event, payload);
+    } catch {
+      // Never let job telemetry hooks interrupt live SSE output
+    }
+    if (!streamEnabled || clientDisconnected || res.writableEnded || res.destroyed) return;
     if (!sseStarted) {
       sseStarted = true;
       res.status(200);
@@ -57,42 +89,81 @@ export function createChatSseSession(
       res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
+      if (options?.jobId) {
+        res.setHeader('X-Chat-Job-Id', options.jobId);
+      }
+      if (options?.resumeToken) {
+        res.setHeader('X-Chat-Resume-Token', options.resumeToken);
+      }
       if (typeof (res as unknown as { flushHeaders?: () => void }).flushHeaders === 'function') {
         (res as unknown as { flushHeaders: () => void }).flushHeaders();
       }
       // Flush an immediate heartbeat before expensive prompt work or upstream TTFT.
-      res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
+      safeWriteSse(
+        `event: heartbeat\ndata: ${JSON.stringify({
+          elapsedMs: Date.now() - sseStartedAt,
+          ...(options?.jobId ? { jobId: options.jobId } : {}),
+        })}\n\n`
+      );
+      if (options?.jobId && options?.resumeToken) {
+        safeWriteSse(
+          `event: job\ndata: ${JSON.stringify({
+            jobId: options.jobId,
+            resumeToken: options.resumeToken,
+          })}\n\n`
+        );
+      }
       sseKeepAliveTimer = setInterval(() => {
-        if (!res.writableEnded && !res.destroyed) {
-          try {
-            res.write(`event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`);
-          } catch {
-            stopSseKeepAlive();
-          }
+        if (!clientDisconnected && !res.writableEnded && !res.destroyed) {
+          safeWriteSse(
+            `event: heartbeat\ndata: ${JSON.stringify({ elapsedMs: Date.now() - sseStartedAt })}\n\n`
+          );
         } else {
           stopSseKeepAlive();
         }
       }, 10_000);
+      if (typeof sseKeepAliveTimer.unref === 'function') {
+        sseKeepAliveTimer.unref();
+      }
     }
-    res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    safeWriteSse(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
   };
 
-  const abortController = new AbortController();
+  const abortController = options?.abortController ?? new AbortController();
   const handleClientDisconnect = () => {
+    clientDisconnected = true;
     stopSseKeepAlive();
-    if (!res.writableEnded) {
+    if (!options?.detachedOnClientDisconnect && !res.writableEnded) {
       abortController.abort();
     }
   };
   res.on('close', handleClientDisconnect);
-  req.on('aborted', () => {
-    abortController.abort();
-  });
+  req.on('aborted', handleClientDisconnect);
+
+  const cleanup = () => {
+    stopSseKeepAlive();
+    res.off('close', handleClientDisconnect);
+    req.off('aborted', handleClientDisconnect);
+  };
+
+  const endSse = () => {
+    stopSseKeepAlive();
+    if (!clientDisconnected && !res.writableEnded && !res.destroyed) {
+      try {
+        res.end();
+      } catch {
+        // Ignore socket write errors after client disconnect
+      }
+    }
+  };
 
   return {
     sendSse,
     stopSseKeepAlive,
+    endSse,
+    cleanup,
     isSseStarted: () => sseStarted,
+    isClientDisconnected: () => clientDisconnected || res.writableEnded || Boolean(res.destroyed),
     abortController,
   };
 }
@@ -137,7 +208,25 @@ export function buildStage2DirectivesAndSystem(params: {
   artifactModeEnabled: boolean;
   explicitDocumentFormat: AgenticDocumentFormat | null;
   cuoptSkillsInput: unknown;
+  leanFastPath?: boolean;
 }) {
+  if (params.leanFastPath) {
+    const systemInstructionWithDate = [
+      buildLanguageDirective(params.targetLanguage),
+      buildCurrentDateContextBlock(),
+      params.optimizedSystemInstruction,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    return {
+      artifactDecision: { enabled: false, recommendedType: null as null },
+      activeCuoptSkills: [] as ReturnType<typeof detectMatchingCuoptSkills>,
+      documentIntent: { enabled: false, format: null as AgenticDocumentFormat | null },
+      systemInstructionWithDate,
+    };
+  }
+
   const { gregorianDate, persianDate } = getCurrentDateStrings();
 
   // Keep ALL formatting, persona, RTL, LaTeX, and search-quality directives cleanly
@@ -179,7 +268,10 @@ export function buildStage2DirectivesAndSystem(params: {
     targetLanguage: params.targetLanguage,
   });
 
-  const activeCuoptSkills = detectMatchingCuoptSkills(promptScopeText, params.cuoptSkillsInput);
+  const cuoptSkillIds = Array.isArray(params.cuoptSkillsInput)
+    ? params.cuoptSkillsInput.filter((item): item is string => typeof item === 'string')
+    : undefined;
+  const activeCuoptSkills = detectMatchingCuoptSkills(promptScopeText, cuoptSkillIds);
   const cuoptDirective = buildCuoptSkillsSystemDirective(
     activeCuoptSkills,
     params.targetLanguage
@@ -195,6 +287,7 @@ export function buildStage2DirectivesAndSystem(params: {
   });
 
   const systemInstructionWithDate = [
+    buildLanguageDirective(params.targetLanguage),
     buildCurrentDateContextBlock(),
     personaInjection,
     specDirectivesInSystem,
@@ -224,6 +317,7 @@ export function buildStage2UserContents(params: {
   rawPrompt: string;
   cleanedInput: string;
   attachments: ParsedChatAttachment[];
+  targetLanguage?: 'fa' | 'en';
 }): GeminiContentMessage[] {
   if (params.baseContents.length === 0) return params.baseContents;
 
@@ -256,6 +350,10 @@ export function buildStage2UserContents(params: {
 
   if (attachedTextBlocks.length > 0) {
     textSegments.push(...attachedTextBlocks);
+  }
+
+  if (params.targetLanguage && (params.urlContextBlock || attachedTextBlocks.length > 0)) {
+    textSegments.push(buildFinalLanguageReminder(params.targetLanguage));
   }
 
   const finalParts: GeminiContentPart[] = [];

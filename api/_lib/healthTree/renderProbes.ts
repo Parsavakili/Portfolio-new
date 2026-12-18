@@ -10,8 +10,16 @@ import {
   pingAiModel,
   runOrchestrationDiagnosticsSmoke,
 } from '../aiDiagnostics';
+import { peekModelCatalogSnapshot } from '../ai/discovery/cache';
 import { resolveNvidiaApiKeyPool } from '../ai/nvidiaKeyPool';
 import { htMaskSecretsString } from './masking';
+import {
+  htBuildBridgeAdminSyncNode,
+  htBuildChatJobsNode,
+  htBuildModelDiscoveryNode,
+  htBuildScrapeEngineNode,
+  htBuildTrafficEngineNode,
+} from './subsystemProbes';
 import { htModelStatusForPing, htWorstStatus } from './vercelProbes';
 import type { HealthTreeMode, HealthTreeNode, HealthTreeStatus } from './types';
 
@@ -31,6 +39,32 @@ function htCheckSlotHasKey(apiKeySlot: string, provider: string): boolean {
       return pool.some((slot) => slot.label === 'primary');
     }
     return pool.length > 0;
+  }
+  if (provider === 'cloudflare') {
+    return Boolean(
+      (process.env.CLOUDFLARE_API_TOKEN || '').trim() &&
+        (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim()
+    );
+  }
+  if (provider === 'openrouter') {
+    return Boolean((process.env.OPENROUTER_API_KEY || '').trim());
+  }
+  if (provider === 'mistral') {
+    return Boolean((process.env.MISTRAL_API_KEY || '').trim());
+  }
+  if (provider === 'github') {
+    return Boolean(
+      (process.env.GITHUB_MODELS_TOKEN || process.env.GITHUB_TOKEN || '').trim()
+    );
+  }
+  if (provider === 'cerebras') {
+    return Boolean((process.env.CEREBRAS_API_KEY || '').trim());
+  }
+  if (provider === 'sambanova') {
+    return Boolean((process.env.SAMBANOVA_API_KEY || '').trim());
+  }
+  if (provider === 'groq') {
+    return Boolean((process.env.GROQ_API_KEY || '').trim());
   }
   return false;
 }
@@ -52,13 +86,14 @@ export function resolveServerRenderApiBaseUrl(): string {
 
 export async function htProbeRenderBranch(
   mode: HealthTreeMode,
-  targetNodeId?: string
+  targetNodeId?: string,
+  aiOnlyOverride?: boolean
 ): Promise<{
   branchNode: HealthTreeNode;
   telemetry: ReturnType<typeof sampleResourceTelemetry>;
 }> {
   const telemetry = sampleResourceTelemetry();
-  const aiOnly = isRenderAiOnlyRuntime();
+  const aiOnly = aiOnlyOverride ?? isRenderAiOnlyRuntime();
 
   if (!aiOnly) {
     const renderBaseUrl = resolveServerRenderApiBaseUrl();
@@ -118,7 +153,12 @@ export async function htProbeRenderBranch(
           renderUrl: renderBaseUrl,
           latencyMs,
           httpStatus: res.status,
-          remoteMode: json?.mode ?? null,
+          remoteMode:
+            typeof json?.mode === 'string' ||
+            typeof json?.mode === 'number' ||
+            typeof json?.mode === 'boolean'
+              ? json.mode
+              : null,
           rssMb: remoteTelemetry.rssMb,
         },
         ...(!res.ok
@@ -131,6 +171,13 @@ export async function htProbeRenderBranch(
           : {}),
       };
 
+      const bridgeNode = htBuildBridgeAdminSyncNode({
+        remoteReachable: res.ok,
+        remoteLatencyMs: latencyMs,
+      });
+      const remoteChildren = [remoteRuntimeNode, bridgeNode];
+      const rolledUpRemote = htWorstStatus(remoteChildren.map((c) => c.status));
+
       return {
         telemetry: remoteTelemetry,
         branchNode: {
@@ -138,11 +185,11 @@ export async function htProbeRenderBranch(
           labelEn: 'Render AI & Spider Backend',
           labelFa: 'سرور AI و خزنده Render',
           branch: 'render',
-          status: remoteStatus,
+          status: rolledUpRemote,
           latencyMs,
           summaryEn: `Remote Render node active at ${renderBaseUrl} (${latencyMs}ms).`,
           summaryFa: `سرویس ریموت Render در ${renderBaseUrl} فعال است (${latencyMs} میلی‌ثانیه).`,
-          children: [remoteRuntimeNode],
+          children: remoteChildren,
         },
       };
     } catch (err) {
@@ -193,7 +240,7 @@ export async function htProbeRenderBranch(
     .filter(Boolean);
 
   const runtimeStatus: HealthTreeStatus =
-    telemetry.state === 'critical'
+    telemetry.state === 'shedding'
       ? 'error'
       : telemetry.state === 'warning'
         ? 'warning'
@@ -306,26 +353,36 @@ export async function htProbeRenderBranch(
   };
 
   const catalog = listAiDiagnosticModels();
-  const shouldDeepPingAll =
-    mode === 'deep' && (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
+  const pinnedIds = new Set(peekModelCatalogSnapshot().overrides.pinnedIds ?? []);
+  const shouldDeepPingCore =
+    mode === 'deep' &&
+    (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
 
-  const SLOW_REASONING_MODEL_PATTERNS =
-    /ultra|kimi|decider|systemone|decision|gemini-3\.5-flash(?!-lite)|gemini-3-flash|super-vl|lightning|minimax/i;
+  const isCoreOrPinnedModel = (internalModelId: string): boolean => {
+    if (pinnedIds.has(internalModelId)) return true;
+    return (
+      internalModelId === 'gemini-3.5-flash-lite' ||
+      internalModelId === 'gemini-3.5-flash' ||
+      internalModelId === 'nvidia/nemotron-3.5-bolt-e4b' ||
+      internalModelId === 'nvidia/nemotron-3-super-120b-a12b'
+    );
+  };
 
-  const modelChildrenPromises = catalog.map(async (entry) => {
+  const modelChildrenPromises = catalog.map(async (entry): Promise<HealthTreeNode> => {
     const nodeId = `model:${entry.internalModelId}`;
-    const shouldPingThis = shouldDeepPingAll || targetNodeId === nodeId;
+    const shouldPingThis =
+      targetNodeId === nodeId || (shouldDeepPingCore && isCoreOrPinnedModel(entry.internalModelId));
     const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
     if (shouldPingThis) {
-      const modelTimeoutMs = SLOW_REASONING_MODEL_PATTERNS.test(entry.internalModelId) ? 18000 : 12000;
+      const modelTimeoutMs = 6000;
       let safetyTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot, modelTimeoutMs);
         const safetyPromise = new Promise<never>((_, reject) => {
           safetyTimer = setTimeout(
             () => reject(new Error(`Model ping timeout (${modelTimeoutMs}ms)`)),
-            modelTimeoutMs + 1500
+            modelTimeoutMs + 500
           );
         });
         const ping = await Promise.race([pingPromise, safetyPromise]);
@@ -440,6 +497,11 @@ export async function htProbeRenderBranch(
     routingNode,
     orchestrationNode,
     spiderNode,
+    htBuildModelDiscoveryNode(),
+    htBuildTrafficEngineNode(telemetry),
+    htBuildChatJobsNode(),
+    htBuildScrapeEngineNode(telemetry),
+    htBuildBridgeAdminSyncNode(),
     modelsCatalogNode,
   ];
 
@@ -465,7 +527,9 @@ export async function htProbeRenderBranch(
 export function htRollupRenderModelCatalogStatus(modelChildren: readonly HealthTreeNode[]): HealthTreeStatus {
   if (modelChildren.length === 0) return 'unconfigured';
   if (modelChildren.some((m) => m.status === 'error')) return 'error';
-  const healthyCount = modelChildren.filter((m) => m.status === 'healthy').length;
+  const operationalCount = modelChildren.filter(
+    (m) => m.status === 'healthy' || m.status === 'degraded'
+  ).length;
   const primaryGeminiOk = modelChildren.some(
     (m) =>
       (m.id === 'model:gemini-3.5-flash-lite' || m.id === 'model:gemini-3.5-flash') &&
@@ -476,7 +540,7 @@ export function htRollupRenderModelCatalogStatus(modelChildren: readonly HealthT
       m.id.startsWith('model:nvidia/nemotron-') &&
       (m.status === 'healthy' || m.status === 'degraded')
   );
-  if (healthyCount > 0 && (primaryGeminiOk || coreNemotronOk)) {
+  if (operationalCount > 0 && (primaryGeminiOk || coreNemotronOk)) {
     return 'healthy';
   }
   return htWorstStatus(modelChildren.map((m) => m.status));

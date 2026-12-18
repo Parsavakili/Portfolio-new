@@ -32,6 +32,10 @@ import type {
   MultiModeOrchestratorResult,
   OrchestratorGeminiRunner,
 } from './types';
+import {
+  buildFinalLanguageReminder,
+  buildLanguageDirective,
+} from '../ai/responseLanguage';
 
 export async function runAutonomousAgentOrchestrator(params: {
   nvidiaApiKey: string;
@@ -357,6 +361,13 @@ export async function runAutonomousAgentOrchestrator(params: {
     )
     .join('\n\n');
 
+  const lockedSystemInstruction = [
+    buildLanguageDirective(params.targetLanguage),
+    params.systemInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
   const finalSynthesisPrompt = [
     '[Autonomous Agent Final Synthesis]',
     params.targetLanguage === 'fa'
@@ -365,6 +376,7 @@ export async function runAutonomousAgentOrchestrator(params: {
     `User Goal:\n${params.rawPrompt}`,
     'Completed Agent Observations:',
     obsBlock || '(No tool observations recorded — answer directly.)',
+    buildFinalLanguageReminder(params.targetLanguage),
   ].join('\n\n');
 
   const finalContents: GeminiContentMessage[] = [
@@ -375,7 +387,7 @@ export async function runAutonomousAgentOrchestrator(params: {
   if (params.geminiApiKey && params.runGeminiRunner) {
     try {
       const res = await params.runGeminiRunner({
-        systemInstruction: params.systemInstruction,
+        systemInstruction: lockedSystemInstruction,
         contents: finalContents,
         enableGoogleSearch: params.needsWebSearch,
         abortSignal: params.abortSignal,
@@ -417,7 +429,7 @@ export async function runAutonomousAgentOrchestrator(params: {
       fallbackKeyPool: keyPool,
       model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
       rawPrompt: finalSynthesisPrompt,
-      systemInstruction: params.systemInstruction,
+      systemInstruction: lockedSystemInstruction,
       contents: finalContents,
       stream: params.stream,
       thinkingLevel: params.thinkingLevel,

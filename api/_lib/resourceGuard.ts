@@ -1,5 +1,20 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { applyAdminSessionCookieMiddleware } from './adminSessionCookie';
+import { handleChatJobRouteMiddleware, pruneChatJobs } from './chatJobStore';
+import { getActiveTrafficPolicy, type TrafficTier } from './traffic/trafficPolicy';
+import { aiPriorityQueue, crawlPriorityQueue } from './traffic/priorityQueue';
+import {
+  pruneTrafficRateLimiter,
+  recordTrafficBusyShed503,
+  resolveTrafficClientIdentity,
+} from './traffic/rateLimiter';
+import { applyPublicSwrCacheMiddleware, prunePublicCache } from './traffic/publicCache';
+import {
+  handleTrafficAdminRouteMiddleware,
+  registerTrafficRuntimeSnapshotProvider,
+} from './traffic/trafficAdminHandler';
+import { pruneModelCatalogCache } from './ai/discovery/cache';
+import { handleModelDiscoveryRouteMiddleware } from './ai/discovery/routes';
 
 export const RENDER_FREE_RAM_LIMIT_MB = 512;
 export const RENDER_MEMORY_WARNING_MB = 360;
@@ -45,12 +60,22 @@ export function isRenderAiOnlyRuntime(): boolean {
 }
 
 export function getMaxConcurrentAiStreams(): number {
-  const parsed = Number(process.env.MAX_CONCURRENT_AI_STREAMS);
+  const envRaw = process.env.MAX_CONCURRENT_AI_STREAMS;
+  const policyVal = getActiveTrafficPolicy().maxAiStreams;
+  if (typeof policyVal === 'number' && Number.isFinite(policyVal) && policyVal >= 1) {
+    return Math.floor(policyVal);
+  }
+  const parsed = Number(envRaw);
   return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 4;
 }
 
 export function getMaxConcurrentCrawls(): number {
-  const parsed = Number(process.env.MAX_CONCURRENT_CRAWLS);
+  const envRaw = process.env.MAX_CONCURRENT_CRAWLS;
+  const policyVal = getActiveTrafficPolicy().maxCrawls;
+  if (typeof policyVal === 'number' && Number.isFinite(policyVal) && policyVal >= 1) {
+    return Math.floor(policyVal);
+  }
+  const parsed = Number(envRaw);
   return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
 }
 
@@ -124,14 +149,26 @@ export function enforceBoundedMap<K, V>(
   return removed;
 }
 
-const rgMemoryPruners = new Map<string, () => number>();
+let rgMemoryPruners: Map<string, () => number> | undefined;
 let rgLastPrunedAt: string | null = null;
 let rgLastAutoPruneMs = 0;
 
+function getRgMemoryPruners(): Map<string, () => number> {
+  if (!rgMemoryPruners) {
+    rgMemoryPruners = new Map<string, () => number>();
+  }
+  return rgMemoryPruners;
+}
+
 export function registerMemoryPruner(name: string, pruneFn: () => number): void {
   if (!name) return;
-  rgMemoryPruners.set(name, pruneFn);
+  getRgMemoryPruners().set(name, pruneFn);
 }
+
+registerMemoryPruner('chat-job-store', () => pruneChatJobs());
+registerMemoryPruner('traffic-rate-limiter', () => pruneTrafficRateLimiter());
+registerMemoryPruner('public-swr-cache', () => prunePublicCache());
+registerMemoryPruner('model-discovery-cache', () => pruneModelCatalogCache());
 
 export function runMemoryPruners(): {
   totalPruned: number;
@@ -139,7 +176,7 @@ export function runMemoryPruners(): {
 } {
   let totalPruned = 0;
   const results: Array<{ name: string; pruned: number }> = [];
-  for (const [name, fn] of rgMemoryPruners.entries()) {
+  for (const [name, fn] of getRgMemoryPruners().entries()) {
     try {
       const pruned = Math.max(0, Number(fn()) || 0);
       totalPruned += pruned;
@@ -161,16 +198,26 @@ function rgRoundMb(bytes: number): number {
   return Math.round((bytes / (1024 * 1024)) * 10) / 10;
 }
 
-export function sampleResourceTelemetry(overrideRssMb?: number): ResourceTelemetrySnapshot {
+export function sampleResourceTelemetry(
+  overrideRssMb?: number,
+  overrideLagMs?: number
+): ResourceTelemetrySnapshot {
   const mem = process.memoryUsage();
+  const policy = getActiveTrafficPolicy();
+  const dynamicShedMb = Math.round((RENDER_FREE_RAM_LIMIT_MB * policy.ramShedPercent) / 100);
+  const dynamicWarnMb = Math.min(RENDER_MEMORY_WARNING_MB, Math.max(240, dynamicShedMb - 50));
   const rssMb =
     typeof overrideRssMb === 'number' && Number.isFinite(overrideRssMb)
       ? Math.round(overrideRssMb * 10) / 10
       : rgRoundMb(mem.rss);
+  const lagMs =
+    typeof overrideLagMs === 'number' && Number.isFinite(overrideLagMs)
+      ? Math.round(overrideLagMs * 10) / 10
+      : Math.round(rgLastLagMs * 10) / 10;
   const state: ResourceHealthState =
-    rssMb >= RENDER_MEMORY_SHED_MB
+    rssMb >= dynamicShedMb || lagMs >= policy.eventLoopLagShedMs
       ? 'shedding'
-      : rssMb >= RENDER_MEMORY_WARNING_MB
+      : rssMb >= dynamicWarnMb
         ? 'warning'
         : 'healthy';
 
@@ -182,18 +229,102 @@ export function sampleResourceTelemetry(overrideRssMb?: number): ResourceTelemet
     heapUsedMb: rgRoundMb(mem.heapUsed),
     heapTotalMb: rgRoundMb(mem.heapTotal),
     externalMb: rgRoundMb(mem.external),
-    eventLoopLagMs: Math.round(rgLastLagMs * 10) / 10,
+    eventLoopLagMs: lagMs,
     state,
-    warningThresholdMb: RENDER_MEMORY_WARNING_MB,
-    shedThresholdMb: RENDER_MEMORY_SHED_MB,
-    activeAiStreams: aiStreamSemaphore.activeCount(),
-    maxAiStreams: aiStreamSemaphore.maxCount(),
-    activeCrawls: crawlJobSemaphore.activeCount(),
-    maxCrawls: crawlJobSemaphore.maxCount(),
+    warningThresholdMb: dynamicWarnMb,
+    shedThresholdMb: dynamicShedMb,
+    activeAiStreams: Math.max(aiStreamSemaphore.activeCount(), aiPriorityQueue.activeCount()),
+    maxAiStreams: getMaxConcurrentAiStreams(),
+    activeCrawls: Math.max(crawlJobSemaphore.activeCount(), crawlPriorityQueue.activeCount()),
+    maxCrawls: getMaxConcurrentCrawls(),
     uptimeSec: Math.floor(process.uptime()),
     lastPrunedAt: rgLastPrunedAt,
   };
 }
+
+export interface AdaptiveLoadSheddingDecision {
+  shed: boolean;
+  reason?: 'ram' | 'event_loop_lag';
+  retryAfterSec: number;
+  rssMb: number;
+  rssPercent: number;
+  eventLoopLagMs: number;
+  messageFa?: string;
+  messageEn?: string;
+}
+
+/**
+ * Adaptive RAM & Event-Loop Lag guard for Render's 512 MiB ceiling.
+ * - Exempts P0 Admin so operators can always diagnose and recover the system.
+ * - Sheds new P2 heavy/Symphony/Spider workloads cleanly with HTTP 503 MEMORY_PRESSURE.
+ */
+export function evaluateAdaptiveLoadShedding(opts: {
+  tier: TrafficTier;
+  isHeavyOrCrawl: boolean;
+  rssMb?: number;
+  eventLoopLagMs?: number;
+}): AdaptiveLoadSheddingDecision {
+  const policy = getActiveTrafficPolicy();
+  const snap = sampleResourceTelemetry(opts.rssMb, opts.eventLoopLagMs);
+  const rssOver = snap.rssPercent >= policy.ramShedPercent;
+  const lagOver = snap.eventLoopLagMs >= policy.eventLoopLagShedMs;
+
+  if (opts.tier === 'P0') {
+    return {
+      shed: false,
+      retryAfterSec: 0,
+      rssMb: snap.rssMb,
+      rssPercent: snap.rssPercent,
+      eventLoopLagMs: snap.eventLoopLagMs,
+    };
+  }
+
+  // Shed P2 heavy/Spider when crossing policy thresholds; also shed P1 only under extreme >94% RSS
+  const shouldShed =
+    (opts.tier === 'P2' && opts.isHeavyOrCrawl && (rssOver || lagOver)) ||
+    (opts.tier === 'P1' && opts.isHeavyOrCrawl && snap.rssPercent >= Math.min(95, policy.ramShedPercent + 10));
+
+  if (!shouldShed) {
+    return {
+      shed: false,
+      retryAfterSec: 0,
+      rssMb: snap.rssMb,
+      rssPercent: snap.rssPercent,
+      eventLoopLagMs: snap.eventLoopLagMs,
+    };
+  }
+
+  runMemoryPruners();
+  const retryAfterSec = rssOver ? 12 : 8;
+  recordTrafficBusyShed503();
+
+  return {
+    shed: true,
+    reason: rssOver ? 'ram' : 'event_loop_lag',
+    retryAfterSec,
+    rssMb: snap.rssMb,
+    rssPercent: snap.rssPercent,
+    eventLoopLagMs: snap.eventLoopLagMs,
+    messageFa: `سرور پردازش سنگین موقتاً زیر فشار منابع قرار دارد (${snap.rssPercent}% حافظه). لطفاً ${retryAfterSec} ثانیه دیگر دوباره تلاش کنید یا از مدل سریع استفاده کنید.`,
+    messageEn: `Heavy AI servers are temporarily under high memory/CPU load (${snap.rssPercent}% RAM). Please retry in ${retryAfterSec}s or use a fast model.`,
+  };
+}
+
+registerTrafficRuntimeSnapshotProvider({
+  isRenderOnly: isRenderAiOnlyRuntime,
+  sampleResources: () => {
+    const t = sampleResourceTelemetry();
+    return {
+      rssMb: t.rssMb,
+      rssLimitMb: t.rssLimitMb,
+      rssPercent: t.rssPercent,
+      heapUsedMb: t.heapUsedMb,
+      eventLoopLagMs: t.eventLoopLagMs,
+      state: t.state,
+      uptimeSec: t.uptimeSec,
+    };
+  },
+});
 
 export function startResourceMonitor(intervalMs = 5000): void {
   if (rgMonitorTimer) return;
@@ -245,6 +376,9 @@ const RG_HEAVY_PREFIXES = [
 
 function rgIsHeavyComputeRoute(reqPath: string): boolean {
   const normalized = reqPath.split('?')[0] || '';
+  if (normalized === '/api/chat/jobs' || normalized.startsWith('/api/chat/jobs/')) {
+    return false;
+  }
   return RG_HEAVY_PREFIXES.some(
     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
   );
@@ -252,35 +386,75 @@ function rgIsHeavyComputeRoute(reqPath: string): boolean {
 
 export function createRenderMemoryGuardMiddleware(options?: {
   getRssMb?: () => number;
+  getEventLoopLagMs?: () => number;
   isRenderOnly?: () => boolean;
 }): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
-    applyAdminSessionCookieMiddleware(req, res);
+    if (applyAdminSessionCookieMiddleware(req, res)) {
+      return;
+    }
+    if (handleTrafficAdminRouteMiddleware(req, res)) {
+      return;
+    }
+    if (handleModelDiscoveryRouteMiddleware(req, res)) {
+      return;
+    }
+    if (handleChatJobRouteMiddleware(req, res)) {
+      return;
+    }
+    if (applyPublicSwrCacheMiddleware(req, res, next)) {
+      return;
+    }
+
     const renderOnly = options?.isRenderOnly ? options.isRenderOnly() : isRenderAiOnlyRuntime();
     if (!renderOnly || req.method !== 'POST' || !rgIsHeavyComputeRoute(req.path || req.originalUrl || '')) {
       next();
       return;
     }
 
+    const identity = resolveTrafficClientIdentity(req);
+    if (identity.tier === 'P0') {
+      next();
+      return;
+    }
+
     const readRss = () =>
       options?.getRssMb ? options.getRssMb() : sampleResourceTelemetry().rssMb;
+    const readLag = () =>
+      options?.getEventLoopLagMs ? options.getEventLoopLagMs() : sampleResourceTelemetry().eventLoopLagMs;
+
+    const policy = getActiveTrafficPolicy();
+    const dynamicShedMb = (RENDER_FREE_RAM_LIMIT_MB * policy.ramShedPercent) / 100;
 
     let rssMb = readRss();
-    if (rssMb >= RENDER_MEMORY_SHED_MB) {
+    const lagMs = readLag();
+    if (rssMb >= dynamicShedMb) {
       runMemoryPruners();
       rssMb = readRss();
     }
 
-    if (rssMb >= RENDER_MEMORY_SHED_MB) {
-      sendRenderFallback503(
-        res,
-        'RENDER_MEMORY_GUARD',
-        `Render worker memory pressure high (${rssMb} MiB / ${RENDER_FREE_RAM_LIMIT_MB} MiB); shedding heavy request to Vercel fallback.`,
-        {
+    const isLagHigh = lagMs >= policy.eventLoopLagShedMs;
+    if (rssMb >= dynamicShedMb || (identity.tier === 'P2' && isLagHigh)) {
+      const retryAfterSec = rssMb >= dynamicShedMb ? 10 : 6;
+      const rssPercent = Math.round((rssMb / RENDER_FREE_RAM_LIMIT_MB) * 1000) / 10;
+      recordTrafficBusyShed503();
+      if (!res.headersSent) {
+        res.setHeader('X-Fallback-Hint', 'vercel');
+        res.setHeader('Retry-After', String(retryAfterSec));
+        res.status(503).json({
+          ok: false,
+          error: `Render worker memory/load pressure high (${rssMb} MiB / ${RENDER_FREE_RAM_LIMIT_MB} MiB, lag ${lagMs}ms).`,
+          code: 'MEMORY_PRESSURE',
+          fallback: 'vercel',
+          retryAfterSec,
           rssMb,
+          rssPercent,
           rssLimitMb: RENDER_FREE_RAM_LIMIT_MB,
-        }
-      );
+          eventLoopLagMs: lagMs,
+          messageFa: `فشار منابع سرور هوش مصنوعی بالاست (${rssPercent}% حافظه). لطفاً ${retryAfterSec} ثانیه دیگر دوباره امتحان کنید.`,
+          messageEn: `AI worker is under high memory/CPU load (${rssPercent}% RAM). Please retry in ${retryAfterSec}s.`,
+        });
+      }
       return;
     }
 

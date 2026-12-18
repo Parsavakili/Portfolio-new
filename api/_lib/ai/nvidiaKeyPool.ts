@@ -1,5 +1,11 @@
 import { type NvidiaModelId } from '../modelConfig';
+import { setBoundedMap } from '../boundedMap';
 import { enforceBoundedMap, registerMemoryPruner } from '../resourceGuard';
+import {
+  canAttemptProviderSlot,
+  mapNvidiaLabelToBreakerSlot,
+  recordProviderSlotFailure,
+} from '../traffic/providerBreaker';
 
 export const NVIDIA_API_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 export const NVIDIA_STRUCTURED_DATA_BASE_URL =
@@ -25,13 +31,20 @@ export interface NvidiaModelUsage {
   updatedAt: number;
 }
 
+export const NVIDIA_MODEL_USAGE_MAX_ENTRIES = 128;
+export const NVIDIA_MODEL_USAGE_TTL_MS = 24 * 60 * 60 * 1000;
 export const nvidiaModelUsage = new Map<string, NvidiaModelUsage>();
 
 registerMemoryPruner('nvidiaKeyPool', () => {
   const now = Date.now();
+  const usageCutoff = now - NVIDIA_MODEL_USAGE_TTL_MS;
   return (
     enforceBoundedMap(nvidiaKeyCooldownUntil, 64, (until) => until <= now) +
-    enforceBoundedMap(nvidiaModelUsage, 128)
+    enforceBoundedMap(
+      nvidiaModelUsage,
+      NVIDIA_MODEL_USAGE_MAX_ENTRIES,
+      (entry) => entry.updatedAt < usageCutoff
+    )
   );
 });
 
@@ -96,8 +109,13 @@ export function markNvidiaKeyRateLimited(
   nowMs = Date.now(),
   modelId = '*'
 ): void {
-  nvidiaKeyCooldownUntil.set(nvidiaCooldownKey(label, modelId), nowMs + NVIDIA_KEY_COOLDOWN_MS);
-  enforceBoundedMap(nvidiaKeyCooldownUntil, 64, (until) => until <= nowMs);
+  setBoundedMap(
+    nvidiaKeyCooldownUntil,
+    nvidiaCooldownKey(label, modelId),
+    nowMs + NVIDIA_KEY_COOLDOWN_MS,
+    { maxEntries: 64, isExpired: (until) => until <= nowMs }
+  );
+  recordProviderSlotFailure(mapNvidiaLabelToBreakerSlot(label), `rate_limited:${modelId}`, nowMs);
 }
 
 export function resetNvidiaKeyCooldownsForTests(): void {
@@ -117,7 +135,8 @@ export function orderNvidiaKeyPoolByHealth(
       nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label, modelId)) ?? 0,
       nvidiaKeyCooldownUntil.get(nvidiaCooldownKey(slot.label)) ?? 0
     );
-    if (until > nowMs) {
+    const breakerOpen = !canAttemptProviderSlot(mapNvidiaLabelToBreakerSlot(slot.label), nowMs);
+    if (until > nowMs || breakerOpen) {
       cooling.push(slot);
     } else {
       healthy.push(slot);

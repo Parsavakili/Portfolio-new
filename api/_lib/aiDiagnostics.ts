@@ -538,7 +538,16 @@ export function runOrchestrationDiagnosticsSmoke(): { ok: boolean; modes: Array<
       checks: { primaryConfigured: fallbackChain.length > 0, fallbackConfigured: fallbackChainValid },
       detail: `Production fallback chain has ${fallbackChain.length} configured Gemini model(s); gateway fallback is present.`,
     },
-  ].map((entry) => ({ ...entry, status: Object.values(entry.checks).every(Boolean) ? 'healthy' as const : 'failed' as const }));
+  ].map((entry) => {
+    const checks: Record<string, boolean> = Object.fromEntries(
+      Object.entries(entry.checks).filter((pair): pair is [string, boolean] => typeof pair[1] === 'boolean')
+    );
+    return {
+      ...entry,
+      checks,
+      status: Object.values(checks).every(Boolean) ? 'healthy' as const : 'failed' as const,
+    };
+  });
   return { ok: modes.every((mode) => mode.status === 'healthy'), modes };
 }
 

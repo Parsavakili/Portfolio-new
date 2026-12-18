@@ -11,10 +11,13 @@ import {
 import {
   GATEWAY_GEMINI_FALLBACK_MODEL,
   GATEWAY_HEARTBEAT_INTERVAL_MS,
+  GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+  GATEWAY_MODEL_USAGE_TTL_MS,
   GATEWAY_ORCAROUTER_BASE_URL,
   type GatewayActorIdentity,
   gatewayModelUsage,
 } from './llmGatewayTypes';
+import { setBoundedMap } from '../boundedMap';
 import { gatewayTierPolicies } from './llmGatewayCatalog';
 import {
   checkGatewayTierAccess,
@@ -31,11 +34,45 @@ import {
   streamOpenAiCompatibleUpstream,
 } from './llmGatewayStream';
 import {
-  aiStreamSemaphore,
+  evaluateAdaptiveLoadShedding,
   isRenderAiOnlyRuntime,
-  sendRenderFallback503,
-  type SemaphorePermit,
 } from '../resourceGuard';
+import {
+  appendChatJobDelta,
+  appendChatJobThinking,
+  cancelChatJob,
+  completeChatJob,
+  createChatJob,
+  failChatJob,
+  markChatJobRunning,
+  mergeChatJobMetadata,
+  setChatJobQueued,
+} from '../chatJobStore';
+import {
+  aiPriorityQueue,
+  TrafficQueueError,
+  type PriorityQueuePermit,
+} from '../traffic/priorityQueue';
+import {
+  evaluateTrafficAdmission,
+  recordTrafficBusyShed503,
+  recordTrafficFailoverSwitch,
+  resolveTrafficClientIdentity,
+} from '../traffic/rateLimiter';
+import {
+  canAttemptProviderSlot,
+  isProviderCircuitBreakerFailure,
+  mapNvidiaLabelToBreakerSlot,
+  recordProviderSlotFailure,
+  recordProviderSlotSuccess,
+} from '../traffic/providerBreaker';
+import { findDiscoveredModelById } from './discovery/cache';
+import { tryDiscoveryOpenAiCompatFailover } from './discovery/failoverRunner';
+import {
+  buildFinalLanguageReminder,
+  buildLanguageDirective,
+  resolveResponseLanguage,
+} from './responseLanguage';
 
 export async function handleLlmGatewayChat(
   req: Request,
@@ -54,6 +91,7 @@ export async function handleLlmGatewayChat(
     presence_penalty?: unknown;
     frequency_penalty?: unknown;
     mode?: unknown;
+    clientJobId?: unknown;
   };
 
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
@@ -85,6 +123,35 @@ export async function handleLlmGatewayChat(
   if (sanitizedMessages.length === 0) {
     res.status(400).json({ error: 'No valid message content provided.' });
     return;
+  }
+
+  const userMsgs = sanitizedMessages.filter((m) => m.role === 'user').map((m) => m.content);
+  const latestUserMsg = userMsgs[userMsgs.length - 1] ?? '';
+  const uiLocaleParam =
+    typeof (body as { language?: unknown }).language === 'string'
+      ? (body as { language: string }).language
+      : undefined;
+  const gatewayTargetLang = resolveResponseLanguage({
+    userText: latestUserMsg,
+    uiLocale: uiLocaleParam,
+    recentUserMessages: userMsgs.slice(0, -1),
+  });
+  const langDirective = buildLanguageDirective(gatewayTargetLang);
+  const firstSysIdx = sanitizedMessages.findIndex((m) => m.role === 'system');
+  if (firstSysIdx >= 0) {
+    sanitizedMessages[firstSysIdx] = {
+      role: 'system',
+      content: `${langDirective}\n\n${sanitizedMessages[firstSysIdx].content}`,
+    };
+  } else {
+    sanitizedMessages.unshift({ role: 'system', content: langDirective });
+  }
+  const totalContentChars = sanitizedMessages.reduce((s, m) => s + m.content.length, 0);
+  if (totalContentChars > 3200 && latestUserMsg) {
+    sanitizedMessages.push({
+      role: 'system',
+      content: buildFinalLanguageReminder(gatewayTargetLang),
+    });
   }
 
   const policy = gatewayTierPolicies[actor.tier];
@@ -127,38 +194,203 @@ export async function handleLlmGatewayChat(
     return;
   }
 
-  let aiPermit: SemaphorePermit | null = null;
+  const trafficIdentity = resolveTrafficClientIdentity(req, {
+    isAdmin: actor.tier === 'admin',
+    isAuthenticated: actor.tier !== 'guest',
+    userId: actor.tier !== 'guest' && actor.tier !== 'admin' ? actor.subjectId : undefined,
+  });
+  const admission = evaluateTrafficAdmission(trafficIdentity, 'heavy');
+  if (typeof admission.remaining === 'number' && !res.headersSent) {
+    res.setHeader('X-RateLimit-Remaining', String(admission.remaining));
+  }
+  if (!admission.allowed) {
+    if (admission.retryAfterSec && !res.headersSent) {
+      res.setHeader('Retry-After', String(admission.retryAfterSec));
+    }
+    res.status(admission.status ?? 429).json({
+      ok: false,
+      error: admission.messageEn || 'Request temporarily limited.',
+      code: admission.code ?? 'RATE_LIMITED',
+      tier: admission.tier,
+      ...(admission.retryAfterSec ? { retryAfterSec: admission.retryAfterSec } : {}),
+      ...(admission.expiresAt ? { expiresAt: admission.expiresAt } : {}),
+      messageFa: admission.messageFa,
+      messageEn: admission.messageEn,
+    });
+    return;
+  }
+
+  const releaseTrafficStream = () => {
+    admission.releaseStream?.();
+  };
+
   if (isRenderAiOnlyRuntime()) {
-    aiPermit = aiStreamSemaphore.tryAcquire();
-    if (!aiPermit) {
-      sendRenderFallback503(
-        res,
-        'RENDER_CAPACITY_LIMIT',
-        'Render LLM gateway stream capacity reached; falling back to Vercel.',
-        {
-          activeAiStreams: aiStreamSemaphore.activeCount(),
-          maxAiStreams: aiStreamSemaphore.maxCount(),
-        }
-      );
+    const shed = evaluateAdaptiveLoadShedding({
+      tier: trafficIdentity.tier,
+      isHeavyOrCrawl: true,
+    });
+    if (shed.shed) {
+      releaseTrafficStream();
+      if (!res.headersSent) {
+        res.setHeader('X-Fallback-Hint', 'vercel');
+        res.setHeader('Retry-After', String(shed.retryAfterSec));
+      }
+      res.status(503).json({
+        ok: false,
+        error: shed.messageEn || 'Render worker under memory pressure.',
+        code: 'MEMORY_PRESSURE',
+        fallback: 'vercel',
+        retryAfterSec: shed.retryAfterSec,
+        rssMb: shed.rssMb,
+        rssPercent: shed.rssPercent,
+        messageFa: shed.messageFa,
+        messageEn: shed.messageEn,
+      });
       return;
     }
   }
 
-  const jobId = `job_${crypto.randomBytes(6).toString('hex')}`;
+  const rawClientJobId =
+    body.clientJobId ??
+    (Array.isArray(req.headers['x-chat-job-id'])
+      ? req.headers['x-chat-job-id'][0]
+      : req.headers['x-chat-job-id']);
+  const chatJob = createChatJob(rawClientJobId);
+  const jobId = chatJob.jobId;
   const modeLabel =
     typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim() : 'chat';
   const startedAt = Date.now();
 
-  // Bind AbortController ONLY to client disconnect (never a timer!)
-  const abortController = new AbortController();
+  if (!res.headersSent) {
+    res.setHeader('X-Chat-Job-Id', chatJob.jobId);
+    res.setHeader('X-Chat-Resume-Token', chatJob.resumeToken);
+  }
+
+  let queuePermit: PriorityQueuePermit | null = null;
+  const preAcquireAbort = new AbortController();
+  const onPreAcquireClose = () => {
+    if (!preAcquireAbort.signal.aborted) preAcquireAbort.abort();
+  };
+  req.on('close', onPreAcquireClose);
+  res.on('close', onPreAcquireClose);
+  chatJob.abortController.signal.addEventListener('abort', onPreAcquireClose, { once: true });
+
+  let headersFlushedForQueue = false;
+  try {
+    queuePermit = await aiPriorityQueue.enqueue({
+      jobId: chatJob.jobId,
+      tier: trafficIdentity.tier,
+      maskedClient: trafficIdentity.maskedClient,
+      modelOrMode: requestedModel,
+      preAcquireAbortSignal: preAcquireAbort.signal,
+      onActiveCancel: () => {
+        cancelChatJob(chatJob.jobId);
+      },
+      onPositionChange: (queuePosition, estimatedWaitSec) => {
+        setChatJobQueued(chatJob.jobId, queuePosition, estimatedWaitSec);
+        if (wantStream && !res.writableEnded && !res.destroyed) {
+          if (!headersFlushedForQueue && !res.headersSent) {
+            headersFlushedForQueue = true;
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('X-Accel-Buffering', 'no');
+            res.setHeader('Cache-Control', 'no-cache, no-transform');
+            res.setHeader('Connection', 'keep-alive');
+            if (typeof res.flushHeaders === 'function') res.flushHeaders();
+          }
+          try {
+            res.write(
+              gatewaySseFrame('queue', {
+                status: 'queued',
+                jobId: chatJob.jobId,
+                queuePosition,
+                estimatedWaitSec,
+              })
+            );
+          } catch {
+            // ignore closed socket
+          }
+        }
+      },
+    });
+  } catch (queueErr) {
+    req.off('close', onPreAcquireClose);
+    res.off('close', onPreAcquireClose);
+    chatJob.abortController.signal.removeEventListener('abort', onPreAcquireClose);
+    releaseTrafficStream();
+    if (queueErr instanceof TrafficQueueError) {
+      if (queueErr.code === 'QUEUE_ABORTED') {
+        cancelChatJob(chatJob.jobId);
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      recordTrafficBusyShed503();
+      failChatJob(chatJob.jobId, queueErr.messageEn, {
+        errorCode: 'SERVER_BUSY',
+        retryAfterSec: queueErr.retryAfterSec,
+      });
+      if (headersFlushedForQueue && !res.writableEnded) {
+        res.write(
+          gatewaySseFrame('error', {
+            error: queueErr.messageEn,
+            code: 'SERVER_BUSY',
+            retryAfterSec: queueErr.retryAfterSec,
+            queueLength: queueErr.queueLength,
+            messageFa: queueErr.messageFa,
+            messageEn: queueErr.messageEn,
+          })
+        );
+        res.end();
+      } else if (!res.headersSent) {
+        res.setHeader('Retry-After', String(queueErr.retryAfterSec));
+        res.status(503).json({
+          ok: false,
+          error: queueErr.messageEn,
+          code: 'SERVER_BUSY',
+          retryAfterSec: queueErr.retryAfterSec,
+          queueLength: queueErr.queueLength,
+          messageFa: queueErr.messageFa,
+          messageEn: queueErr.messageEn,
+        });
+      }
+      return;
+    }
+    throw queueErr;
+  } finally {
+    req.off('close', onPreAcquireClose);
+    res.off('close', onPreAcquireClose);
+    chatJob.abortController.signal.removeEventListener('abort', onPreAcquireClose);
+  }
+
+  markChatJobRunning(chatJob.jobId);
+
+  // Only explicit POST /api/chat/jobs/:jobId/cancel aborts upstream generation.
+  // Passive client socket disconnects detach the HTTP writer while keeping the job running.
+  const abortController = chatJob.abortController;
+  let clientDisconnected = false;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   const onClientClose = () => {
-    if (!res.writableEnded) {
-      abortController.abort();
+    clientDisconnected = true;
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
     }
   };
   req.on('close', onClientClose);
+  res.on('close', onClientClose);
 
-  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  const safeWriteSse = (frame: string) => {
+    if (clientDisconnected || res.writableEnded || res.destroyed) return;
+    try {
+      res.write(frame);
+    } catch {
+      clientDisconnected = true;
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    }
+  };
+
   let activeStage = 'connecting';
   let activeModel = requestedModel;
   let activeProvider = isOrcaRouterTarget(requestedModel, providerHint)
@@ -177,29 +409,43 @@ export async function handleLlmGatewayChat(
       ? `${NVIDIA_API_BASE_URL}/chat/completions`
       : '/api/llm/chat#gemini-interactions';
 
+  mergeChatJobMetadata(chatJob.jobId, {
+    model: activeModel,
+    provider: activeProvider,
+    mode: modeLabel,
+  });
+
   if (wantStream) {
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    if (typeof res.flushHeaders === 'function') {
-      res.flushHeaders();
+    if (!headersFlushedForQueue && !res.headersSent) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      if (typeof res.flushHeaders === 'function') {
+        res.flushHeaders();
+      }
     }
     // Emit immediately so a silent upstream thinking phase is never mistaken for a dead connection.
-    res.write(gatewaySseFrame('heartbeat', {
+    safeWriteSse(gatewaySseFrame('heartbeat', {
       jobId,
+      resumeToken: chatJob.resumeToken,
       mode: modeLabel,
       stage: activeStage,
       activeModelOrTool: activeModel,
       elapsedMs: 0,
       timestamp: new Date().toISOString(),
     }));
+    safeWriteSse(gatewaySseFrame('job', {
+      jobId,
+      resumeToken: chatJob.resumeToken,
+    }));
     heartbeatTimer = setInterval(() => {
-      if (res.writableEnded || res.destroyed) {
+      if (clientDisconnected || res.writableEnded || res.destroyed) {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
         return;
       }
-      res.write(
+      safeWriteSse(
         gatewaySseFrame('heartbeat', {
           jobId,
           mode: modeLabel,
@@ -210,14 +456,23 @@ export async function handleLlmGatewayChat(
         })
       );
     }, GATEWAY_HEARTBEAT_INTERVAL_MS);
+    if (typeof heartbeatTimer.unref === 'function') {
+      heartbeatTimer.unref();
+    }
   }
 
   let streamedAnyOutput = false;
   const emitDelta = (delta: { text?: string; reasoning?: string }) => {
     if (delta.text || delta.reasoning) streamedAnyOutput = true;
     activeStage = 'streaming';
-    if (wantStream && !res.writableEnded) {
-      res.write(gatewaySseFrame('message', delta));
+    if (delta.text) {
+      appendChatJobDelta(chatJob.jobId, delta.text);
+    }
+    if (delta.reasoning) {
+      appendChatJobThinking(chatJob.jobId, delta.reasoning);
+    }
+    if (wantStream) {
+      safeWriteSse(gatewaySseFrame('message', delta));
     }
   };
 
@@ -254,26 +509,37 @@ export async function handleLlmGatewayChat(
       activeProvider = 'orcarouter';
       activeApiKeySlot = 'orcarouter:server';
       activeEndpoint = `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`;
+      if (!canAttemptProviderSlot('orcarouter')) {
+        throw Object.assign(new Error('HTTP_503 OrcaRouter circuit breaker open.'), { status: 503 });
+      }
       const orcaKey = resolveOrcaRouterApiKey(req);
       if (!orcaKey) {
         throw new Error('ORCAROUTER_API_KEY is not configured on the server.');
       }
-      const out = await streamOpenAiCompatibleUpstream({
-        url: `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`,
-        apiKey: orcaKey,
-        model: requestedModel,
-        messages: sanitizedMessages,
-        temperature,
-        top_p: topP,
-        max_tokens: maxTokens,
-        presence_penalty: presencePenalty,
-        frequency_penalty: frequencyPenalty,
-        stream: wantStream,
-        signal: abortController.signal,
-        onDelta: emitDelta,
-      });
-      finalText = out.text;
-      finalReasoning = out.reasoning;
+      try {
+        const out = await streamOpenAiCompatibleUpstream({
+          url: `${GATEWAY_ORCAROUTER_BASE_URL}/chat/completions`,
+          apiKey: orcaKey,
+          model: requestedModel,
+          messages: sanitizedMessages,
+          temperature,
+          top_p: topP,
+          max_tokens: maxTokens,
+          presence_penalty: presencePenalty,
+          frequency_penalty: frequencyPenalty,
+          stream: wantStream,
+          signal: abortController.signal,
+          onDelta: emitDelta,
+        });
+        recordProviderSlotSuccess('orcarouter');
+        finalText = out.text;
+        finalReasoning = out.reasoning;
+      } catch (orcaErr) {
+        if (isProviderCircuitBreakerFailure(orcaErr)) {
+          recordProviderSlotFailure('orcarouter', orcaErr);
+        }
+        throw orcaErr;
+      }
     } else if (isNvidiaTarget(requestedModel, providerHint)) {
       activeProvider = 'nvidia';
       activeEndpoint = getDirectModelBinding(requestedModel)?.endpoint ?? `${NVIDIA_API_BASE_URL}/chat/completions`;
@@ -284,6 +550,10 @@ export async function handleLlmGatewayChat(
       let lastErr: unknown;
       let succeeded = false;
       slotLoop: for (const slot of pool) {
+        const breakerSlot = mapNvidiaLabelToBreakerSlot(slot.label);
+        if (!canAttemptProviderSlot(breakerSlot) && pool.length > 1) {
+          continue slotLoop;
+        }
         activeApiKeySlot = `nvidia:${slot.label}`;
         let rateLimitAttempt = 0;
         while (true) {
@@ -302,6 +572,7 @@ export async function handleLlmGatewayChat(
               signal: abortController.signal,
               onDelta: emitDelta,
             });
+            recordProviderSlotSuccess(breakerSlot);
             finalText = out.text;
             finalReasoning = out.reasoning;
             succeeded = true;
@@ -309,6 +580,9 @@ export async function handleLlmGatewayChat(
           } catch (slotErr) {
             lastErr = slotErr;
             const status = (slotErr as { status?: number })?.status ?? 0;
+            if (isProviderCircuitBreakerFailure(slotErr)) {
+              recordProviderSlotFailure(breakerSlot, slotErr);
+            }
             if (status === 429) {
               markNvidiaKeyRateLimited(slot.label, Date.now(), requestedModel);
               if (!streamedAnyOutput && rateLimitAttempt < 2) {
@@ -332,23 +606,35 @@ export async function handleLlmGatewayChat(
       activeProvider = 'gemini';
       activeApiKeySlot = 'gemini:server';
       activeEndpoint = '/api/llm/chat#gemini-interactions';
-      const out = await streamGeminiGateway({
-        messages: sanitizedMessages,
-        stream: wantStream,
-        onDelta: emitDelta,
-      });
-      finalText = out.text;
+      try {
+        const out = await streamGeminiGateway({
+          messages: sanitizedMessages,
+          stream: wantStream,
+          onDelta: emitDelta,
+        });
+        recordProviderSlotSuccess('gemini');
+        finalText = out.text;
+      } catch (gemErr) {
+        if (isProviderCircuitBreakerFailure(gemErr)) {
+          recordProviderSlotFailure('gemini', gemErr);
+        }
+        throw gemErr;
+      }
     }
   } catch (primaryErr) {
-    // Never fall back when the user manually cancelled/disconnected
+    // Never fall back when the user explicitly cancelled via /cancel
     if (
       abortController.signal.aborted ||
+      chatJob.status === 'cancelled' ||
       (primaryErr instanceof Error && primaryErr.name === 'AbortError')
     ) {
-      aiPermit?.release();
+      cancelChatJob(chatJob.jobId);
+      queuePermit?.release();
+      releaseTrafficStream();
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       req.off('close', onClientClose);
-      if (!res.writableEnded) res.end();
+      res.off('close', onClientClose);
+      if (!clientDisconnected && !res.writableEnded && !res.destroyed) res.end();
       return;
     }
 
@@ -358,9 +644,11 @@ export async function handleLlmGatewayChat(
       !streamedAnyOutput &&
       isHardTerminalProviderFailure(primaryErr) &&
       Boolean((process.env.GEMINI_API_KEY ?? '').trim()) &&
+      canAttemptProviderSlot('gemini') &&
       providerHint !== 'gemini';
 
     if (canFallbackToGemini) {
+      recordTrafficFailoverSwitch();
       fallbackUsed = true;
       activeModel = GATEWAY_GEMINI_FALLBACK_MODEL;
       activeProvider = 'gemini';
@@ -369,8 +657,8 @@ export async function handleLlmGatewayChat(
       activeStage = 'fallback-gemini';
       const reason =
         primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-      if (wantStream && !res.writableEnded) {
-        res.write(
+      if (wantStream) {
+        safeWriteSse(
           gatewaySseFrame('message', {
             fallback: {
               fromModel: requestedModel,
@@ -386,41 +674,92 @@ export async function handleLlmGatewayChat(
           stream: wantStream,
           onDelta: emitDelta,
         });
+        recordProviderSlotSuccess('gemini');
         finalText = out.text;
       } catch (fallbackErr) {
+        if (isProviderCircuitBreakerFailure(fallbackErr)) {
+          recordProviderSlotFailure('gemini', fallbackErr);
+        }
         const diagnostic = buildDiagnostic(fallbackErr, 'gemini-fallback');
         const msg = diagnostic.upstreamError || 'All configured LLM providers failed.';
+        failChatJob(chatJob.jobId, msg, { model: activeModel, provider: activeProvider, diagnostic });
         console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
-        if (wantStream && !res.writableEnded) {
-          res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
+        if (wantStream && !clientDisconnected && !res.writableEnded && !res.destroyed) {
+          safeWriteSse(gatewaySseFrame('error', { error: msg, diagnostic }));
           res.end();
-        } else if (!res.headersSent) {
+        } else if (!clientDisconnected && !res.headersSent) {
           res.status(502).json({ error: msg, diagnostic });
         }
-        aiPermit?.release();
+        queuePermit?.release();
+        releaseTrafficStream();
         if (heartbeatTimer) clearInterval(heartbeatTimer);
         req.off('close', onClientClose);
+        res.off('close', onClientClose);
         return;
       }
     } else {
-      const diagnostic = buildDiagnostic(primaryErr);
-      const msg = diagnostic.upstreamError || 'LLM provider request failed.';
-      console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
-      if (wantStream && !res.writableEnded) {
-        res.write(gatewaySseFrame('error', { error: msg, diagnostic }));
-        res.end();
-      } else if (!res.headersSent) {
-        res.status(502).json({ error: msg, diagnostic });
+      let recoveredViaDiscovery = false;
+      if (!finalText && !streamedAnyOutput && !abortController.signal.aborted) {
+        const matched = findDiscoveredModelById(requestedModel);
+        const category = matched?.primaryCategory ?? 'fast';
+        const discOut = await tryDiscoveryOpenAiCompatFailover({
+          category,
+          excludeIds: [requestedModel],
+          messages: sanitizedMessages,
+          stream: wantStream,
+          signal: abortController.signal,
+          onDelta: emitDelta,
+          onSwitch: (cand) => {
+            fallbackUsed = true;
+            activeModel = cand.id;
+            activeProvider = cand.provider;
+            activeApiKeySlot = `${cand.provider}:discovered`;
+            activeStage = `fallback-${cand.provider}`;
+            if (wantStream) {
+              safeWriteSse(
+                gatewaySseFrame('message', {
+                  fallback: {
+                    fromModel: requestedModel,
+                    toModel: cand.id,
+                    reason:
+                      primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+                  },
+                })
+              );
+            }
+          },
+        });
+        if (discOut) {
+          finalText = discOut.text;
+          finalReasoning = discOut.reasoning;
+          recoveredViaDiscovery = true;
+        }
       }
-      aiPermit?.release();
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
-      req.off('close', onClientClose);
-      return;
+      if (!recoveredViaDiscovery) {
+        const diagnostic = buildDiagnostic(primaryErr);
+        const msg = diagnostic.upstreamError || 'LLM provider request failed.';
+        failChatJob(chatJob.jobId, msg, { model: activeModel, provider: activeProvider, diagnostic });
+        console.error('[llm-gateway] provider failure', JSON.stringify(diagnostic));
+        if (wantStream && !clientDisconnected && !res.writableEnded && !res.destroyed) {
+          safeWriteSse(gatewaySseFrame('error', { error: msg, diagnostic }));
+          res.end();
+        } else if (!clientDisconnected && !res.headersSent) {
+          res.status(502).json({ error: msg, diagnostic });
+        }
+        queuePermit?.release();
+        releaseTrafficStream();
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        req.off('close', onClientClose);
+        res.off('close', onClientClose);
+        return;
+      }
     }
   } finally {
-    aiPermit?.release();
+    queuePermit?.release();
+    releaseTrafficStream();
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     req.off('close', onClientClose);
+    res.off('close', onClientClose);
   }
 
   // Record server-side usage ledger
@@ -446,28 +785,43 @@ export async function handleLlmGatewayChat(
   modelUsage.inputTokens += estimatedInputTokens;
   modelUsage.outputTokens += outputTokenEstimate;
   modelUsage.updatedAt = Date.now();
-  gatewayModelUsage.set(modelUsageKey, modelUsage);
+  setBoundedMap(gatewayModelUsage, modelUsageKey, modelUsage, {
+    maxEntries: GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+    isExpired: (entry) => entry.updatedAt < modelUsage.updatedAt - GATEWAY_MODEL_USAGE_TTL_MS,
+  });
+
+  if (finalReasoning && !chatJob.thinking) {
+    appendChatJobThinking(chatJob.jobId, finalReasoning);
+  }
+  completeChatJob(chatJob.jobId, finalText, {
+    model: activeModel,
+    provider: activeProvider,
+    fallbackUsed,
+  });
 
   if (wantStream) {
-    if (!res.writableEnded) {
-      res.write('data: [DONE]\n\n');
+    if (!clientDisconnected && !res.writableEnded && !res.destroyed) {
+      safeWriteSse('data: [DONE]\n\n');
       res.end();
     }
     return;
   }
 
-  res.status(200).json({
-    ok: true,
-    jobId,
-    model: activeModel,
-    fallbackUsed,
-    text: finalText,
-    ...(finalReasoning ? { reasoning: finalReasoning } : {}),
-    elapsedMs: Date.now() - startedAt,
-    clientIpHash: crypto
-      .createHash('sha256')
-      .update(resolveTrustedClientIp(req))
-      .digest('hex')
-      .slice(0, 12),
-  });
+  if (!clientDisconnected && !res.writableEnded && !res.headersSent) {
+    res.status(200).json({
+      ok: true,
+      jobId,
+      resumeToken: chatJob.resumeToken,
+      model: activeModel,
+      fallbackUsed,
+      text: finalText,
+      ...(finalReasoning ? { reasoning: finalReasoning } : {}),
+      elapsedMs: Date.now() - startedAt,
+      clientIpHash: crypto
+        .createHash('sha256')
+        .update(resolveTrustedClientIp(req))
+        .digest('hex')
+        .slice(0, 12),
+    });
+  }
 }

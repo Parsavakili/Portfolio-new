@@ -309,11 +309,21 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
     related_tables: Record<string, { columns: Record<string, { dtype: string }>; primary_key: string }>;
     relationships: Array<Record<string, unknown>>;
   };
+  assert.equal(relSchema.instance_table.primary_key, 'instance_id');
+  assert.ok('instance_id' in relSchema.instance_table.columns);
   const relSchemaCols = Object.keys(relSchema.instance_table.columns);
   const instanceContext = (relPayload.context as { instance_table: { columns: string[]; rows: unknown[][] } }).instance_table;
   const instancePredict = (relPayload.predict as { instance_table: { columns: string[]; rows: unknown[][] } }).instance_table;
   assert.deepEqual(relSchemaCols, instanceContext.columns);
   assert.deepEqual(relSchemaCols, instancePredict.columns);
+  assert.ok(instanceContext.columns.includes('instance_id'));
+  assert.ok(instancePredict.columns.includes('instance_id'));
+  const instanceIdColIdx = instanceContext.columns.indexOf('instance_id');
+  const contextInstanceIds = instanceContext.rows.map((row) => row[instanceIdColIdx]);
+  const predictInstanceIds = instancePredict.rows.map((row) => row[instanceIdColIdx]);
+  const allInstanceIds = [...contextInstanceIds, ...predictInstanceIds];
+  assert.equal(new Set(contextInstanceIds).size, contextInstanceIds.length);
+  assert.equal(new Set(allInstanceIds).size, allInstanceIds.length);
   assert.ok(instanceContext.rows.length >= 6);
   for (const colMeta of Object.values(relSchema.instance_table.columns)) {
     assert.ok(KUMO_DTYPE_WHITELIST.has(colMeta.dtype), `Unexpected instance_table dtype: ${colMeta.dtype}`);
@@ -334,6 +344,7 @@ test('Kumo deterministically parses CSV, JSON records, and Markdown tables', () 
     assert.ok(KUMO_DTYPE_WHITELIST.has(colMeta.dtype), `Unexpected related_table dtype: ${colMeta.dtype}`);
   }
   const pkCol = relatedTableSchema.primary_key;
+  assert.equal(pkCol, String((relationships[0].target_columns as string[])[0]));
   const fkCol = String((relationships[0].source_columns as string[])[0]);
   assert.equal(relSchema.instance_table.columns[fkCol].dtype, relatedTableSchema.columns[pkCol].dtype);
 

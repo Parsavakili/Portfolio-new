@@ -5,7 +5,7 @@ import {
   formatAttachmentSize,
   type PendingChatAttachment,
 } from '../../utils/chatAttachmentUtils';
-import type { AgenticDocumentFormat } from '../../utils/agenticDocumentExport';
+import type { AgenticDocumentFormat } from '../../utils/export/sharedTemplate';
 import type { ChatArtifact, ChatArtifactType } from '../../utils/chatArtifacts';
 import type { SpecializedModeId } from '../../services/orchestrator';
 import type { AcademicPaperConfig } from '../../services/promptEngine';

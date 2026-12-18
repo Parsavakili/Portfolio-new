@@ -164,8 +164,8 @@ export function buildSystemPrompt(options: SystemPromptComposerOptions): string 
   }
 
   // ── LAYER 5: Conditional Model-Invoked Disciplines (TDD, Bug Diagnosis) ───
-  // INJECT ONLY IF user auto-discipline toggle is ON (default true)
-  const autoDisciplinesOn = options.autoEngineeringDisciplines !== false;
+  // INJECT ONLY IF user auto-discipline toggle is explicitly ON (default false)
+  const autoDisciplinesOn = options.autoEngineeringDisciplines === true;
   const promptHasTechSignals = options.promptText
     ? CODE_OR_DEBUG_SIGNALS.test(options.promptText)
     : true;
