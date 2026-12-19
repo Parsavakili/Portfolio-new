@@ -26371,8 +26371,16 @@ const {
       textSegments.push(...attachedTextBlocks);
     }
 
-    if (params.targetLanguage && (params.urlContextBlock || attachedTextBlocks.length > 0)) {
+    const isTransformTask =
+      /\b(?:translate|translation|rewrite|paraphrase|proofread|summari[sz]e)\b|ترجمه|بازنویسی|خلاصه\s*کن/i.test(
+        params.cleanedInput || params.rawPrompt || ''
+      );
+    if (
+      params.targetLanguage &&
+      (params.urlContextBlock || attachedTextBlocks.length > 0 || isTransformTask)
+    ) {
       textSegments.push(buildFinalLanguageReminder(params.targetLanguage));
+      if (isTransformTask) textSegments.push(buildTaskFidelityDirective());
     }
 
     const finalParts: GeminiContentPart[] = [];
