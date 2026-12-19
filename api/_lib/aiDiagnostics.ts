@@ -288,6 +288,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string, t
   };
   const controller = new AbortController();
   let timedOutByGuard = false;
+  let headersAtMs: number | null = null;
   let earlyAbortAfterFirstChunk = false;
   const timer = setTimeout(() => {
     timedOutByGuard = true;
@@ -297,12 +298,15 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string, t
     if (binding.provider === 'gemini') {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(binding.upstreamModelId)}:streamGenerateContent?alt=sse`;
       const isLite = binding.upstreamModelId.includes('lite');
+      const isGemini3 = /^gemini-3/i.test(binding.upstreamModelId);
       const payloadObj = (includeThinking: boolean) => ({
         contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
         generationConfig: {
           maxOutputTokens: 4,
           temperature: 0,
-          ...(includeThinking && !isLite ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          ...(includeThinking && !isLite
+            ? { thinkingConfig: isGemini3 ? { thinkingLevel: 'minimal' } : { thinkingBudget: 0 } }
+            : {}),
         },
       });
 
@@ -323,6 +327,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string, t
       }
 
       result.httpStatus = response.status;
+      headersAtMs = Date.now() - start;
       if (!response.ok) {
         result.rawError = extractProviderError(await response.text().catch(() => response.statusText));
         result.status = 'failed';
@@ -414,6 +419,7 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string, t
         signal: controller.signal,
       });
       result.httpStatus = response.status;
+      headersAtMs = Date.now() - start;
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
         result.rawError = extractProviderError(detail || response.statusText);
@@ -480,7 +486,11 @@ export async function pingAiModel(internalModelId: string, apiKeySlot: string, t
         /abort|timeout|timed out|etimedout|econnreset/i.test(errMsg);
       result.timedOut = isAborted;
       result.rawError = isAborted
-        ? `Model ping timeout (${timeoutMs}ms)`
+        ? `Model ping timeout (${timeoutMs}ms; ${
+            headersAtMs === null
+              ? 'no response headers received'
+              : `headers at ${headersAtMs}ms (HTTP ${result.httpStatus ?? '—'}), no first token`
+          })`
         : sanitizeAiDiagnosticError(errMsg);
     }
   } finally {

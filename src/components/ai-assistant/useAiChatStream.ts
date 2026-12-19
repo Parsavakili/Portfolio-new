@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resetActiveChatRun } from './chatRunReset';
 import {
   DEFAULT_FAST_CHAT_MODEL_ID,
   isAcademicWriterModel,
@@ -265,6 +266,31 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     const resolver = agentConfirmResolverRef.current;
     agentConfirmResolverRef.current = null;
     if (resolver) resolver(approved);
+  }, []);
+
+  const runGenerationRef = useRef(0);
+
+  const resetForNewChat = useCallback(() => {
+    resetActiveChatRun({
+      activeRequestAbortRef,
+      recoveryAbortRef,
+      activeJobRef,
+      isSubmittingRef,
+      runGenerationRef,
+      removePendingJob: removePendingChatJob,
+      cancelRemoteJob: (job) => {
+        void cancelRemoteChatJob(job);
+      },
+      resetUi: () => {
+        setQueueState(null);
+        setLoading(false);
+        setLoadingStep('answering');
+        setScrapingDomains([]);
+        setOrchestratingSpecialists([]);
+        setTrafficNotice(null);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleStopActiveOrchestration = useCallback(() => {
@@ -2064,6 +2090,7 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     dismissByokNotice,
     handleResolveAgentConfirmation,
     handleStopActiveOrchestration,
+    resetForNewChat,
     executeChatRequest,
     sendVoiceMessage,
     handleRetryErrorMessage,

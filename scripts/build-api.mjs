@@ -80,6 +80,7 @@ const HELPERS = [
   'flacVirtualStream.ts',
   'modelConfig.ts',
   'ai/responseLanguage.ts',
+  'ai/transformTask.ts',
   'aiPromptOptimizer.ts',
   'promptEngine.ts',
   'webScraper.ts',

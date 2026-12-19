@@ -153,7 +153,7 @@ export const SiteHealthTreePanel: React.FC<SiteHealthTreePanelProps> = ({ isFa }
           />
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="min-w-0 max-w-full space-y-4">
           <HealthTreeVisualMap
             rootNode={rootNode}
             isFa={isFa}

@@ -253,6 +253,21 @@ export function useAiWidgetController() {
     cancelRecording: voice.cancelRecording,
   });
 
+  const guardedCheckpoints = useMemo(
+    () => ({
+      ...checkpoints,
+      handleNewChat: () => {
+        chatStreamRef.current?.resetForNewChat();
+        checkpoints.handleNewChat();
+      },
+      handleClearChat: () => {
+        chatStreamRef.current?.resetForNewChat();
+        checkpoints.handleClearChat();
+      },
+    }),
+    [checkpoints]
+  );
+
   const spiderActor = useMemo<TierActorContext>(() => {
     if (isAdmin) {
       return { subjectId: userId || 'admin:owner', tier: 'admin', staffRole: 'super_admin' };
@@ -329,6 +344,7 @@ export function useAiWidgetController() {
     };
   }, [activeSector, blogPosts, data.projects, inspectionTarget, isRtl, selectedPostSlug, viewMode]);
 
+  const chatStreamRef = useRef<ReturnType<typeof useAiChatStream> | null>(null);
   const chatStream = useAiChatStream({
     language,
     isRtl,
@@ -372,6 +388,7 @@ export function useAiWidgetController() {
     cancelEditingMessage,
     buildPageContext,
   });
+  chatStreamRef.current = chatStream;
 
   streamGuardRef.current = {
     loading: chatStream.loading,
@@ -932,7 +949,7 @@ export function useAiWidgetController() {
     chatDialogRef,
     authDialogRef,
     voice,
-    checkpoints,
+    checkpoints: guardedCheckpoints,
     chatStream,
     spiderActor,
     currentSessionId,

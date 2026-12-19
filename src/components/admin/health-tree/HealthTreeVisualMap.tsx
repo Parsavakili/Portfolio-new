@@ -42,14 +42,14 @@ export const HealthTreeVisualMap: React.FC<HealthTreeVisualMapProps> = ({
     <div
       data-testid="health-tree-visual-map"
       className={`flex flex-col rounded-2xl border border-white/14 bg-[#030712] ${
-        fullscreen ? 'fixed inset-3 z-50 shadow-2xl' : 'w-full'
+        fullscreen ? 'fixed inset-3 z-50 shadow-2xl' : 'w-full min-w-0 max-w-full overflow-hidden'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
         <span className="text-xs font-semibold text-slate-200">
           {isFa ? 'نقشه بصری معماری سلامت' : 'Health Topology Visual Map'}
         </span>
-        <div className="flex items-center gap-1.5" dir="ltr">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5" dir="ltr">
           <button
             type="button"
             onClick={zoomOut}
@@ -92,7 +92,7 @@ export const HealthTreeVisualMap: React.FC<HealthTreeVisualMapProps> = ({
         </div>
       </div>
 
-      <div className="min-h-[360px] flex-1 overflow-auto p-3">
+      <div className="min-h-[360px] min-w-0 max-w-full flex-1 overflow-auto p-3">
         <div
           className="origin-top-left min-w-[920px] transition-transform"
           style={{ transform: `scale(${zoom})` }}
