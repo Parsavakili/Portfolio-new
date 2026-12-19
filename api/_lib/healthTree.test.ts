@@ -8,7 +8,11 @@ import {
   resetHealthTreeQuickCacheForTests,
 } from './healthTree/handler';
 import { htMaskSecretsDeep, htMaskSecretsString } from './healthTree/masking';
-import { htProbeRenderBranch, htRollupRenderModelCatalogStatus } from './healthTree/renderProbes';
+import {
+  htProbeRenderBranch,
+  htRollupRenderModelCatalogStatus,
+  htShouldDeepPingModel,
+} from './healthTree/renderProbes';
 import {
   htBuildBridgeAdminSyncNode,
   htBuildChatJobsNode,
@@ -283,6 +287,18 @@ test('htRollupRenderModelCatalogStatus returns healthy when 0 errors and primary
     mkNode('model:kumo-relational', 'error'),
   ];
   assert.equal(htRollupRenderModelCatalogStatus(withError), 'error');
+});
+
+test('htShouldDeepPingModel selects fast core model per provider plus pinned IDs', () => {
+  assert.equal(htShouldDeepPingModel('gemini-3.5-flash-lite'), true);
+  assert.equal(htShouldDeepPingModel('nvidia/nemotron-3-super-120b-a12b'), true);
+  assert.equal(htShouldDeepPingModel('gemini-3.5-flash'), false);
+  assert.equal(htShouldDeepPingModel('nvidia/nemotron-3.5-bolt-e4b'), false);
+  assert.equal(htShouldDeepPingModel('gemini-3.5-flash', new Set(['gemini-3.5-flash'])), true);
+  assert.equal(
+    htShouldDeepPingModel('nvidia/nemotron-3.5-bolt-e4b', new Set(['nvidia/nemotron-3.5-bolt-e4b'])),
+    true
+  );
 });
 
 test('htWorstStatus ignores optional unconfigured providers unless every input is unconfigured', () => {

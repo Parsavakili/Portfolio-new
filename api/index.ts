@@ -33835,15 +33835,8 @@ const {
       mode === 'deep' &&
       (!targetNodeId || targetNodeId === 'render-model-catalog' || targetNodeId === 'render-branch');
 
-    const isCoreOrPinnedModel = (internalModelId: string): boolean => {
-      if (pinnedIds.has(internalModelId)) return true;
-      return (
-        internalModelId === 'gemini-3.5-flash-lite' ||
-        internalModelId === 'gemini-3.5-flash' ||
-        internalModelId === 'nvidia/nemotron-3.5-bolt-e4b' ||
-        internalModelId === 'nvidia/nemotron-3-super-120b-a12b'
-      );
-    };
+    const isCoreOrPinnedModel = (internalModelId: string): boolean =>
+      htShouldDeepPingModel(internalModelId, pinnedIds);
 
     const modelChildrenPromises = catalog.map(async (entry): Promise<HealthTreeNode> => {
       const nodeId = `model:${entry.internalModelId}`;
@@ -34021,6 +34014,17 @@ const {
       return 'healthy';
     }
     return htWorstStatus(modelChildren.map((m) => m.status));
+  }
+
+  function htShouldDeepPingModel(
+    internalModelId: string,
+    pinnedIds: ReadonlySet<string> = new Set()
+  ): boolean {
+    if (pinnedIds.has(internalModelId)) return true;
+    return (
+      internalModelId === 'gemini-3.5-flash-lite' ||
+      internalModelId === 'nvidia/nemotron-3-super-120b-a12b'
+    );
   }
 
   // ---- inlined from api/_lib/healthTree/handler.ts --------------------------------------
