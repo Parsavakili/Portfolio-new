@@ -17,6 +17,7 @@ import { resolveInitialTheme } from './utils/bootPreferences';
 import {
   buildAppUrl,
   buildCanonicalUrl,
+  isUnknownAppRoute,
   parseAppRoute,
 } from './utils/routing';
 import {
@@ -96,6 +97,11 @@ const LazyAiAssistantWidget = lazyWithRetry(() =>
 const LazyOfficialInvoiceModal = lazyWithRetry(() =>
   import('./components/OfficialInvoiceModal').then((m) => ({
     default: m.OfficialInvoiceModal,
+  }))
+);
+const LazyNotFoundView = lazyWithRetry(() =>
+  import('./components/NotFoundView').then((m) => ({
+    default: m.NotFoundView,
   }))
 );
 
@@ -178,8 +184,15 @@ export function App() {
     setViewChunkReady(true);
   }, []);
 
+  const blogPosts = useBlogStore((s) => s.posts);
   const selectedBlogSlug = useBlogStore((s) => s.selectedPostSlug);
   const setSelectedBlogSlug = useBlogStore((s) => s.setSelectedPostSlug);
+  const loadPublicBlogPosts = useBlogStore((s) => s.loadPublicPosts);
+  const [notFoundPath, setNotFoundPath] = useState<string | null>(() =>
+    typeof window !== 'undefined' && isUnknownAppRoute(window.location.pathname)
+      ? window.location.pathname
+      : null
+  );
 
   const initialRouteRef = useRef(
     typeof window !== 'undefined'
@@ -248,6 +261,10 @@ export function App() {
     ? (shopProducts.find((p) => p.id === selectedShopProductId) ?? null)
     : null;
 
+  const activeBlogPost = selectedBlogSlug
+    ? (blogPosts.find((p) => p.slug === selectedBlogSlug || p.id === selectedBlogSlug) ?? null)
+    : null;
+
   // Boot auth listener, site settings, hardware store catalog, and initial /product/:id or /blog/:slug deep link
   useEffect(() => {
     initSiteSettingsSync();
@@ -257,8 +274,9 @@ export function App() {
     }
     if (initialRouteRef.current.blogSlug) {
       setSelectedBlogSlug(initialRouteRef.current.blogSlug);
+      void loadPublicBlogPosts();
     }
-  }, [openProductModal, setSelectedBlogSlug]);
+  }, [openProductModal, setSelectedBlogSlug, loadPublicBlogPosts]);
 
   useEffect(() => {
     if (aiChatOpen) setAiWidgetLoaded(true);
@@ -320,6 +338,24 @@ export function App() {
   // Listen for browser Back/Forward (`popstate`) to keep History API routing in sync
   useEffect(() => {
     const onPopState = () => {
+      if (isUnknownAppRoute(window.location.pathname)) {
+        const route = parseAppRoute(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        );
+        if (route.language && route.language !== useSpaceStore.getState().language) {
+          setLanguage(route.language, false);
+        }
+        setSelectedProjectId(null);
+        setSelectedBlogSlug(null);
+        if (useShopStore.getState().selectedProductId) {
+          closeProductModal();
+        }
+        setNotFoundPath(window.location.pathname);
+        return;
+      }
+      setNotFoundPath(null);
       const route = parseAppRoute(
         window.location.pathname,
         window.location.search,
@@ -372,7 +408,7 @@ export function App() {
 
   // Push / replace clean browser URLs whenever viewMode, language, project, product, or blog post changes
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || notFoundPath) return;
     const nextUrl = buildAppUrl({
       viewMode,
       language,
@@ -398,7 +434,7 @@ export function App() {
     }
     historyInitializedRef.current = true;
     suppressNextPushRef.current = false;
-  }, [viewMode, language, selectedProjectId, selectedShopProductId, selectedBlogSlug]);
+  }, [notFoundPath, viewMode, language, selectedProjectId, selectedShopProductId, selectedBlogSlug]);
 
   // Apply admin-configured defaults ONLY for visitors without explicit local or URL overrides,
   // and live-apply whenever an admin updates defaultLanguage / defaultTheme / defaultViewMode!
@@ -537,7 +573,14 @@ export function App() {
       (isRtl ? siteSettings.shopSubtitleFa : siteSettings.shopSubtitleEn).trim() ||
       t.shop.subtitle;
 
-    if (selectedProduct) {
+    if (notFoundPath) {
+      resolvedTitle = isRtl
+        ? `۴۰۴ — صفحه پیدا نشد | ${data.profile.name}`
+        : `404 — Page Not Found | ${data.profile.name}`;
+      resolvedDescription = isRtl
+        ? 'صفحه مورد نظر در این وب‌سایت وجود ندارد.'
+        : 'The requested page could not be found on this website.';
+    } else if (selectedProduct) {
       const prodTitle = isRtl ? selectedProduct.titleFa : selectedProduct.titleEn;
       const prodSub = isRtl
         ? selectedProduct.subtitleFa
@@ -552,10 +595,21 @@ export function App() {
       resolvedDescription = resolvedShopSubtitle || baseDescription;
     } else if (viewMode === 'BLOG') {
       const blogLabel = isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Journal';
-      resolvedTitle = `${blogLabel} | ${data.profile.name}`;
-      resolvedDescription = isRtl
-        ? 'نوشته‌ها، خبرهای تازه، موزیک‌های منتخب و گپ‌وگفت صمیمی در وبلاگ پارسا وکیلی.'
-        : 'Personal notes, fresh news, favorite music, and friendly conversations on Parsa Vakili’s blog.';
+      if (activeBlogPost) {
+        const postTitle = isRtl
+          ? activeBlogPost.titleFa || activeBlogPost.titleEn
+          : activeBlogPost.titleEn || activeBlogPost.titleFa;
+        const postExcerpt = isRtl
+          ? activeBlogPost.excerptFa || activeBlogPost.excerptEn
+          : activeBlogPost.excerptEn || activeBlogPost.excerptFa;
+        resolvedTitle = `${postTitle} | ${blogLabel}`;
+        resolvedDescription = postExcerpt || baseDescription;
+      } else {
+        resolvedTitle = `${blogLabel} | ${data.profile.name}`;
+        resolvedDescription = isRtl
+          ? 'نوشته‌ها، خبرهای تازه، موزیک‌های منتخب و گپ‌وگفت صمیمی در وبلاگ پارسا وکیلی.'
+          : 'Personal notes, fresh news, favorite music, and friendly conversations on Parsa Vakili’s blog.';
+      }
     }
 
     document.title = resolvedTitle;
@@ -681,7 +735,9 @@ export function App() {
     setMeta(
       'name',
       'robots',
-      siteSettings.robotsNoIndex ? 'noindex, nofollow' : 'index, follow'
+      notFoundPath || siteSettings.robotsNoIndex
+        ? 'noindex, nofollow'
+        : 'index, follow'
     );
 
     applySiteAppearanceToRoot(root, siteSettings);
@@ -692,6 +748,8 @@ export function App() {
     t.shop.title,
     t.shop.subtitle,
     data.profile.name,
+    notFoundPath,
+    activeBlogPost,
     viewMode,
     selectedProject,
     selectedProjectId,
@@ -840,6 +898,35 @@ export function App() {
           </div>
           <ViewReadyBeacon onReady={markViewReady} />
         </main>
+      ) : notFoundPath ? (
+        <Suspense
+          fallback={
+            <SuspenseLoadingView
+              label={isRtl ? 'در حال بارگذاری...' : 'Loading...'}
+              theme={theme}
+            />
+          }
+        >
+          <LazyNotFoundView
+            requestedPath={notFoundPath}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onGoHome={() => {
+              setNotFoundPath(null);
+              setViewMode(webglSupported ? '3D' : '2D', false);
+            }}
+            onGoStore={() => {
+              setNotFoundPath(null);
+              setViewMode('STORE', false);
+            }}
+            onGoBlog={() => {
+              setNotFoundPath(null);
+              setSelectedBlogSlug(null);
+              setViewMode('BLOG', false);
+            }}
+          />
+          <ViewReadyBeacon onReady={markViewReady} />
+        </Suspense>
       ) : viewMode === '3D' ? (
         <>
           <a href="#main-content" className="skip-to-content">

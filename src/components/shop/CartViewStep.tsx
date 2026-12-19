@@ -98,7 +98,7 @@ export const CartViewStep: React.FC<CartViewStepProps> = ({ controller }) => {
                         line.quantity - 1
                       )
                     }
-                    aria-label="Decrease quantity"
+                    aria-label={isFa ? 'کاهش تعداد' : 'Decrease quantity'}
                     className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 sm:w-7 dark:text-slate-300"
                   >
                     <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
@@ -116,7 +116,7 @@ export const CartViewStep: React.FC<CartViewStepProps> = ({ controller }) => {
                         line.quantity + 1
                       )
                     }
-                    aria-label="Increase quantity"
+                    aria-label={isFa ? 'افزایش تعداد' : 'Increase quantity'}
                     className="inline-flex h-full w-10 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-7 dark:text-slate-300"
                   >
                     <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />

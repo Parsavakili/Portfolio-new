@@ -524,7 +524,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   type="button"
                   disabled={outOfStock || qty <= 1}
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  aria-label="Decrease quantity"
+                  aria-label={isFa ? 'کاهش تعداد' : 'Decrease quantity'}
                   className="inline-flex h-full w-11 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-9 dark:text-slate-300 dark:hover:text-white"
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -536,7 +536,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   type="button"
                   disabled={outOfStock || qty >= product.stockCount}
                   onClick={() => setQty((q) => Math.min(product.stockCount, q + 1))}
-                  aria-label="Increase quantity"
+                  aria-label={isFa ? 'افزایش تعداد' : 'Increase quantity'}
                   className="inline-flex h-full w-11 items-center justify-center text-slate-600 hover:text-slate-950 disabled:opacity-35 sm:w-9 dark:text-slate-300 dark:hover:text-white"
                 >
                   <Plus className="h-3.5 w-3.5" />

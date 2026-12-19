@@ -240,3 +240,59 @@ test('buildSecurityHeaders allows Render backend origin in CSP connect-src', () 
   const csp = headers['Content-Security-Policy'] || '';
   assert.match(csp, /connect-src[^;]*https:\/\/\*\.onrender\.com/);
 });
+
+test('createApiApp() handles chat OPTIONS preflights (204 + exposed job headers), admin 401 before 405, and bundled SSRF 400s', async () => {
+  const app = createApiApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    for (const p of ['/api/ai/chat', '/api/chat']) {
+      const preflight = await fetch(`${baseUrl}${p}`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://www.parsavakili.ir',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'Authorization, Content-Type, X-Chat-Job-Id, X-Chat-Resume-Token',
+        },
+      });
+      assert.equal(preflight.status, 204, `Expected 204 for OPTIONS ${p}`);
+      const expose = preflight.headers.get('access-control-expose-headers') || '';
+      assert.match(expose, /X-Chat-Job-Id/i);
+      assert.match(expose, /X-Chat-Resume-Token/i);
+    }
+
+    for (const [method, p] of [
+      ['GET', '/api/admin/traffic/overview'],
+      ['GET', '/api/admin/traffic/policy'],
+      ['GET', '/api/admin/models/sync'],
+      ['GET', '/api/admin/models/overrides'],
+      ['POST', '/api/admin/models/sync'],
+      ['PUT', '/api/admin/models/overrides'],
+    ] as const) {
+      const res = await fetch(`${baseUrl}${p}`, { method });
+      assert.equal(res.status, 401, `Expected 401 for ${method} ${p}, got ${res.status}`);
+      assert.match(res.headers.get('cache-control') || '', /no-store/i);
+    }
+
+    for (const seedUrl of [
+      'http://127.0.0.1',
+      'http://localhost:3000',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://10.0.0.1/admin',
+    ]) {
+      const res = await fetch(`${baseUrl}/api/scraper/crawl`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seedUrl, strategy: 'single', maxDepth: 0, maxPages: 1 }),
+      });
+      assert.equal(res.status, 400, `Expected 400 for SSRF ${seedUrl}, got ${res.status}`);
+      const txt = await res.text();
+      assert.doesNotMatch(txt, /CRAWL_DAILY_CAP/i);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

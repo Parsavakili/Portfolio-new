@@ -149,3 +149,18 @@ test('caps emergencyFallbackModels at <=10 without crowding out non-Llama models
   assert.equal(disabled.models.length, 12);
   assert.equal(disabled.emergencyFallbackModels.length, 0);
 });
+
+test('guarantees all 5 categories are populated and Llama-free even with sparse primary pools', () => {
+  const ranked = rankDiscoveredModels(
+    [makeModel({ id: 'qwen/qwen3-coder:free', supportsVision: true })],
+    { nowMs: NOW_MS, allowLlamaEmergencyFallback: false }
+  );
+  for (const cat of ['fast', 'coding', 'reasoning', 'vision', 'general'] as const) {
+    assert.ok(ranked.byCategory[cat].length >= 1, `Expected category ${cat} to be populated`);
+    assert.ok(ranked.recommendedByCategory[cat], `Expected recommended model for ${cat}`);
+    assert.equal(
+      ranked.byCategory[cat].some((m) => /llama/i.test(m.id) || m.isEmergencyFallback),
+      false
+    );
+  }
+});

@@ -248,6 +248,38 @@ export async function syncModelCatalog(
         }
       }
 
+      const envMap = opts.env ?? process.env;
+      const renderBase = (envMap.VITE_LONG_AI_API_URL || envMap.LONG_AI_API_URL || '').trim().replace(/\/+$/, '');
+      if (envMap.RENDER_AI_ONLY !== 'true' && !opts.fetchImpl && /^https?:\/\//i.test(renderBase)) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        if (typeof timer.unref === 'function') timer.unref();
+        try {
+          const remoteRes = await fetch(`${renderBase}/api/models/catalog`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+          });
+          if (remoteRes.ok) {
+            const remoteJson = (await remoteRes.json()) as {
+              catalog?: { models?: RawDiscoveredModel[] };
+            };
+            for (const m of remoteJson?.catalog?.models ?? []) {
+              if (!m || typeof m.id !== 'string' || m.isEmergencyFallback) continue;
+              if (evaluateLlamaPolicy(m.id, m.displayName || m.id, false) === 'drop-llama') continue;
+              const k = m.id.toLowerCase();
+              if (seen.has(k)) continue;
+              seen.add(k);
+              combined.push(m);
+            }
+          }
+        } catch {
+          // Graceful fallback to local Vercel catalog when Render is unavailable
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
       const rawPool = combined.length > 0 ? combined : [...COLD_BOOT_FALLBACK_MODELS];
       const nextIds = new Set(rawPool.map((m) => m.id));
       const hadPrevious = mdKnownIds.size > 0;

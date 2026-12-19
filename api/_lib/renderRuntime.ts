@@ -48,6 +48,9 @@ export function normalizeOriginHeader(originHeader?: string | string[] | null): 
   }
 }
 
+export const DEFAULT_ALLOWED_ORIGINS =
+  'https://parsavakili.ir,https://www.parsavakili.ir';
+
 const DEFAULT_ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 const DEFAULT_ALLOWED_HEADERS =
   'Authorization, Content-Type, Accept, Cache-Control, X-Guest-Fingerprint, X-OrcaRouter-Key, X-Requested-With, X-Chat-Job-Id, X-Chat-Resume-Token';
@@ -84,6 +87,11 @@ export function createRenderCorsMiddleware(rawAllowedOrigins?: string | null): R
 
     if (req.method === 'OPTIONS') {
       if (!rawOrigin || isAllowed) {
+        if (!rawOrigin) {
+          res.setHeader('Access-Control-Allow-Methods', DEFAULT_ALLOWED_METHODS);
+          res.setHeader('Access-Control-Allow-Headers', DEFAULT_ALLOWED_HEADERS);
+          res.setHeader('Access-Control-Expose-Headers', DEFAULT_EXPOSED_HEADERS);
+        }
         res.status(204).end();
         return;
       }

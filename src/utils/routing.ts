@@ -134,6 +134,51 @@ export function parseAppRoute(
   };
 }
 
+const KNOWN_SINGLE_SEGMENTS = new Set([
+  'classic',
+  '2d',
+  'space',
+  '3d',
+  'shop',
+  'store',
+  'blog',
+  'journal',
+  'project',
+  'projects',
+  'product',
+  'products',
+]);
+
+const KNOWN_SLUG_PARENTS = new Set([
+  'project',
+  'projects',
+  'product',
+  'products',
+  'blog',
+  'journal',
+]);
+
+export function isUnknownAppRoute(pathname: string): boolean {
+  const segments = pathname
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (segments[0]?.toLowerCase() === 'fa' || segments[0]?.toLowerCase() === 'en') {
+    segments.shift();
+  }
+
+  if (segments.length === 0) return false;
+  const first = segments[0].toLowerCase();
+  if (segments.length === 1) {
+    return !KNOWN_SINGLE_SEGMENTS.has(first);
+  }
+  if (segments.length === 2 && KNOWN_SLUG_PARENTS.has(first)) {
+    return safeDecodeSlug(segments[1]) === null;
+  }
+  return true;
+}
+
 export function buildAppUrl(input: RouteBuildInput): string {
   const prefix = input.language === 'fa' ? '/fa' : '';
   let path = '';
@@ -155,12 +200,16 @@ export function buildAppUrl(input: RouteBuildInput): string {
     path = prefix || '/';
   }
 
+  const lowerHash = (input.hash || '').toLowerCase();
+  const isSectionView = input.viewMode === '2D' || input.viewMode === '3D';
   const keepHash =
     input.hash &&
     input.hash.startsWith('#') &&
-    !['#store', '#shop', '#/store', '#/shop', '#blog', '#/blog'].includes(
-      input.hash.toLowerCase()
-    )
+    (lowerHash === '#admin' ||
+      (isSectionView &&
+        !['#store', '#shop', '#/store', '#/shop', '#blog', '#/blog'].includes(
+          lowerHash
+        )))
       ? input.hash
       : '';
 

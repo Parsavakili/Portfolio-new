@@ -47,6 +47,7 @@ const END = '// <<< /generated:inlined-helpers >>>';
 /** Modules inlined into the entry point, in dependency order. */
 const HELPERS = [
   'securityHelpers.ts',
+  'boundedMap.ts',
   'adminSessionCookie.ts',
   'chatJobStore.ts',
   'traffic/trafficPolicy.ts',
@@ -78,9 +79,16 @@ const HELPERS = [
   'shopLiveHub.ts',
   'flacVirtualStream.ts',
   'modelConfig.ts',
+  'ai/responseLanguage.ts',
   'aiPromptOptimizer.ts',
   'promptEngine.ts',
   'webScraper.ts',
+  'ai/scrape/types.ts',
+  'ai/scrape/intent.ts',
+  'ai/scrape/extractorHelpers.ts',
+  'ai/scrape/extractor.ts',
+  'ai/scrape/ranker.ts',
+  'ai/scrape/prompt.ts',
   'webScraperEngine/types.ts',
   'webScraperEngine/contentCleaning.ts',
   'webScraperEngine/urlFetchEngine.ts',
@@ -123,6 +131,7 @@ const HELPERS = [
   'healthTree/types.ts',
   'healthTree/masking.ts',
   'healthTree/vercelProbes.ts',
+  'healthTree/subsystemProbes.ts',
   'healthTree/renderProbes.ts',
   'healthTree/handler.ts',
 ];
@@ -301,9 +310,65 @@ function assertSelfContained(source) {
   }
 }
 
+function assertAllHelperImportsInlined() {
+  const helperSet = new Set(HELPERS);
+  const problems = [];
+  const resolveLocal = (fromFile, spec) => {
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec));
+    if (base.endsWith('.ts') && fs.existsSync(path.join(helpersDir, base))) return base;
+    if (fs.existsSync(path.join(helpersDir, `${base}.ts`))) return `${base}.ts`;
+    if (fs.existsSync(path.join(helpersDir, base, 'index.ts'))) return `${base}/index.ts`;
+    return null;
+  };
+  const isPureBarrel = (src) =>
+    !/^\s*(?:export\s+)?(?:async\s+)?(?:function|const|let|class|interface|type)\s+[A-Za-z0-9_]/m.test(src);
+
+  const visitedBarrels = new Set();
+  const checkTarget = (fromFile, target, viaBarrel) => {
+    if (helperSet.has(target)) {
+      if (!viaBarrel && HELPERS.indexOf(target) > HELPERS.indexOf(fromFile)) {
+        problems.push(`order issue: ${fromFile} imports later helper ${target}`);
+      }
+      return;
+    }
+    const targetSrc = fs.readFileSync(path.join(helpersDir, target), 'utf8');
+    if (isPureBarrel(targetSrc) && !visitedBarrels.has(target)) {
+      visitedBarrels.add(target);
+      for (const m of targetSrc.matchAll(/export\s+(?!type\b)(?:\{[\s\S]*?\}|\*)\s+from\s+'(\.\.?\/[^']+)'/g)) {
+        const sub = resolveLocal(target, m[1]);
+        if (sub) checkTarget(fromFile, sub, true);
+      }
+      return;
+    }
+    if (!isPureBarrel(targetSrc)) {
+      problems.push(`missing helper in HELPERS: ${fromFile} -> ${target}`);
+    }
+  };
+
+  for (const file of HELPERS) {
+    const source = fs.readFileSync(path.join(helpersDir, file), 'utf8');
+    const importRe = /^(?:import|export)\s+(?!type\b)[\s\S]*?from\s+'(\.\.?\/[^']+)'/gm;
+    for (const match of source.matchAll(importRe)) {
+      const resolved = resolveLocal(file, match[1]);
+      if (!resolved) {
+        problems.push(`unresolved import: ${file} -> ${match[1]}`);
+        continue;
+      }
+      checkTarget(file, resolved, false);
+    }
+  }
+
+  if (problems.length > 0) {
+    console.error('scripts/build-api.mjs HELPERS check failed:');
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+}
+
 const check = process.argv.includes('--check');
 
 if (check) {
+  assertAllHelperImportsInlined();
   assertSelfContained(previous);
   if (next !== previous) {
     console.error(
@@ -315,6 +380,7 @@ if (check) {
   process.exit(0);
 }
 
+assertAllHelperImportsInlined();
 if (next === previous) {
   console.log('api/index.ts already up to date.');
   process.exit(0);

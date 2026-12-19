@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildAppUrl, buildCanonicalUrl, parseAppRoute } from './routing';
+import {
+  buildAppUrl,
+  buildCanonicalUrl,
+  isUnknownAppRoute,
+  parseAppRoute,
+} from './routing';
 
 test('parseAppRoute parses root, classic, shop, blog, project, product, and language prefixes', () => {
   assert.deepEqual(parseAppRoute('/'), {
@@ -74,11 +79,27 @@ test('parseAppRoute rejects unsafe slug characters', () => {
   assert.equal(parsedBlog.blogSlug, null);
 });
 
-test('buildAppUrl builds clean paths and preserves #admin hash only', () => {
+test('isUnknownAppRoute accurately classifies known routes vs 404 paths', () => {
+  assert.equal(isUnknownAppRoute('/'), false);
+  assert.equal(isUnknownAppRoute('/fa'), false);
+  assert.equal(isUnknownAppRoute('/classic'), false);
+  assert.equal(isUnknownAppRoute('/fa/shop'), false);
+  assert.equal(isUnknownAppRoute('/blog/hello-everyone'), false);
+  assert.equal(isUnknownAppRoute('/fa/project/miniccs'), false);
+  assert.equal(isUnknownAppRoute('/product/miniccs'), false);
+  assert.equal(isUnknownAppRoute('/qa-404-not-found-test'), true);
+  assert.equal(isUnknownAppRoute('/fa/qa-404-not-found-test'), true);
+  assert.equal(isUnknownAppRoute('/classic/extra-segment'), true);
+  assert.equal(isUnknownAppRoute('/blog/..%2Fbad'), true);
+});
+
+test('buildAppUrl builds clean paths, strips section hashes on STORE/BLOG, and preserves #admin', () => {
   assert.equal(buildAppUrl({ viewMode: '3D', language: 'en' }), '/');
   assert.equal(buildAppUrl({ viewMode: '3D', language: 'fa' }), '/fa');
   assert.equal(buildAppUrl({ viewMode: '2D', language: 'en' }), '/classic');
   assert.equal(buildAppUrl({ viewMode: 'STORE', language: 'fa' }), '/fa/shop');
+  assert.equal(buildAppUrl({ viewMode: 'STORE', language: 'en', hash: '#projects' }), '/shop');
+  assert.equal(buildAppUrl({ viewMode: 'BLOG', language: 'fa', hash: '#contact' }), '/fa/blog');
   assert.equal(buildAppUrl({ viewMode: 'BLOG', language: 'fa' }), '/fa/blog');
   assert.equal(
     buildAppUrl({ viewMode: 'BLOG', language: 'en', blogSlug: 'stm32-can-guide' }),
@@ -95,6 +116,10 @@ test('buildAppUrl builds clean paths and preserves #admin hash only', () => {
   assert.equal(
     buildAppUrl({ viewMode: '2D', language: 'en', hash: '#admin' }),
     '/classic#admin'
+  );
+  assert.equal(
+    buildAppUrl({ viewMode: 'STORE', language: 'en', hash: '#admin' }),
+    '/shop#admin'
   );
 });
 

@@ -673,8 +673,27 @@ export function handleTrafficAdminRouteMiddleware(
     });
   };
 
+  if (typeof res.setHeader === 'function') {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+
+  const auth = verifyTrafficAdminRequest(req);
+  if (!auth.authenticated) {
+    res.status(401).json({
+      ok: false,
+      error: 'Admin authentication required.',
+      code: 'ADMIN_AUTH_REQUIRED',
+    });
+    return true;
+  }
+
   if (path === '/api/admin/traffic/overview' && method === 'GET') {
     runAsync(() => handleAdminTrafficOverview(req, res));
+    return true;
+  }
+
+  if (path === '/api/admin/traffic/policy' && method === 'GET') {
+    res.status(200).json({ ok: true, policy: getActiveTrafficPolicy() });
     return true;
   }
 

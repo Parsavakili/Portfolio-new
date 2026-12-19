@@ -186,6 +186,20 @@ export function handleModelDiscoveryRouteMiddleware(req: Request, res: Response)
     runAsync(() => handlePublicModelCatalogGet(req, res));
     return true;
   }
+  if (path === '/api/admin/models/sync' || path === '/api/admin/models/overrides') {
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    const auth = verifyTrafficAdminRequest(req);
+    if (!auth.authenticated) {
+      res.status(401).json({
+        ok: false,
+        error: 'Admin authentication required.',
+        code: 'ADMIN_AUTH_REQUIRED',
+      });
+      return true;
+    }
+  }
   if (path === '/api/admin/models/sync' && method === 'POST') {
     runAsync(() => handleAdminModelSyncPost(req, res));
     return true;

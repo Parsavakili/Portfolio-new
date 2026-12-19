@@ -58,6 +58,24 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://parsavakili.ir/blog</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://parsavakili.ir/blog" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://parsavakili.ir/fa/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://parsavakili.ir/blog" />
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://parsavakili.ir/fa/blog</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://parsavakili.ir/blog" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://parsavakili.ir/fa/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://parsavakili.ir/blog" />
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://parsavakili.ir/project/miniccs</loc>
     <lastmod>2026-12-13</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://parsavakili.ir/project/miniccs" />

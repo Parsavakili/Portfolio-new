@@ -289,10 +289,21 @@ export function rankDiscoveredModels(
   };
 
   for (const cat of DISCOVERY_CATEGORIES) {
-    const matches = cappedModels
+    let matches = cappedModels
       .filter((m) => m.primaryCategory === cat || m.secondaryCategories.includes(cat))
       .sort(compareFor(cat))
       .slice(0, DISCOVERY_MAX_PER_CATEGORY);
+    if (matches.length === 0 && cappedModels.length > 0) {
+      const pool = cappedModels.filter((m) => !m.hidden && !m.isEmergencyFallback);
+      const preferred =
+        cat === 'vision' && pool.some((m) => m.supportsVision)
+          ? pool.filter((m) => m.supportsVision)
+          : pool;
+      matches = (preferred.length > 0 ? preferred : cappedModels)
+        .slice()
+        .sort(compareFor(cat))
+        .slice(0, 5);
+    }
     byCategory[cat] = matches;
     const bestPublic = matches.find((m) => !m.hidden && m.healthState !== 'open') ?? matches[0];
     recommendedByCategory[cat] = bestPublic ? bestPublic.id : null;

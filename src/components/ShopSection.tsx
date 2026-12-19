@@ -1289,6 +1289,12 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         key={recent.id}
                         type="button"
                         onClick={() => openProductModal(recent.id)}
+                        aria-label={`${recentTitle} — ${formatShopPrice(
+                          recentPrices.unitToman,
+                          recentPrices.unitUsd,
+                          currency,
+                          language
+                        )}`}
                         className="lg-card-2d lg-card-2d--interactive flex items-center gap-3 rounded-2xl p-2.5 text-start transition-transform hover:-translate-y-0.5"
                       >
                         <img

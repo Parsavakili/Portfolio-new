@@ -384,12 +384,84 @@ function rgIsHeavyComputeRoute(reqPath: string): boolean {
   );
 }
 
+const RG_DEFAULT_ALLOWED_ORIGINS = 'https://parsavakili.ir,https://www.parsavakili.ir';
+const RG_CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
+const RG_CORS_HEADERS =
+  'Authorization, Content-Type, Accept, Cache-Control, X-Guest-Fingerprint, X-OrcaRouter-Key, X-Requested-With, X-Chat-Job-Id, X-Chat-Resume-Token';
+const RG_CORS_EXPOSE =
+  'Content-Type, Cache-Control, X-Accel-Buffering, X-Fallback-Hint, Retry-After, X-RateLimit-Remaining, X-Public-Cache, X-Chat-Job-Id, X-Chat-Resume-Token';
+
+function rgResolveAllowedOrigin(rawOrigin: unknown): string | null {
+  const val = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  if (typeof val !== 'string' || !val.trim() || val.trim() === 'null') return null;
+  let norm: string;
+  try {
+    const parsed = new URL(val.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    norm = parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+  const source = process.env.ALLOWED_ORIGINS || RG_DEFAULT_ALLOWED_ORIGINS;
+  for (const entry of source.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed || trimmed === '*') continue;
+    try {
+      const allowed = new URL(trimmed).origin.toLowerCase();
+      if (allowed === norm) return norm;
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return null;
+}
+
+function rgApplyCorsFallback(req: Request, res: Response): boolean {
+  const alreadyDecorated =
+    typeof res.getHeader === 'function' && Boolean(res.getHeader('Access-Control-Expose-Headers'));
+  if (alreadyDecorated && req.method !== 'OPTIONS') return false;
+
+  const rawOrigin = req.headers?.origin;
+  const allowedOrigin = rgResolveAllowedOrigin(rawOrigin);
+  if (rawOrigin && typeof res.setHeader === 'function') {
+    res.setHeader('Vary', 'Origin');
+  }
+  if (allowedOrigin && typeof res.setHeader === 'function') {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', RG_CORS_METHODS);
+    res.setHeader('Access-Control-Allow-Headers', RG_CORS_HEADERS);
+    res.setHeader('Access-Control-Expose-Headers', RG_CORS_EXPOSE);
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') {
+    if (!rawOrigin || allowedOrigin) {
+      if (!rawOrigin && typeof res.setHeader === 'function') {
+        res.setHeader('Access-Control-Allow-Methods', RG_CORS_METHODS);
+        res.setHeader('Access-Control-Allow-Headers', RG_CORS_HEADERS);
+        res.setHeader('Access-Control-Expose-Headers', RG_CORS_EXPOSE);
+      }
+      res.status(204).end();
+      return true;
+    }
+    res.status(403).json({
+      ok: false,
+      error: 'Origin not allowed by CORS policy.',
+    });
+    return true;
+  }
+  return false;
+}
+
 export function createRenderMemoryGuardMiddleware(options?: {
   getRssMb?: () => number;
   getEventLoopLagMs?: () => number;
   isRenderOnly?: () => boolean;
 }): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
+    if (rgApplyCorsFallback(req, res)) {
+      return;
+    }
     if (applyAdminSessionCookieMiddleware(req, res)) {
       return;
     }

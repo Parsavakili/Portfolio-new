@@ -114,9 +114,9 @@ function spiderCanonicalUrl(rawUrl: string, baseUrl?: string): string | null {
   }
 }
 
-async function spiderVerifyPublicUrlDns(
+function spiderCheckSeedUrlSyntaxAndLiterals(
   rawUrl: string
-): Promise<{ ok: true; url: string; host: string } | { ok: false; reason: string }> {
+): { ok: true; url: string; host: string; isIpLiteral: boolean } | { ok: false; reason: string } {
   const canonical = spiderCanonicalUrl(rawUrl);
   if (!canonical) {
     return { ok: false, reason: 'Invalid http(s) URL.' };
@@ -139,6 +139,20 @@ async function spiderVerifyPublicUrlDns(
     if (isPrivateOrReservedIp(host)) {
       return { ok: false, reason: `SSRF guard blocked non-public IP "${host}".` };
     }
+    return { ok: true, url: canonical, host, isIpLiteral: true };
+  }
+  return { ok: true, url: canonical, host, isIpLiteral: false };
+}
+
+async function spiderVerifyPublicUrlDns(
+  rawUrl: string
+): Promise<{ ok: true; url: string; host: string } | { ok: false; reason: string }> {
+  const literalCheck = spiderCheckSeedUrlSyntaxAndLiterals(rawUrl);
+  if (!literalCheck.ok) {
+    return literalCheck;
+  }
+  const { url: canonical, host, isIpLiteral } = literalCheck;
+  if (isIpLiteral) {
     return { ok: true, url: canonical, host };
   }
   try {
@@ -495,6 +509,8 @@ export async function handleSpiderCrawlProxy(
   res: Response,
   resolveActor: (req: Request) => GatewayActorIdentity
 ): Promise<void> {
+  let releaseEarlyStream: (() => void) | null = null;
+  try {
   const actor = resolveActor(req);
   const policy = gatewayTierPolicies[actor.tier].crawler;
   const body = (req.body ?? {}) as {
@@ -513,6 +529,12 @@ export async function handleSpiderCrawlProxy(
 
   if (typeof body.seedUrl !== 'string' || !body.seedUrl.trim()) {
     res.status(400).json({ error: 'A valid seedUrl is required.' });
+    return;
+  }
+
+  const earlyUrlCheck = spiderCheckSeedUrlSyntaxAndLiterals(body.seedUrl);
+  if (!earlyUrlCheck.ok) {
+    res.status(400).json({ error: earlyUrlCheck.reason });
     return;
   }
 
@@ -601,6 +623,10 @@ export async function handleSpiderCrawlProxy(
     });
     return;
   }
+
+  releaseEarlyStream = () => {
+    admission.releaseStream?.();
+  };
 
   const releaseTrafficStream = () => {
     admission.releaseStream?.();
@@ -1205,5 +1231,16 @@ export async function handleSpiderCrawlProxy(
     releaseTrafficStream();
     clearInterval(heartbeat);
     req.off('close', onClose);
+  }
+  } catch (err) {
+    releaseEarlyStream?.();
+    if (!res.headersSent) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Spider crawl request failed.',
+      });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   }
 }

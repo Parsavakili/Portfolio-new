@@ -39,6 +39,7 @@ import { useSiteSettingsStore } from '../store/useSiteSettingsStore';
 import { useSpaceStore } from '../store/useSpaceStore';
 import { BlogCloudMediaPlayer } from './BlogCloudMediaPlayer';
 import { BlogDiscussionSection } from './BlogDiscussionSection';
+import { BlogMarkdownBody } from './BlogMarkdownBody';
 import { CustomerAccountBar } from './CustomerAccountBar';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -573,9 +574,10 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
 
               {/* Main Editorial Body */}
               {(isFa ? activePost.contentFa : activePost.contentEn) && (
-                <div className="typo-editorial mt-7 whitespace-pre-wrap text-[15px] leading-[1.85] text-slate-800 dark:text-slate-200">
-                  {isFa ? activePost.contentFa : activePost.contentEn}
-                </div>
+                <BlogMarkdownBody
+                  content={isFa ? activePost.contentFa : activePost.contentEn}
+                  isRtl={isFa}
+                />
               )}
 
               {/* Tags (clean unboxed text) */}
@@ -596,6 +598,39 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
               />
             </div>
           </article>
+        ) : postsLoaded && !loadingPosts && selectedPostSlug ? (
+          /* ===================== MISSING ARTICLE SLUG ===================== */
+          <section
+            data-testid="blog-not-found"
+            className={`lg-card--adaptive mx-auto max-w-2xl rounded-3xl border border-dashed px-6 py-16 text-center ${blogTheme.emptyStateClass}`}
+          >
+            <BookOpen className={`mx-auto h-10 w-10 ${blogTheme.accentTextClass}`} />
+            <h1 className="typo-display mt-4 text-2xl font-extrabold text-slate-950 dark:text-white">
+              {isFa ? 'این نوشته پیدا نشد' : 'Article Not Found'}
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-md text-sm leading-7 text-slate-600 dark:text-slate-300">
+              {isFa
+                ? 'ممکن است لینک اشتباه باشد یا این مطلب هنوز منتشر نشده باشد.'
+                : 'The link may be incorrect or this post may not be published yet.'}
+            </p>
+            <p
+              dir="ltr"
+              className="mx-auto mt-3 inline-block max-w-full truncate rounded-lg bg-slate-200/70 px-3 py-1 font-mono text-xs text-slate-700 dark:bg-white/10 dark:text-slate-300"
+            >
+              /blog/{selectedPostSlug}
+            </p>
+            <div className="mt-6">
+              <button
+                type="button"
+                data-testid="blog-not-found-back-btn"
+                onClick={() => setSelectedPostSlug(null)}
+                className="lg-btn--prominent inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-xs font-bold"
+              >
+                <BackIcon className="h-4 w-4" />
+                <span>{isFa ? 'بازگشت به همه مطالب وبلاگ' : 'Back to All Blog Posts'}</span>
+              </button>
+            </div>
+          </section>
         ) : (
           /* ===================== BLOG INDEX & MEDIA FEED ===================== */
           <div className="space-y-7">
@@ -808,7 +843,7 @@ export const StandaloneBlogView: React.FC<StandaloneBlogViewProps> = ({
         )}
       </main>
 
-      <footer className="relative z-10 border-t border-slate-200/70 px-4 pt-6 pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] text-center text-xs text-slate-500 lg:pb-8 dark:border-white/10 dark:text-slate-400">
+      <footer className="relative z-10 border-t border-slate-200/70 px-4 pt-6 pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] text-center text-xs text-slate-500 lg:pb-16 dark:border-white/10 dark:text-slate-400">
         {footerCopyright}
       </footer>
     </div>
