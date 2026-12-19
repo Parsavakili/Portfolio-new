@@ -107,3 +107,8 @@ export function buildFinalLanguageReminder(targetLang: ResponseLanguage): string
   }
   return 'FINAL LANGUAGE REMINDER: پاسخ را دقیقاً و کاملاً به فارسی روان و طبیعی بنویس (کدها، لینک‌ها و اصطلاحات فنی استاندارد می‌توانند انگلیسی بمانند).';
 }
+
+/** Keeps short/ambiguous prompts (e.g. "translate this", "quick test") on-task instead of triggering a self-introduction. */
+export function buildTaskFidelityDirective(): string {
+  return 'TASK FIDELITY RULE: Perform exactly the task in the user message (translate, rewrite, explain, convert, etc.) and output only its result. Do NOT introduce yourself, the website, or your capabilities unless the user explicitly asks who you are.';
+}

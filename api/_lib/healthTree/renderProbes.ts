@@ -375,7 +375,7 @@ export async function htProbeRenderBranch(
     const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
     if (shouldPingThis) {
-      const modelTimeoutMs = 6000;
+      const modelTimeoutMs = 12000;
       let safetyTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot, modelTimeoutMs);

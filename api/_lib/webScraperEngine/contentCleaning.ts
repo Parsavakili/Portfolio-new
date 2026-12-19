@@ -10,7 +10,7 @@ const EXPLICIT_IMAGE_REQUEST_REGEX =
   /(?:تصویر|تصاویر|عکس|عکس‌ها|عکسها|نمودار|شماتیک|شکل‌ها|\b(?:images?|photos?|pictures?|diagrams?|schematics?|thumbnails?|extract\s+images?)\b)/i;
 
 const EXPLICIT_LINK_REQUEST_REGEX =
-  /(?:لینک|لینک‌ها|لینکها|پیوند|پیوندها|آدرس‌های صفحه|\b(?:links?|urls?|hrefs?|references?|extract\s+links?)\b)/i;
+  /(?:لینک|لینک‌ها|لینکها|پیوند|پیوندها|آدرس‌های صفحه|\b(?:links?|urls?|hrefs?|references?|extract\s+links?)\b|[a-z]Links?\b|\bLinks?[A-Z]|\b(?:has|contains?|is)[A-Za-z]*(?:link|href|url)s?\b)/i;
 
 const BOILERPLATE_LINE_PATTERNS = [
   /^(?:we use cookies|this (?:website|site) uses cookies|accept all cookies|reject all cookies|manage cookies|cookie settings|cookie policy|cookie preferences|privacy preferences)/i,

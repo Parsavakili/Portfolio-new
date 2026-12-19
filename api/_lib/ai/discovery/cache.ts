@@ -261,16 +261,33 @@ export async function syncModelCatalog(
             signal: controller.signal,
           });
           if (remoteRes.ok) {
+            let remoteCloudflareCount = 0;
             const remoteJson = (await remoteRes.json()) as {
               catalog?: { models?: RawDiscoveredModel[] };
             };
             for (const m of remoteJson?.catalog?.models ?? []) {
               if (!m || typeof m.id !== 'string' || m.isEmergencyFallback) continue;
               if (evaluateLlamaPolicy(m.id, m.displayName || m.id, false) === 'drop-llama') continue;
+              if (m.provider === 'cloudflare') remoteCloudflareCount += 1;
               const k = m.id.toLowerCase();
               if (seen.has(k)) continue;
               seen.add(k);
               combined.push(m);
+            }
+            const cfIdx = traces.findIndex((t) => t.provider === 'cloudflare' && !t.configured);
+            if (cfIdx >= 0 && remoteCloudflareCount > 0) {
+              // Cloudflare credentials live on Render only; surface its models as a healthy remote provider.
+              traces[cfIdx] = {
+                ...traces[cfIdx],
+                configured: true,
+                status: 'ok',
+                ok: true,
+                httpStatus: 200,
+                rawCount: remoteCloudflareCount,
+                keptCount: remoteCloudflareCount,
+                errorCode: null,
+                errorMessage: null,
+              };
             }
           }
         } catch {

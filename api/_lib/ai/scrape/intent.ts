@@ -162,7 +162,7 @@ export function parseScrapeIntent(
   const wantsImages = /\b(?:image|images|photo|photos|picture|pictures|diagram|schematic|logo)\b|تصویر|تصاویر|عکس|عکس‌ها|شماتیک/i.test(instructionText);
   const wantsLinks =
     requestedFormat === 'links' ||
-    /\b(?:link|links|urls|references|hrefs)\b|لینک|لینک‌ها|آدرس‌ها|منابع/i.test(instructionText);
+    /\b(?:link|links|urls|references|hrefs)\b|[a-z]Links?\b|لینک|لینک‌ها|آدرس‌ها|منابع/i.test(instructionText);
 
   return {
     urls,

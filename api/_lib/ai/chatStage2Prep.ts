@@ -27,6 +27,7 @@ import type { RefinedPromptResult } from './promptRefiner';
 import {
   buildFinalLanguageReminder,
   buildLanguageDirective,
+  buildTaskFidelityDirective,
 } from './responseLanguage';
 
 export interface ChatSseSessionOptions {
@@ -213,6 +214,7 @@ export function buildStage2DirectivesAndSystem(params: {
   if (params.leanFastPath) {
     const systemInstructionWithDate = [
       buildLanguageDirective(params.targetLanguage),
+      buildTaskFidelityDirective(),
       buildCurrentDateContextBlock(),
       params.optimizedSystemInstruction,
     ]
@@ -288,6 +290,7 @@ export function buildStage2DirectivesAndSystem(params: {
 
   const systemInstructionWithDate = [
     buildLanguageDirective(params.targetLanguage),
+    buildTaskFidelityDirective(),
     buildCurrentDateContextBlock(),
     personaInjection,
     specDirectivesInSystem,

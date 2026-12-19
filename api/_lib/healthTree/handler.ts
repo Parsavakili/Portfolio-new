@@ -164,7 +164,7 @@ export async function handleHealthTreeRequest(
     scope === 'render' ||
     (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL || hasRenderUrl));
 
-  const branchTimeoutMs = mode === 'deep' ? 6000 : 2500;
+  const branchTimeoutMs = mode === 'deep' ? 14000 : 2500;
   const tasks: Array<{
     key: 'vercel' | 'db' | 'comms' | 'render';
     promise: Promise<HealthTreeNode | { branchNode: HealthTreeNode; telemetry: HealthTreeApiResponse['renderTelemetry'] }>;

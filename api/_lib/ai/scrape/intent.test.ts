@@ -42,4 +42,11 @@ describe('scrape/intent', () => {
     });
     assert.equal(cmdMulti.scope, 'crawl');
   });
+
+  it('treats camelCase link keys (hasIanaLink) as an explicit link request', () => {
+    const intent = parseScrapeIntent(
+      'From https://example.com, return ONLY a JSON object with keys "title" and "hasIanaLink" (boolean). Nothing else.',
+    );
+    assert.equal(intent.wantsLinks, true);
+  });
 });

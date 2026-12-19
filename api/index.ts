@@ -7092,16 +7092,33 @@ const {
               signal: controller.signal,
             });
             if (remoteRes.ok) {
+              let remoteCloudflareCount = 0;
               const remoteJson = (await remoteRes.json()) as {
                 catalog?: { models?: RawDiscoveredModel[] };
               };
               for (const m of remoteJson?.catalog?.models ?? []) {
                 if (!m || typeof m.id !== 'string' || m.isEmergencyFallback) continue;
                 if (evaluateLlamaPolicy(m.id, m.displayName || m.id, false) === 'drop-llama') continue;
+                if (m.provider === 'cloudflare') remoteCloudflareCount += 1;
                 const k = m.id.toLowerCase();
                 if (seen.has(k)) continue;
                 seen.add(k);
                 combined.push(m);
+              }
+              const cfIdx = traces.findIndex((t) => t.provider === 'cloudflare' && !t.configured);
+              if (cfIdx >= 0 && remoteCloudflareCount > 0) {
+                // Cloudflare credentials live on Render only; surface its models as a healthy remote provider.
+                traces[cfIdx] = {
+                  ...traces[cfIdx],
+                  configured: true,
+                  status: 'ok',
+                  ok: true,
+                  httpStatus: 200,
+                  rawCount: remoteCloudflareCount,
+                  keptCount: remoteCloudflareCount,
+                  errorCode: null,
+                  errorMessage: null,
+                };
               }
             }
           } catch {
@@ -13366,6 +13383,11 @@ const {
     return 'FINAL LANGUAGE REMINDER: پاسخ را دقیقاً و کاملاً به فارسی روان و طبیعی بنویس (کدها، لینک‌ها و اصطلاحات فنی استاندارد می‌توانند انگلیسی بمانند).';
   }
 
+  /** Keeps short/ambiguous prompts (e.g. "translate this", "quick test") on-task instead of triggering a self-introduction. */
+  function buildTaskFidelityDirective(): string {
+    return 'TASK FIDELITY RULE: Perform exactly the task in the user message (translate, rewrite, explain, convert, etc.) and output only its result. Do NOT introduce yourself, the website, or your capabilities unless the user explicitly asks who you are.';
+  }
+
   // ---- inlined from api/_lib/aiPromptOptimizer.ts --------------------------------------
   type AiPersonaTone =
     | 'scientific-mentor'
@@ -16620,7 +16642,7 @@ const {
     const wantsImages = /\b(?:image|images|photo|photos|picture|pictures|diagram|schematic|logo)\b|تصویر|تصاویر|عکس|عکس‌ها|شماتیک/i.test(instructionText);
     const wantsLinks =
       requestedFormat === 'links' ||
-      /\b(?:link|links|urls|references|hrefs)\b|لینک|لینک‌ها|آدرس‌ها|منابع/i.test(instructionText);
+      /\b(?:link|links|urls|references|hrefs)\b|[a-z]Links?\b|لینک|لینک‌ها|آدرس‌ها|منابع/i.test(instructionText);
 
     return {
       urls,
@@ -17361,7 +17383,7 @@ const {
     /(?:تصویر|تصاویر|عکس|عکس‌ها|عکسها|نمودار|شماتیک|شکل‌ها|\b(?:images?|photos?|pictures?|diagrams?|schematics?|thumbnails?|extract\s+images?)\b)/i;
 
   const EXPLICIT_LINK_REQUEST_REGEX =
-    /(?:لینک|لینک‌ها|لینکها|پیوند|پیوندها|آدرس‌های صفحه|\b(?:links?|urls?|hrefs?|references?|extract\s+links?)\b)/i;
+    /(?:لینک|لینک‌ها|لینکها|پیوند|پیوندها|آدرس‌های صفحه|\b(?:links?|urls?|hrefs?|references?|extract\s+links?)\b|[a-z]Links?\b|\bLinks?[A-Z]|\b(?:has|contains?|is)[A-Za-z]*(?:link|href|url)s?\b)/i;
 
   const BOILERPLATE_LINE_PATTERNS = [
     /^(?:we use cookies|this (?:website|site) uses cookies|accept all cookies|reject all cookies|manage cookies|cookie settings|cookie policy|cookie preferences|privacy preferences)/i,
@@ -26208,6 +26230,7 @@ const {
     if (params.leanFastPath) {
       const systemInstructionWithDate = [
         buildLanguageDirective(params.targetLanguage),
+        buildTaskFidelityDirective(),
         buildCurrentDateContextBlock(),
         params.optimizedSystemInstruction,
       ]
@@ -26283,6 +26306,7 @@ const {
 
     const systemInstructionWithDate = [
       buildLanguageDirective(params.targetLanguage),
+      buildTaskFidelityDirective(),
       buildCurrentDateContextBlock(),
       personaInjection,
       specDirectivesInSystem,
@@ -33757,7 +33781,7 @@ const {
       const keyReady = htCheckSlotHasKey(entry.apiKeySlot, entry.provider);
 
       if (shouldPingThis) {
-        const modelTimeoutMs = 6000;
+        const modelTimeoutMs = 12000;
         let safetyTimer: ReturnType<typeof setTimeout> | undefined;
         try {
           const pingPromise = pingAiModel(entry.internalModelId, entry.apiKeySlot, modelTimeoutMs);
@@ -34076,7 +34100,7 @@ const {
       scope === 'render' ||
       (scope === 'auto' && (ctx.aiOnly || !process.env.VERCEL || hasRenderUrl));
 
-    const branchTimeoutMs = mode === 'deep' ? 6000 : 2500;
+    const branchTimeoutMs = mode === 'deep' ? 14000 : 2500;
     const tasks: Array<{
       key: 'vercel' | 'db' | 'comms' | 'render';
       promise: Promise<HealthTreeNode | { branchNode: HealthTreeNode; telemetry: HealthTreeApiResponse['renderTelemetry'] }>;
