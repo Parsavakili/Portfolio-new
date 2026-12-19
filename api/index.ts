@@ -1745,6 +1745,15 @@ const {
       const token = extractChatResumeToken(req, true);
       const lookup = getChatJobForResume(jobId, token);
       if (!lookup.ok) {
+        const cleanId = sanitizeClientJobId(jobId);
+        if (lookup.status === 404 && cleanId && token.length >= 16) {
+          res.status(200).json({
+            ok: true,
+            jobId: cleanId,
+            status: 'cancelled',
+          });
+          return true;
+        }
         res.status(lookup.status).json({
           ok: false,
           error: lookup.error,
@@ -7350,6 +7359,7 @@ const {
     stream: boolean;
     temperature?: number;
     maxTokens?: number;
+    firstTokenTimeoutMs?: number;
     signal?: AbortSignal;
     env?: Record<string, string | undefined>;
     fetchImpl?: typeof fetch;
@@ -7365,6 +7375,41 @@ const {
 
     const fetchFn = params.fetchImpl ?? globalThis.fetch;
     const startedAt = Date.now();
+    const controller = new AbortController();
+    let externalAborted = false;
+    let timedOutBeforeFirstToken = false;
+    let receivedFirstOutput = false;
+    let ttftTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTtftTimer = () => {
+      receivedFirstOutput = true;
+      if (ttftTimer) {
+        clearTimeout(ttftTimer);
+        ttftTimer = null;
+      }
+    };
+    const onExternalAbort = () => {
+      externalAborted = true;
+      clearTtftTimer();
+      controller.abort();
+    };
+    if (params.signal) {
+      if (params.signal.aborted) {
+        throw params.signal.reason ?? new Error('ABORTED_BY_USER: Request aborted by user');
+      }
+      params.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    if (params.firstTokenTimeoutMs && params.firstTokenTimeoutMs > 0) {
+      ttftTimer = setTimeout(() => {
+        if (!receivedFirstOutput && !externalAborted) {
+          timedOutBeforeFirstToken = true;
+          controller.abort();
+        }
+      }, params.firstTokenTimeoutMs);
+      if (typeof ttftTimer.unref === 'function') {
+        ttftTimer.unref();
+      }
+    }
+
     try {
       const res = await fetchFn(endpoint.url, {
         method: 'POST',
@@ -7381,10 +7426,11 @@ const {
           temperature: params.temperature ?? 0.7,
           max_tokens: params.maxTokens ?? 4096,
         }),
-        signal: params.signal,
+        signal: controller.signal,
       });
 
       if (!res.ok) {
+        clearTtftTimer();
         const rawErr = (await res.text().catch(() => '')).slice(0, 300);
         const errText =
           params.provider === 'cloudflare'
@@ -7399,6 +7445,7 @@ const {
       let reasoning = '';
 
       if (!params.stream || !res.body) {
+        clearTtftTimer();
         const data = (await res.json()) as {
           choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>;
         };
@@ -7430,10 +7477,12 @@ const {
               };
               const delta = parsed.choices?.[0]?.delta;
               if (delta?.reasoning_content) {
+                clearTtftTimer();
                 reasoning += delta.reasoning_content;
                 params.onDelta?.({ reasoning: delta.reasoning_content });
               }
               if (delta?.content) {
+                clearTtftTimer();
                 text += delta.content;
                 params.onDelta?.({ text: delta.content });
               }
@@ -7453,10 +7502,24 @@ const {
       if (endpoint.breakerSlot) recordProviderSlotSuccess(endpoint.breakerSlot);
       return { text, reasoning, latencyMs: Date.now() - startedAt };
     } catch (err) {
-      if (endpoint.breakerSlot && isProviderCircuitBreakerFailure(err)) {
-        recordProviderSlotFailure(endpoint.breakerSlot, err);
+      const effectiveErr =
+        timedOutBeforeFirstToken && !externalAborted
+          ? Object.assign(
+              new Error(
+                `HTTP_504 ${params.provider} (${params.model}) first-token timeout after ${params.firstTokenTimeoutMs}ms`
+              ),
+              { status: 504, isFirstTokenTimeout: true }
+            )
+          : err;
+      if (endpoint.breakerSlot && isProviderCircuitBreakerFailure(effectiveErr)) {
+        recordProviderSlotFailure(endpoint.breakerSlot, effectiveErr);
       }
-      throw err;
+      throw effectiveErr;
+    } finally {
+      clearTtftTimer();
+      if (params.signal) {
+        params.signal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -7500,6 +7563,7 @@ const {
             model: cand.id,
             messages: params.messages,
             stream: params.stream,
+            firstTokenTimeoutMs: 8_000,
             signal: params.signal,
             env: params.env,
             fetchImpl: params.fetchImpl,
@@ -13333,7 +13397,10 @@ const {
     | 'perplexity-ai/pplx-decider-v1.3'
     | 'nvidia/nemotron-3.5-decision-8b'
     | 'kumo-tabular'
-    | 'kumo-relational';
+    | 'kumo-relational'
+    | 'orcarouter/free'
+    | 'deepseek/deepseek-v4.1-flash-1214-free'
+    | 'z-ai/glm-5.3-flash-free';
 
   type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
 
@@ -20012,8 +20079,11 @@ const {
     thinkingLevel?: AiThinkingLevelSetting;
     targetLanguage?: 'fa' | 'en';
     contextTextForDecision?: string;
-    /** Compatibility only; no wall-clock deadline is applied to provider streams. */
+    /** Compatibility only; no wall-clock deadline is applied once streaming starts. */
     timeoutMs?: number;
+    /** Optional first-token timeout (ms) before failing over to another provider. */
+    firstTokenTimeoutMs?: number;
+    maxPoolSlotsOnTimeout?: number;
     maxTokensOverride?: number;
     temperatureOverride?: number;
     enableThinking?: boolean;
@@ -20027,8 +20097,30 @@ const {
     const endpoint = getNvidiaEndpointForModel(params.model);
     const controller = new AbortController();
     let abortedByExternalSignal = false;
+    let timedOutBeforeFirstToken = false;
+    let receivedFirstOutput = false;
+    let ttftTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTtftTimer = () => {
+      receivedFirstOutput = true;
+      if (ttftTimer) {
+        clearTimeout(ttftTimer);
+        ttftTimer = null;
+      }
+    };
+    if (params.firstTokenTimeoutMs && params.firstTokenTimeoutMs > 0) {
+      ttftTimer = setTimeout(() => {
+        if (!receivedFirstOutput && !abortedByExternalSignal) {
+          timedOutBeforeFirstToken = true;
+          controller.abort();
+        }
+      }, params.firstTokenTimeoutMs);
+      if (typeof ttftTimer.unref === 'function') {
+        ttftTimer.unref();
+      }
+    }
     const onExternalAbort = () => {
       abortedByExternalSignal = true;
+      clearTtftTimer();
       controller.abort();
     };
     if (params.abortSignal) {
@@ -20100,6 +20192,7 @@ const {
       });
 
       if (!response.ok) {
+        clearTtftTimer();
         const errBody = await response.text().catch(() => '');
         const cleanReason = sanitizeNvidiaErrorReason(
           errBody || response.statusText || 'NVIDIA NIM request failed'
@@ -20111,6 +20204,7 @@ const {
 
       if (isNvidiaDecisionModel(params.model) || isNvidiaStructuredDataModel(params.model)) {
         const json = (await response.json()) as unknown;
+        clearTtftTimer();
         const formatted = isNvidiaStructuredDataModel(params.model)
           ? formatNvidiaStructuredDataMarkdown(
               params.model,
@@ -20158,9 +20252,13 @@ const {
               finishReason = parsed.finishReason;
             }
             if (parsed.reasoningDelta) {
+              if (params.enableThinking !== false) {
+                clearTtftTimer();
+              }
               reasoningText += parsed.reasoningDelta;
             }
             if (parsed.deltaText) {
+              clearTtftTimer();
               fullText += parsed.deltaText;
               emittedAnyDelta = true;
               params.onDelta?.(parsed.deltaText);
@@ -20173,8 +20271,14 @@ const {
           const tail = parseNvidiaSseLine(buffer);
           if (tail) {
             if (tail.finishReason) finishReason = tail.finishReason;
-            if (tail.reasoningDelta) reasoningText += tail.reasoningDelta;
+            if (tail.reasoningDelta) {
+              if (params.enableThinking !== false) {
+                clearTtftTimer();
+              }
+              reasoningText += tail.reasoningDelta;
+            }
             if (tail.deltaText) {
+              clearTtftTimer();
               fullText += tail.deltaText;
               emittedAnyDelta = true;
               params.onDelta?.(tail.deltaText);
@@ -20257,6 +20361,15 @@ const {
         abortErr.emittedAnyDelta = emittedAnyDelta;
         throw abortErr;
       }
+      if (timedOutBeforeFirstToken && !emittedAnyDelta) {
+        const timeoutErr = Object.assign(
+          new Error(
+            `HTTP_504 (${params.model}): NVIDIA NIM first-token timeout after ${params.firstTokenTimeoutMs}ms`
+          ),
+          { status: 504, emittedAnyDelta: false, isFirstTokenTimeout: true }
+        );
+        throw timeoutErr;
+      }
       if (err instanceof Error && err.name === 'AbortError') {
         const connectionErr = new Error(
           `CONNECTION_CLOSED (${params.model}): NVIDIA NIM connection closed`
@@ -20270,6 +20383,7 @@ const {
       }
       throw err;
     } finally {
+      clearTtftTimer();
       if (params.abortSignal) {
         params.abortSignal.removeEventListener('abort', onExternalAbort);
       }
@@ -20288,6 +20402,8 @@ const {
     targetLanguage?: 'fa' | 'en';
     contextTextForDecision?: string;
     timeoutMs?: number;
+    firstTokenTimeoutMs?: number;
+    maxPoolSlotsOnTimeout?: number;
     maxTokensOverride?: number;
     temperatureOverride?: number;
     enableThinking?: boolean;
@@ -20362,6 +20478,12 @@ const {
         } catch (err: unknown) {
           lastErr = err;
           if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) throw err;
+          if (
+            (err as { isFirstTokenTimeout?: boolean } | null)?.isFirstTokenTimeout &&
+            params.maxPoolSlotsOnTimeout === 1
+          ) {
+            throw err;
+          }
           const emitted = Boolean((err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta);
           const status = (err as { status?: number } | null)?.status ??
             Number(String(err).match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);
@@ -23906,6 +24028,9 @@ const {
     'nvidia/nemotron-3.5-decision-8b',
     'kumo-tabular',
     'kumo-relational',
+    'orcarouter/free',
+    'deepseek/deepseek-v4.1-flash-1214-free',
+    'z-ai/glm-5.3-flash-free',
   ]);
 
   const AI_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
@@ -26245,6 +26370,319 @@ const {
     ];
   }
 
+  // ---- inlined from api/_lib/ai/llmGatewayTypes.ts --------------------------------------
+  const GATEWAY_ORCAROUTER_BASE_URL = 'https://api.orcarouter.ai/v1';
+  const GATEWAY_HEARTBEAT_INTERVAL_MS = 10_000;
+  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+  interface GatewayModelUsage {
+    internalModelId: string;
+    provider: string;
+    apiKeySlot: string;
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    updatedAt: number;
+  }
+
+  const GATEWAY_MODEL_USAGE_MAX_ENTRIES = 128;
+  const GATEWAY_MODEL_USAGE_TTL_MS = 24 * 60 * 60 * 1000;
+  const gatewayModelUsage = new Map<string, GatewayModelUsage>();
+
+  registerMemoryPruner('gatewayModelUsage', () => {
+    const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
+    return enforceBoundedMap(
+      gatewayModelUsage,
+      GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+      (entry) => entry.updatedAt < cutoff
+    );
+  });
+
+  function getGatewayModelUsageSnapshot(): GatewayModelUsage[] {
+    const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
+    enforceBoundedMap(
+      gatewayModelUsage,
+      GATEWAY_MODEL_USAGE_MAX_ENTRIES,
+      (entry) => entry.updatedAt < cutoff
+    );
+    return [...gatewayModelUsage.values()].map((entry) => ({ ...entry }));
+  }
+
+  type GatewayTier = 'guest' | 'regular' | 'vip' | 'admin';
+
+  interface GatewayActorIdentity {
+    subjectId: string;
+    tier: GatewayTier;
+    staffRole?: 'super_admin' | 'admin' | 'editor' | 'moderator' | null;
+  }
+
+  interface GatewayTierConfig {
+    tier: GatewayTier;
+    rateLimits: { rpm: number | null; rph: number | null; rpd: number | null };
+    quotas: {
+      sessionMessages: number | null;
+      dailyMessages: number | null;
+      monthlyMessages: number | null;
+      dailyInputTokens: number | null;
+      dailyOutputTokens: number | null;
+    };
+    allowedModels: string[];
+    defaultModel: string;
+    maxContextTurns: number;
+    crawler: {
+      allowed: boolean;
+      singlePageOnly: boolean;
+      maxDepth: number;
+      maxPages: number;
+      dailyCrawls: number | null;
+      maxContextTokensFromCrawl: number;
+      jsRendering: boolean;
+      relevanceSpider: boolean;
+    };
+    fileUploads: {
+      enabled: boolean;
+      allowedMimeTypes: string[];
+      maxFileSizeMb: number;
+      maxFilesPerMessage: number;
+    };
+    features: {
+      permanentHistory: boolean;
+      integrations: boolean;
+      symphonyMode: boolean;
+      autonomousAgentMode: boolean;
+      academicWriterMode: boolean;
+      priorityStreaming: boolean;
+    };
+  }
+
+  interface GatewayModelEntry {
+    id: string;
+    displayName: string;
+    provider: 'orcarouter' | 'gemini' | 'nvidia' | 'orchestrator';
+    version: string;
+    lastUpdated: string;
+    status: 'active' | 'beta' | 'deprecated' | 'disabled';
+    allowedTiers: GatewayTier[];
+    capabilities: {
+      streaming: boolean;
+      vision: boolean;
+      fileUpload: boolean;
+      voice: boolean;
+      toolCalling: boolean;
+      structuredJson: boolean;
+      longReasoning: boolean;
+    };
+    defaults: {
+      temperature: number;
+      top_p: number;
+      max_tokens: number;
+      presence_penalty: number;
+      frequency_penalty: number;
+      executionTimeoutMs: null;
+      systemPromptOverride: string | null;
+    };
+    costProfile: {
+      inputPer1MTokensUsd: number;
+      outputPer1MTokensUsd: number;
+      isFree: boolean;
+      currency: 'USD';
+    };
+  }
+
+  const GATEWAY_FREE_MODELS = [
+    'orcarouter/free',
+    'deepseek/deepseek-v4.1-flash-1214-free',
+    'z-ai/glm-5.3-flash-free',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'nvidia/nemotron-3.5-bolt-e4b',
+    'z-ai/glm-5.3-flash',
+  ];
+
+  const GATEWAY_REGULAR_MODELS = [
+    ...GATEWAY_FREE_MODELS,
+    'smart-orchestrator',
+    'nvidia/nemotron-3.5-lightning-30b-a3b',
+    'minimaxai/minimax-m3.1-flash',
+    'nvidia/nemotron-3.5-decision-8b',
+    'perplexity-ai/pplx-decider-v1.3',
+  ];
+
+  // ---- inlined from api/_lib/ai/llmGatewayStream.ts --------------------------------------
+  async function streamOpenAiCompatibleUpstream(input: {
+    url: string;
+    apiKey: string;
+    model: string;
+    messages: Array<{ role: string; content: string }>;
+    temperature: number;
+    top_p: number;
+    max_tokens: number;
+    presence_penalty: number;
+    frequency_penalty: number;
+    stream: boolean;
+    signal: AbortSignal;
+    onDelta: (delta: { text?: string; reasoning?: string }) => void;
+  }): Promise<{ text: string; reasoning: string }> {
+    const response = await fetch(input.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${input.apiKey}`,
+        Accept: input.stream ? 'text/event-stream' : 'application/json',
+      },
+      body: JSON.stringify({
+        model: input.model,
+        messages: input.messages,
+        temperature: input.temperature,
+        top_p: input.top_p,
+        max_tokens: input.max_tokens,
+        presence_penalty: input.presence_penalty,
+        frequency_penalty: input.frequency_penalty,
+        stream: input.stream,
+      }),
+      signal: input.signal,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      const err = new Error(
+        `Upstream provider HTTP ${response.status}: ${errText.slice(0, 280)}`
+      ) as Error & { status?: number };
+      err.status = response.status;
+      throw err;
+    }
+
+    if (!input.stream || !response.body) {
+      const json = (await response.json()) as {
+        choices?: Array<{
+          message?: { content?: string; reasoning_content?: string };
+        }>;
+      };
+      const text = json.choices?.[0]?.message?.content ?? '';
+      const reasoning = json.choices?.[0]?.message?.reasoning_content ?? '';
+      if (text || reasoning) {
+        input.onDelta({
+          ...(text ? { text } : {}),
+          ...(reasoning ? { reasoning } : {}),
+        });
+      }
+      return { text, reasoning };
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let fullText = '';
+    let fullReasoning = '';
+
+    const consumeLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) return;
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === '[DONE]') return;
+      try {
+        const parsed = JSON.parse(dataStr) as {
+          choices?: Array<{
+            delta?: { content?: string; reasoning_content?: string };
+          }>;
+        };
+        const deltaText = parsed.choices?.[0]?.delta?.content ?? '';
+        const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content ?? '';
+        if (deltaText || deltaReasoning) {
+          fullText += deltaText;
+          fullReasoning += deltaReasoning;
+          input.onDelta({
+            ...(deltaText ? { text: deltaText } : {}),
+            ...(deltaReasoning ? { reasoning: deltaReasoning } : {}),
+          });
+        }
+      } catch {
+        // Ignore non-JSON SSE keep-alive lines
+      }
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx = buffer.indexOf('\n');
+        while (idx !== -1) {
+          consumeLine(buffer.slice(0, idx));
+          buffer = buffer.slice(idx + 1);
+          idx = buffer.indexOf('\n');
+        }
+      }
+      if (buffer.trim()) consumeLine(buffer);
+    } finally {
+      reader.releaseLock();
+    }
+
+    return { text: fullText, reasoning: fullReasoning };
+  }
+
+  async function streamGeminiGateway(input: {
+    messages: Array<{ role: string; content: string }>;
+    stream: boolean;
+    onDelta: (delta: { text?: string }) => void;
+  }): Promise<{ text: string }> {
+    const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+    if (!apiKey) {
+      throw new Error('GEMINI_API_KEY is not configured on the server.');
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const systemParts = input.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content.trim())
+      .filter(Boolean);
+    const systemInstruction = systemParts.join('\n\n') || undefined;
+
+    const conversationLines = input.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) =>
+        m.role === 'assistant' ? `Assistant: ${m.content}` : `User: ${m.content}`
+      )
+      .join('\n\n');
+
+    if (input.stream) {
+      const stream = await ai.interactions.create({
+        model: GATEWAY_GEMINI_FALLBACK_MODEL,
+        input: conversationLines || 'Hello',
+        ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+        stream: true,
+        store: false,
+      });
+      let fullText = '';
+      for await (const event of stream) {
+        if (
+          event.event_type === 'step.delta' &&
+          event.delta &&
+          event.delta.type === 'text' &&
+          event.delta.text
+        ) {
+          fullText += event.delta.text;
+          input.onDelta({ text: event.delta.text });
+        }
+      }
+      return { text: fullText };
+    }
+
+    const interaction = await ai.interactions.create({
+      model: GATEWAY_GEMINI_FALLBACK_MODEL,
+      input: conversationLines || 'Hello',
+      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+      store: false,
+    });
+    const text = interaction.output_text ?? '';
+    if (text) input.onDelta({ text });
+    return { text };
+  }
+
   // ---- inlined from api/_lib/ai/chatExecution.ts --------------------------------------
   interface Stage2ExecutionResult {
     text: string;
@@ -26601,6 +27039,106 @@ const {
       }
     }
 
+    if (isOrcaRouterModel(activeModel)) {
+      const orcaKey = (process.env.ORCAROUTER_API_KEY ?? '').trim();
+      const compatMessages = buildCompatMessages();
+      const attempted: string[] = [activeModel];
+      let emittedOrcaDelta = false;
+      if (orcaKey && canAttemptProviderSlot('orcarouter')) {
+        const orcaController = new AbortController();
+        let externalAborted = false;
+        let timedOut = false;
+        let receivedFirst = false;
+        const onExtAbort = () => {
+          externalAborted = true;
+          clearTimeout(orcaTimer);
+          orcaController.abort();
+        };
+        const orcaTimer = setTimeout(() => {
+          if (!receivedFirst && !externalAborted) {
+            timedOut = true;
+            orcaController.abort();
+          }
+        }, 7_500);
+        if (typeof orcaTimer.unref === 'function') orcaTimer.unref();
+        abortSignal.addEventListener('abort', onExtAbort, { once: true });
+        try {
+          const startedAt = Date.now();
+          const out = await streamOpenAiCompatibleUpstream({
+            url: 'https://api.orcarouter.ai/v1/chat/completions',
+            apiKey: orcaKey,
+            model: activeModel,
+            messages: compatMessages,
+            temperature: 0.7,
+            top_p: 0.95,
+            max_tokens: 4096,
+            presence_penalty: 0,
+            frequency_penalty: 0,
+            stream: streamEnabled,
+            signal: orcaController.signal,
+            onDelta: (d) => {
+              if (d.text || d.reasoning) {
+                receivedFirst = true;
+                clearTimeout(orcaTimer);
+              }
+              if (d.text) {
+                emittedOrcaDelta = true;
+                sendSse('delta', { text: d.text });
+              }
+            },
+          });
+          recordProviderSlotSuccess('orcarouter');
+          return {
+            text: out.text,
+            reasoningContent: out.reasoning || undefined,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            groundingSources: nvidiaPreSearchSources,
+            modelUsed: activeModel,
+            attemptedModels: attempted,
+          };
+        } catch (orcaErr) {
+          const effectiveErr =
+            timedOut && !externalAborted
+              ? Object.assign(new Error(`HTTP_504 orcarouter (${activeModel}) first-token timeout`), {
+                  status: 504,
+                  isFirstTokenTimeout: true,
+                })
+              : orcaErr;
+          if (isProviderCircuitBreakerFailure(effectiveErr)) {
+            recordProviderSlotFailure('orcarouter', effectiveErr);
+          }
+          if (emittedOrcaDelta || abortSignal.aborted) {
+            throw new GeminiStageExecutionError(activeModel, attempted, effectiveErr);
+          }
+        } finally {
+          clearTimeout(orcaTimer);
+          abortSignal.removeEventListener('abort', onExtAbort);
+        }
+      }
+      const orcaCategory: ModelCategory = activeModel.includes('deepseek') ? 'coding' : 'fast';
+      const orcaFallback = await tryDiscoveryOpenAiCompatFailover({
+        category: orcaCategory,
+        excludeIds: attempted,
+        messages: compatMessages,
+        stream: streamEnabled,
+        signal: abortSignal,
+        onDelta: (d) => {
+          if (d.text) sendSse('delta', { text: d.text });
+        },
+      });
+      if (orcaFallback) {
+        return {
+          text: orcaFallback.text,
+          reasoningContent: orcaFallback.reasoning || undefined,
+          latencyMs: orcaFallback.latencyMs,
+          groundingSources: nvidiaPreSearchSources,
+          modelUsed: orcaFallback.model.id,
+          attemptedModels: Array.from(new Set([...attempted, ...orcaFallback.attempted])),
+        };
+      }
+      // Fall through cleanly to Gemini/NVIDIA pool if configured
+    }
+
     const discoveredTarget = findDiscoveredModelById(activeModel);
     if (
       !usingNvidia &&
@@ -26618,6 +27156,7 @@ const {
             model: discoveredTarget.id,
             messages: compatMessages,
             stream: streamEnabled,
+            firstTokenTimeoutMs: fastDirect ? 7_500 : undefined,
             signal: abortSignal,
             onDelta: (d) => {
               if (d.text) {
@@ -26688,7 +27227,7 @@ const {
             ? await generateStreamWithRetry({
                 apiKey,
                 model: fastFallbackModel,
-                explicitUserModel: false,
+                explicitUserModel: true,
                 systemInstruction: systemInstructionWithDate,
                 contents: stage2Contents,
                 enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -26701,7 +27240,7 @@ const {
             : await generateWithRetry({
                 apiKey,
                 model: fastFallbackModel,
-                explicitUserModel: false,
+                explicitUserModel: true,
                 systemInstruction: systemInstructionWithDate,
                 contents: stage2Contents,
                 enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -26734,6 +27273,7 @@ const {
           stream: streamEnabled,
           thinkingLevel,
           ...(disableBoltThinking ? { enableThinking: false } : {}),
+          ...(fastDirect ? { firstTokenTimeoutMs: 7_500, maxPoolSlotsOnTimeout: 1 } : {}),
           targetLanguage,
           contextTextForDecision: decisionContextText,
           abortSignal,
@@ -26773,7 +27313,7 @@ const {
               ? await generateStreamWithRetry({
                   apiKey,
                   model: fastFallbackModel,
-                  explicitUserModel: false,
+                  explicitUserModel: true,
                   systemInstruction: systemInstructionWithDate,
                   contents: stage2Contents,
                   enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -26786,7 +27326,7 @@ const {
               : await generateWithRetry({
                   apiKey,
                   model: fastFallbackModel,
-                  explicitUserModel: false,
+                  explicitUserModel: true,
                   systemInstruction: systemInstructionWithDate,
                   contents: stage2Contents,
                   enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -27196,10 +27736,13 @@ const {
         return;
       }
 
+      const usingOrcaRouter = isOrcaRouterModel(activeModel);
+      const hasOrcaRouterKey = Boolean((process.env.ORCAROUTER_API_KEY ?? '').trim());
       if (
         !usingNvidia &&
         !usingAnyOrchestration &&
         !usingDiscoveryOpenAiProvider &&
+        !(usingOrcaRouter && (hasOrcaRouterKey || apiKey || nvidiaApiKey || hasDiscoveryProviderKey)) &&
         !apiKey &&
         !nvidiaApiKey &&
         !hasDiscoveryProviderKey
@@ -28657,144 +29200,6 @@ const {
     }
   }
 
-  // ---- inlined from api/_lib/ai/llmGatewayTypes.ts --------------------------------------
-  const GATEWAY_ORCAROUTER_BASE_URL = 'https://api.orcarouter.ai/v1';
-  const GATEWAY_HEARTBEAT_INTERVAL_MS = 10_000;
-  const GATEWAY_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-
-  interface GatewayModelUsage {
-    internalModelId: string;
-    provider: string;
-    apiKeySlot: string;
-    requests: number;
-    inputTokens: number;
-    outputTokens: number;
-    updatedAt: number;
-  }
-
-  const GATEWAY_MODEL_USAGE_MAX_ENTRIES = 128;
-  const GATEWAY_MODEL_USAGE_TTL_MS = 24 * 60 * 60 * 1000;
-  const gatewayModelUsage = new Map<string, GatewayModelUsage>();
-
-  registerMemoryPruner('gatewayModelUsage', () => {
-    const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
-    return enforceBoundedMap(
-      gatewayModelUsage,
-      GATEWAY_MODEL_USAGE_MAX_ENTRIES,
-      (entry) => entry.updatedAt < cutoff
-    );
-  });
-
-  function getGatewayModelUsageSnapshot(): GatewayModelUsage[] {
-    const cutoff = Date.now() - GATEWAY_MODEL_USAGE_TTL_MS;
-    enforceBoundedMap(
-      gatewayModelUsage,
-      GATEWAY_MODEL_USAGE_MAX_ENTRIES,
-      (entry) => entry.updatedAt < cutoff
-    );
-    return [...gatewayModelUsage.values()].map((entry) => ({ ...entry }));
-  }
-
-  type GatewayTier = 'guest' | 'regular' | 'vip' | 'admin';
-
-  interface GatewayActorIdentity {
-    subjectId: string;
-    tier: GatewayTier;
-    staffRole?: 'super_admin' | 'admin' | 'editor' | 'moderator' | null;
-  }
-
-  interface GatewayTierConfig {
-    tier: GatewayTier;
-    rateLimits: { rpm: number | null; rph: number | null; rpd: number | null };
-    quotas: {
-      sessionMessages: number | null;
-      dailyMessages: number | null;
-      monthlyMessages: number | null;
-      dailyInputTokens: number | null;
-      dailyOutputTokens: number | null;
-    };
-    allowedModels: string[];
-    defaultModel: string;
-    maxContextTurns: number;
-    crawler: {
-      allowed: boolean;
-      singlePageOnly: boolean;
-      maxDepth: number;
-      maxPages: number;
-      dailyCrawls: number | null;
-      maxContextTokensFromCrawl: number;
-      jsRendering: boolean;
-      relevanceSpider: boolean;
-    };
-    fileUploads: {
-      enabled: boolean;
-      allowedMimeTypes: string[];
-      maxFileSizeMb: number;
-      maxFilesPerMessage: number;
-    };
-    features: {
-      permanentHistory: boolean;
-      integrations: boolean;
-      symphonyMode: boolean;
-      autonomousAgentMode: boolean;
-      academicWriterMode: boolean;
-      priorityStreaming: boolean;
-    };
-  }
-
-  interface GatewayModelEntry {
-    id: string;
-    displayName: string;
-    provider: 'orcarouter' | 'gemini' | 'nvidia' | 'orchestrator';
-    version: string;
-    lastUpdated: string;
-    status: 'active' | 'beta' | 'deprecated' | 'disabled';
-    allowedTiers: GatewayTier[];
-    capabilities: {
-      streaming: boolean;
-      vision: boolean;
-      fileUpload: boolean;
-      voice: boolean;
-      toolCalling: boolean;
-      structuredJson: boolean;
-      longReasoning: boolean;
-    };
-    defaults: {
-      temperature: number;
-      top_p: number;
-      max_tokens: number;
-      presence_penalty: number;
-      frequency_penalty: number;
-      executionTimeoutMs: null;
-      systemPromptOverride: string | null;
-    };
-    costProfile: {
-      inputPer1MTokensUsd: number;
-      outputPer1MTokensUsd: number;
-      isFree: boolean;
-      currency: 'USD';
-    };
-  }
-
-  const GATEWAY_FREE_MODELS = [
-    'orcarouter/free',
-    'deepseek/deepseek-v4.1-flash-1214-free',
-    'z-ai/glm-5.3-flash-free',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-    'nvidia/nemotron-3.5-bolt-e4b',
-    'z-ai/glm-5.3-flash',
-  ];
-
-  const GATEWAY_REGULAR_MODELS = [
-    ...GATEWAY_FREE_MODELS,
-    'smart-orchestrator',
-    'nvidia/nemotron-3.5-lightning-30b-a3b',
-    'minimaxai/minimax-m3.1-flash',
-    'nvidia/nemotron-3.5-decision-8b',
-    'perplexity-ai/pplx-decider-v1.3',
-  ];
-
   // ---- inlined from api/_lib/ai/llmGatewayCatalog.ts --------------------------------------
   const gatewayTierPolicies: Record<GatewayTier, GatewayTierConfig> = {
     guest: {
@@ -29468,181 +29873,6 @@ const {
         dailyOutputTokens: usage.dailyOutputTokens,
       },
     });
-  }
-
-  // ---- inlined from api/_lib/ai/llmGatewayStream.ts --------------------------------------
-  async function streamOpenAiCompatibleUpstream(input: {
-    url: string;
-    apiKey: string;
-    model: string;
-    messages: Array<{ role: string; content: string }>;
-    temperature: number;
-    top_p: number;
-    max_tokens: number;
-    presence_penalty: number;
-    frequency_penalty: number;
-    stream: boolean;
-    signal: AbortSignal;
-    onDelta: (delta: { text?: string; reasoning?: string }) => void;
-  }): Promise<{ text: string; reasoning: string }> {
-    const response = await fetch(input.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${input.apiKey}`,
-        Accept: input.stream ? 'text/event-stream' : 'application/json',
-      },
-      body: JSON.stringify({
-        model: input.model,
-        messages: input.messages,
-        temperature: input.temperature,
-        top_p: input.top_p,
-        max_tokens: input.max_tokens,
-        presence_penalty: input.presence_penalty,
-        frequency_penalty: input.frequency_penalty,
-        stream: input.stream,
-      }),
-      signal: input.signal,
-    });
-
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      const err = new Error(
-        `Upstream provider HTTP ${response.status}: ${errText.slice(0, 280)}`
-      ) as Error & { status?: number };
-      err.status = response.status;
-      throw err;
-    }
-
-    if (!input.stream || !response.body) {
-      const json = (await response.json()) as {
-        choices?: Array<{
-          message?: { content?: string; reasoning_content?: string };
-        }>;
-      };
-      const text = json.choices?.[0]?.message?.content ?? '';
-      const reasoning = json.choices?.[0]?.message?.reasoning_content ?? '';
-      if (text || reasoning) {
-        input.onDelta({
-          ...(text ? { text } : {}),
-          ...(reasoning ? { reasoning } : {}),
-        });
-      }
-      return { text, reasoning };
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-    let fullText = '';
-    let fullReasoning = '';
-
-    const consumeLine = (rawLine: string) => {
-      const line = rawLine.trim();
-      if (!line.startsWith('data:')) return;
-      const dataStr = line.slice(5).trim();
-      if (!dataStr || dataStr === '[DONE]') return;
-      try {
-        const parsed = JSON.parse(dataStr) as {
-          choices?: Array<{
-            delta?: { content?: string; reasoning_content?: string };
-          }>;
-        };
-        const deltaText = parsed.choices?.[0]?.delta?.content ?? '';
-        const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content ?? '';
-        if (deltaText || deltaReasoning) {
-          fullText += deltaText;
-          fullReasoning += deltaReasoning;
-          input.onDelta({
-            ...(deltaText ? { text: deltaText } : {}),
-            ...(deltaReasoning ? { reasoning: deltaReasoning } : {}),
-          });
-        }
-      } catch {
-        // Ignore non-JSON SSE keep-alive lines
-      }
-    };
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let idx = buffer.indexOf('\n');
-        while (idx !== -1) {
-          consumeLine(buffer.slice(0, idx));
-          buffer = buffer.slice(idx + 1);
-          idx = buffer.indexOf('\n');
-        }
-      }
-      if (buffer.trim()) consumeLine(buffer);
-    } finally {
-      reader.releaseLock();
-    }
-
-    return { text: fullText, reasoning: fullReasoning };
-  }
-
-  async function streamGeminiGateway(input: {
-    messages: Array<{ role: string; content: string }>;
-    stream: boolean;
-    onDelta: (delta: { text?: string }) => void;
-  }): Promise<{ text: string }> {
-    const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY is not configured on the server.');
-    }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-
-    const systemParts = input.messages
-      .filter((m) => m.role === 'system')
-      .map((m) => m.content.trim())
-      .filter(Boolean);
-    const systemInstruction = systemParts.join('\n\n') || undefined;
-
-    const conversationLines = input.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) =>
-        m.role === 'assistant' ? `Assistant: ${m.content}` : `User: ${m.content}`
-      )
-      .join('\n\n');
-
-    if (input.stream) {
-      const stream = await ai.interactions.create({
-        model: GATEWAY_GEMINI_FALLBACK_MODEL,
-        input: conversationLines || 'Hello',
-        ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-        stream: true,
-        store: false,
-      });
-      let fullText = '';
-      for await (const event of stream) {
-        if (
-          event.event_type === 'step.delta' &&
-          event.delta &&
-          event.delta.type === 'text' &&
-          event.delta.text
-        ) {
-          fullText += event.delta.text;
-          input.onDelta({ text: event.delta.text });
-        }
-      }
-      return { text: fullText };
-    }
-
-    const interaction = await ai.interactions.create({
-      model: GATEWAY_GEMINI_FALLBACK_MODEL,
-      input: conversationLines || 'Hello',
-      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-      store: false,
-    });
-    const text = interaction.output_text ?? '';
-    if (text) input.onDelta({ text });
-    return { text };
   }
 
   // ---- inlined from api/_lib/ai/llmGatewayChatHandler.ts --------------------------------------

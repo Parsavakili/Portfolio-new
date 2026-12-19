@@ -9,6 +9,7 @@ import {
   isAcademicWriterModel,
   isAutonomousAgentModel,
   isNvidiaModel,
+  isOrcaRouterModel,
   isSmartOrchestratorModel,
   isSymphonyOrchestratorModel,
   type NvidiaModelId,
@@ -18,6 +19,7 @@ import {
   type NvidiaApiKeySlot,
 } from './nvidiaKeyPool';
 import { executeNvidiaNimRequest } from './nvidiaExecutor';
+import { streamOpenAiCompatibleUpstream } from './llmGatewayStream';
 import { runSmartMultiModelOrchestrator } from '../smartOrchestrator';
 import {
   runAcademicPaperOrchestrator,
@@ -411,6 +413,106 @@ export async function executeStage2ModelRoute(
     }
   }
 
+  if (isOrcaRouterModel(activeModel)) {
+    const orcaKey = (process.env.ORCAROUTER_API_KEY ?? '').trim();
+    const compatMessages = buildCompatMessages();
+    const attempted: string[] = [activeModel];
+    let emittedOrcaDelta = false;
+    if (orcaKey && canAttemptProviderSlot('orcarouter')) {
+      const orcaController = new AbortController();
+      let externalAborted = false;
+      let timedOut = false;
+      let receivedFirst = false;
+      const onExtAbort = () => {
+        externalAborted = true;
+        clearTimeout(orcaTimer);
+        orcaController.abort();
+      };
+      const orcaTimer = setTimeout(() => {
+        if (!receivedFirst && !externalAborted) {
+          timedOut = true;
+          orcaController.abort();
+        }
+      }, 7_500);
+      if (typeof orcaTimer.unref === 'function') orcaTimer.unref();
+      abortSignal.addEventListener('abort', onExtAbort, { once: true });
+      try {
+        const startedAt = Date.now();
+        const out = await streamOpenAiCompatibleUpstream({
+          url: 'https://api.orcarouter.ai/v1/chat/completions',
+          apiKey: orcaKey,
+          model: activeModel,
+          messages: compatMessages,
+          temperature: 0.7,
+          top_p: 0.95,
+          max_tokens: 4096,
+          presence_penalty: 0,
+          frequency_penalty: 0,
+          stream: streamEnabled,
+          signal: orcaController.signal,
+          onDelta: (d) => {
+            if (d.text || d.reasoning) {
+              receivedFirst = true;
+              clearTimeout(orcaTimer);
+            }
+            if (d.text) {
+              emittedOrcaDelta = true;
+              sendSse('delta', { text: d.text });
+            }
+          },
+        });
+        recordProviderSlotSuccess('orcarouter');
+        return {
+          text: out.text,
+          reasoningContent: out.reasoning || undefined,
+          latencyMs: Math.max(1, Date.now() - startedAt),
+          groundingSources: nvidiaPreSearchSources,
+          modelUsed: activeModel,
+          attemptedModels: attempted,
+        };
+      } catch (orcaErr) {
+        const effectiveErr =
+          timedOut && !externalAborted
+            ? Object.assign(new Error(`HTTP_504 orcarouter (${activeModel}) first-token timeout`), {
+                status: 504,
+                isFirstTokenTimeout: true,
+              })
+            : orcaErr;
+        if (isProviderCircuitBreakerFailure(effectiveErr)) {
+          recordProviderSlotFailure('orcarouter', effectiveErr);
+        }
+        if (emittedOrcaDelta || abortSignal.aborted) {
+          throw new GeminiStageExecutionError(activeModel, attempted, effectiveErr);
+        }
+      } finally {
+        clearTimeout(orcaTimer);
+        abortSignal.removeEventListener('abort', onExtAbort);
+      }
+    }
+    const orcaCategory: ModelCategory = activeModel.includes('deepseek') ? 'coding' : 'fast';
+    const orcaFallback = await tryDiscoveryOpenAiCompatFailover({
+      category: orcaCategory,
+      excludeIds: attempted,
+      messages: compatMessages,
+      stream: streamEnabled,
+      signal: abortSignal,
+      onDelta: (d) => {
+        if (d.text) sendSse('delta', { text: d.text });
+      },
+    });
+    if (orcaFallback) {
+      return {
+        text: orcaFallback.text,
+        reasoningContent: orcaFallback.reasoning || undefined,
+        latencyMs: orcaFallback.latencyMs,
+        groundingSources: nvidiaPreSearchSources,
+        modelUsed: orcaFallback.model.id,
+        attemptedModels: Array.from(new Set([...attempted, ...orcaFallback.attempted])),
+      };
+    }
+    // Fall through cleanly to Gemini/NVIDIA pool if configured
+  }
+
   const discoveredTarget = findDiscoveredModelById(activeModel);
   if (
     !usingNvidia &&
@@ -428,6 +530,7 @@ export async function executeStage2ModelRoute(
           model: discoveredTarget.id,
           messages: compatMessages,
           stream: streamEnabled,
+          firstTokenTimeoutMs: fastDirect ? 7_500 : undefined,
           signal: abortSignal,
           onDelta: (d) => {
             if (d.text) {
@@ -498,7 +601,7 @@ export async function executeStage2ModelRoute(
           ? await generateStreamWithRetry({
               apiKey,
               model: fastFallbackModel,
-              explicitUserModel: false,
+              explicitUserModel: true,
               systemInstruction: systemInstructionWithDate,
               contents: stage2Contents,
               enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -511,7 +614,7 @@ export async function executeStage2ModelRoute(
           : await generateWithRetry({
               apiKey,
               model: fastFallbackModel,
-              explicitUserModel: false,
+              explicitUserModel: true,
               systemInstruction: systemInstructionWithDate,
               contents: stage2Contents,
               enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -544,6 +647,7 @@ export async function executeStage2ModelRoute(
         stream: streamEnabled,
         thinkingLevel,
         ...(disableBoltThinking ? { enableThinking: false } : {}),
+        ...(fastDirect ? { firstTokenTimeoutMs: 7_500, maxPoolSlotsOnTimeout: 1 } : {}),
         targetLanguage,
         contextTextForDecision: decisionContextText,
         abortSignal,
@@ -583,7 +687,7 @@ export async function executeStage2ModelRoute(
             ? await generateStreamWithRetry({
                 apiKey,
                 model: fastFallbackModel,
-                explicitUserModel: false,
+                explicitUserModel: true,
                 systemInstruction: systemInstructionWithDate,
                 contents: stage2Contents,
                 enableGoogleSearch: shouldAttachGeminiGoogleSearch,
@@ -596,7 +700,7 @@ export async function executeStage2ModelRoute(
             : await generateWithRetry({
                 apiKey,
                 model: fastFallbackModel,
-                explicitUserModel: false,
+                explicitUserModel: true,
                 systemInstruction: systemInstructionWithDate,
                 contents: stage2Contents,
                 enableGoogleSearch: shouldAttachGeminiGoogleSearch,

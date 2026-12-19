@@ -321,4 +321,39 @@ describe('chatJobStore — detached 10-minute resumable chat jobs', () => {
     assert.match(exposedHeaders, /X-Chat-Job-Id/);
     assert.match(exposedHeaders, /X-Chat-Resume-Token/);
   });
+
+  it('returns idempotent 200 on POST /cancel for absent/evicted jobs with a valid-format token while keeping GET 404 and missing-token 401', () => {
+    const validFormatToken = 'a'.repeat(32);
+
+    const missingTokenCancel = createMockReqRes({
+      method: 'POST',
+      path: '/api/chat/jobs/stateless_evicted_job/cancel',
+    });
+    assert.equal(handleChatJobRouteMiddleware(missingTokenCancel.req, missingTokenCancel.res), true);
+    assert.equal(missingTokenCancel.getStatus(), 401);
+    assert.equal(missingTokenCancel.getHeader('cache-control'), 'no-store');
+
+    const idempotentCancel = createMockReqRes({
+      method: 'POST',
+      path: '/api/chat/jobs/stateless_evicted_job/cancel',
+      headers: { 'X-Chat-Resume-Token': validFormatToken },
+    });
+    assert.equal(handleChatJobRouteMiddleware(idempotentCancel.req, idempotentCancel.res), true);
+    assert.equal(idempotentCancel.getStatus(), 200);
+    assert.equal(idempotentCancel.getHeader('cache-control'), 'no-store');
+    assert.deepEqual(idempotentCancel.getJson(), {
+      ok: true,
+      jobId: 'stateless_evicted_job',
+      status: 'cancelled',
+    });
+
+    const getMissing = createMockReqRes({
+      method: 'GET',
+      path: '/api/chat/jobs/stateless_evicted_job',
+      headers: { 'X-Chat-Resume-Token': validFormatToken },
+    });
+    assert.equal(handleChatJobRouteMiddleware(getMissing.req, getMissing.res), true);
+    assert.equal(getMissing.getStatus(), 404);
+    assert.equal(getMissing.getHeader('cache-control'), 'no-store');
+  });
 });

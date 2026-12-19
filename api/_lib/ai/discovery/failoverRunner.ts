@@ -85,6 +85,7 @@ export async function runOpenAiCompatDiscoveryChat(params: {
   stream: boolean;
   temperature?: number;
   maxTokens?: number;
+  firstTokenTimeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
@@ -100,6 +101,41 @@ export async function runOpenAiCompatDiscoveryChat(params: {
 
   const fetchFn = params.fetchImpl ?? globalThis.fetch;
   const startedAt = Date.now();
+  const controller = new AbortController();
+  let externalAborted = false;
+  let timedOutBeforeFirstToken = false;
+  let receivedFirstOutput = false;
+  let ttftTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTtftTimer = () => {
+    receivedFirstOutput = true;
+    if (ttftTimer) {
+      clearTimeout(ttftTimer);
+      ttftTimer = null;
+    }
+  };
+  const onExternalAbort = () => {
+    externalAborted = true;
+    clearTtftTimer();
+    controller.abort();
+  };
+  if (params.signal) {
+    if (params.signal.aborted) {
+      throw params.signal.reason ?? new Error('ABORTED_BY_USER: Request aborted by user');
+    }
+    params.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  if (params.firstTokenTimeoutMs && params.firstTokenTimeoutMs > 0) {
+    ttftTimer = setTimeout(() => {
+      if (!receivedFirstOutput && !externalAborted) {
+        timedOutBeforeFirstToken = true;
+        controller.abort();
+      }
+    }, params.firstTokenTimeoutMs);
+    if (typeof ttftTimer.unref === 'function') {
+      ttftTimer.unref();
+    }
+  }
+
   try {
     const res = await fetchFn(endpoint.url, {
       method: 'POST',
@@ -116,10 +152,11 @@ export async function runOpenAiCompatDiscoveryChat(params: {
         temperature: params.temperature ?? 0.7,
         max_tokens: params.maxTokens ?? 4096,
       }),
-      signal: params.signal,
+      signal: controller.signal,
     });
 
     if (!res.ok) {
+      clearTtftTimer();
       const rawErr = (await res.text().catch(() => '')).slice(0, 300);
       const errText =
         params.provider === 'cloudflare'
@@ -134,6 +171,7 @@ export async function runOpenAiCompatDiscoveryChat(params: {
     let reasoning = '';
 
     if (!params.stream || !res.body) {
+      clearTtftTimer();
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>;
       };
@@ -165,10 +203,12 @@ export async function runOpenAiCompatDiscoveryChat(params: {
             };
             const delta = parsed.choices?.[0]?.delta;
             if (delta?.reasoning_content) {
+              clearTtftTimer();
               reasoning += delta.reasoning_content;
               params.onDelta?.({ reasoning: delta.reasoning_content });
             }
             if (delta?.content) {
+              clearTtftTimer();
               text += delta.content;
               params.onDelta?.({ text: delta.content });
             }
@@ -188,10 +228,24 @@ export async function runOpenAiCompatDiscoveryChat(params: {
     if (endpoint.breakerSlot) recordProviderSlotSuccess(endpoint.breakerSlot);
     return { text, reasoning, latencyMs: Date.now() - startedAt };
   } catch (err) {
-    if (endpoint.breakerSlot && isProviderCircuitBreakerFailure(err)) {
-      recordProviderSlotFailure(endpoint.breakerSlot, err);
+    const effectiveErr =
+      timedOutBeforeFirstToken && !externalAborted
+        ? Object.assign(
+            new Error(
+              `HTTP_504 ${params.provider} (${params.model}) first-token timeout after ${params.firstTokenTimeoutMs}ms`
+            ),
+            { status: 504, isFirstTokenTimeout: true }
+          )
+        : err;
+    if (endpoint.breakerSlot && isProviderCircuitBreakerFailure(effectiveErr)) {
+      recordProviderSlotFailure(endpoint.breakerSlot, effectiveErr);
     }
-    throw err;
+    throw effectiveErr;
+  } finally {
+    clearTtftTimer();
+    if (params.signal) {
+      params.signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -235,6 +289,7 @@ export async function tryDiscoveryOpenAiCompatFailover(params: {
           model: cand.id,
           messages: params.messages,
           stream: params.stream,
+          firstTokenTimeoutMs: 8_000,
           signal: params.signal,
           env: params.env,
           fetchImpl: params.fetchImpl,

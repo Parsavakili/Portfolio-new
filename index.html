@@ -118,13 +118,46 @@
           } else {
             document.documentElement.classList.add('dark');
           }
+          var path = window.location.pathname || '/';
+          var segments = path.split('/').filter(Boolean);
+          var firstSeg = (segments[0] || '').toLowerCase();
+          var urlLang = firstSeg === 'fa' ? 'fa' : firstSeg === 'en' ? 'en' : '';
           var savedLang = localStorage.getItem('pv-lang');
-          if (savedLang === 'fa') {
+          var activeLang = urlLang || (savedLang === 'fa' ? 'fa' : 'en');
+          if (activeLang === 'fa') {
             document.documentElement.lang = 'fa';
             document.documentElement.dir = 'rtl';
           } else {
             document.documentElement.lang = 'en';
             document.documentElement.dir = 'ltr';
+          }
+          var routeSegs = urlLang ? segments.slice(1) : segments;
+          var r0 = (routeSegs[0] || '').toLowerCase();
+          var knownSingle = {
+            classic: 1, '2d': 1, space: 1, '3d': 1, shop: 1, store: 1,
+            blog: 1, journal: 1, project: 1, projects: 1, product: 1, products: 1
+          };
+          var knownParent = { project: 1, projects: 1, product: 1, products: 1, blog: 1, journal: 1 };
+          var isUnknown =
+            (routeSegs.length === 1 && !knownSingle[r0]) ||
+            (routeSegs.length === 2 && !knownParent[r0]) ||
+            routeSegs.length > 2;
+          if (isUnknown) {
+            document.title = activeLang === 'fa'
+              ? '۴۰۴ — صفحه پیدا نشد | پارسا وکیلی'
+              : '404 — Page Not Found | Parsa Vakili';
+          } else if (r0 === 'blog' || r0 === 'journal') {
+            var blogLbl = activeLang === 'fa' ? 'وبلاگ و گپ‌وگفت' : 'Blog & Journal';
+            if (routeSegs[1]) {
+              var slugTitle = decodeURIComponent(routeSegs[1]).replace(/[-_]+/g, ' ').trim();
+              document.title = (slugTitle || routeSegs[1]) + ' | ' + blogLbl;
+            } else {
+              document.title = activeLang === 'fa'
+                ? blogLbl + ' | پارسا وکیلی'
+                : blogLbl + ' | Parsa Vakili';
+            }
+          } else if (activeLang === 'fa') {
+            document.title = 'پارسا وکیلی — مهندس سیستم‌های نهفته و الکترونیک خودرو';
           }
           var isStandalonePwa =
             (window.matchMedia &&

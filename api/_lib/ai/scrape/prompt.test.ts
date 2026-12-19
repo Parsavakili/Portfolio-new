@@ -35,4 +35,32 @@ describe('scrape/prompt', () => {
     assert.match(contextBlock.slice(anchorStart), /JSON/i);
     assert.match(contextBlock.slice(anchorStart), /Respond strictly in English/i);
   });
+
+  it('preserves request-faithful JSON extraction instructions for example.com under uiLocale fa', () => {
+    const prompt =
+      'From https://example.com, return ONLY a JSON object with keys "title" and "hasIanaLink" (boolean). Nothing else.';
+    const page = extractStructuredPage({
+      html: '<html><head><title>Example Domain</title></head><body><h1>Example Domain</h1><p>This domain is for use in illustrative examples.</p><a href="https://www.iana.org/domains/example">More information...</a></body></html>',
+      url: 'https://example.com',
+      finalUrl: 'https://example.com/',
+      httpStatus: 200,
+    });
+    const intent = parseScrapeIntent(prompt);
+    const ranked = selectRelevantSections(page, intent, 4000);
+    const { contextBlock } = buildScrapeSynthesisMessages({
+      userText: prompt,
+      pages: [ranked],
+      intent,
+      targetLang: 'en',
+    });
+
+    assert.match(contextBlock, /Example Domain/);
+    assert.match(contextBlock, /iana\.org/i);
+    const anchorStart = contextBlock.indexOf('[USER REQUEST RE-ANCHOR');
+    assert.ok(anchorStart > 0);
+    const anchorText = contextBlock.slice(anchorStart);
+    assert.match(anchorText, /"title"/);
+    assert.match(anchorText, /"hasIanaLink"/);
+    assert.match(anchorText, /Respond strictly in English/i);
+  });
 });

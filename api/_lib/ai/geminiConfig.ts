@@ -46,6 +46,9 @@ export const ALLOWED_GEMINI_MODELS = new Set<AiModelId>([
   'nvidia/nemotron-3.5-decision-8b',
   'kumo-tabular',
   'kumo-relational',
+  'orcarouter/free',
+  'deepseek/deepseek-v4.1-flash-1214-free',
+  'z-ai/glm-5.3-flash-free',
 ]);
 
 const AI_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;

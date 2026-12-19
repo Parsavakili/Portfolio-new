@@ -24,6 +24,7 @@ import {
   buildAlternateHreflangUrls,
   buildRouteJsonLd,
 } from './utils/seoMetadata';
+import { resolveAppDocumentTitle } from './utils/documentTitle';
 import { useBodyScrollLock } from './utils/scrollLock';
 import { applySiteAppearanceToRoot } from './utils/siteAppearance';
 import { LiquidButtonWaveController } from './components/LiquidButtonWaveController';
@@ -185,6 +186,7 @@ export function App() {
   }, []);
 
   const blogPosts = useBlogStore((s) => s.posts);
+  const blogPostsLoaded = useBlogStore((s) => s.postsLoaded);
   const selectedBlogSlug = useBlogStore((s) => s.selectedPostSlug);
   const setSelectedBlogSlug = useBlogStore((s) => s.setSelectedPostSlug);
   const loadPublicBlogPosts = useBlogStore((s) => s.loadPublicPosts);
@@ -563,9 +565,6 @@ export function App() {
       isRtl ? siteSettings.metaDescriptionFa : siteSettings.metaDescriptionEn
     ).trim();
 
-    let resolvedTitle = baseTitle;
-    let resolvedDescription = baseDescription;
-
     const resolvedShopTitle =
       (isRtl ? siteSettings.shopTitleFa : siteSettings.shopTitleEn).trim() ||
       t.shop.title;
@@ -573,44 +572,22 @@ export function App() {
       (isRtl ? siteSettings.shopSubtitleFa : siteSettings.shopSubtitleEn).trim() ||
       t.shop.subtitle;
 
-    if (notFoundPath) {
-      resolvedTitle = isRtl
-        ? `۴۰۴ — صفحه پیدا نشد | ${data.profile.name}`
-        : `404 — Page Not Found | ${data.profile.name}`;
-      resolvedDescription = isRtl
-        ? 'صفحه مورد نظر در این وب‌سایت وجود ندارد.'
-        : 'The requested page could not be found on this website.';
-    } else if (selectedProduct) {
-      const prodTitle = isRtl ? selectedProduct.titleFa : selectedProduct.titleEn;
-      const prodSub = isRtl
-        ? selectedProduct.subtitleFa
-        : selectedProduct.subtitleEn;
-      resolvedTitle = `${prodTitle} | ${resolvedShopTitle}`;
-      resolvedDescription = prodSub || baseDescription;
-    } else if (selectedProject) {
-      resolvedTitle = `${selectedProject.title} | ${data.profile.name}`;
-      resolvedDescription = selectedProject.tagline || baseDescription;
-    } else if (viewMode === 'STORE') {
-      resolvedTitle = `${resolvedShopTitle} | ${data.profile.name}`;
-      resolvedDescription = resolvedShopSubtitle || baseDescription;
-    } else if (viewMode === 'BLOG') {
-      const blogLabel = isRtl ? 'وبلاگ و گپ‌وگفت' : 'Blog & Journal';
-      if (activeBlogPost) {
-        const postTitle = isRtl
-          ? activeBlogPost.titleFa || activeBlogPost.titleEn
-          : activeBlogPost.titleEn || activeBlogPost.titleFa;
-        const postExcerpt = isRtl
-          ? activeBlogPost.excerptFa || activeBlogPost.excerptEn
-          : activeBlogPost.excerptEn || activeBlogPost.excerptFa;
-        resolvedTitle = `${postTitle} | ${blogLabel}`;
-        resolvedDescription = postExcerpt || baseDescription;
-      } else {
-        resolvedTitle = `${blogLabel} | ${data.profile.name}`;
-        resolvedDescription = isRtl
-          ? 'نوشته‌ها، خبرهای تازه، موزیک‌های منتخب و گپ‌وگفت صمیمی در وبلاگ پارسا وکیلی.'
-          : 'Personal notes, fresh news, favorite music, and friendly conversations on Parsa Vakili’s blog.';
-      }
-    }
+    const { title: resolvedTitle, description: resolvedDescription } =
+      resolveAppDocumentTitle({
+        isRtl,
+        baseTitle,
+        baseDescription,
+        profileName: data.profile.name,
+        shopTitle: resolvedShopTitle,
+        shopSubtitle: resolvedShopSubtitle,
+        viewMode,
+        notFoundPath,
+        selectedProduct,
+        selectedProject,
+        selectedBlogSlug,
+        activeBlogPost,
+        blogPostsLoaded,
+      });
 
     document.title = resolvedTitle;
 
@@ -750,6 +727,7 @@ export function App() {
     data.profile.name,
     notFoundPath,
     activeBlogPost,
+    blogPostsLoaded,
     viewMode,
     selectedProject,
     selectedProjectId,

@@ -4,7 +4,44 @@ import type {
   BlogCommentStatus,
   BlogPost,
 } from '../blog/blogTypes';
+import { parseAppRoute } from '../utils/routing';
 import { useSiteSettingsStore } from './useSiteSettingsStore';
+
+const BLOG_POSTS_CACHE_KEY = 'pv_public_blog_posts_v1';
+
+function readCachedBlogPosts(): BlogPost[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage.getItem(BLOG_POSTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as BlogPost[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedBlogPosts(posts: BlogPost[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(BLOG_POSTS_CACHE_KEY, JSON.stringify(posts));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function getInitialSelectedBlogSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return parseAppRoute(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    ).blogSlug;
+  } catch {
+    return null;
+  }
+}
 
 export interface AdminBlogPostItem extends BlogPost {
   pendingCommentCount?: number;
@@ -74,11 +111,13 @@ function adminBlogHeaders(withJson = false): Record<string, string> {
   return headers;
 }
 
+const initialCachedPosts = readCachedBlogPosts();
+
 export const useBlogStore = create<BlogStoreState>((set, get) => ({
-  posts: [],
-  postsLoaded: false,
+  posts: initialCachedPosts,
+  postsLoaded: initialCachedPosts.length > 0,
   loadingPosts: false,
-  selectedPostSlug: null,
+  selectedPostSlug: getInitialSelectedBlogSlug(),
   commentsByPost: {},
   loadingComments: false,
   adminPosts: [],
@@ -101,8 +140,10 @@ export const useBlogStore = create<BlogStoreState>((set, get) => ({
         });
         return;
       }
+      const nextPosts = Array.isArray(data?.posts) ? data.posts : [];
+      writeCachedBlogPosts(nextPosts);
       set({
-        posts: Array.isArray(data?.posts) ? data.posts : [],
+        posts: nextPosts,
         postsLoaded: true,
         loadingPosts: false,
       });

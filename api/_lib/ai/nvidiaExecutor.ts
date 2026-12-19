@@ -52,8 +52,11 @@ async function executeNvidiaNimRequestSingleKey(params: {
   thinkingLevel?: AiThinkingLevelSetting;
   targetLanguage?: 'fa' | 'en';
   contextTextForDecision?: string;
-  /** Compatibility only; no wall-clock deadline is applied to provider streams. */
+  /** Compatibility only; no wall-clock deadline is applied once streaming starts. */
   timeoutMs?: number;
+  /** Optional first-token timeout (ms) before failing over to another provider. */
+  firstTokenTimeoutMs?: number;
+  maxPoolSlotsOnTimeout?: number;
   maxTokensOverride?: number;
   temperatureOverride?: number;
   enableThinking?: boolean;
@@ -67,8 +70,30 @@ async function executeNvidiaNimRequestSingleKey(params: {
   const endpoint = getNvidiaEndpointForModel(params.model);
   const controller = new AbortController();
   let abortedByExternalSignal = false;
+  let timedOutBeforeFirstToken = false;
+  let receivedFirstOutput = false;
+  let ttftTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTtftTimer = () => {
+    receivedFirstOutput = true;
+    if (ttftTimer) {
+      clearTimeout(ttftTimer);
+      ttftTimer = null;
+    }
+  };
+  if (params.firstTokenTimeoutMs && params.firstTokenTimeoutMs > 0) {
+    ttftTimer = setTimeout(() => {
+      if (!receivedFirstOutput && !abortedByExternalSignal) {
+        timedOutBeforeFirstToken = true;
+        controller.abort();
+      }
+    }, params.firstTokenTimeoutMs);
+    if (typeof ttftTimer.unref === 'function') {
+      ttftTimer.unref();
+    }
+  }
   const onExternalAbort = () => {
     abortedByExternalSignal = true;
+    clearTtftTimer();
     controller.abort();
   };
   if (params.abortSignal) {
@@ -140,6 +165,7 @@ async function executeNvidiaNimRequestSingleKey(params: {
     });
 
     if (!response.ok) {
+      clearTtftTimer();
       const errBody = await response.text().catch(() => '');
       const cleanReason = sanitizeNvidiaErrorReason(
         errBody || response.statusText || 'NVIDIA NIM request failed'
@@ -151,6 +177,7 @@ async function executeNvidiaNimRequestSingleKey(params: {
 
     if (isNvidiaDecisionModel(params.model) || isNvidiaStructuredDataModel(params.model)) {
       const json = (await response.json()) as unknown;
+      clearTtftTimer();
       const formatted = isNvidiaStructuredDataModel(params.model)
         ? formatNvidiaStructuredDataMarkdown(
             params.model,
@@ -198,9 +225,13 @@ async function executeNvidiaNimRequestSingleKey(params: {
             finishReason = parsed.finishReason;
           }
           if (parsed.reasoningDelta) {
+            if (params.enableThinking !== false) {
+              clearTtftTimer();
+            }
             reasoningText += parsed.reasoningDelta;
           }
           if (parsed.deltaText) {
+            clearTtftTimer();
             fullText += parsed.deltaText;
             emittedAnyDelta = true;
             params.onDelta?.(parsed.deltaText);
@@ -213,8 +244,14 @@ async function executeNvidiaNimRequestSingleKey(params: {
         const tail = parseNvidiaSseLine(buffer);
         if (tail) {
           if (tail.finishReason) finishReason = tail.finishReason;
-          if (tail.reasoningDelta) reasoningText += tail.reasoningDelta;
+          if (tail.reasoningDelta) {
+            if (params.enableThinking !== false) {
+              clearTtftTimer();
+            }
+            reasoningText += tail.reasoningDelta;
+          }
           if (tail.deltaText) {
+            clearTtftTimer();
             fullText += tail.deltaText;
             emittedAnyDelta = true;
             params.onDelta?.(tail.deltaText);
@@ -297,6 +334,15 @@ async function executeNvidiaNimRequestSingleKey(params: {
       abortErr.emittedAnyDelta = emittedAnyDelta;
       throw abortErr;
     }
+    if (timedOutBeforeFirstToken && !emittedAnyDelta) {
+      const timeoutErr = Object.assign(
+        new Error(
+          `HTTP_504 (${params.model}): NVIDIA NIM first-token timeout after ${params.firstTokenTimeoutMs}ms`
+        ),
+        { status: 504, emittedAnyDelta: false, isFirstTokenTimeout: true }
+      );
+      throw timeoutErr;
+    }
     if (err instanceof Error && err.name === 'AbortError') {
       const connectionErr = new Error(
         `CONNECTION_CLOSED (${params.model}): NVIDIA NIM connection closed`
@@ -310,6 +356,7 @@ async function executeNvidiaNimRequestSingleKey(params: {
     }
     throw err;
   } finally {
+    clearTtftTimer();
     if (params.abortSignal) {
       params.abortSignal.removeEventListener('abort', onExternalAbort);
     }
@@ -328,6 +375,8 @@ export async function executeNvidiaNimRequest(params: {
   targetLanguage?: 'fa' | 'en';
   contextTextForDecision?: string;
   timeoutMs?: number;
+  firstTokenTimeoutMs?: number;
+  maxPoolSlotsOnTimeout?: number;
   maxTokensOverride?: number;
   temperatureOverride?: number;
   enableThinking?: boolean;
@@ -402,6 +451,12 @@ export async function executeNvidiaNimRequest(params: {
       } catch (err: unknown) {
         lastErr = err;
         if (params.abortSignal?.aborted || /ABORTED_BY_USER/i.test(String(err))) throw err;
+        if (
+          (err as { isFirstTokenTimeout?: boolean } | null)?.isFirstTokenTimeout &&
+          params.maxPoolSlotsOnTimeout === 1
+        ) {
+          throw err;
+        }
         const emitted = Boolean((err as { emittedAnyDelta?: boolean } | null)?.emittedAnyDelta);
         const status = (err as { status?: number } | null)?.status ??
           Number(String(err).match(/\bHTTP[_ ](\d{3})\b/i)?.[1] ?? 0);

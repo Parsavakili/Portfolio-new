@@ -107,6 +107,8 @@ describe('responseLanguage strict lock', () => {
 
     const multiWordCases: Array<{ userText: string; uiLocale: 'en' | 'fa'; expected: 'en' | 'fa' }> = [
       { userText: 'Translate this paragraph to English: سلام', uiLocale: 'fa', expected: 'en' },
+      { userText: 'Translate this paragraph to English: سلام، این یک تست سریع است.', uiLocale: 'fa', expected: 'en' },
+      { userText: 'در یک خط کوتاه بگو خطای CORS توی Vercel چیه و یک مثال کد هدر 1 خطی بده.', uiLocale: 'en', expected: 'fa' },
       { userText: 'Translate the following text into English: این یک متن آزمایشی است', uiLocale: 'fa', expected: 'en' },
       { userText: 'Explain this code in English: // سلام', uiLocale: 'fa', expected: 'en' },
       { userText: 'Summarize this article in English: متن فارسی', uiLocale: 'fa', expected: 'en' },

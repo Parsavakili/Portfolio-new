@@ -11,6 +11,7 @@ import {
   DEFAULT_FAST_CHAT_MODEL_ID,
   isAnyOrchestrationMode,
   isNvidiaModel,
+  isOrcaRouterModel,
   resolveStage1FallbackChain,
 } from '../modelConfig';
 import {
@@ -315,10 +316,13 @@ export async function handleGeminiAiChat(
       return;
     }
 
+    const usingOrcaRouter = isOrcaRouterModel(activeModel);
+    const hasOrcaRouterKey = Boolean((process.env.ORCAROUTER_API_KEY ?? '').trim());
     if (
       !usingNvidia &&
       !usingAnyOrchestration &&
       !usingDiscoveryOpenAiProvider &&
+      !(usingOrcaRouter && (hasOrcaRouterKey || apiKey || nvidiaApiKey || hasDiscoveryProviderKey)) &&
       !apiKey &&
       !nvidiaApiKey &&
       !hasDiscoveryProviderKey

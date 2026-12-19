@@ -478,6 +478,15 @@ export function handleChatJobRouteMiddleware(req: Request, res: Response): boole
     const token = extractChatResumeToken(req, true);
     const lookup = getChatJobForResume(jobId, token);
     if (!lookup.ok) {
+      const cleanId = sanitizeClientJobId(jobId);
+      if (lookup.status === 404 && cleanId && token.length >= 16) {
+        res.status(200).json({
+          ok: true,
+          jobId: cleanId,
+          status: 'cancelled',
+        });
+        return true;
+      }
       res.status(lookup.status).json({
         ok: false,
         error: lookup.error,

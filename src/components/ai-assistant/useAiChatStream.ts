@@ -304,36 +304,40 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
     }
 
     setMessages((prev) =>
-      prev.map((m) =>
-        m.isStreaming || m.isSyncing
-          ? {
-              ...m,
-              isStreaming: false,
-              isSyncing: false,
-              orchestrationData: m.orchestrationData
-                ? {
-                    ...m.orchestrationData,
-                    stoppedByUser: true,
-                    canResume: Boolean(m.orchestrationData.jobId),
-                    agentStoppedByUser:
-                      m.orchestrationData.mode === 'autonomous-agent'
-                        ? true
-                        : m.orchestrationData.agentStoppedByUser,
-                    pendingConfirmation: null,
-                    phaseLabelEn: 'Execution stopped by user',
-                    phaseLabelFa: 'اجرا توسط کاربر متوقف شد',
-                    agentSteps: m.orchestrationData.agentSteps?.map((s) =>
-                      s.status === 'running' ||
-                      s.status === 'pending' ||
-                      s.status === 'retrying'
-                        ? { ...s, status: 'stopped' }
-                        : s
-                    ),
-                  }
-                : undefined,
-            }
-          : m
-      )
+      prev
+        .map((m) => {
+          if (!m.isStreaming && !m.isSyncing) return m;
+          if (!m.orchestrationData) {
+            return m.text.trim().length > 0
+              ? { ...m, isStreaming: false, isSyncing: false, isError: false }
+              : null;
+          }
+          return {
+            ...m,
+            isStreaming: false,
+            isSyncing: false,
+            orchestrationData: {
+              ...m.orchestrationData,
+              stoppedByUser: true,
+              canResume: Boolean(m.orchestrationData.jobId),
+              agentStoppedByUser:
+                m.orchestrationData.mode === 'autonomous-agent'
+                  ? true
+                  : m.orchestrationData.agentStoppedByUser,
+              pendingConfirmation: null,
+              phaseLabelEn: 'Execution stopped by user',
+              phaseLabelFa: 'اجرا توسط کاربر متوقف شد',
+              agentSteps: m.orchestrationData.agentSteps?.map((s) =>
+                s.status === 'running' ||
+                s.status === 'pending' ||
+                s.status === 'retrying'
+                  ? { ...s, status: 'stopped' }
+                  : s
+              ),
+            },
+          };
+        })
+        .filter((m): m is ChatMessage => m !== null)
     );
     isSubmittingRef.current = false;
     setQueueState(null);
@@ -1394,22 +1398,38 @@ export function useAiChatStream(args: UseAiChatStreamArgs) {
       if (stillSameUser && activeSessionIdRef.current === targetSessionId) {
         if (userAbortedAgentRef.current) {
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === streamingMsgId
-                ? {
+            prev
+              .map((m) => {
+                if (m.id !== streamingMsgId) return m;
+                if (m.orchestrationData) {
+                  return {
                     ...m,
                     isStreaming: false,
                     isSyncing: false,
                     orchestrationData: {
-                      ...(m.orchestrationData ?? { mode: 'autonomous-agent' }),
-                      mode: 'autonomous-agent',
-                      agentStoppedByUser: true,
+                      ...m.orchestrationData,
+                      stoppedByUser: true,
+                      agentStoppedByUser:
+                        m.orchestrationData.mode === 'autonomous-agent'
+                          ? true
+                          : m.orchestrationData.agentStoppedByUser,
                       phaseLabelEn: 'Execution stopped by user',
                       phaseLabelFa: 'اجرا توسط کاربر متوقف شد',
                     },
-                  }
-                : m
-            )
+                  };
+                }
+                const keptText = m.text.trim() ? m.text : sseAcc.accumulatedText;
+                return keptText.trim().length > 0
+                  ? {
+                      ...m,
+                      text: keptText,
+                      isStreaming: false,
+                      isSyncing: false,
+                      isError: false,
+                    }
+                  : null;
+              })
+              .filter((m): m is ChatMessage => m !== null)
           );
         } else {
           setMessages((prev) => {

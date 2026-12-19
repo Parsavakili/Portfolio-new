@@ -34,7 +34,10 @@ export type AiModelId =
   | 'perplexity-ai/pplx-decider-v1.3'
   | 'nvidia/nemotron-3.5-decision-8b'
   | 'kumo-tabular'
-  | 'kumo-relational';
+  | 'kumo-relational'
+  | 'orcarouter/free'
+  | 'deepseek/deepseek-v4.1-flash-1214-free'
+  | 'z-ai/glm-5.3-flash-free';
 
 export type AiThinkingLevelSetting = 'minimal' | 'low' | 'medium' | 'high';
 

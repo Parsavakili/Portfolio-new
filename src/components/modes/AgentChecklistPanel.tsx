@@ -194,9 +194,9 @@ export const AgentChecklistPanel: React.FC<AgentChecklistPanelProps> = ({
         {!isStreaming && (state.agentStoppedByUser || state.stoppedByUser) && (
           <div
             data-testid="agent-stopped-banner"
-            className="flex items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-rose-100"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-400/30 bg-slate-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-slate-200"
           >
-            <Square className="h-3 w-3 shrink-0 fill-current text-rose-300" />
+            <Square className="h-3 w-3 shrink-0 fill-current text-amber-300" />
             <span>
               {isRtl
                 ? 'اجرای ایجنت توسط کاربر متوقف شد.'
